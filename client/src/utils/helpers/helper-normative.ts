@@ -346,17 +346,51 @@ export default class HelperNormative {
     age: string | number | null | undefined;
     isMasters: boolean;
   }): RecordMark | null {
-    if (!time) return null;
-    const swimmerTime = HelperTime.parseTimeToSeconds(time);
-    if (!isFinite(swimmerTime)) return null;
+    return HelperNormative.recordMarksForTime({
+      time, gender, poolType, styleName, distance, age, isMasters,
+    })[0] ?? null;
+  }
 
+  /**
+   * ВСЕ рекорды, которые бьёт это время, от старшего класса к младшему, с ключом оси
+   * (пол|бассейн|стиль|дистанция|класс|ступень). Нужен таблице протокола: бейдж держит только
+   * самое быстрое время среди строк с тем же рекордом (`pickRecordMarks`), и строке, которую
+   * обогнали в старшем классе, может остаться младший.
+   */
+  static recordMarksForTime({
+    time,
+    gender,
+    poolType,
+    styleName,
+    distance,
+    age,
+    isMasters,
+  }: {
+    time: string;
+    gender: string;
+    poolType: string;
+    styleName: string;
+    distance: string;
+    age: string | number | null | undefined;
+    isMasters: boolean;
+  }): (RecordMark & { key: string })[] {
+    if (!time) return [];
+    const swimmerTime = HelperTime.parseTimeToSeconds(time);
+    if (!isFinite(swimmerTime)) return [];
+
+    const pool = HelperNormative.resolvePoolType(poolType);
+    const beaten: (RecordMark & { key: string })[] = [];
     for (const step of HelperNormative.findRecordSteps({ gender, poolType, styleName, distance, age, isMasters })) {
       const recordTime = HelperTime.parseTimeToSeconds(step.record?.time);
       if (isFinite(recordTime) && swimmerTime <= recordTime) {
-        return { kind: step.kind, scope: step.scope };
+        beaten.push({
+          kind: step.kind,
+          scope: step.scope,
+          key: `${gender}|${pool}|${styleName}|${distance}|${step.kind}|${step.scope ?? ''}`,
+        });
       }
     }
-    return null;
+    return beaten;
   }
 
   /** Рекорд, который ДЕРЖИТ этот пловец в этой дисциплине, либо null (старший класс). */
