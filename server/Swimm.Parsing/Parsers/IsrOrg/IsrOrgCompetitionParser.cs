@@ -234,9 +234,17 @@ public static class IsrOrgCompetitionParser
         return g is "male" or "female" ? g : null;
     }
 
+    private static readonly Regex GluedGenderAgeRx = new(
+        @"\b(Girls|Boys|Women|Men|Female|Male|Mixed|Mix)(U?\d)",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     private static (string gender, string age) ParseEnCategory(string cat)
     {
         cat = Regex.Replace(cat.Trim(), @"\s+", " ");
+        // Пол, склеенный с возрастом: «Girls12-15» (EN-протокол 16862, 26–28.11.2026 — у девочек
+        // пробела нет, у «Boys 12-15» есть). Токен не опознавался ни полом, ни возрастом: пол «none»,
+        // событие девочек объявлялось смешанным, категория — «mix». Разлепляем до разбора.
+        cat = GluedGenderAgeRx.Replace(cat, m => m.Groups[1].Value + " " + m.Groups[2].Value);
         bool para = Regex.IsMatch(cat, @"\bPara\b", RegexOptions.IgnoreCase);
 
         string gender = "none";
