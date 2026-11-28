@@ -1830,8 +1830,17 @@
                         // Строка LTR, имена в <bdi>: при dir="rtl" ивритское имя уезжало в конец
                         // («individual_medley · 01:29.97 200 · ליאם אלמוג») и читалось как ещё один
                         // держатель рекорда, а не как тот, кто проплыл (20.11.2026).
+                        // Эстафета — команда и состав: одно имя («проплыл: רום קינן · 4X200») читалось
+                        // как личный заплыв (16862, 28.11.2026).
+                        const who = s.isRelay
+                            ? `<span class="font-normal text-admin-text-muted">эстафета:</span> <bdi>${esc(s.teamName || s.club || s.swimmerName)}</bdi>`
+                            : `<span class="font-normal text-admin-text-muted">проплыл:</span> <bdi>${esc(s.swimmerName)}</bdi>`;
+                        const legs = s.isRelay && s.relayMembers
+                            ? `<div class="mt-0.5 text-[11.5px] text-admin-text-muted">состав: <bdi>${esc(s.relayMembers)}</bdi></div>`
+                            : '';
                         return `<li class="rounded-md border border-admin-border bg-admin-surface/60 px-2.5 py-2">`
-                            + `<div class="font-semibold text-admin-text"><span class="font-normal text-admin-text-muted">проплыл:</span> <bdi>${esc(s.swimmerName)}</bdi> · ${esc(s.distance)} ${esc(s.styleName)} · <b>${esc(s.time)}</b></div>`
+                            + `<div class="font-semibold text-admin-text">${who} · ${esc(s.distance)} ${esc(s.styleName)} · <b>${esc(s.time)}</b></div>`
+                            + legs
                             + `<div class="mt-0.5 space-y-0.5 text-[11.5px]">${recs}</div>`
                             + `<div class="mt-1.5 border-t border-admin-border pt-1.5">`
                             // Вид — .btn-mark-suspect (Styles/admin.css): кнопка-тумблер, внутри

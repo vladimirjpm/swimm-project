@@ -142,4 +142,56 @@ public class ImportRecordPreviewServiceTests
 
         Assert.Equal(0, result.Count);
     }
+
+    [Fact]
+    public async Task RelayRecordBreak_CarriesTeamAndLegs_NotJustFirstSwimmer()
+    {
+        // 16862, 28.11.2026: «проплыл: רום קינן · 4X200 freestyle · 07:25.31» читалось как личный
+        // заплыв. У эстафеты превью должно знать команду и состав по порядку этапов.
+        await using var db = CreateDb(nameof(RelayRecordBreak_CarriesTeamAndLegs_NotJustFirstSwimmer));
+        db.Records.Add(new Swimm.Domain.Entities.Record
+        {
+            RegionType = "country", RegionCode = "ISR", Category = "open", Gender = "male",
+            PoolType = "25m", Style = "freestyle", Distance = "4X200m", Time = "07:28.94",
+            HolderName = "דניאל אייכל, שון וורונקוב, שון פומברג, איתי רוזנפלד"
+        });
+        await db.SaveChangesAsync();
+
+        var json = """
+            [{
+              "date": "28/11/2026", "event_style_name": "freestyle", "event_style_len": "4X200",
+              "event_style_gender": "male", "pool_type": "25m", "position": 1, "heat": 1, "lane": 4,
+              "last_name": "קינן", "first_name": "רום", "birth_year": 2008,
+              "club": "אלומה עירוני הוד השרון", "time": "07:25.31", "is_relay": true,
+              "relay_team_name": "אלומה עירוני הוד השרון",
+              "relay_swimmers": [
+                {"order": 2, "last_name": "ארז", "first_name": "מורן", "birth_year": 2007},
+                {"order": 1, "last_name": "קינן", "first_name": "רום", "birth_year": 2008},
+                {"order": 3, "last_name": "דרור", "first_name": "ארז", "birth_year": 2006},
+                {"order": 4, "last_name": "שילר", "first_name": "יהונתן", "birth_year": 2005}
+              ]
+            }]
+            """;
+
+        var result = await new ImportRecordPreviewService(db).AnalyzeAsync(json);
+
+        var row = Assert.Single(result.Rows);
+        Assert.True(row.IsRelay);
+        Assert.Equal("אלומה עירוני הוד השרון", row.TeamName);
+        Assert.Equal("רום קינן, מורן ארז, ארז דרור, יהונתן שילר", row.RelayMembers);
+    }
+
+    [Fact]
+    public async Task IndividualRecordBreak_HasNoRelayFields()
+    {
+        await using var db = CreateDb(nameof(IndividualRecordBreak_HasNoRelayFields));
+        db.Records.Add(AgeRecord("13", "01:59.85"));
+        await db.SaveChangesAsync();
+
+        var row = Assert.Single((await new ImportRecordPreviewService(db).AnalyzeAsync(Json("01:53.09"))).Rows);
+
+        Assert.False(row.IsRelay);
+        Assert.Null(row.TeamName);
+        Assert.Null(row.RelayMembers);
+    }
 }
