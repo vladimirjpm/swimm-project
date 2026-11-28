@@ -6,6 +6,7 @@ namespace Swimm.Application.Mapping;
 
 /// <summary>Эстафетная строка, как она уже лежит у нас (из PDF-импорта).</summary>
 /// <param name="TimeMs">null — команда без времени (DQ/NS/DNF).</param>
+/// <param name="Heat">Заплыв и дорожка — различают команды БЕЗ времени одного клуба (см. Key).</param>
 public sealed record RelayRowInDb(
     long ResultId,
     string StyleName,
@@ -16,7 +17,9 @@ public sealed record RelayRowInDb(
     string Gender,
     string EventStyleAge,
     string AgeGroup,
-    int? OfficialClubPoints);
+    int? OfficialClubPoints,
+    int? Heat = null,
+    int? Lane = null);
 
 /// <summary>
 /// Эстафетная строка пособытийного источника. Пол и полоса взяты из ШАПКИ события
@@ -31,7 +34,9 @@ public sealed record RelayRowFromSource(
     int? Position,
     string Gender,
     string Band,
-    int OfficialClubPoints);
+    int OfficialClubPoints,
+    int? Heat = null,
+    int? Lane = null);
 
 /// <summary>Что меняется в одной строке. Поля «до» нужны отчёту dry-run.</summary>
 public sealed record RelayBandChange(
@@ -101,9 +106,9 @@ public static class LogligRelayBandMatcher
     {
         var problems = new List<string>();
 
-        var sourceByKey = Index(source, r => Key(r.StyleName, r.Distance, r.Club, r.TimeMs),
+        var sourceByKey = Index(source, r => Key(r.StyleName, r.Distance, r.Club, r.TimeMs, r.Heat, r.Lane),
             key => problems.Add($"источник: две строки с одним ключом {key}"));
-        var dbByKey = Index(db, r => Key(r.StyleName, r.Distance, r.Club, r.TimeMs),
+        var dbByKey = Index(db, r => Key(r.StyleName, r.Distance, r.Club, r.TimeMs, r.Heat, r.Lane),
             key => problems.Add($"база: две строки с одним ключом {key}"));
 
         foreach (var key in sourceByKey.Keys.Where(k => !dbByKey.ContainsKey(k)))
@@ -159,9 +164,16 @@ public static class LogligRelayBandMatcher
     /// <summary>
     /// Ключ строки. Время — в миллисекундах, а не текстом: источник печатает «01:57.00»,
     /// PDF — «01:57.0», и посимвольное сравнение теряло бы такие пары.
+    ///
+    /// Команде БЕЗ времени ключ добавляет заплыв и дорожку: у одного клуба их бывает несколько в
+    /// одной дисциплине, и в разных полосах (16862, 28.11.2026: מכבי קרית ביאליק — DQ у девочек
+    /// 12-15 в 3/4 и 3/6 и у мальчиков 12-15 в 2/3), — «клуб + no-time» сорвал бы весь план, а пара
+    /// наугад дала бы чужую полосу. Заплыв и дорожку источник и PDF печатают одни и те же. Команде
+    /// со временем они не нужны: время её и так различает, а ключ остаётся прежним.
     /// </summary>
-    private static string Key(string style, string distance, string club, int? timeMs) =>
-        $"{style.ToLowerInvariant()}|{distance.ToLowerInvariant()}|{NormalizeClub(club)}|{timeMs?.ToString() ?? "no-time"}";
+    private static string Key(string style, string distance, string club, int? timeMs, int? heat, int? lane) =>
+        $"{style.ToLowerInvariant()}|{distance.ToLowerInvariant()}|{NormalizeClub(club)}|" +
+        (timeMs?.ToString() ?? (heat > 0 && lane > 0 ? $"no-time|{heat}/{lane}" : "no-time"));
 
     /// <summary>
     /// Имя клуба у источника и в базе пишется одинаково, но апострофы бывают разными
