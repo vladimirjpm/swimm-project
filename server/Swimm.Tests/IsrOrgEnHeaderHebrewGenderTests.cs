@@ -63,6 +63,25 @@ public class IsrOrgEnHeaderHebrewGenderTests
     }
 
     /// <summary>
+    /// «משחה המילניום ה25» (16862, 26–28.11.2026): EN-протокол печатает «Girls12-15» без пробела
+    /// (у «Boys 12-15» он есть). Пол терялся, событие девочек становилось смешанным с категорией «mix».
+    /// </summary>
+    [Theory]
+    [InlineData("Girls12-15", "female", "12-15")]
+    [InlineData("Boys12-15", "male", "12-15")]
+    [InlineData("Women16-99", "female", "16-99")]
+    [InlineData("GirlsU17", "female", "17")]
+    public void GenderGluedToAge_IsSplit(string headerCategory, string gender, string age)
+    {
+        var comp = Assert.Single(
+            IsrOrgCompetitionParser.ParseLines([EnPage(headerCategory)], "EN").ToList());
+
+        Assert.Equal(gender, comp.EventStyleGender);
+        Assert.Equal(age, comp.EventStyleAge);
+        Assert.Equal(age, IsrOrgParser.NormalizeEventCategory(comp.EventStyleAge, comp.EventStyleGender));
+    }
+
+    /// <summary>
     /// Ивритское «מיקס» полом не является — смешанный заплыв обязан остаться смешанным.
     /// </summary>
     [Fact]
