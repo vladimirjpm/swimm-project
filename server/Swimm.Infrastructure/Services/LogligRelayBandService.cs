@@ -83,14 +83,14 @@ public sealed class LogligRelayBandService(
                     ev.Gender, ev.AgeBand,
                     // Пустая ячейка «ניקוד קבוצתי» — «организатор не заплатил», а не «нет
                     // данных»: колонка есть всегда (то же решение, что у личных строк).
-                    r.ClubPoints ?? 0));
+                    r.ClubPoints ?? 0, r.Heat, r.Lane));
         }
 
         var ours = await db.Results.AsNoTracking()
             .Where(r => competitionIds.Contains(r.CompetitionId) && r.RelayId != null)
             .Select(r => new RelayRowInDb(
                 r.Id, r.Style!.Name, r.Distance, r.Club!.Name, r.TimeMillisecond, r.Position,
-                r.Gender, r.EventStyleAge, r.AgeGroup, r.OfficialClubPoints))
+                r.Gender, r.EventStyleAge, r.AgeGroup, r.OfficialClubPoints, r.Heat, r.Lane))
             .ToListAsync(ct);
 
         var plan = LogligRelayBandMatcher.Build(source, ours);

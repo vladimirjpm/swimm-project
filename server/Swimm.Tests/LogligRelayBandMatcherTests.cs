@@ -154,4 +154,44 @@ public class LogligRelayBandMatcherTests
         Assert.True(plan.CanApply);
         Assert.Equal(1, Assert.Single(plan.Changes).PositionAfter);
     }
+
+    /// <summary>
+    /// 16862, 28.11.2026: у מכבי קרית ביאליק в 4X50 комплекс три команды без времени — две у девочек
+    /// 12-15 (заплыв 3, дорожки 4 и 6) и одна у мальчиков 12-15 (2/3). «Клуб + no-time» совпадал у
+    /// всех трёх и срывал план; заплыв и дорожка разводят их по своим полосам.
+    /// </summary>
+    [Fact]
+    public void NoTimeTeams_OfOneClub_AreToldApartByHeatAndLane()
+    {
+        const string club = "מכבי קרית ביאליק";
+        var plan = LogligRelayBandMatcher.Build(
+            [
+                new("individual_medley", "4X50", club, null, 20, "female", "12-15", 0, Heat: 3, Lane: 4),
+                new("individual_medley", "4X50", club, null, 21, "female", "12-15", 0, Heat: 3, Lane: 6),
+                new("individual_medley", "4X50", club, null, 16, "male", "12-15", 0, Heat: 2, Lane: 3),
+            ],
+            [
+                new(1, "individual_medley", "4X50", club, null, null, "none", "15", "15-16", null, Heat: 3, Lane: 6),
+                new(2, "individual_medley", "4X50", club, null, null, "male", "12-15", "13-14", null, Heat: 2, Lane: 3),
+                new(3, "individual_medley", "4X50", club, null, null, "none", "14", "13-14", null, Heat: 3, Lane: 4),
+            ]);
+
+        Assert.True(plan.CanApply);
+        Assert.Equal("female", plan.Changes.Single(c => c.ResultId == 1).GenderAfter);
+        Assert.Equal("female", plan.Changes.Single(c => c.ResultId == 3).GenderAfter);
+        Assert.Equal("male", plan.Changes.Single(c => c.ResultId == 2).GenderAfter);
+        Assert.All(plan.Changes, c => Assert.Null(c.PositionAfter));
+    }
+
+    [Fact]
+    public void TimedTeams_KeyIgnoresHeatAndLane()
+    {
+        // Команда со временем сходится, даже если заплыв/дорожка у сторон разные: ключ у неё прежний.
+        var plan = LogligRelayBandMatcher.Build(
+            [new("freestyle", "4X50", "מכבי חיפה", 111_690, 1, "male", "12-15", 0, Heat: 3, Lane: 7)],
+            [new(1, "freestyle", "4X50", "מכבי חיפה", 111_690, 5, "male", "12-15", "13-14", null, Heat: 1, Lane: 2)]);
+
+        Assert.True(plan.CanApply);
+        Assert.Equal(1, Assert.Single(plan.Changes).PositionAfter);
+    }
 }
