@@ -49,8 +49,18 @@ public sealed class ImportRecordPreviewRow
 
     /// <summary>«Age 13 record» / «Open record» / «Masters 45-49».</summary>
     public string Kind { get; set; } = "";
+    /// <summary>У эстафеты — первый участник (по нему ищется карточка loglig); подпись — <see cref="TeamName"/>.</summary>
     public string SwimmerName { get; set; } = "";
     public string Club { get; set; } = "";
+
+    /// <summary>
+    /// Эстафета: превью пишет команду и состав, а не одно имя — иначе «проплыл: רום קינן · 4X200»
+    /// читается как личный заплыв (16862, 28.11.2026).
+    /// </summary>
+    public bool IsRelay { get; set; }
+    public string? TeamName { get; set; }
+    /// <summary>Состав через запятую, в порядке этапов.</summary>
+    public string? RelayMembers { get; set; }
     public string StyleName { get; set; } = "";
     public string Distance { get; set; } = "";
     public string Gender { get; set; } = "";

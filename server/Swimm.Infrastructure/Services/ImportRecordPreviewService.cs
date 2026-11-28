@@ -26,7 +26,7 @@ public class ImportRecordPreviewService(SwimmDbContext db, ISettingsService? set
     {
         try
         {
-            var rows = ParseRows(resultsJson);
+            var rows = ParseRows(resultsJson, out var relayMembers);
             if (rows.Count == 0)
                 return new ImportRecordPreviewDto { Error = "В файле нет личных заплывов с временем" };
 
@@ -63,7 +63,10 @@ public class ImportRecordPreviewService(SwimmDbContext db, ISettingsService? set
                     RecordTime = b.Rec.Time,
                     RecordHolder = b.Rec.HolderName ?? "",
                     BirthYear = b.Row.BirthYear,
-                    PoolType = b.Row.PoolType
+                    PoolType = b.Row.PoolType,
+                    IsRelay = b.Row.IsRelay,
+                    TeamName = b.Row.IsRelay ? b.Row.TeamName : null,
+                    RelayMembers = b.Row.IsRelay ? relayMembers.GetValueOrDefault((int)b.Row.ResultId) : null
                 }).ToList()
             };
         }
@@ -78,10 +81,12 @@ public class ImportRecordPreviewService(SwimmDbContext db, ISettingsService? set
     /// JSON парсера → строки-кандидаты детектора. Эстафеты и незачтённые заплывы отброшены:
     /// у эстафет маппинг стилей неоднозначен (см. RecordCandidateRow), а DQ/DNS рекордов не бьют.
     /// </summary>
-    private static List<RecordCandidateRow> ParseRows(string resultsJson)
+    /// <param name="relayMembers">Состав эстафет по номеру строки — для подписи в превью.</param>
+    private static List<RecordCandidateRow> ParseRows(string resultsJson, out Dictionary<int, string> relayMembers)
     {
         var items = JsonImportService.DeserializeResultItems(resultsJson);
         var rows = new List<RecordCandidateRow>();
+        relayMembers = new Dictionary<int, string>();
 
         foreach (var (item, index) in items.Select((x, i) => (x, i)))
         {
@@ -100,6 +105,17 @@ public class ImportRecordPreviewService(SwimmDbContext db, ISettingsService? set
             var style = (item.EventStyleName ?? "").Trim();
             var distance = (item.EventStyleLen ?? "").Trim();
             if (style.Length == 0 || distance.Length == 0) continue;
+
+            if (isRelay)
+            {
+                var legs = item.RelaySwimmers?
+                    .OrderBy(l => l.Order)
+                    .Select(l => $"{l.FirstName} {l.LastName}".Trim())
+                    .Where(n => n.Length > 0)
+                    .ToList();
+                var members = legs is { Count: > 0 } ? string.Join(", ", legs) : item.RelaySwimmersName?.Trim();
+                if (!string.IsNullOrEmpty(members)) relayMembers[index] = members;
+            }
 
             rows.Add(new RecordCandidateRow(
                 // Id у строк файла ещё нет — превью не ссылается на результаты, хватает порядкового.
