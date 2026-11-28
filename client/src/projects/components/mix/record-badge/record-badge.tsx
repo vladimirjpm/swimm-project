@@ -1,5 +1,6 @@
 import React from 'react';
 import './record-badge.css';
+import { recordBadgeStep } from './record-badge-step';
 
 /**
  * Бейдж рекорда: «NR» (национальный), «WR» (мировой), «REC·AGE» (возрастная ступень),
@@ -12,14 +13,15 @@ import './record-badge.css';
  * разъедутся на первом же изменении палитры, а правило тут строгое: ЗОЛОТО — только
  * рекордам страны и выше (NR, WR); возрастные и мастерские никогда не золотые.
  *
- * `scope` («age 14», «masters 45-49») в бейдж НЕ выводится — только в подсказку: в строке
- * заплыва места нет, а вопрос «какая именно ступень» возникает у единиц.
+ * Ступень из `scope` («15», «age 14», «masters 45-49») пишется в надпись: «REC·AGE 15»,
+ * «REC·M 45-49» (Влад, 28.11.2026; до того — только подсказка). Формат разбирает
+ * `recordBadgeStep` — у вызывающих он разный, правило одно здесь.
  */
 export type RecordKind = 'world' | 'national' | 'age' | 'masters';
 
 interface Props {
   kind: RecordKind;
-  /** Ступень справочника — уходит в `title`, на экране не показывается. */
+  /** Ступень справочника: у возрастного и мастерского — в надписи, у всех — в `title`. */
   scope?: string | null;
   /**
    * Рекорд установлен ЭТИМ заплывом («★ NR»). Отличается от обычного бейджа тем, что
@@ -70,6 +72,7 @@ const UI_RecordBadge: React.FC<Props> = ({
   const title = isNew
     ? `New ${TITLE[kind].toLowerCase()}`
     : isHolder ? `Holds the ${TITLE[kind].toLowerCase()}` : TITLE[kind];
+  const step = recordBadgeStep(kind, scope);
   return (
     <span
       className={`rec-badge rec-badge--${kind}${isNew ? ' rec-badge--new' : ''} ${className}`.trim()}
@@ -79,6 +82,7 @@ const UI_RecordBadge: React.FC<Props> = ({
       {isHolder && <span className="rec-badge__prefix">HOLDER</span>}
       {LABEL[kind]}
       {SUFFIX[kind] && <span className="rec-badge__suffix">{SUFFIX[kind]}</span>}
+      {step && <span className="rec-badge__step">{step}</span>}
     </span>
   );
 };
