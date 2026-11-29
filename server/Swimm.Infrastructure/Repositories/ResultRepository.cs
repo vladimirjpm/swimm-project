@@ -68,6 +68,8 @@ public partial class ResultRepository : IResultRepository
 
         await ApplyClubPointsAsync(items);
         await ApplyAgeBandsAsync(items);
+        // Вложенная запись на соревнование: её метки наследует и страница.
+        await ApplyRecordMarksAsync(items, filter);
 
         // hasMore — из total; расхождение возможно только в пределах TTL кэша (2 мин), как и раньше.
         var hasMore = (page - 1) * pageSize + items.Count < total;

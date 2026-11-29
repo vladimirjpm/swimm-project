@@ -93,6 +93,10 @@ internal sealed class OverviewTestKit : IAsyncDisposable
     public Task<CompetitionOverviewDto> OverviewAsync(Competition comp, bool combined = false) =>
         OverviewAsync(new ResultFilter { CompetitionId = comp.Id, Combined = combined });
 
+    /// <summary>Страница /api/results тем же репозиторием (строки, очки, бейджи рекордов).</summary>
+    public async Task<List<ResultDto>> PageAsync(ResultFilter filter, int page = 1, int pageSize = 100) =>
+        (await new ResultRepository(Db, new NullCache()).GetPagedAsync(filter, page, pageSize)).Items;
+
     public ValueTask DisposeAsync() => Db.DisposeAsync();
 
     /// <summary>Кэш всегда промахивается — каждый вызов идёт в базу.</summary>
