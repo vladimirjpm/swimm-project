@@ -206,7 +206,8 @@ public class AppInsightsOverviewBuilderTests
     public void Overview_with_data_carries_tone_tiles_and_tables()
     {
         var data = new AppInsightsOverviewData(Totals(exceptions: 1),
-            [new("System.Exception", "boom", 1, Now.AddMinutes(-5), "GET api/x")], [], [], []);
+            [new("System.Exception", "boom", 1, Now.AddMinutes(-5), "GET api/x")], [], [], [],
+            [new("google.com", 12, 5, Now.AddMinutes(-3), "GET /clubs/490")]);
         var o = AppInsightsOverviewBuilder.Overview(AppInsightsConnections.Ok(), Process, TimeSpan.FromHours(24), "web",
             data, null, CapMb, 10, Now);
 
@@ -216,6 +217,7 @@ public class AppInsightsOverviewBuilderTests
         Assert.Equal("swimhub-web", o.RoleName);
         Assert.Equal(8, o.Tiles.Count);
         Assert.Single(o.Exceptions);
+        Assert.Equal("google.com", Assert.Single(o.Referrers).Referrer);
         Assert.Equal("2 мин назад", o.LastTelemetryAgo);
     }
 

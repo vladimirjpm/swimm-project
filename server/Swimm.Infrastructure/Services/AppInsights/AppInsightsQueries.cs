@@ -33,12 +33,14 @@ internal static class AppInsightsQueries
     public const string SlowName = "slow";
     public const string ErrorsName = "errors";
     public const string BackgroundName = "background";
+    public const string ReferrersName = "referrers";
 
     /// <summary>Сколько строк в таблицах страницы.</summary>
     public const int TopExceptions = 10;
     public const int TopSlow = 10;
     public const int TopErrors = 15;
     public const int TopBackground = 15;
+    public const int TopReferrers = 15;
 
     /// <summary>
     /// Теги сайта на строке запроса (<c>Swimm.API/Telemetry</c>: RequestSource, ColdStart): кто прислал
@@ -48,13 +50,19 @@ internal static class AppInsightsQueries
     internal const string SourceTag = "swimm.source";
     internal const string ColdTag = "swimm.cold";
 
+    /// <summary>
+    /// С какого внешнего сайта пришёл посетитель (<c>Swimm.API/Telemetry/RequestReferrer</c>): только имя
+    /// сайта; переходы внутри сайта метки не имеют. Строки до 29.11.2026 метки не имеют.
+    /// </summary>
+    internal const string ReferrerTag = "swimm.referrer";
+
     /// <summary>Фильтр «внешний тёплый трафик» для перцентилей и медленных операций (нужны колонки Src, Cold).</summary>
     internal const string ExternalWarm = "Src !in ('warmup', 'uptime') and not(Cold)";
 
     /// <summary>Окно запроса для API (timespan): самый длинный период — 7 дней «последней телеметрии» с запасом.</summary>
     public static readonly TimeSpan QueryWindow = TimeSpan.FromDays(8);
 
-    /// <summary>Пять запросов страницы — уходят параллельно, по одному (не <c>$batch</c>: см. <see cref="AzureLogsQueryRunner"/>).</summary>
+    /// <summary>Шесть запросов страницы — уходят параллельно, по одному (не <c>$batch</c>: см. <see cref="AzureLogsQueryRunner"/>).</summary>
     public static IReadOnlyList<AppInsightsQuery> Overview(string roleName, TimeSpan range, int capResetHourUtc) =>
     [
         new(TotalsName, Totals(roleName, range, capResetHourUtc)),
@@ -62,6 +70,7 @@ internal static class AppInsightsQueries
         new(SlowName, SlowOperations(roleName, range)),
         new(ErrorsName, Errors(roleName, range)),
         new(BackgroundName, Background(roleName, range)),
+        new(ReferrersName, Referrers(roleName, range)),
     ];
 
     /// <summary>Блок дашборда — один запрос: итоги сайта за 24 ч.</summary>
@@ -157,6 +166,26 @@ internal static class AppInsightsQueries
         | summarize arg_max(TimeGenerated, Message), Count=count() by Kind, Source
         | order by TimeGenerated desc | take {{TopBackground}}
         | project Kind, Source, Message=substring(Message, 0, 300), Count, LastAt=TimeGenerated
+        """;
+
+    /// <summary>
+    /// Откуда пришли (решение Влада 29.11.2026): заходы с внешних сайтов по метке <see cref="ReferrerTag"/>,
+    /// частые сверху. Без наших проверок (прогрев, мониторинг). Заход — запрос с меткой: она стоит только на
+    /// первом запросе с чужого сайта (на самой странице), запросы API страницы метки не получают.
+    /// <c>Pages</c> — сколько разных адресов открыли, <c>TopPage</c> — самый частый (числа в пути как есть:
+    /// видно, какой пловец или клуб).
+    /// </summary>
+    public static string Referrers(string roleName, TimeSpan range) => $$"""
+        let role = '{{Role(roleName)}}';
+        let span = {{Span(range)}};
+        let byPage = AppRequests | where TimeGenerated > ago(span) and AppRoleName == role
+          | extend Src=tostring(Properties['{{SourceTag}}']), Ref=tostring(Properties['{{ReferrerTag}}'])
+          | where isnotempty(Ref) and Src !in ('warmup', 'uptime')
+          | summarize N=count(), LastAt=max(TimeGenerated) by Ref, Name;
+        byPage | summarize Visits=sum(N), LastAt=max(LastAt), Pages=count() by Ref
+        | join kind=inner (byPage | summarize arg_max(N, Name) by Ref | project Ref, TopPage=Name) on Ref
+        | order by Visits desc, LastAt desc | take {{TopReferrers}}
+        | project Referrer=Ref, Visits, Pages, LastAt, TopPage
         """;
 
     /// <summary>Только известные имена ролей — подстановка в KQL из белого списка.</summary>

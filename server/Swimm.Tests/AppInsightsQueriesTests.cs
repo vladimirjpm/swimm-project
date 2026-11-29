@@ -22,7 +22,7 @@ public class AppInsightsQueriesTests
 
         Assert.Equal(
             [AppInsightsQueries.TotalsName, AppInsightsQueries.ExceptionsName, AppInsightsQueries.SlowName,
-             AppInsightsQueries.ErrorsName, AppInsightsQueries.BackgroundName],
+             AppInsightsQueries.ErrorsName, AppInsightsQueries.BackgroundName, AppInsightsQueries.ReferrersName],
             queries.Select(q => q.Name));
         Assert.All(queries, q =>
         {
@@ -65,6 +65,16 @@ public class AppInsightsQueriesTests
     {
         Assert.Contains(@"replace_regex(Name, @'/\d+', '/{id}')", AppInsightsQueries.SlowOperations(AppInsightsRoles.WebRoleName, TimeSpan.FromHours(1)));
         Assert.Contains(@"replace_regex(Name, @'/\d+', '/{id}')", AppInsightsQueries.Errors(AppInsightsRoles.WebRoleName, TimeSpan.FromHours(1)));
+    }
+
+    [Fact]
+    public void Referrers_count_external_visits_without_our_checks()
+    {
+        var kql = AppInsightsQueries.Referrers(AppInsightsRoles.WebRoleName, TimeSpan.FromDays(7));
+        Assert.Contains("Properties['swimm.referrer']", kql);
+        Assert.Contains("isnotempty(Ref) and Src !in ('warmup', 'uptime')", kql);
+        Assert.Contains($"take {AppInsightsQueries.TopReferrers}", kql);
+        Assert.Contains("project Referrer=Ref, Visits, Pages, LastAt, TopPage", kql);
     }
 
     [Fact]

@@ -108,7 +108,7 @@ public class AppInsightsReaderTests
     }
 
     [Fact]
-    public async Task Working_overview_maps_rows_and_sends_five_queries_for_the_role()
+    public async Task Working_overview_maps_rows_and_sends_six_queries_for_the_role()
     {
         var (reader, runner, _) = Make();
 
@@ -125,7 +125,7 @@ public class AppInsightsReaderTests
         Assert.EndsWith("/components/ai/failures", o.Links!.Failures);
 
         var queries = Assert.Single(runner.Calls);
-        Assert.Equal(5, queries.Count);
+        Assert.Equal(6, queries.Count);
         Assert.All(queries, q => Assert.Contains("'swimhub-prodadmin'", q.Kql));
     }
 
@@ -426,6 +426,17 @@ public class AppInsightsReaderTests
 
         Assert.Equal(504, ex.Status);   // не AggregateException и не отмена соседей
         Assert.Equal(queries.Count - 1, cancelled);
+    }
+
+    [Fact]
+    public void RowMapper_referrers_from_json_values()
+    {
+        var row = JsonDocument.Parse("""
+            {"Referrer":"google.com","Visits":12,"Pages":5,"LastAt":"2026-11-29T08:00:00Z","TopPage":"GET /clubs/490"}
+            """).RootElement.EnumerateObject().ToDictionary(p => p.Name, p => (object?)p.Value);
+
+        var r = Assert.Single(AppInsightsRowMapper.Referrers(new AppInsightsRows([row])));
+        Assert.Equal(new AppInsightsReferrerRow("google.com", 12, 5, new DateTime(2026, 11, 29, 8, 0, 0, DateTimeKind.Utc), "GET /clubs/490"), r);
     }
 
     [Fact]

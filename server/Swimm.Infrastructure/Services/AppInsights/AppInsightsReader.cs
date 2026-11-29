@@ -63,7 +63,8 @@ internal sealed class AppInsightsReader(
             AppInsightsRowMapper.Exceptions(rows[AppInsightsQueries.ExceptionsName]),
             AppInsightsRowMapper.Slow(rows[AppInsightsQueries.SlowName]),
             AppInsightsRowMapper.Errors(rows[AppInsightsQueries.ErrorsName]),
-            AppInsightsRowMapper.Background(rows[AppInsightsQueries.BackgroundName]));
+            AppInsightsRowMapper.Background(rows[AppInsightsQueries.BackgroundName]),
+            AppInsightsRowMapper.Referrers(rows[AppInsightsQueries.ReferrersName]));
         var overview = Build(AppInsightsConnections.Ok(), data);
         cache.Set(key, overview, CacheFor);
         return overview;

@@ -101,6 +101,9 @@ public static class SwimmTelemetryExtensions
                     request.Headers.ContainsKey(RequestSource.WarmupHeader),
                     request.HttpContext.Connection.RemoteIpAddress));
                 if (ColdStart.IsCold()) activity.SetTag(ColdStart.Tag, true);
+                // С какого внешнего сайта пришли (решение Влада 29.11) — только имя сайта, без адреса страницы.
+                if (RequestReferrer.ExternalHost(request.Headers.Referer.ToString(), request.Host.Host) is { } referrer)
+                    activity.SetTag(RequestReferrer.Tag, referrer);
             };
         });
 

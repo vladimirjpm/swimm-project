@@ -135,7 +135,7 @@ public static class AppInsightsOverviewBuilder
 
         if (data is null)
             return new AppInsightsOverview(connection, process, rangeKey, roleKey, roleName, now, "neutral", [],
-                null, null, [], [], [], [], [], links);
+                null, null, [], [], [], [], [], [], links);
 
         var watchSilence = roleKey == AppInsightsRoles.Web;
         var t = data.Totals;
@@ -143,7 +143,7 @@ public static class AppInsightsOverviewBuilder
         return new AppInsightsOverview(connection, process, rangeKey, roleKey, roleName, now, tone, reasons,
             t.LastTelemetryAt, t.LastTelemetryAt is { } last ? JobTimeText.Ago(last, now) : "нет за 7 дней",
             Tiles(t, range, watchSilence, capMb, capResetHourUtc, now),
-            data.Exceptions, data.SlowOperations, data.Errors, data.Background, links);
+            data.Exceptions, data.SlowOperations, data.Errors, data.Background, data.Referrers, links);
     }
 
     // ── Блок дашборда ───────────────────────────────────────────────────────

@@ -39,6 +39,10 @@ internal static class AppInsightsRowMapper
         rows.Rows.Select(r => new AppInsightsBackgroundRow(
             Text(r, "Kind"), Text(r, "Source"), Text(r, "Message"), Long(r, "Count"), Date(r, "LastAt") ?? default)).ToList();
 
+    public static IReadOnlyList<AppInsightsReferrerRow> Referrers(AppInsightsRows rows) =>
+        rows.Rows.Select(r => new AppInsightsReferrerRow(
+            Text(r, "Referrer"), Long(r, "Visits"), Long(r, "Pages"), Date(r, "LastAt") ?? default, Text(r, "TopPage"))).ToList();
+
     // ── Значения ────────────────────────────────────────────────────────────
 
     internal static long Long(IReadOnlyDictionary<string, object?> r, string column) =>
