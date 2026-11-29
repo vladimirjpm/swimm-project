@@ -148,8 +148,11 @@ public sealed record AppInsightsExceptionRow(string Type, string Message, long C
 /// <summary>Операция (маршрут, числа в пути заменены на <c>{id}</c>): сколько, p50, p95, ответов 5xx.</summary>
 public sealed record AppInsightsOperationRow(string Operation, long Count, double P50Ms, double P95Ms, long Errors5xx);
 
-/// <summary>Ответы с ошибкой (код 400+) по маршруту и коду. <c>ServerError</c> — 5xx, они идут первыми.</summary>
-public sealed record AppInsightsErrorRow(string Operation, int Code, long Count, DateTime LastAt, bool ServerError);
+/// <summary>
+/// Ответы с ошибкой (код 400+) по маршруту и коду. <c>ServerError</c> — 5xx, они идут первыми.
+/// <c>Pages</c> — до трёх страниц сайта, откуда шли эти запросы API, через « · »; «» — неизвестно (метка с 29.11.2026).
+/// </summary>
+public sealed record AppInsightsErrorRow(string Operation, int Code, long Count, DateTime LastAt, bool ServerError, string Pages = "");
 
 /// <summary>Сбой вне запроса: <c>Kind</c> — exception | log; <c>Source</c> — тип исключения или категория лога.</summary>
 public sealed record AppInsightsBackgroundRow(string Kind, string Source, string Message, long Count, DateTime LastAt);

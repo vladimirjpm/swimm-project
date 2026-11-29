@@ -102,8 +102,21 @@ public static class SwimmTelemetryExtensions
                     request.HttpContext.Connection.RemoteIpAddress));
                 if (ColdStart.IsCold()) activity.SetTag(ColdStart.Tag, true);
                 // С какого внешнего сайта пришли (решение Влада 29.11) — только имя сайта, без адреса страницы.
-                if (RequestReferrer.ExternalHost(request.Headers.Referer.ToString(), request.Host.Host) is { } referrer)
+                var referer = request.Headers.Referer.ToString();
+                if (RequestReferrer.ExternalHost(referer, request.Host.Host) is { } referrer)
                     activity.SetTag(RequestReferrer.Tag, referrer);
+                // С какой страницы сайта пришёл запрос API (решение Влада 29.11) — только путь страницы.
+                if (request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+                    && RequestReferrer.SameSitePage(referer, request.Host.Host) is { } page)
+                    activity.SetTag(RequestReferrer.PageTag, page);
+            };
+            // Сканер уязвимостей — по ответу: 404 на адрес из шаблона (решение Влада 29.11). Путь здесь уже
+            // исходный — перерисовка через /error его восстанавливает. Прогрев (warmup) не трогаем.
+            o.EnrichWithHttpResponse = (activity, response) =>
+            {
+                if (RequestSource.IsScannerProbe(response.StatusCode, response.HttpContext.Request.Path.Value)
+                    && activity.GetTagItem(RequestSource.Tag) as string != RequestSource.Warmup)
+                    activity.SetTag(RequestSource.Tag, RequestSource.Scanner);
             };
         });
 

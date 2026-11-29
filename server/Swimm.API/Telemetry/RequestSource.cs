@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Swimm.Application.Constants;
 
 namespace Swimm.API.Telemetry;
 
@@ -32,6 +33,20 @@ internal static partial class RequestSource
     /// <see cref="JobTelemetryProcessor"/> (prod-auto-pull-plan §4.2).
     /// </summary>
     internal const string Job = "job";
+
+    /// <summary>
+    /// Сканер уязвимостей: запрос на адрес из <see cref="ScannerProbes.PathRegex"/>, кончившийся 404
+    /// (решение Влада 29.11.2026). Ставится по ОТВЕТУ (<see cref="IsScannerProbe"/>) поверх visitor/bot:
+    /// сканеры часто представляются обычным браузером и иначе считались бы посетителями.
+    /// </summary>
+    internal const string Scanner = "scanner";
+
+    /// <summary>404 на адрес из шаблона сканера. Настоящие маршруты с похожими словами отвечают не 404.</summary>
+    internal static bool IsScannerProbe(int statusCode, string? path) =>
+        statusCode == StatusCodes.Status404NotFound && !string.IsNullOrEmpty(path) && ScannerRx().IsMatch(path);
+
+    [GeneratedRegex(ScannerProbes.PathRegex)]
+    private static partial Regex ScannerRx();
 
     internal const string WarmupHeader = "X-Swimm-Warmup";
 
