@@ -174,8 +174,8 @@ function GroupLanes({
     setActionError(null);
     lanePlansApi.get(groupId, key).then((result) => {
       if (cancelled) return;
-      if (result.ok && result.data) setState({ kind: 'ready', plan: result.data });
-      else setState(result.status === 404 ? { kind: 'none' } : { kind: 'error' });
+      if (!result.ok) setState({ kind: 'error' });
+      else setState(result.data ? { kind: 'ready', plan: result.data } : { kind: 'none' });
     });
     return () => { cancelled = true; };
   }, [groupId, key]);

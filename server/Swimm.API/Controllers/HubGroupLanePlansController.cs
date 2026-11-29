@@ -111,8 +111,11 @@ public class HubGroupLanePlansController : ControllerBase
     }
 
     /// <summary>
-    /// Доска занятия. 404 — плана нет (или участнику — он ещё черновик). По голой дате — план дня без
-    /// занятия или первый план этой даты (старые ссылки участников на Lanes).
+    /// Доска занятия. 204 — плана нет (или участнику — он ещё черновик). Это обычный ответ, не ошибка:
+    /// клиент спрашивает планы всех ближайших занятий, а тренер делает их позже. До 29.11.2026 здесь был
+    /// 404, и такие ответы были самой частой «ошибкой» в Application Insights. 404 остаётся за группой,
+    /// которой нет (или тестовой для не-тестового зрителя). По голой дате — план дня без занятия или
+    /// первый план этой даты (старые ссылки участников на Lanes).
     /// </summary>
     [HttpGet("{key}")]
     public async Task<IActionResult> Get(int id, string key)
@@ -122,7 +125,7 @@ public class HubGroupLanePlansController : ControllerBase
         if (denied != null) return denied;
 
         var plan = await _plans.GetAsync(id, day, isManager, CurrentUserId());
-        return plan == null ? NotFound() : Ok(plan);
+        return plan == null ? NoContent() : Ok(plan);
     }
 
     /// <summary>

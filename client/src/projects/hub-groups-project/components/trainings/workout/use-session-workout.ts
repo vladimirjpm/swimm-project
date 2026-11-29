@@ -82,7 +82,8 @@ export function useSessionWorkout(groupId: number, sessionId: string | null): Se
         setState('ready');
       } else {
         setPlan(null);
-        setState(r.status === 404 ? 'none' : 'error');
+        // Плана нет — `ok` без данных (204).
+        setState(r.ok ? 'none' : 'error');
       }
     });
     return () => { cancelled = true; };

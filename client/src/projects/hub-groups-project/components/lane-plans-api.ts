@@ -67,7 +67,14 @@ const base = (groupId: number) => `/api/hub-groups/${groupId}/lane-plans`;
 
 export const lanePlansApi = {
   list: (groupId: number) => request<LanePlanSummary[]>('GET', base(groupId)),
-  get: (groupId: number, key: string) => request<LanePlan>('GET', `${base(groupId)}/${key}`),
+  /**
+   * Доска занятия. Плана нет (или участнику — черновик) — `ok` и `data: null`: сервер отвечает 204, не
+   * 404 (с 29.11.2026, чтобы «плана ещё нет» не считалось ошибкой в телеметрии). 404 — группы нет.
+   */
+  get: async (groupId: number, key: string): Promise<ApiResult<LanePlan | null>> => {
+    const result = await request<LanePlan>('GET', `${base(groupId)}/${key}`);
+    return result.ok ? { ...result, data: result.data ?? null } : result;
+  },
   /** Кто в день плана «не в воде» (On break / Doesn't train / «Can't come») — в «Not today» нового плана. Только управляющему. */
   away: (groupId: number, key: string) => request<{ swimmer_ids: number[] }>('GET', `${base(groupId)}/${key}/away`),
   save: (groupId: number, key: string, input: LanePlanInput) =>
