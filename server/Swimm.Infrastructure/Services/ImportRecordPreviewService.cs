@@ -41,8 +41,10 @@ public class ImportRecordPreviewService(SwimmDbContext db, ISettingsService? set
 
             // Та же ось, что и на карточке соревнования: превью обязано обещать ровно то,
             // что потом покажет страница (настройка RecordAgeAxis).
-            var beaten = CompetitionRecordsDetector.DetectBest(
-                records, rows, RecordAgeAxisSetting.From(settings));
+            // Записи на заплыв — как в карточке New records (RecordsPerSwim): личный — по одной на
+            // класс, эстафета — одна старшего класса (лестница Р130 иначе дала бы пять возрастных).
+            var beaten = CompetitionRecordsDetector.RecordsPerSwim(CompetitionRecordsDetector.DetectBest(
+                records, rows, RecordAgeAxisSetting.From(settings)));
 
             return new ImportRecordPreviewDto
             {

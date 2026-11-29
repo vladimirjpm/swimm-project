@@ -115,8 +115,12 @@ export interface SwimRowProps {
    * «рекорд > SB > PB»: задан рекорд — чип `badge` не рисуется. Пометка качества его не
    * прячет (в отличие от чипа): спорная запись справочника всё равно числится рекордом,
    * а оговорку показывает само время.
+   *
+   * `isNew` — рекорд установлен ЭТИМ заплывом («★ REC·AGE 13», как в протоколе): строки
+   * соревнования передают сюда `res.record` с сервера. Без флага — «чей рекорд» (стена
+   * рекордов, официальный рекорд под временем). Помеченной строке сервер рекорда не даёт (Р76).
    */
-  record?: { kind: RecordKind; scope?: string | null } | null;
+  record?: { kind: RecordKind; scope?: string | null; isNew?: boolean } | null;
 
   place?: SwimRowPlace;
   /** 'prelim' | 'final' | null — пометку рисует `UI_PrelimLabel`, единственный её носитель. */
@@ -365,7 +369,7 @@ function SwimRow({
             secondLineClassName="swim-row__time-sub"
             className="swim-row__time-cell"
           />
-          {record && <UI_RecordBadge kind={record.kind} scope={record.scope} />}
+          {record && <UI_RecordBadge kind={record.kind} scope={record.scope} isNew={record.isNew} />}
           {!record && showAchievements && badge === 'best' && <span className="swim-row__chip">BEST</span>}
           {!record && showAchievements && badge === 'pb' && <span className="swim-row__chip">PB</span>}
           {!record && showAchievements && badge === 'sb' && (

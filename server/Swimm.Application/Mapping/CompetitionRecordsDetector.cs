@@ -77,7 +77,10 @@ public static class CompetitionRecordsDetector
             .Where(f => !clean.Any(c => ReferenceEquals(c.Rec, f.Rec)
                                         && c.Row.TimeMilliseconds <= f.Row.TimeMilliseconds));
 
-        return clean.Concat(flagged)
+        // Сколько записей у заплыва — RecordsPerSwim: личный — по одной на класс (open и
+        // возрастной — два рекорда, решение 28.10.2026), эстафета — одна, старшего класса
+        // (Влад, 29.11.2026). Дедуп — ПОСЛЕ сверки помеченных с чистыми: та сравнивает клетку с клеткой.
+        return RecordsPerSwim(clean).Concat(RecordsPerSwim(flagged))
             .OrderBy(b => b.Row.DayNumber ?? int.MaxValue)
             .ThenBy(b => b.Row.StyleName)
             .ThenBy(b => TrimDistance(b.Row.Distance).Length)
@@ -146,6 +149,92 @@ public static class CompetitionRecordsDetector
             .ToList();
     }
 
+    /// <summary>
+    /// Одна пара на заплыв: СТАРШИЙ класс из тех рекордов, где строка — лучшая (open > age >
+    /// masters; среди возрастных — младшая ступень, то есть своя). Строку, которую обогнали в
+    /// старшем классе, младший не покидает: 13-летний в своей ступени держит рекорд ступени,
+    /// даже если открытый ушёл другому. Порядок — как у входа.
+    /// </summary>
+    public static List<(RecordCandidateRow Row, Record Rec)> SeniorPerRow(
+        IEnumerable<(RecordCandidateRow Row, Record Rec)> pairs) =>
+        pairs
+            .GroupBy(p => p.Row.ResultId)
+            .Select(g => g.OrderBy(p => ClassRank(p.Rec.Category)).ThenBy(p => StepOrder(p.Rec.AgeKey)).First())
+            .ToList();
+
+    /// <summary>
+    /// Одна пара на (заплыв, класс): из возрастных ступеней лестницы эстафеты (Р130) остаётся
+    /// младшая — своя. Классы не схлопываются: open и age у одного заплыва — два рекорда
+    /// (решение 28.10.2026, docs/competition-overview-cards.md «Один заплыв — одна строка»).
+    /// У личных заплывов ступень в классе одна — для них это ничего не меняет. Порядок — как у входа.
+    /// </summary>
+    public static List<(RecordCandidateRow Row, Record Rec)> OnePerClass(
+        IEnumerable<(RecordCandidateRow Row, Record Rec)> pairs) =>
+        pairs
+            .GroupBy(p => (p.Row.ResultId, p.Rec.Category))
+            .Select(g => g.OrderBy(p => StepOrder(p.Rec.AgeKey)).First())
+            .ToList();
+
+    /// <summary>
+    /// Записи New records (и превью импорта) у заплыва. Личный — <see cref="OnePerClass"/>: open и
+    /// возрастной — два рекорда (решение 28.10.2026). Эстафета — <see cref="SeniorPerRow"/>: одна
+    /// запись старшего класса (Влад, 29.11.2026, 16862: у смешанных эстафет 25 м ступени 12…18
+    /// равны открытому, и «Open record» + «Age 14 record» на одно время читались как два рекорда;
+    /// федеральный список даёт один — «שיא לאומי, אגודות»). Порядок — личные, затем эстафеты.
+    /// </summary>
+    public static List<(RecordCandidateRow Row, Record Rec)> RecordsPerSwim(
+        IEnumerable<(RecordCandidateRow Row, Record Rec)> pairs)
+    {
+        var list = pairs.ToList();
+        return OnePerClass(list.Where(p => !p.Row.IsRelay))
+            .Concat(SeniorPerRow(list.Where(p => p.Row.IsRelay)))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Бейдж «рекорд побит здесь» для строк <c>/api/results</c>: ResultId → старший класс, где
+    /// строка лучшая. Те же пары, что у карточки New records (<see cref="DetectBest"/> по всему
+    /// соревнованию), но только ЧИСТЫЕ строки: помеченная ошибка протокола (SuspectReason)
+    /// бейджа не получает — это наш вывод из времени (Р76); карточка показывает её с чипом.
+    /// </summary>
+    public static Dictionary<long, ResultRecordMarkDto> RowMarks(
+        IReadOnlyCollection<Record> records, IReadOnlyCollection<RecordCandidateRow> rows,
+        RecordAgeAxis axis = RecordAgeAxis.Calendar)
+    {
+        var clean = DetectBest(records, rows.Where(r => r.SuspectReason is null).ToList(), axis);
+        var marks = new Dictionary<long, ResultRecordMarkDto>();
+        foreach (var (row, rec) in SeniorPerRow(clean))
+        {
+            var mark = MarkOf(rec);
+            if (mark is not null) marks[row.ResultId] = mark;
+        }
+        return marks;
+    }
+
+    /// <summary>Категория справочника → класс бейджа: open — national, age/masters — со ступенью.</summary>
+    public static ResultRecordMarkDto? MarkOf(Record rec) => rec.Category switch
+    {
+        "open" => new ResultRecordMarkDto { Kind = "national", Scope = null },
+        "age" => new ResultRecordMarkDto { Kind = "age", Scope = rec.AgeKey },
+        "masters" => new ResultRecordMarkDto { Kind = "masters", Scope = rec.AgeKey },
+        _ => null
+    };
+
+    private static int ClassRank(string category) => category switch
+    {
+        "open" => 0,
+        "age" => 1,
+        "masters" => 2,
+        _ => 3
+    };
+
+    /// <summary>Младшая ступень первой: «14» раньше «15»; полоса «45-49» — по нижней границе.</summary>
+    private static int StepOrder(string ageKey)
+    {
+        var digits = new string(ageKey.TakeWhile(char.IsDigit).ToArray());
+        return int.TryParse(digits, out var n) ? n : int.MaxValue;
+    }
+
     /// <summary>Человеку: «Age 13 record» / «Open record» / «Masters 45-49».</summary>
     public static string Kind(Record rec) => KindLabel(rec);
 
@@ -194,11 +283,15 @@ public static class CompetitionRecordsDetector
     }
 
     /// <summary>
-    /// Эстафета (Э4б). Пол — только известный (male/female/mixed): «none» значит «не знаем», и
-    /// сверять такую строку не с чем — ни с мужским рекордом, ни со смешанным. Возрастная
-    /// ступень — по САМОМУ СТАРШЕМУ участнику (рекорд возраста N — команда, где никому не
-    /// больше N), и только если известны годы рождения всех четырёх ног; иначе — только
-    /// открытый рекорд. Взрослой команде (старшему больше 18) — открытый. Мастерс-эстафет в справочнике нет (решение 3 плана) — их не сверяем.
+    /// Эстафета (Э4б; лестница ступеней — Р130, 29.11.2026, сверка 16862). Пол — только
+    /// известный (male/female/mixed): «none» значит «не знаем», и сверять такую строку не с чем —
+    /// ни с мужским рекордом, ни со смешанным. Рекорд возраста N — команда, где НИКОМУ НЕ
+    /// БОЛЬШЕ N, поэтому команда со старшим участником a претендует на КАЖДУЮ ступень a…18 и на
+    /// открытый (национальный) рекорд: 4X100 комплекс микс 04:17.52 команды 14-летних побил
+    /// национальный 4:43.23, а более медленная команда 15-летних того же старта ступень 15 уже
+    /// не берёт — её взяли 14-летние. Ступени — только если известны годы рождения всех
+    /// четырёх ног; иначе — только открытый. Взрослой команде (старшему больше 18) — открытый.
+    /// Мастерс-эстафет в справочнике нет (решение 3 плана) — их не сверяем.
     /// </summary>
     private const int TopChildStepAge = 18;
 
@@ -221,10 +314,14 @@ public static class CompetitionRecordsDetector
             : row.CompetitionDate.Year - oldest;
         if (age is not int a) yield break;
 
-        // Открытый — эталон взрослой команды; детская лестница кончается на 18. То же правило
-        // у бейджа строки на клиенте (HelperNormative.findRecordSteps, relay), иначе разъедутся.
-        if (a > TopChildStepAge) yield return ("open", "");
-        else if (a >= 5) yield return ("age", a.ToString(CultureInfo.InvariantCulture));
+        if (a < 5) yield break;
+
+        // Открытый — любой команде: детская тоже может побить национальный. Детская лестница
+        // кончается на 18 — старше неё ступеней нет. Бейдж строки считает этот же детектор
+        // (RowMarks): клиентского зеркала у правила больше нет.
+        yield return ("open", "");
+        for (var step = a; step <= TopChildStepAge; step++)
+            yield return ("age", step.ToString(CultureInfo.InvariantCulture));
     }
 
     private static string KindLabel(Record rec) => rec.Category switch

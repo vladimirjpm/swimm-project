@@ -27,6 +27,7 @@ public static class ResultMapping
         AgeGroup = r.AgeGroup,
         Date = r.Competition.Date,
         EventId = r.Competition.EventId,
+        CompetitionId = r.CompetitionId,
         EventName = r.Competition.Event != null ? r.Competition.Event.Name : null,
         DayNumber = r.Competition.DayNumber,
         SubName = r.Competition.SubName,

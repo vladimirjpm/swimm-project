@@ -919,7 +919,21 @@ public partial class ResultRepository
         // напр. 00:32.59 на 100 м баттерфляем в протоколе Маккабиады). Её рекорд показываем
         // с чипом «Under review», но в счётчики он не идёт и чистый рекорд не вытесняет —
         // детектор ищет такие строки отдельно (решение Влада 25.10.2026, Р76).
-        var candidateRows = data.Rows
+        var candidateRows = RecordCandidateRowsOf(data);
+        // Ось возраста для сверки со справочником — глобальная настройка RecordAgeAxis
+        // (дефолт calendar = как ведёт справочник федерация), см. docs/data-integrity.md §13.
+        var newRecords = CompetitionRecordsDetector.Detect(
+            records, candidateRows, RecordAgeAxisSetting.From(_settings));
+        return newRecords;
+    }
+
+    /// <summary>
+    /// Кандидаты детектора рекордов из строк выборки — ОДНИ на карточку New records и на бейдж
+    /// строки /api/results (<see cref="GetRecordMarksAsync"/>): разойдутся — строка протокола
+    /// начнёт спорить с карточкой.
+    /// </summary>
+    private static List<RecordCandidateRow> RecordCandidateRowsOf(OverviewData data) =>
+        data.Rows
             // Порядок — по Id строки: так их отдавал прежний SQL (ORDER BY из-за коллекции ног).
             .OrderBy(r => r.Id)
             // Эстафеты — с Э4б (records-relays-plan): состав и команда едут вместе со строкой,
@@ -942,12 +956,6 @@ public partial class ResultRepository
                     r.SuspectReason);
             })
             .ToList();
-        // Ось возраста для сверки со справочником — глобальная настройка RecordAgeAxis
-        // (дефолт calendar = как ведёт справочник федерация), см. docs/data-integrity.md §13.
-        var newRecords = CompetitionRecordsDetector.Detect(
-            records, candidateRows, RecordAgeAxisSetting.From(_settings));
-        return newRecords;
-    }
 
     /// <summary>
     /// Рекорды Израиля (country/ISR, все категории) для детекции — кэш 10 мин.

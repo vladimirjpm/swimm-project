@@ -155,6 +155,21 @@ public class ResultDto
     [JsonPropertyName("age_band")]
     public string? AgeBand { get; set; }
 
+    /// <summary>
+    /// Рекорд, установленный ЭТИМ заплывом (бейдж «★ REC·AGE 13» в строке): старший класс из
+    /// побитых, где строка — самая быстрая во всём соревновании (вариант A, решение Влада
+    /// 29.11.2026). Считает сервер тем же детектором, что карточку New records и таб Records
+    /// (<c>CompetitionRecordsDetector.RowMarks</c>, кэш на соревнование), страница только
+    /// подставляет. null — рекорда нет, строка помечена (SuspectReason, Р76) или выдача не
+    /// привязана к соревнованию (поиск по всем стартам).
+    /// </summary>
+    [JsonPropertyName("record")]
+    public ResultRecordMarkDto? Record { get; set; }
+
+    /// <summary>Соревнование (день) строки — только серверу: область детекции рекордов.</summary>
+    [JsonIgnore]
+    public int CompetitionId { get; set; }
+
     /// <summary>Этот заплыв — лучший у пловца в дисциплине за событие.</summary>
     [JsonPropertyName("is_best_result")]
     public bool? IsBestResult { get; set; }
@@ -272,6 +287,20 @@ public class ResultDto
 
     [JsonPropertyName("gallery")]
     public List<GalleryItemDto>? Gallery { get; set; }
+}
+
+/// <summary>
+/// Рекорд, установленный заплывом (поле <c>record</c> строки /api/results). Класс — как у
+/// клиентского <c>UI_RecordBadge</c>: national (категория справочника open), age (scope —
+/// ступень «13»), masters (scope — полоса «45-49»).
+/// </summary>
+public class ResultRecordMarkDto
+{
+    [JsonPropertyName("kind")]
+    public string Kind { get; set; } = string.Empty;
+
+    [JsonPropertyName("scope")]
+    public string? Scope { get; set; }
 }
 
 /// <summary>Нога эстафеты для JSON API (совпадает с клиентским RelaySwimmer).</summary>

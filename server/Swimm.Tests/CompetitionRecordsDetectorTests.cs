@@ -315,4 +315,198 @@ public class CompetitionRecordsDetectorTests
         var open = Assert.Single(CompetitionRecordsDetector.Detect(records, [Relay(104_000, "female", 2012, 2012, 0, 2012)]));
         Assert.Equal("Open record", open.Kind);
     }
+
+    // ── Р130: лестница ступеней эстафеты (сверка 16862, 29.11.2026) ─────────────────────
+
+    private static Record MixedMedley(string category, string ageKey, string time) =>
+        Rec(category, ageKey, time, style: "individual_medley", distance: "4X100m", gender: "mixed", pool: "50m");
+
+    private static RecordCandidateRow MedleyRelay(long resultId, int timeMs, params int[] birthYears) =>
+        Row(timeMs, birthYear: birthYears.Min(), time: "04:00.00", style: "individual_medley", distance: "4X100",
+            gender: "mixed", pool: "50m", resultId: resultId) with
+        {
+            IsRelay = true, MemberBirthYears = birthYears, TeamName = $"Team {resultId}",
+        };
+
+    /// <summary>
+    /// Команда, где старшему 14 (2026 − 2012), — кандидат на ступени 14…18 и на открытый: рекорд
+    /// возраста N — команда, где никому не больше N. Её 04:17.52 бьёт и национальный 4:43.23.
+    /// </summary>
+    [Fact]
+    public void Relay_KnownRoster_CandidateForEveryStepUpTo18_AndOpen()
+    {
+        var records = new[]
+        {
+            MixedMedley("age", "18", "04:20.00"),
+            MixedMedley("open", "", "04:43.23"),
+        };
+        // Ступень 18 — не её возраст, но 14-летние в ней законно соревнуются.
+        var pairs = CompetitionRecordsDetector.DetectBest(records, [MedleyRelay(1, 257_520, 2012, 2012, 2013, 2012)]);
+        Assert.Equal(2, pairs.Count);
+        Assert.Contains(pairs, p => p.Rec.Category == "age" && p.Rec.AgeKey == "18");
+        Assert.Contains(pairs, p => p.Rec.Category == "open");
+    }
+
+    /// <summary>
+    /// 16862, эстафета 600: 14-летние 04:17.52 и 15-летние 04:22.0 — обе быстрее рекорда
+    /// ступени 15, но ступень 15 у более быстрой команды 14-летних. У 15-летних — ничего.
+    /// </summary>
+    [Fact]
+    public void Relay_FasterYoungerTeam_TakesOlderStep()
+    {
+        var records = new[]
+        {
+            MixedMedley("age", "14", "04:30.00"),
+            MixedMedley("age", "15", "04:40.00"),
+            MixedMedley("open", "", "04:43.23"),
+        };
+        var rows = new[]
+        {
+            MedleyRelay(1, 257_520, 2012, 2012, 2012, 2012),
+            MedleyRelay(2, 262_000, 2011, 2012, 2012, 2011),
+        };
+
+        var marks = CompetitionRecordsDetector.RowMarks(records, rows);
+
+        var top = Assert.Single(marks);
+        Assert.Equal(1, top.Key);
+        Assert.Equal("national", top.Value.Kind);
+        Assert.Null(top.Value.Scope);
+    }
+
+    /// <summary>Детская команда, побившая открытый, — национальный рекорд, а не только ступень.</summary>
+    [Fact]
+    public void Relay_ChildTeam_BeatsOpen_National()
+    {
+        var records = new[] { MixedMedley("open", "", "04:43.23") };
+
+        var hit = Assert.Single(CompetitionRecordsDetector.Detect(records, [MedleyRelay(1, 257_520, 2012, 2012, 2012, 2012)]));
+
+        Assert.Equal("Open record", hit.Kind);
+    }
+
+    /// <summary>
+    /// 16862: у справочника смешанной 4X100 комплекс ступени 12…18 равны открытому (4:43.23), и
+    /// команда 14-летних бьёт их все. В New records у ЭСТАФЕТЫ — одна запись, «Open record»
+    /// (Влад, 29.11.2026), а не open + шесть строк «Age 14…18 record».
+    /// </summary>
+    [Fact]
+    public void Detect_Relay_OneRecordOfSeniorClass()
+    {
+        var records = new[]
+        {
+            MixedMedley("open", "", "04:43.23"),
+            MixedMedley("age", "14", "04:50.00"),
+            MixedMedley("age", "15", "04:50.00"),
+            MixedMedley("age", "16", "04:50.00"),
+            MixedMedley("age", "17", "04:50.00"),
+            MixedMedley("age", "18", "04:50.00"),
+        };
+
+        var result = CompetitionRecordsDetector.Detect(records, [MedleyRelay(1, 257_520, 2012, 2012, 2012, 2012)]);
+
+        Assert.Equal("Open record", Assert.Single(result).Kind);
+        // Бейдж строки — один, старший класс.
+        var mark = Assert.Single(CompetitionRecordsDetector.RowMarks(records, [MedleyRelay(1, 257_520, 2012, 2012, 2012, 2012)]));
+        Assert.Equal("national", mark.Value.Kind);
+    }
+
+    /// <summary>Превью импорта и карточка сводят лестницу одинаково: одна пара на класс.</summary>
+    [Fact]
+    public void OnePerClass_KeepsLowestStepPerClass()
+    {
+        var records = new[]
+        {
+            MixedMedley("open", "", "04:43.23"),
+            MixedMedley("age", "15", "04:50.00"),
+            MixedMedley("age", "16", "04:50.00"),
+        };
+        var pairs = CompetitionRecordsDetector.OnePerClass(
+            CompetitionRecordsDetector.DetectBest(records, [MedleyRelay(1, 257_520, 2012, 2012, 2012, 2012)]));
+
+        Assert.Equal(2, pairs.Count);
+        Assert.Contains(pairs, p => p.Rec.Category == "age" && p.Rec.AgeKey == "15");
+    }
+
+    /// <summary>Неизвестный год рождения одной ноги — лестницы нет, только открытый (как было).</summary>
+    [Fact]
+    public void Relay_IncompleteRoster_NoLadder()
+    {
+        var records = new[] { MixedMedley("age", "18", "04:50.00") };
+        Assert.Empty(CompetitionRecordsDetector.Detect(records, [MedleyRelay(1, 257_520, 2012, 0, 2012, 2012)]));
+    }
+
+    // ── Бейдж строки /api/results (RowMarks, вариант A, 29.11.2026) ─────────────────────
+
+    [Fact]
+    public void RowMarks_CategoryMapsToBadgeKind()
+    {
+        var age = CompetitionRecordsDetector.RowMarks([Rec("age", "10", "45.00")], [Row(40_000, resultId: 1)]);
+        Assert.Equal(("age", "10"), (age[1].Kind, age[1].Scope));
+
+        var masters = CompetitionRecordsDetector.RowMarks(
+            [Rec("masters", "25-29", "45.00")], [Row(40_000, birthYear: 1998, isMasters: true, resultId: 2)]);
+        Assert.Equal(("masters", "25-29"), (masters[2].Kind, masters[2].Scope));
+
+        var open = CompetitionRecordsDetector.RowMarks([Rec("open", "", "45.00")], [Row(40_000, resultId: 3)]);
+        Assert.Equal(("national", (string?)null), (open[3].Kind, open[3].Scope));
+    }
+
+    /// <summary>Два заплыва бьют один рекорд — бейдж только у быстрейшего; ничья — у первого, как у DetectBest.</summary>
+    [Fact]
+    public void RowMarks_OnlyFastestGetsBadge_TieGoesToFirst()
+    {
+        var rec = Rec("age", "10", "45.00");
+
+        var marks = CompetitionRecordsDetector.RowMarks([rec], [Row(40_000, resultId: 1), Row(39_000, resultId: 2)]);
+        Assert.Equal([2L], marks.Keys);
+
+        var tie = CompetitionRecordsDetector.RowMarks([rec], [Row(39_000, resultId: 5), Row(39_000, resultId: 6)]);
+        Assert.Equal([5L], tie.Keys);
+    }
+
+    /// <summary>
+    /// Строке, обогнанной в старшем классе, остаётся младший: 13-летний не взял открытый
+    /// (его взял старший), но свою ступень держит.
+    /// </summary>
+    [Fact]
+    public void RowMarks_SeniorClassPerRow_YoungerKeepsOwnStep()
+    {
+        var records = new[] { Rec("open", "", "42.00"), Rec("age", "13", "45.00") };
+        var adult = Row(39_000, birthYear: 2000, resultId: 1);
+        var kid = Row(41_000, birthYear: 2013, resultId: 2);
+
+        var marks = CompetitionRecordsDetector.RowMarks(records, [adult, kid]);
+
+        Assert.Equal("national", marks[1].Kind);
+        Assert.Equal(("age", "13"), (marks[2].Kind, marks[2].Scope));
+    }
+
+    /// <summary>
+    /// Помеченная ошибка протокола бейджа не получает (Р76) и чистого не вытесняет: бейдж у
+    /// чистой строки, хоть она и медленнее.
+    /// </summary>
+    [Fact]
+    public void RowMarks_SuspectRow_NoBadge_CleanKeepsIt()
+    {
+        var rec = Rec("age", "10", "45.00");
+        var suspect = Row(30_000, resultId: 1) with { SuspectReason = "manual" };
+        var clean = Row(40_000, resultId: 2);
+
+        var marks = CompetitionRecordsDetector.RowMarks([rec], [suspect, clean]);
+
+        Assert.Equal([2L], marks.Keys);
+    }
+
+    /// <summary>Эстафета: ступень бейджа — по старшему участнику, не по владельцу строки.</summary>
+    [Fact]
+    public void RowMarks_Relay_StepByOldestMember()
+    {
+        var records = new[] { MixedMedley("age", "15", "04:40.00") };
+        var team = MedleyRelay(1, 262_000, 2012, 2012, 2011, 2012);
+
+        var marks = CompetitionRecordsDetector.RowMarks(records, [team]);
+
+        Assert.Equal(("age", "15"), (marks[1].Kind, marks[1].Scope));
+    }
 }
