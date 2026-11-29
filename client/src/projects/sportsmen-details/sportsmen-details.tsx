@@ -1005,6 +1005,9 @@ function ResultsTable({
               splits={res.time_split}
               timeFail={res.time_fail}
               timeFailNote={res.time_fail_note}
+              // Рекорд, побитый этим заплывом, — поле строки /api/results (вариант A): есть
+              // только у строк соревнования; у карьерных лучших (all-time) его нет.
+              record={res.record ? { ...res.record, isNew: true } : null}
               heatType={res.heat_type}
               place={{
                 kind: 'medal',

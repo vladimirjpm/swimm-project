@@ -34,7 +34,7 @@ import SeasonBestTable, { timeToMs } from '../../utils/helpers/season-best-table
 import { useSeasonBestTable } from '../../hooks/useSeasonBestTable';
 import { addUserMedia } from '../my-media-project/use-all-my-media';
 import UI_CompetitionName from '../components/mix/competition-name/competition-name';
-import { recordParamsOf, recordTimeMarksOf } from './record-params';
+import { recordParamsOf } from './record-params';
 
 function ResultsTable() {
   const dispatch = useAppDispatch();
@@ -270,12 +270,6 @@ function ResultsTable() {
       : displayResults),
     [displayResults, roundTabs, activeRound],
   );
-
-  // Бейдж «время рекорда»: рекорд держит самое быстрое время среди строк с тем же рекордом,
-  // по всей отфильтрованной таблице (все раунды) — как карточка New records на сервере.
-  // Без useMemo: справочник рекордов догружается асинхронно, и запомненный пустой результат
-  // остался бы без бейджей до смены фильтров. Проход дешёвый — несколько поисков на строку.
-  const recordTimeMarks = recordTimeMarksOf(displayResults, isMastersSource);
 
   // Диплинк на заплыв (?swim=<resultId>, НАВ-контракт шапки соревнования):
   // после появления строк скроллим к строке и подсвечиваем её на несколько секунд.
@@ -524,9 +518,8 @@ function ResultsTable() {
               const swimmerName = `${res.first_name}${res.last_name ? ' ' + res.last_name : ''}`;
               // Пол для нормативов: явное поле → из названия события → 'male'
               const genderForRecord = resolvedGender !== 'none' ? resolvedGender : (rowGender !== 'none' ? rowGender : 'male');
-              // Параметры справочника (пол, ступень, эстафетные правила Э4б) — общие с проходом
-              // по всей таблице `recordTimeMarks`, см. record-params.ts.
-              const { params: recordParams } = recordParamsOf(res, isMastersSource);
+              // Параметры справочника (пол, ступень) для бейджа «HOLDER», см. record-params.ts.
+              const recordParams = recordParamsOf(res, isMastersSource);
               // Заплыв, помеченный админом как ошибка протокола, НЕ носит бейдж рекорда:
               // иначе бессмыслица (200 вольным за 1:53 у 13-летнего) выглядит достижением.
               // Строку при этом не прячем — протокол напечатан так, как напечатан.
@@ -539,9 +532,10 @@ function ResultsTable() {
               const recordHolderMark = isSuspect || res.is_relay
                 ? null
                 : Helper.recordMarkForHolder({ swimmerName, ...recordParams });
-              // Время рекорда — только у самого быстрого среди строк с тем же рекордом: две
-              // команды одного заплыва быстрее старого рекорда, но рекорд один (16862, 26.11.2026).
-              const recordTimeMark = recordTimeMarks.get(res) ?? null;
+              // «Рекорд побит здесь» — с сервера (`res.record`): тот же детектор, что карточка
+              // New records, по всему соревнованию — бейдж у самого быстрого, помеченная строка
+              // без бейджа (вариант A, 29.11.2026). Своего подсчёта у таблицы больше нет.
+              const recordTimeMark = isSuspect ? null : res.record ?? null;
               const isRecordHolder = recordHolderMark != null;
               const isRecordTime = recordTimeMark != null;
               // Бейдж SB — «лучшее время страны в этом сезоне на своей ступени». Проверка

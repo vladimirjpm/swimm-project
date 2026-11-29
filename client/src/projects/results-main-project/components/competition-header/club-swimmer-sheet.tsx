@@ -79,6 +79,8 @@ export default function ClubSwimmerSheet({ open, onClose, name, club, rows, plac
                   quality={r.suspect_reason ? { kind: 'protocol', reason: r.suspect_reason } : null}
                   timeFail={r.time_fail}
                   timeFailNote={r.time_fail_note}
+                  // Рекорд, побитый этим заплывом, — с сервера, как в протоколе (вариант A).
+                  record={r.record ? { ...r.record, isNew: true } : null}
                   heatType={r.heat_type}
                   place={{ kind: 'medal', value: placeOf(r), isAward: r.is_award ?? true }}
                   swimmer={r.is_relay

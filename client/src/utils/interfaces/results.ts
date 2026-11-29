@@ -9,6 +9,12 @@ export interface ResultWrap {
     day_dates?: string[];
   }
   
+  /** Поле `record` строки /api/results: класс — как у `UI_RecordBadge`, scope — ступень («13», «45-49»). */
+  export interface ResultRecordMark {
+    kind: 'national' | 'age' | 'masters';
+    scope: string | null;
+  }
+
   export interface Result {
     /** DB id заплыва — есть только у данных с /api/results, на статике отсутствует. */
     id?: number;
@@ -48,6 +54,13 @@ export interface ResultWrap {
      * достижение и получает бейдж рекорда. null/undefined — строка в порядке.
      */
     suspect_reason?: string | null;
+    /**
+     * Рекорд, установленный ЭТИМ заплывом (бейдж «★ REC·AGE 13»), — считает сервер по всему
+     * соревнованию тем же детектором, что карточку New records (вариант A, 29.11.2026). Клиент
+     * его не пересчитывает: экраны соревнования только показывают. null/нет — рекорда нет,
+     * строка помечена (Р76) или выдача не привязана к соревнованию.
+     */
+    record?: ResultRecordMark | null;
     pool_type: '25' | '50' | '25m' | '50m';
     /*individual data*/
     swimmer_id?: number;
