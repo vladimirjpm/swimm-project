@@ -265,6 +265,9 @@ function ResultsMain() {
   }, [selectedEventDay]);
   const { overview: dayOverview, loading: dayOverviewLoading } =
     useCompetitionOverview(overviewDayId != null ? { competitionId: String(overviewDayId) } : undefined);
+  // Обзор, к которому относится таб Clubs: выбранного дня или всего события (кнопки категорий,
+  // шкала очков, чип «Unofficial»).
+  const clubsOverview = overviewDayId != null ? dayOverview : compOverview;
   // Клубы, напечатанные под прежним названием (Р97): карта «id → текущее» для подсказки
   // «now: …» и текущей эмблемы — на всех экранах соревнования (Overview, Clubs, протокол).
   const clubNowMap = useMemo(
@@ -613,7 +616,9 @@ function ResultsMain() {
             rowFilter={clubsDayFilter}
             onOpenSwimsForClub={handleOpenSwimsForClub}
             unofficial={overviewDayId != null ? !!dayOverview?.club_points_unofficial : clubPointsUnofficial}
-            ageBands={(overviewDayId != null ? dayOverview?.club_age_bands : compOverview?.club_age_bands) ?? []}
+            ageBands={clubsOverview?.club_age_bands ?? []}
+            pointsRules={clubsOverview?.club_points_rules}
+            mismatchNote={clubsOverview?.club_points_verified === 'mismatch' ? clubsOverview.club_points_mismatch_note : null}
           />
           </>
         ) :compTab === 'media' ? (

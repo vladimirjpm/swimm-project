@@ -203,14 +203,14 @@ export default function CompetitionOverview2({
   const renderCard = (m: ModuleKey) => {
     switch (m) {
       case 'clubs':
-        // Без награждения — голый зачёт очков: ни медалей, ни шкалы правила, ни ♂/♀.
+        // Без награждения — голый зачёт очков: ни медалей, ни ♂/♀. Шкала правила («Points
+        // system» с подписью) — всегда, когда есть очки (решение Влада 29.11.2026).
         return (
           <ModuleCardClubs
             overview={overview}
             onOpenTab={onOpenTab}
             onOpenClub={onOpenClub}
             showMedals={hasAwards}
-            showPointsRule={hasAwards}
             showGenderPanels={hasAwards}
           />
         );
