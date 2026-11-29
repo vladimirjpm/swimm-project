@@ -387,11 +387,11 @@ public class CompetitionRecordsDetectorTests
 
     /// <summary>
     /// 16862: у справочника смешанной 4X100 комплекс ступени 12…18 равны открытому (4:43.23), и
-    /// команда 14-летних бьёт их все. В New records — open и СВОЯ ступень (два рекорда, решение
-    /// 28.10.2026), а не шесть строк «Age 14…18 record».
+    /// команда 14-летних бьёт их все. В New records у ЭСТАФЕТЫ — одна запись, «Open record»
+    /// (Влад, 29.11.2026), а не open + шесть строк «Age 14…18 record».
     /// </summary>
     [Fact]
-    public void Detect_LadderCollapsedToOwnStep_OpenKept()
+    public void Detect_Relay_OneRecordOfSeniorClass()
     {
         var records = new[]
         {
@@ -405,7 +405,7 @@ public class CompetitionRecordsDetectorTests
 
         var result = CompetitionRecordsDetector.Detect(records, [MedleyRelay(1, 257_520, 2012, 2012, 2012, 2012)]);
 
-        Assert.Equal(["Age 14 record", "Open record"], result.Select(r => r.Kind).Order());
+        Assert.Equal("Open record", Assert.Single(result).Kind);
         // Бейдж строки — один, старший класс.
         var mark = Assert.Single(CompetitionRecordsDetector.RowMarks(records, [MedleyRelay(1, 257_520, 2012, 2012, 2012, 2012)]));
         Assert.Equal("national", mark.Value.Kind);

@@ -77,12 +77,10 @@ public static class CompetitionRecordsDetector
             .Where(f => !clean.Any(c => ReferenceEquals(c.Rec, f.Rec)
                                         && c.Row.TimeMilliseconds <= f.Row.TimeMilliseconds));
 
-        // Один рекорд класса на заплыв (OnePerClass): эстафета 14-летних бьёт ступени 14…18
-        // разом (лестница Р130), и пять строк «Age 14…18 record» читались бы как пять рекордов —
-        // остаётся своя ступень. Open и возрастной у одного заплыва — по-прежнему два рекорда
-        // (решение 28.10.2026: счётчики считают рекорды, таб склеивает их в одну строку).
-        // Дедуп — ПОСЛЕ сверки помеченных с чистыми: та сравнивает клетку с клеткой.
-        return OnePerClass(clean).Concat(OnePerClass(flagged))
+        // Сколько записей у заплыва — RecordsPerSwim: личный — по одной на класс (open и
+        // возрастной — два рекорда, решение 28.10.2026), эстафета — одна, старшего класса
+        // (Влад, 29.11.2026). Дедуп — ПОСЛЕ сверки помеченных с чистыми: та сравнивает клетку с клеткой.
+        return RecordsPerSwim(clean).Concat(RecordsPerSwim(flagged))
             .OrderBy(b => b.Row.DayNumber ?? int.MaxValue)
             .ThenBy(b => b.Row.StyleName)
             .ThenBy(b => TrimDistance(b.Row.Distance).Length)
@@ -176,6 +174,22 @@ public static class CompetitionRecordsDetector
             .GroupBy(p => (p.Row.ResultId, p.Rec.Category))
             .Select(g => g.OrderBy(p => StepOrder(p.Rec.AgeKey)).First())
             .ToList();
+
+    /// <summary>
+    /// Записи New records (и превью импорта) у заплыва. Личный — <see cref="OnePerClass"/>: open и
+    /// возрастной — два рекорда (решение 28.10.2026). Эстафета — <see cref="SeniorPerRow"/>: одна
+    /// запись старшего класса (Влад, 29.11.2026, 16862: у смешанных эстафет 25 м ступени 12…18
+    /// равны открытому, и «Open record» + «Age 14 record» на одно время читались как два рекорда;
+    /// федеральный список даёт один — «שיא לאומי, אגודות»). Порядок — личные, затем эстафеты.
+    /// </summary>
+    public static List<(RecordCandidateRow Row, Record Rec)> RecordsPerSwim(
+        IEnumerable<(RecordCandidateRow Row, Record Rec)> pairs)
+    {
+        var list = pairs.ToList();
+        return OnePerClass(list.Where(p => !p.Row.IsRelay))
+            .Concat(SeniorPerRow(list.Where(p => p.Row.IsRelay)))
+            .ToList();
+    }
 
     /// <summary>
     /// Бейдж «рекорд побит здесь» для строк <c>/api/results</c>: ResultId → старший класс, где
