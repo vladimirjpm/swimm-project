@@ -279,6 +279,16 @@ export interface StartListSource {
   entry_count: number;
 }
 
+/** Возрастная категория клубного зачёта — значение `?ageBand=` у /api/club-summary. */
+export interface ClubAgeBand {
+  /** Ключ категории (`results-youth-team`); он же `age_band` строки результата. */
+  key: string;
+  /** Подпись кнопки: «≤10», «11–14», «Masters 25+». */
+  label: string;
+  min_age: number;
+  max_age: number | null;
+}
+
 export interface CompetitionOverview {
   summary: OverviewSummary;
   /** compID сайта федерации — адрес стартового протокола. null — соревнование завели
@@ -312,6 +322,10 @@ export interface CompetitionOverview {
    *  оценка по шкале правила, витрина ставит чип «Unofficial». true — если так у ВСЕХ
    *  соревнований выборки. */
   club_points_unofficial?: boolean;
+  /** Кнопки разбивки клубного зачёта по возрастным категориям (таб Clubs): категории с очками
+   *  в выборке, по лестнице. Пусто/нет — разбивки у соревнования нет (меньше двух категорий).
+   *  Считает сервер (AgeBandRule), тем же правилом, что `age_band` строки результата. */
+  club_age_bands?: ClubAgeBand[];
   top_clubs_men: OverviewClub[];
   top_clubs_women: OverviewClub[];
   /** Самые титулованные: при равном наборе медалей — все, а не первый попавшийся. */

@@ -6,6 +6,9 @@ import UI_ClubPointsUnofficialChip from '../../../components/mix/club-points-uno
 import UI_ClubNowHint from '../../../components/mix/club-now/club-now';
 import type { Result } from '../../../../utils/interfaces/results';
 import HelperResults from '../../../../utils/helpers/helper-results';
+import type { ClubAgeBand } from './types';
+import ClubAgeBandSwitch from './club-age-bands/club-age-band-switch';
+import { effectiveBand, inBand, readBandParam, withBandParam } from './club-age-bands/club-age-band-model';
 
 // Таб Clubs: клубный зачёт источника (/api/club-summary, фаза 3.4) + drill-down по клубу:
 // клик по строке → панель клуба справа (пловцы + разбор очков из загруженных результатов)
@@ -41,6 +44,10 @@ interface Props {
   /** Сужение разбора клуба (выбран день события): зачёт слева уже за день по sourceParams,
    *  а загруженные результаты — всего события, их фильтруем тем же днём. */
   rowFilter?(r: Result): boolean;
+  /** Кнопки возрастных категорий (`club_age_bands` overview выбранного дня/события). Меньше
+   *  двух — ряда нет. Выбор — в ?band=; зачёт слева берётся с ?ageBand=, разбор справа —
+   *  строки с тем же `age_band`. */
+  ageBands?: ClubAgeBand[];
 }
 
 function writeClubUrl(club: string | null) {
@@ -67,8 +74,21 @@ function eventOf(r: Result): string {
   return `${r.event_style_len ?? ''} ${r.event_style_name ?? ''}`.trim() || r.event || '—';
 }
 
-export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, unofficial = false, rowFilter }: Props) {
-  const clubs = useClubSummary(sourceParams, !!sourceParams);
+export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, unofficial = false, rowFilter, ageBands = [] }: Props) {
+  const [bandParam, setBandParam] = useState<string | null>(() => readBandParam(window.location.search));
+  // Категория, которой у этой выборки нет (другой день, ссылка с чужого соревнования), — это «All».
+  const band = effectiveBand(ageBands, bandParam);
+  const selectBand = (b: string | null) => {
+    setBandParam(b);
+    window.history.replaceState(null, '', withBandParam(window.location.href, b));
+  };
+  const bandLabel = band ? ageBands.find((b) => b.key === band)?.label : undefined;
+  // Зачёт категории считает сервер тем же движком (места и очки — общего зачёта).
+  const summaryParams = useMemo(
+    () => (sourceParams && band ? { ...sourceParams, ageBand: band } : sourceParams),
+    [sourceParams, band],
+  );
+  const clubs = useClubSummary(summaryParams, !!summaryParams);
   const selectedSource = useAppSelector((s) => s.dataSourceSelected);
   // Тоггл «Combine All Results»: он же управляет зачётом слева, поэтому разбор справа
   // обязан брать ту же пару «место + очки», иначе панели противоречат друг другу.
@@ -87,8 +107,9 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
   // может быть не весь протокол — отсюда сноска под разбором очков).
   const clubRows = useMemo<Result[]>(() => {
     if (!selectedClub) return [];
-    return (selectedSource?.results ?? []).filter((r: Result) => clubKeyOf(r) === selectedClub && (!rowFilter || rowFilter(r)));
-  }, [selectedClub, selectedSource, rowFilter]);
+    return (selectedSource?.results ?? []).filter((r: Result) =>
+      clubKeyOf(r) === selectedClub && (!rowFilter || rowFilter(r)) && inBand(r, band));
+  }, [selectedClub, selectedSource, rowFilter, band]);
 
   /** Место с учётом тоггла: объединённое место дисциплины либо протокольное. */
   const placeOf = (r: Result): number | null =>
@@ -157,11 +178,16 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
     // Две колонки 50/50: слева полный зачёт, справа панель выбранного клуба. Без выбора
     // зачёт занимает всю ширину. На узком экране колонки схлопываются в одну, и панель
     // клуба идёт ПЕРВОЙ (order-first) — это ответ на только что сделанный тап по строке.
-    <div className={`mt-4 grid gap-3 ${selectedClub ? 'lg:grid-cols-2 lg:items-start' : ''}`}>
+    <div className="mt-4">
+    <ClubAgeBandSwitch bands={ageBands} value={band} onChange={selectBand} />
+    <div className={`grid gap-3 ${selectedClub ? 'lg:grid-cols-2 lg:items-start' : ''}`}>
       {/* Полный зачёт */}
       <div className="min-w-0 overflow-x-auto rounded-[12px] p-4" style={cardStyle}>
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <span className="text-[14px] font-extrabold">Club standings</span>
+          <span className="text-[14px] font-extrabold">
+            Club standings
+            {bandLabel && <span style={{ color: 'var(--theme-mode-text-secondary)' }}> · {bandLabel}</span>}
+          </span>
           {unofficial && <UI_ClubPointsUnofficialChip />}
         </div>
         {clubs.length === 0 ? (
@@ -365,6 +391,7 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
           )}
         </div>
       )}
+    </div>
     </div>
   );
 }
