@@ -182,7 +182,7 @@ export interface TrainingsTabState {
   reloadNextTrainings: () => void;
   /**
    * Полные планы дорожек ближайших занятий (`nextSessions(group)`): ключ — id занятия
-   * `yyyy-MM-dd-HHmm` (CF5: план — у занятия). `null` — плана нет (404: участнику черновик тоже 404 —
+   * `yyyy-MM-dd-HHmm` (CF5: план — у занятия). `null` — плана нет (204: участнику черновик тоже «нет» —
    * это не ошибка); ключа нет —
    * ещё не пришёл. Нужны меткам (черновик / неразложенные / «тебя перенесли») и числу
    * неразложенных в бассейне тренера. Перечитываются по `reloadLanePlans()`. Секции планы НЕ грузят.
@@ -385,8 +385,8 @@ export function TrainingsTabProvider({
     planKeysKey.split(',').forEach((key) => {
       lanePlansApi.get(group.id, key).then((res) => {
         if (cancelled) return;
-        if (res.ok && res.data) setUpcomingPlans((prev) => ({ ...prev, [key]: res.data ?? null }));
-        else if (res.status === 404) setUpcomingPlans((prev) => ({ ...prev, [key]: null }));
+        // Плана нет — тоже ответ (`data: null`); ошибка — ключа нет, метки ждут.
+        if (res.ok) setUpcomingPlans((prev) => ({ ...prev, [key]: res.data ?? null }));
       });
     });
     return () => { cancelled = true; };
@@ -402,7 +402,7 @@ export function TrainingsTabProvider({
   });
 
   // Наверх — только посчитанное по пришедшим данным: пустые метки до ответа погасили бы таб группы.
-  // План ближайшего занятия «пришёл», когда ключ даты есть (404 — тоже ответ, `null`).
+  // План ближайшего занятия «пришёл», когда ключ даты есть («плана нет», 204 — тоже ответ, `null`).
   const marksReady = sessions.data != null && (nextKey == null || nextKey in upcomingPlans);
   useEffect(() => {
     if (marksReady) onMarksChange?.(marks);

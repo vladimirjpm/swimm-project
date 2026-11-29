@@ -114,6 +114,17 @@ PUT    /api/me/hub-groups/{id}/swimmer-levels/{swimmerId}  CanEdit → { levelId
 Планы дорожек читают и участники, поэтому один контроллер `HubGroupLanePlansController`
 под `/api/hub-groups/{id}/lane-plans`, **snake_case** и на вход, и на выход (как публичные
 ответы групп и тренировки) — сделано в L2. `{date}` — строго `yyyy-MM-dd`, иначе 400.
+(С CF5 адрес плана — ключ занятия `yyyy-MM-dd-HHmm`, голая дата — только чтение.)
+
+**«Плана нет» — 204, не 404 (29.11.2026).** `GET …/lane-plans/{key}` без плана (или участнику —
+черновик) отвечает `204 No Content`. Клиент спрашивает планы всех ближайших занятий
+(`trainings-context.tsx` — метки, `use-group-trainings-mark.ts` — метка таба группы, вид Lanes,
+workout), а тренер делает их позже, поэтому 404 шли сотнями в неделю и были самой частой «ошибкой»
+в Application Insights (/Admin/AppInsights), хотя ничего не сломано. `lanePlansApi.get` отдаёт это как
+`ok: true, data: null`; вызывающие различают «плана нет» (`ok` без данных) и ошибку (`!ok`). 404
+остаётся за группой, которой нет (и тестовой для не-тестового зрителя), 403 — не участнику. Ручки
+записи (`…/workout`, `…/place`, `…/publish-check`, `…/events`) по-прежнему отвечают 404 «у занятия
+плана нет»: их зовут по действию тренера, а не на каждый показ страницы. Тест — `LanePlanGetEndpointTests`.
 
 ```
 GET    /api/hub-groups/{id}/lane-plans                     участник → [{date, status, lane_count}] новые сверху, только published;
@@ -123,7 +134,8 @@ GET    /api/hub-groups/{id}/lane-plans/{date}              участник → 
                                                            unassigned[], not_today[], can_edit,
                                                            my_swimmers[{swimmer_id, kind: me|family}]}; swimmers[] =
                                                            {swimmer_id, name, name_en, birth_year, level_id (текущий), left_group}.
-                                                           not_today — только управляющему; черновик участнику — 404
+                                                           not_today — только управляющему. Плана нет (и черновик
+                                                           участнику) — 204 без тела; 404 — только группы нет
 PUT    /api/hub-groups/{id}/lane-plans/{date}              CanEdit → {lane_count, note, lanes[{lane_no, level_id, workout}],
                                                            swimmers[{swimmer_id, lane_no|null}]} — план целиком (новый — draft,
                                                            статус существующего не трогает); порядок в swimmers = порядок в
