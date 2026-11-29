@@ -326,7 +326,7 @@ namespace Swimm.Infrastructure.Migrations
                             DisplayOrder = 3,
                             Key = "results-junior-results",
                             MaxAge = 17,
-                            MinAge = 14,
+                            MinAge = 15,
                             Name = "Juniors",
                             NameHe = "נוער"
                         },
@@ -336,7 +336,7 @@ namespace Swimm.Infrastructure.Migrations
                             Badge = "A",
                             DisplayOrder = 4,
                             Key = "results-main",
-                            MinAge = 17,
+                            MinAge = 18,
                             Name = "Adults",
                             NameHe = "בוגרים"
                         },
@@ -346,6 +346,7 @@ namespace Swimm.Infrastructure.Migrations
                             Badge = "M",
                             DisplayOrder = 5,
                             Key = "results-masters",
+                            MinAge = 25,
                             Name = "Masters",
                             NameHe = "מסטרס"
                         });
