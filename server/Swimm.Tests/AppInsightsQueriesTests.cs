@@ -68,6 +68,65 @@ public class AppInsightsQueriesTests
     }
 
     [Fact]
+    public void Errors_show_original_path_instead_of_error_page()
+    {
+        var kql = AppInsightsQueries.Errors(AppInsightsRoles.WebRoleName, TimeSpan.FromDays(7));
+        Assert.Contains("ReExec = Name endswith ' /error'", kql);
+        Assert.Contains("coalesce(tostring(parse_url(Url).Path), '/')", kql);
+        Assert.Contains($"Path matches regex @\"{AppInsightsQueries.ProbePathRegex}\"", kql);
+        Assert.Contains($"'{AppInsightsQueries.OnceOperation}'", kql);
+        Assert.Contains("Count == 1", kql);
+        Assert.Contains("Probe = Src == 'scanner' or (ReExec and", kql);
+        Assert.Contains("Page = tostring(Properties['swimm.page'])", kql);
+        Assert.Contains("Pages=iff(isnull(TopPages), '', strcat_array(TopPages, ' · '))", kql);
+    }
+
+    [Fact]
+    public void Scanners_count_as_robots_and_stay_out_of_percentiles()
+    {
+        var kql = AppInsightsQueries.Totals(AppInsightsRoles.WebRoleName, TimeSpan.FromHours(24), 10);
+        Assert.Contains("Bots=countif(Src in ('bot', 'scanner'))", kql);
+        Assert.Contains("Src !in ('warmup', 'uptime', 'scanner')", kql);
+    }
+
+    // Шаблон сканера — синтаксис общий у RE2 (KQL) и .NET: здесь его проверяет .NET на образцах из прода 29.11.
+    [Theory]
+    [InlineData("/.git/config")]
+    [InlineData("/static../.git/config")]
+    [InlineData("/media../etc/passwd")]
+    [InlineData("/.env")]
+    [InlineData("/api/graphql")]
+    [InlineData("/graphiql")]
+    [InlineData("/actuator/loggers")]
+    [InlineData("/debug/pprof")]
+    [InlineData("/_debugbar")]
+    [InlineData("/api/v1/config/")]
+    [InlineData("/api/env")]
+    [InlineData("/wp-login.php")]
+    [InlineData("/Jenkinsfile")]
+    [InlineData("/Makefile")]
+    [InlineData("/id_rsa")]
+    [InlineData("/.vagrant/machines/default/virtualbox/private_key")]
+    [InlineData("/oauth/token")]
+    [InlineData("/Admin/Competitions")]
+    public void Probe_regex_catches_scanner_paths(string path) =>
+        Assert.Matches(AppInsightsQueries.ProbePathRegex, path);
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/swimmers/59404")]
+    [InlineData("/clubs/490")]
+    [InlineData("/competitions/1875")]
+    [InlineData("/setup-profile")]
+    [InlineData("/season-best")]
+    [InlineData("/my-favorites")]
+    [InlineData("/results_main.html")]
+    [InlineData("/.well-known/traffic-advice")]
+    [InlineData("/api/start-list/1495")]
+    public void Probe_regex_leaves_site_paths(string path) =>
+        Assert.DoesNotMatch(AppInsightsQueries.ProbePathRegex, path);
+
+    [Fact]
     public void Referrers_count_external_visits_without_our_checks()
     {
         var kql = AppInsightsQueries.Referrers(AppInsightsRoles.WebRoleName, TimeSpan.FromDays(7));

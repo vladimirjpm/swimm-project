@@ -184,7 +184,8 @@
             <td class="text-xs">${clip(e.operation, 'max-w-[26rem]')}</td>
             <td class="font-semibold ${e.serverError ? 'text-admin-danger' : 'text-admin-text-muted'}">${esc(String(e.code))}</td>
             <td class="text-right ${e.serverError ? 'text-admin-danger font-semibold' : 'text-admin-text-muted'}">${fmtN(e.count)}</td>
-            ${when(e.lastAt)}</tr>`);
+            ${when(e.lastAt)}
+            <td class="text-xs text-admin-text-muted">${e.pages ? clip(e.pages, 'max-w-[22rem]') : '—'}</td></tr>`);
 
         const bg = (d.background || []).map(b => `<tr>
             <td class="text-xs">${b.kind === 'exception' ? 'исключение' : 'лог'}</td>
@@ -205,8 +206,8 @@
                 ['Тип', 'Сообщение', 'Сколько', 'Последний раз', 'Операция'], exc) +
             section('slow', 'Самые медленные операции', 'по p95 у посетителей и роботов — без наших проверок и первых 10 мин после старта; жёлтым — выше 1000 мс',
                 ['Операция', 'Сколько', 'p50', 'p95', '5xx'], slow) +
-            section('errors', 'Ошибки по маршруту и коду', 'ответы 400+, серверные (5xx) первыми',
-                ['Операция', 'Код', 'Сколько', 'Последний раз'], errs) +
+            section('errors', 'Ошибки по маршруту и коду', 'ответы 400+, серверные (5xx) первыми; у несуществующих адресов — исходный путь, пробы сканеров и разовые адреса сведены в строки',
+                ['Операция', 'Код', 'Сколько', 'Последний раз', 'Со страницы'], errs) +
             section('background', 'Сбои фоновых служб', 'вне запроса: исключения и логи Error+',
                 ['Вид', 'Источник', 'Сообщение', 'Сколько', 'Последний раз'], bg) +
             section('referrers', 'Откуда пришли', 'заходы с чужих сайтов, частые сверху: только имя сайта; прямые заходы, закладки и WhatsApp (не сообщает источник) сюда не попадают',

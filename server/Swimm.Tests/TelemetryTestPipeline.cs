@@ -31,6 +31,9 @@ internal sealed class TelemetryTestPipeline : IAsyncDisposable
 
     public IReadOnlyList<SpanSnapshot> Spans => _exporter.Spans;
 
+    /// <summary>Заголовок теста: ответить этим кодом без тела (сервер перерисует через /error).</summary>
+    public const string StatusHeader = "X-Test-Status";
+
     /// <param name="builtInRedactionOff">
     /// true — выключить встроенную вычистку инструментария ПОСЛЕ наших настроек, как это делает
     /// <c>UseAzureMonitor()</c>, если ему не мешать. Проверяет, что наша вычистка держит одна.
@@ -56,7 +59,19 @@ internal sealed class TelemetryTestPipeline : IAsyncDisposable
             .AddProcessor(new SimpleActivityExportProcessor(exporter)));
 
         var app = builder.Build();
-        RequestDelegate ok = ctx => ctx.Response.WriteAsync("ok");
+        // Как на проде (Program.cs): ответ без тела с кодом ошибки перерисовывается через /error.
+        app.UseStatusCodePagesWithReExecute("/error", "?code={0}");
+        app.Map("/error", (RequestDelegate)(ctx => ctx.Response.WriteAsync("error page")));
+        // Заголовок StatusHeader — ответить этим кодом без тела (404 несуществующего адреса).
+        RequestDelegate ok = ctx =>
+        {
+            if (int.TryParse(ctx.Request.Headers[StatusHeader], out var status))
+            {
+                ctx.Response.StatusCode = status;
+                return Task.CompletedTask;
+            }
+            return ctx.Response.WriteAsync("ok");
+        };
         app.Map("/{**path}", ok);
 
         await app.StartAsync();
@@ -72,7 +87,8 @@ internal sealed class TelemetryTestPipeline : IAsyncDisposable
         foreach (var (name, value) in headers ?? new Dictionary<string, string>())
             request.Headers.TryAddWithoutValidation(name, value);
         using var response = await client.SendAsync(request);
-        response.EnsureSuccessStatusCode();
+        // Код ошибки, заказанный заголовком StatusHeader, — ожидаемый; иначе ответ обязан быть успешным.
+        if (!request.Headers.Contains(StatusHeader)) response.EnsureSuccessStatusCode();
 
         // Отфильтрованный запрос спана не даёт вовсе — ждём недолго и не падаем.
         for (var i = 0; i < 20 && _exporter.Spans.Count == before; i++)

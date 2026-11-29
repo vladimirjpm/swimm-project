@@ -625,6 +625,13 @@ app.MapGet("/sitemap.xml", async (ISeoRepository seo, IConfiguration config, Htt
         "application/xml; charset=utf-8");
 }).AllowAnonymous();
 
+// Предзагрузка Chrome из выдачи Google (Hosting/TrafficAdvice.cs): разрешаем. Ответ браузеру — на сутки.
+app.MapGet(TrafficAdvice.Path, (HttpContext ctx) =>
+{
+    ctx.Response.Headers.CacheControl = "public, max-age=86400";
+    return Results.Text(TrafficAdvice.Body, TrafficAdvice.ContentType);
+}).AllowAnonymous();
+
 app.MapGet("/api/db-status",
     (DbStatusService s) => Results.Ok(new { available = s.IsAvailable }))
     .AllowAnonymous();

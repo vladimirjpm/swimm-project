@@ -33,7 +33,8 @@ internal static class AppInsightsRowMapper
 
     public static IReadOnlyList<AppInsightsErrorRow> Errors(AppInsightsRows rows) =>
         rows.Rows.Select(r => new AppInsightsErrorRow(
-            Text(r, "Operation"), (int)Long(r, "Code"), Long(r, "Count"), Date(r, "LastAt") ?? default, Bool(r, "ServerError"))).ToList();
+            Text(r, "Operation"), (int)Long(r, "Code"), Long(r, "Count"), Date(r, "LastAt") ?? default, Bool(r, "ServerError"),
+            Text(r, "Pages"))).ToList();
 
     public static IReadOnlyList<AppInsightsBackgroundRow> Background(AppInsightsRows rows) =>
         rows.Rows.Select(r => new AppInsightsBackgroundRow(

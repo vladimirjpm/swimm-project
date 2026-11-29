@@ -38,6 +38,28 @@ internal static partial class RequestReferrer
         return host;
     }
 
+    /// <summary>
+    /// С какой страницы своего сайта пришёл запрос API — тег <see cref="PageTag"/> (решение Влада 29.11.2026:
+    /// у ошибки API видно, какая страница её вызвала). Только путь (<c>/groups/17</c>), без строки запроса и
+    /// якоря: в них бывают параметры фильтров и токены.
+    /// </summary>
+    internal const string PageTag = "swimm.page";
+
+    /// <summary>Длиннее пути не пишем: это мусор или чужая подделка заголовка.</summary>
+    private const int MaxPathLength = 200;
+
+    /// <returns>Путь страницы своего сайта или null — заголовка нет, он чужой или кривой.</returns>
+    internal static string? SameSitePage(string? referer, string? requestHost)
+    {
+        if (string.IsNullOrWhiteSpace(referer) || string.IsNullOrEmpty(requestHost)) return null;
+        if (!Uri.TryCreate(referer.Trim(), UriKind.Absolute, out var uri)) return null;
+        if (uri.Scheme is not ("http" or "https")) return null;
+        if (StripWww(uri.Host.ToLowerInvariant()) != StripWww(requestHost.ToLowerInvariant())) return null;
+
+        var path = uri.AbsolutePath;
+        return path.Length is 0 or > MaxPathLength ? null : path;
+    }
+
     private static string StripWww(string host) => host.StartsWith("www.", StringComparison.Ordinal) ? host[4..] : host;
 
     // Буквы, цифры, точка, дефис (и подчёркивание — бывает в именах пакетов Android). IP-адреса тоже проходят.

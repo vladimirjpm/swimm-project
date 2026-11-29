@@ -1,4 +1,5 @@
 using System.Globalization;
+using Swimm.Application.Constants;
 using Swimm.Application.Dtos;
 using Swimm.Application.Mapping;
 
@@ -56,8 +57,17 @@ internal static class AppInsightsQueries
     /// </summary>
     internal const string ReferrerTag = "swimm.referrer";
 
-    /// <summary>Фильтр «внешний тёплый трафик» для перцентилей и медленных операций (нужны колонки Src, Cold).</summary>
-    internal const string ExternalWarm = "Src !in ('warmup', 'uptime') and not(Cold)";
+    /// <summary>
+    /// С какой страницы своего сайта пришёл запрос API (<c>RequestReferrer.SameSitePage</c>): только путь.
+    /// Строки до 29.11.2026 метки не имеют.
+    /// </summary>
+    internal const string PageTag = "swimm.page";
+
+    /// <summary>
+    /// Фильтр «внешний тёплый трафик» для перцентилей и медленных операций (нужны колонки Src, Cold). Без
+    /// сканеров (<c>scanner</c>, с 29.11.2026): их быстрые 404 занижали бы p50 посетителей.
+    /// </summary>
+    internal const string ExternalWarm = "Src !in ('warmup', 'uptime', 'scanner') and not(Cold)";
 
     /// <summary>Окно запроса для API (timespan): самый длинный период — 7 дней «последней телеметрии» с запасом.</summary>
     public static readonly TimeSpan QueryWindow = TimeSpan.FromDays(8);
@@ -92,7 +102,7 @@ internal static class AppInsightsQueries
           | extend Src=tostring(Properties['{{SourceTag}}']), Cold=tostring(Properties['{{ColdTag}}']) == 'true';
         let ext = req | where {{ExternalWarm}};
         let r = req | summarize Requests=count(), Errors5xx=countif(toint(ResultCode) >= 500),
-            Visitors=countif(Src == 'visitor' or isempty(Src)), Bots=countif(Src == 'bot'),
+            Visitors=countif(Src == 'visitor' or isempty(Src)), Bots=countif(Src in ('bot', 'scanner')),
             Internal=countif(Src in ('warmup', 'uptime')), Cold=countif(Cold), Starts=dcount(AppRoleInstance) | extend k=1;
         let pc = ext | summarize P50Ms=percentile(DurationMs, 50), P95Ms=percentile(DurationMs, 95) | extend k=1;
         let so = ext | extend Op=replace_regex(Name, @'/\d+', '/{id}') | summarize p95=percentile(DurationMs, 95) by Op | summarize SlowOperations=countif(p95 > slowMs) | extend k=1;
@@ -140,16 +150,49 @@ internal static class AppInsightsQueries
         | project Operation=Op, Count, P50Ms, P95Ms, Errors5xx
         """;
 
-    /// <summary>Ответы с кодом 400+ по маршруту и коду; 5xx первыми.</summary>
+    /// <summary>
+    /// Подпись строки, в которую сведены пробы сканеров (<see cref="ProbePathRegex"/>); к ней дописывается
+    /// число разных адресов.
+    /// </summary>
+    internal const string ProbeOperation = "сканеры: пробы чужих уязвимостей";
+
+    /// <summary>
+    /// Подпись строки для несуществующих адресов, на которые за период пришли ровно один раз (одиночные
+    /// догадки сканеров, опечатки). Адрес, куда пришли хотя бы дважды, остаётся своей строкой.
+    /// </summary>
+    internal const string OnceOperation = "прочие несуществующие адреса, по одному разу";
+
+    /// <summary>Шаблон адресов сканеров — общий с сайтом: <see cref="ScannerProbes.PathRegex"/>.</summary>
+    internal const string ProbePathRegex = ScannerProbes.PathRegex;
+
+    /// <summary>
+    /// Ответы с кодом 400+ по маршруту и коду; 5xx первыми. Запрос, не совпавший ни с одним маршрутом,
+    /// сайт перерисовывает через <c>/error</c> (UseStatusCodePagesWithReExecute и UseExceptionHandler,
+    /// Program.cs), и имя у него — <c>GET /error</c>; для таких берём ИСХОДНЫЙ путь из <c>Url</c>
+    /// (решение Влада 29.11.2026: под «/error» битая ссылка тонула среди сканеров). Пробы сканеров
+    /// сведены в одну строку <see cref="ProbeOperation"/>, одиночные несуществующие адреса — в
+    /// <see cref="OnceOperation"/>; у обеих дописано число адресов. Страницы SPA (<c>/swimmers/{id}</c>)
+    /// сервер отдаёт всегда, поэтому сюда попадают только адреса вне сайта и старые ссылки.
+    /// <c>Pages</c> — до трёх страниц сайта, с которых шли эти запросы API (<see cref="PageTag"/>, с 29.11.2026).
+    /// </summary>
     public static string Errors(string roleName, TimeSpan range) => $$"""
         let role = '{{Role(roleName)}}';
         let span = {{Span(range)}};
         AppRequests | where TimeGenerated > ago(span) and AppRoleName == role and toint(ResultCode) >= 400
-        | extend Op = replace_regex(Name, @'/\d+', '/{id}'), Code = toint(ResultCode)
-        | summarize Count=count(), LastAt=max(TimeGenerated) by Op, Code
+        | extend Code = toint(ResultCode), Path = coalesce(tostring(parse_url(Url).Path), '/'), ReExec = Name endswith ' /error',
+            Src = tostring(Properties['{{SourceTag}}']), Page = tostring(Properties['{{PageTag}}'])
+        | extend Probe = Src == 'scanner' or (ReExec and Path matches regex @"{{ProbePathRegex}}")
+        | extend Op = case(Probe, '{{ProbeOperation}}',
+            ReExec, strcat(tostring(split(Name, ' ')[0]), ' ', replace_regex(Path, @'/\d+', '/{id}')),
+            replace_regex(Name, @'/\d+', '/{id}'))
+        | summarize Count=count(), LastAt=max(TimeGenerated), Paths=dcount(Path), TopPages=make_set_if(Page, isnotempty(Page), 3)
+            by Op, Code, ReExec, Probe
+        | extend Op = iff(ReExec and not(Probe) and Count == 1, '{{OnceOperation}}', Op)
+        | summarize Count=sum(Count), LastAt=max(LastAt), Paths=sum(Paths), TopPages=take_anyif(TopPages, array_length(TopPages) > 0) by Op, Code
         | extend ServerError = Code >= 500
         | order by ServerError desc, Count desc | take {{TopErrors}}
-        | project Operation=Op, Code, Count, LastAt, ServerError
+        | project Operation=iff(Op in ('{{ProbeOperation}}', '{{OnceOperation}}'), strcat(Op, ' · адресов: ', Paths), Op), Code, Count, LastAt, ServerError,
+            Pages=iff(isnull(TopPages), '', strcat_array(TopPages, ' · '))
         """;
 
     /// <summary>
