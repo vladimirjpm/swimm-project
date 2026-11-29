@@ -170,6 +170,23 @@
       "autoPort": true
     },
     {
+      "name": "swimm-api-5087-admin-persona",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": [
+        "run",
+        "--project",
+        "server/Swimm.API",
+        "--no-build",
+        "--",
+        "--urls",
+        "http://localhost:5087",
+        "--DevAdminBypass",
+        "true"
+      ],
+      "port": 5087,
+      "autoPort": false
+    },
+    {
       "name": "swimm-api-5084-admin",
       "runtimeExecutable": "dotnet",
       "runtimeArgs": [
