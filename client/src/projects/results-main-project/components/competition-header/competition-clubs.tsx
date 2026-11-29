@@ -6,7 +6,9 @@ import UI_ClubPointsUnofficialChip from '../../../components/mix/club-points-uno
 import UI_ClubNowHint from '../../../components/mix/club-now/club-now';
 import type { Result } from '../../../../utils/interfaces/results';
 import HelperResults from '../../../../utils/helpers/helper-results';
-import type { ClubAgeBand } from './types';
+import type { ClubAgeBand, ClubPointsRule, CompetitionMismatchNote } from './types';
+import UI_ClubPointsScale from '../../../components/mix/club-points-scale/club-points-scale';
+import UI_ThemeSegment from '../../../components/mix/theme-segment/theme-segment';
 import ClubAgeBandSwitch from './club-age-bands/club-age-band-switch';
 import { effectiveBand, inBand, readBandParam, withBandParam } from './club-age-bands/club-age-band-model';
 
@@ -48,6 +50,11 @@ interface Props {
    *  двух — ряда нет. Выбор — в ?band=; зачёт слева берётся с ?ageBand=, разбор справа —
    *  строки с тем же `age_band`. */
   ageBands?: ClubAgeBand[];
+  /** Шкала очков (`club_points_rules` overview дня/события) — кнопка «Points system» с
+   *  подписью у заголовка зачёта, тот же компонент, что на Top clubs. */
+  pointsRules?: ClubPointsRule[];
+  /** Объяснение расхождения с официальным зачётом — едет в попап шкалы. */
+  mismatchNote?: CompetitionMismatchNote | null;
 }
 
 function writeClubUrl(club: string | null) {
@@ -74,7 +81,7 @@ function eventOf(r: Result): string {
   return `${r.event_style_len ?? ''} ${r.event_style_name ?? ''}`.trim() || r.event || '—';
 }
 
-export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, unofficial = false, rowFilter, ageBands = [] }: Props) {
+export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, unofficial = false, rowFilter, ageBands = [], pointsRules, mismatchNote = null }: Props) {
   const [bandParam, setBandParam] = useState<string | null>(() => readBandParam(window.location.search));
   // Категория, которой у этой выборки нет (другой день, ссылка с чужого соревнования), — это «All».
   const band = effectiveBand(ageBands, bandParam);
@@ -159,7 +166,10 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
         isRelay: !!r.is_relay,
       }))
       .filter((r) => r.points > 0)
-      .sort((a, b) => b.points - a.points || (a.place ?? 999) - (b.place ?? 999));
+      // Сначала все эстафеты, потом личные (Влад, 29.11.2026: «так удобнее»); внутри группы —
+      // по очкам, при равных — по месту.
+      .sort((a, b) => Number(b.isRelay) - Number(a.isRelay)
+        || b.points - a.points || (a.place ?? 999) - (b.place ?? 999));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clubRows, isCombined]);
 
@@ -189,6 +199,7 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
             {bandLabel && <span style={{ color: 'var(--theme-mode-text-secondary)' }}> · {bandLabel}</span>}
           </span>
           {unofficial && <UI_ClubPointsUnofficialChip />}
+          <UI_ClubPointsScale rules={pointsRules} mismatchNote={mismatchNote} unofficial={unofficial} />
         </div>
         {clubs.length === 0 ? (
           <div className="py-6 text-center text-[12.5px] font-semibold" style={{ color: 'var(--theme-mode-text-muted)' }}>
@@ -280,22 +291,14 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
             </span>
           </div>
 
-          {/* Табы панели: кто плыл / из чего сложился рейтинг */}
-          <div className="mb-2 flex gap-1.5">
-            {([['swimmers', 'Swimmers'], ['points', 'Points']] as const).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setPanelTab(id)}
-                className="cursor-pointer rounded-full px-2.5 py-[3px] text-[11.5px] font-extrabold"
-                style={panelTab === id
-                  ? { background: 'var(--theme-primary)', color: 'var(--theme-mode-accent-text)' }
-                  : { background: 'transparent', color: 'var(--theme-mode-text-muted)', border: '1px solid var(--theme-mode-border)' }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          {/* Табы панели: кто плыл / из чего сложился рейтинг — сегмент-контролом. */}
+          <UI_ThemeSegment<'swimmers' | 'points'>
+            className="mb-2"
+            ariaLabel="Club details"
+            value={panelTab}
+            onChange={setPanelTab}
+            options={[{ key: 'swimmers', label: 'Swimmers' }, { key: 'points', label: 'Points' }]}
+          />
 
           {clubRows.length === 0 ? (
             <div className="py-3 text-[12.5px] font-semibold" style={{ color: 'var(--theme-mode-text-muted)' }}>
