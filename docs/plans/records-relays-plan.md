@@ -14,9 +14,11 @@
 - **Источники:** «mix» парсеров → «mixed» в одном месте, `WorldAquaticsSource.RecordGender`
   (WR, NR стран, isrorg-age). `wa-junior` запрашивает `gender=X`, полоса смешанных `14-18`
   (`MixedBand`). Мастерс-эстафеты не берём.
-- **Метки рекордов у эстафет:** `CompetitionRecordsDetector.RelayCandidateKeys` (сервер) и
-  `HelperResults.relayRecordStepAge` (клиент) — одно правило: пол известен, ступень по САМОМУ
-  СТАРШЕМУ, старшему >18 или состав неизвестен → open.
+- **Метки рекордов у эстафет:** `CompetitionRecordsDetector.RelayCandidateKeys` — одно правило
+  на сервере (клиентское зеркало `HelperResults.relayRecordStepAge` снято 29.11.2026: бейдж
+  строки приезжает в `/api/results` полем `record`): пол известен; состав известен (старшему a)
+  → кандидат на open и на КАЖДУЮ ступень a…18 (Р130, сверка 16862); старшему >18 или состав
+  неизвестен → open.
 - **Витрина:** кнопка «Mixed» (`rk-discipline-picker`), правило «mixed только у эстафеты» —
   выводом в `records-project.tsx`; `genderLabel` — `utils/helpers/helper-gender.ts`;
   рекорды команды на странице пловца — `SwimmerPageRepository.GetRecordsHeldAsync` (целая часть держателя).
