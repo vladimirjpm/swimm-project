@@ -18,9 +18,22 @@ public class AppInsightsOverviewBuilderTests
         long requests = 100, long errors = 0, double? p50 = 40, double? p95 = 300, long slow = 0,
         long dbCalls = 500, double? dbP95 = 30, long dbFailed = 0, long exceptions = 0, long background = 0,
         long admin = 0, DateTime? last = null, double ingestedMb = 10, bool noLast = false,
-        long visitors = 70, long bots = 25, long internalReqs = 5, long cold = 0, long starts = 1) =>
+        long visitors = 70, long bots = 25, long internalReqs = 5, long cold = 0, long starts = 1,
+        long probeHits = 0, string probeHitPaths = "") =>
         new(requests, errors, p50, p95, slow, dbCalls, dbP95, dbFailed, exceptions, background, admin,
-            noLast ? null : last ?? Now.AddMinutes(-2), ingestedMb, visitors, bots, internalReqs, cold, starts);
+            noLast ? null : last ?? Now.AddMinutes(-2), ingestedMb, visitors, bots, internalReqs, cold, starts,
+            probeHits, probeHitPaths);
+
+    [Fact]
+    public void Scanner_got_2xx_is_red_with_paths()
+    {
+        var (tone, reasons) = AppInsightsOverviewBuilder.Health(
+            Totals(probeHits: 2, probeHitPaths: "/.env · /.git/config"), true, true, CapMb, Now);
+        Assert.Equal("danger", tone);
+        Assert.Equal("сканер получил ответ 2xx: 2 — /.env · /.git/config; проверить, что отдано", reasons[0]);
+        Assert.Equal("danger", AppInsightsOverviewBuilder.Summary(new AppInsightsConnection("ok", "", "", null),
+            Totals(probeHits: 1, probeHitPaths: "/.env"), CapMb, Now).Tone);
+    }
 
     private static readonly AppInsightsProcessInfo Process = new(false, "swimhub-dev");
 

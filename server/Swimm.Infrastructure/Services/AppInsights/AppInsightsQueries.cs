@@ -101,6 +101,10 @@ internal static class AppInsightsQueries
         let req = AppRequests | where TimeGenerated > ago(span) and AppRoleName == role
           | extend Src=tostring(Properties['{{SourceTag}}']), Cold=tostring(Properties['{{ColdTag}}']) == 'true';
         let ext = req | where {{ExternalWarm}};
+        let ph = req | where role == '{{AppInsightsRoles.WebRoleName}}' and toint(ResultCode) between (200 .. 299) and Src !in ('warmup', 'uptime')
+          | extend Path = coalesce(tostring(parse_url(Url).Path), '/')
+          | where {{ProbeHitFilter}}
+          | summarize ProbeHits=count(), ProbeHitPaths=strcat_array(make_set(substring(Path, 0, 80), 5), ' · ') | extend k=1;
         let r = req | summarize Requests=count(), Errors5xx=countif(toint(ResultCode) >= 500),
             Visitors=countif(Src == 'visitor' or isempty(Src)), Bots=countif(Src in ('bot', 'scanner')),
             Internal=countif(Src in ('warmup', 'uptime')), Cold=countif(Cold), Starts=dcount(AppRoleInstance) | extend k=1;
@@ -114,8 +118,8 @@ internal static class AppInsightsQueries
         let resetAt = iff(now() >= startofday(now()) + capResetHour, startofday(now()) + capResetHour, startofday(now()) + capResetHour - 1d);
         let u = Usage | where TimeGenerated >= resetAt and IsBillable == true | summarize IngestedTodayMb=sum(Quantity) | extend k=1;
         r | join kind=inner pc on k | join kind=inner so on k | join kind=inner d on k | join kind=inner e on k | join kind=inner bg on k
-          | join kind=inner adm on k | join kind=inner l on k | join kind=inner u on k
-        | project Requests, Errors5xx, P50Ms, P95Ms, SlowOperations, DbCalls, DbP95Ms, DbFailed, Exceptions, BackgroundFailures, AdminFailures, LastTelemetryAt, IngestedTodayMb, Visitors, Bots, Internal, Cold, Starts
+          | join kind=inner adm on k | join kind=inner l on k | join kind=inner u on k | join kind=inner ph on k
+        | project Requests, Errors5xx, P50Ms, P95Ms, SlowOperations, DbCalls, DbP95Ms, DbFailed, Exceptions, BackgroundFailures, AdminFailures, LastTelemetryAt, IngestedTodayMb, Visitors, Bots, Internal, Cold, Starts, ProbeHits, ProbeHitPaths
         """;
 
     /// <summary>
@@ -151,10 +155,27 @@ internal static class AppInsightsQueries
         """;
 
     /// <summary>
-    /// Подпись строки, в которую сведены пробы сканеров (<see cref="ProbePathRegex"/>); к ней дописывается
-    /// число разных адресов.
+    /// Начало подписи строк, в которые сведены пробы сканеров (<see cref="ProbePathRegex"/>): дальше — цель
+    /// (<see cref="ScannerProbes.Purposes"/>), число разных адресов и до трёх примеров.
     /// </summary>
-    internal const string ProbeOperation = "сканеры: пробы чужих уязвимостей";
+    internal const string ProbePrefix = "сканеры: ";
+
+    /// <summary>
+    /// Цель пробы в KQL: <c>case()</c> по <see cref="ScannerProbes.Purposes"/> в их порядке (первая
+    /// совпавшая), иначе <see cref="ScannerProbes.OtherPurpose"/>. Нужна колонка <c>Path</c>.
+    /// </summary>
+    internal static string PurposeCase() =>
+        "case(" + string.Concat(ScannerProbes.Purposes.Select(p => $"Path matches regex @\"{p.Regex}\", '{p.Label}', "))
+        + $"'{ScannerProbes.OtherPurpose}')";
+
+    /// <summary>
+    /// Тревога «проба сканера получила 2xx» (решение Влада 29.11.2026): путь сканера, но запрос НЕ попал в
+    /// маршрут контроллера — у тех имя шаблоном без «/» (<c>GET api/me/hub-groups/{id:int}/admins</c>,
+    /// <c>/admins</c> совпадает с <c>/admin</c>), это наш код с проверкой прав. Остаются отданные файлы и
+    /// страницы — то, что могло утечь. <c>/healthz</c>, <c>/readyz</c> — наши проверки. Нужна колонка <c>Path</c>.
+    /// </summary>
+    internal const string ProbeHitFilter =
+        "Path matches regex @\"" + ScannerProbes.PathRegex + "\" and not(Name matches regex @'^[A-Z]+ [^/]') and Path !in~ ('/healthz', '/readyz')";
 
     /// <summary>
     /// Подпись строки для несуществующих адресов, на которые за период пришли ровно один раз (одиночные
@@ -170,8 +191,9 @@ internal static class AppInsightsQueries
     /// сайт перерисовывает через <c>/error</c> (UseStatusCodePagesWithReExecute и UseExceptionHandler,
     /// Program.cs), и имя у него — <c>GET /error</c>; для таких берём ИСХОДНЫЙ путь из <c>Url</c>
     /// (решение Влада 29.11.2026: под «/error» битая ссылка тонула среди сканеров). Пробы сканеров
-    /// сведены в одну строку <see cref="ProbeOperation"/>, одиночные несуществующие адреса — в
-    /// <see cref="OnceOperation"/>; у обеих дописано число адресов. Страницы SPA (<c>/swimmers/{id}</c>)
+    /// сведены в строки по цели (<see cref="ProbePrefix"/> + <see cref="PurposeCase"/>, с примерами адресов) и
+    /// идут ПОСЛЕ настоящих ошибок, сверх лимита строк — их не вытесняют; одиночные несуществующие адреса — в
+    /// <see cref="OnceOperation"/>; у тех и других дописано число адресов. Страницы SPA (<c>/swimmers/{id}</c>)
     /// сервер отдаёт всегда, поэтому сюда попадают только адреса вне сайта и старые ссылки.
     /// <c>Pages</c> — до трёх страниц сайта, с которых шли эти запросы API (<see cref="PageTag"/>, с 29.11.2026).
     /// </summary>
@@ -182,16 +204,20 @@ internal static class AppInsightsQueries
         | extend Code = toint(ResultCode), Path = coalesce(tostring(parse_url(Url).Path), '/'), ReExec = Name endswith ' /error',
             Src = tostring(Properties['{{SourceTag}}']), Page = tostring(Properties['{{PageTag}}'])
         | extend Probe = Src == 'scanner' or (ReExec and Path matches regex @"{{ProbePathRegex}}")
-        | extend Op = case(Probe, '{{ProbeOperation}}',
+        | extend Op = case(Probe, strcat('{{ProbePrefix}}', {{PurposeCase()}}),
             ReExec, strcat(tostring(split(Name, ' ')[0]), ' ', replace_regex(Path, @'/\d+', '/{id}')),
             replace_regex(Name, @'/\d+', '/{id}'))
-        | summarize Count=count(), LastAt=max(TimeGenerated), Paths=dcount(Path), TopPages=make_set_if(Page, isnotempty(Page), 3)
-            by Op, Code, ReExec, Probe
+        | summarize Count=count(), LastAt=max(TimeGenerated), Paths=dcount(Path), TopPages=make_set_if(Page, isnotempty(Page), 3),
+            Samples=make_set_if(substring(Path, 0, 60), Probe, 3) by Op, Code, ReExec, Probe
         | extend Op = iff(ReExec and not(Probe) and Count == 1, '{{OnceOperation}}', Op)
-        | summarize Count=sum(Count), LastAt=max(LastAt), Paths=sum(Paths), TopPages=take_anyif(TopPages, array_length(TopPages) > 0) by Op, Code
+        | summarize Count=sum(Count), LastAt=max(LastAt), Paths=sum(Paths), TopPages=take_anyif(TopPages, array_length(TopPages) > 0),
+            Samples=take_anyif(Samples, array_length(Samples) > 0) by Op, Code, Probe
         | extend ServerError = Code >= 500
-        | order by ServerError desc, Count desc | take {{TopErrors}}
-        | project Operation=iff(Op in ('{{ProbeOperation}}', '{{OnceOperation}}'), strcat(Op, ' · адресов: ', Paths), Op), Code, Count, LastAt, ServerError,
+        | order by ServerError desc, Probe asc, Count desc | extend Rank = row_number() | where Probe or Rank <= {{TopErrors}}
+        | project Operation=case(
+                Probe, strcat(Op, ' · адресов: ', Paths, iff(array_length(Samples) > 0, strcat(' · напр. ', strcat_array(Samples, ', ')), '')),
+                Op == '{{OnceOperation}}', strcat(Op, ' · адресов: ', Paths),
+                Op), Code, Count, LastAt, ServerError,
             Pages=iff(isnull(TopPages), '', strcat_array(TopPages, ' · '))
         """;
 

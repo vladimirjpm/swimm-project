@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Moq;
 using Swimm.API.Controllers;
 using Swimm.Application.Abstractions;
+using Swimm.Application.Constants;
 using Swimm.Application.Dtos;
 using Swimm.Infrastructure.Services.AppInsights;
 using Xunit;
@@ -74,6 +75,11 @@ public class AppInsightsQueriesTests
         Assert.Contains("ReExec = Name endswith ' /error'", kql);
         Assert.Contains("coalesce(tostring(parse_url(Url).Path), '/')", kql);
         Assert.Contains($"Path matches regex @\"{AppInsightsQueries.ProbePathRegex}\"", kql);
+        Assert.Contains($"strcat('{AppInsightsQueries.ProbePrefix}', {AppInsightsQueries.PurposeCase()})", kql);
+        // Пробы — после настоящих ошибок и сверх лимита строк: не вытесняют их.
+        Assert.Contains("order by ServerError desc, Probe asc, Count desc", kql);
+        Assert.Contains($"where Probe or Rank <= {AppInsightsQueries.TopErrors}", kql);
+        Assert.Contains("' · напр. '", kql);
         Assert.Contains($"'{AppInsightsQueries.OnceOperation}'", kql);
         Assert.Contains("Count == 1", kql);
         Assert.Contains("Probe = Src == 'scanner' or (ReExec and", kql);
@@ -88,6 +94,62 @@ public class AppInsightsQueriesTests
         Assert.Contains("Bots=countif(Src in ('bot', 'scanner'))", kql);
         Assert.Contains("Src !in ('warmup', 'uptime', 'scanner')", kql);
     }
+
+    [Fact]
+    public void Probe_hit_alarm_is_2xx_outside_controller_routes_on_site_only()
+    {
+        var kql = AppInsightsQueries.Totals(AppInsightsRoles.WebRoleName, TimeSpan.FromHours(24), 10);
+        Assert.Contains($"where role == '{AppInsightsRoles.WebRoleName}' and toint(ResultCode) between (200 .. 299)", kql);
+        Assert.Contains(AppInsightsQueries.ProbeHitFilter, kql);
+        Assert.Contains("join kind=inner ph on k", kql);
+        Assert.Contains("ProbeHits, ProbeHitPaths", kql);
+    }
+
+    // Имя запроса, попавшего в маршрут контроллера, — шаблон без «/» (живые данные 29.11.2026): его тревога не трогает.
+    [Theory]
+    [InlineData("GET api/me/hub-groups/{id:int}/admins", true)]
+    [InlineData("GET auth/login/google", true)]
+    [InlineData("GET /.env", false)]
+    [InlineData("GET /static../etc/passwd", false)]
+    [InlineData("GET /swimmers/8318", false)]
+    public void Route_matched_names_are_told_apart(string name, bool routeMatched) =>
+        Assert.Equal(routeMatched, System.Text.RegularExpressions.Regex.IsMatch(name, "^[A-Z]+ [^/]"));
+
+    [Fact]
+    public void Purpose_case_follows_purposes_order_and_ends_with_other()
+    {
+        var kql = AppInsightsQueries.PurposeCase();
+        Assert.StartsWith($"case(Path matches regex @\"{ScannerProbes.Purposes[0].Regex}\", '{ScannerProbes.Purposes[0].Label}', ", kql);
+        Assert.EndsWith($"'{ScannerProbes.OtherPurpose}')", kql);
+        // Подставляются в KQL как '…' и @"…" — кавычек внутри быть не должно.
+        Assert.All(ScannerProbes.Purposes, p =>
+        {
+            Assert.DoesNotContain("'", p.Label);
+            Assert.DoesNotContain("\"", p.Regex);
+        });
+    }
+
+    [Theory]
+    [InlineData("/static../.git/config", "выход из папки сайта")]
+    [InlineData("/media../etc/passwd", "выход из папки сайта")]
+    [InlineData("/.git/config", "ищут ключи, пароли и исходники")]
+    [InlineData("/api/.env.production", "ищут ключи, пароли и исходники")]
+    [InlineData("/.aws/credentials", "ищут ключи, пароли и исходники")]
+    [InlineData("/id_rsa", "ищут ключи, пароли и исходники")]
+    [InlineData("/Jenkinsfile", "ищут ключи, пароли и исходники")]
+    [InlineData("/wp-login.php", "чужие движки: WordPress, PHP")]
+    [InlineData("/phpmyadmin/", "чужие движки: WordPress, PHP")]
+    [InlineData("/actuator/loggers", "служебные панели и API")]
+    [InlineData("/api/graphql", "служебные панели и API")]
+    [InlineData("/Admin/Competitions", "служебные панели и API")]
+    [InlineData("/_status", "служебные панели и API")]
+    [InlineData("/phpinfo", "чужие движки: WordPress, PHP")]
+    [InlineData("/Capfile", "ищут ключи, пароли и исходники")]
+    [InlineData("/.cache/huggingface/token", "ищут ключи, пароли и исходники")]
+    [InlineData("/v2/_catalog", "служебные панели и API")]
+    [InlineData("/umbraco/mini-profiler-resources/results", "чужие движки: WordPress, PHP")]
+    public void Probe_purpose_by_path(string path, string purpose) =>
+        Assert.Equal(purpose, ScannerProbes.PurposeOf(path));
 
     // Шаблон сканера — синтаксис общий у RE2 (KQL) и .NET: здесь его проверяет .NET на образцах из прода 29.11.
     [Theory]
@@ -109,6 +171,16 @@ public class AppInsightsQueriesTests
     [InlineData("/.vagrant/machines/default/virtualbox/private_key")]
     [InlineData("/oauth/token")]
     [InlineData("/Admin/Competitions")]
+    [InlineData("/_status")]
+    [InlineData("/_info")]
+    [InlineData("/phpinfo")]
+    [InlineData("/Capfile")]
+    [InlineData("/direnv")]
+    [InlineData("/.config/huggingface/token")]
+    [InlineData("/storage/sessions/")]
+    [InlineData("/v2/_catalog")]
+    [InlineData("/_version")]
+    [InlineData("/umbraco/mini-profiler-resources/results")]
     public void Probe_regex_catches_scanner_paths(string path) =>
         Assert.Matches(AppInsightsQueries.ProbePathRegex, path);
 
@@ -123,6 +195,10 @@ public class AppInsightsQueriesTests
     [InlineData("/results_main.html")]
     [InlineData("/.well-known/traffic-advice")]
     [InlineData("/api/start-list/1495")]
+    [InlineData("/version")]
+    [InlineData("/api/client-config")]
+    [InlineData("/api/db-status")]
+    [InlineData("/sitemap.xml")]
     public void Probe_regex_leaves_site_paths(string path) =>
         Assert.DoesNotMatch(AppInsightsQueries.ProbePathRegex, path);
 

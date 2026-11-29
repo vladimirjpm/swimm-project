@@ -122,6 +122,10 @@ public sealed record AppInsightsLinks(string Overview, string Failures, string P
 /// <param name="Internal">Наших служебных запросов: прогрев после старта, внешний мониторинг.</param>
 /// <param name="Cold">Запросов в первые 10 минут после старта процесса — в перцентили не входят.</param>
 /// <param name="Starts">Стартов процесса сайта за период (разных <c>AppRoleInstance</c>): деплои и перезапуски.</param>
+/// <param name="ProbeHits">Тревога (решение Влада 29.11.2026): запросов сайта на адрес сканера
+///   (<c>ScannerProbes.PathRegex</c>) с ответом 2xx мимо маршрутов контроллеров — файл или страница могли
+///   утечь. Норма — 0; у ProdAdmin всегда 0 (там <c>/Admin</c> открыт).</param>
+/// <param name="ProbeHitPaths">До пяти таких адресов через « · ».</param>
 public sealed record AppInsightsTotals(
     long Requests,
     long Errors5xx,
@@ -140,7 +144,9 @@ public sealed record AppInsightsTotals(
     long Bots = 0,
     long Internal = 0,
     long Cold = 0,
-    long Starts = 0);
+    long Starts = 0,
+    long ProbeHits = 0,
+    string ProbeHitPaths = "");
 
 /// <summary>Частое исключение: тип, начало сообщения (последнего), сколько, когда последний раз, операция («» — фон).</summary>
 public sealed record AppInsightsExceptionRow(string Type, string Message, long Count, DateTime LastAt, string Operation);

@@ -50,7 +50,8 @@ public static class AppInsightsOverviewBuilder
 
     /// <summary>
     /// Здоровье роли за период — тон страницы и блока дашборда (Б3): красный — сайт молчит дольше
-    /// 30 мин или 5xx выше 5 %; жёлтый — есть 5xx, исключения, сбои вне запроса или приём выше 80 %.
+    /// 30 мин, 5xx выше 5 % или проба сканера получила 2xx; жёлтый — есть 5xx, исключения, сбои вне запроса
+    /// или приём выше 80 %.
     /// </summary>
     /// <param name="watchSilence">Следить за тишиной — только у сайта.</param>
     /// <param name="includeAdmin">Считать сбои ProdAdmin (<see cref="AppInsightsTotals.AdminFailures"/>) — блок дашборда.</param>
@@ -64,6 +65,10 @@ public static class AppInsightsOverviewBuilder
             reasons.Add((silence, t.LastTelemetryAt is { } last
                 ? $"сайт молчит: последняя телеметрия {JobTimeText.Ago(last, now)}"
                 : "сайт молчит: телеметрии нет за 7 дней"));
+
+        // Проба сканера получила 2xx — файл или страница могли утечь (решение Влада 29.11.2026).
+        if (t.ProbeHits > 0)
+            reasons.Add(("danger", $"сканер получил ответ 2xx: {t.ProbeHits.ToString(Ru)} — {t.ProbeHitPaths}; проверить, что отдано"));
 
         var errors = ErrorTone(t.Errors5xx, t.Requests);
         if (errors != "ok")
