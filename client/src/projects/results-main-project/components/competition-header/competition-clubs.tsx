@@ -168,6 +168,8 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
         place: placeOf(r),
         points: pointsOf(r),
         isRelay: !!r.is_relay,
+        // Личный заплыв — строка открывает окно пловца (как во вкладке Swimmers).
+        swimmerId: r.is_relay ? null : r.swimmer_id ?? null,
       }))
       .filter((r) => r.points > 0)
       // Сначала все эстафеты, потом личные (Влад, 29.11.2026: «так удобнее»); внутри группы —
@@ -187,6 +189,26 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
       ? !!r.member_swimmer_ids?.includes(sheetSwimmer.id)
       : r.swimmer_id === sheetSwimmer.id));
   }, [sheetSwimmer, clubRows]);
+  /**
+   * Строка таблицы панели (Swimmers и Points): у пловца — кнопка его окна (заплывы + профиль /
+   * заплывы в протоколе), у команды-эстафеты (swimmerId null) — обычная строка: профиля у
+   * команды нет, а её заплывы уже во вкладке Points и в «Open in Swims →» клуба.
+   */
+  const swimmerRowProps = (swimmerId: number | null | undefined, name: string) => {
+    const base = { className: 'border-t', style: { borderColor: 'var(--theme-mode-border)' } };
+    if (swimmerId == null) return base;
+    const open = () => setSheetSwimmer({ id: swimmerId, name });
+    return {
+      ...base,
+      className: 'border-t cursor-pointer hover:bg-[color-mix(in_srgb,var(--theme-primary)_6%,transparent)]',
+      role: 'button', tabIndex: 0, 'aria-haspopup': 'dialog' as const,
+      'aria-label': `${name}: swims and links`,
+      onClick: open,
+      onKeyDown: (e: React.KeyboardEvent) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+      },
+    };
+  };
   // «Заплывы в протоколе»: день — адресом дня, событие — всем событием (routes.competitionSwims).
   const swimsHrefOf = (swimmerId: number): string | null => {
     if (sourceParams?.competitionId) return routes.competitionSwims(sourceParams.competitionId, { swimmerId });
@@ -335,24 +357,8 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
                   </tr>
                 </thead>
                 <tbody>
-                  {clubSwimmers.map((s) => {
-                    // Строка пловца — кнопка окна (его заплывы + профиль / заплывы в протоколе).
-                    // Строка команды-эстафеты — не человек: профиля нет, а её заплывы уже во
-                    // вкладке Points и в «Open in Swims →» клуба, поэтому окна у неё нет.
-                    const openable = !s.isRelay && s.swimmerId != null;
-                    const open = () => openable && setSheetSwimmer({ id: s.swimmerId!, name: s.name });
-                    return (
-                    <tr key={s.name}
-                      className={`border-t ${openable ? 'cursor-pointer hover:bg-[color-mix(in_srgb,var(--theme-primary)_6%,transparent)]' : ''}`}
-                      style={{ borderColor: 'var(--theme-mode-border)' }}
-                      {...(openable ? {
-                        role: 'button', tabIndex: 0, 'aria-haspopup': 'dialog' as const,
-                        'aria-label': `${s.name}: swims and links`,
-                        onClick: open,
-                        onKeyDown: (e: React.KeyboardEvent) => {
-                          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
-                        },
-                      } : {})}>
+                  {clubSwimmers.map((s) => (
+                    <tr key={s.name} {...swimmerRowProps(s.isRelay ? null : s.swimmerId, s.name)}>
                       <td className="py-1.5 pr-2 font-bold" dir="auto">
                         {s.name}
                         {s.isRelay && (
@@ -375,8 +381,7 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
                         {s.bestPts > 0 ? s.bestPts : ''}
                       </td>
                     </tr>
-                    );
-                  })}
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -397,7 +402,7 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
                 </thead>
                 <tbody>
                   {pointRows.map((r) => (
-                    <tr key={r.key} className="border-t" style={{ borderColor: 'var(--theme-mode-border)' }}>
+                    <tr key={r.key} {...swimmerRowProps(r.swimmerId, r.entrant)}>
                       <td className="py-1.5 pr-2 font-bold" dir="auto">
                         {r.entrant}
                         {r.isRelay && (
