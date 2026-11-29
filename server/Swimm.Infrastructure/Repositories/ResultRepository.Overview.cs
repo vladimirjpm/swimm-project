@@ -59,6 +59,7 @@ public partial class ResultRepository
         var clubPointsVerified = ClubPointsVerifiedOf(data);
         var clubPointsUnofficial = IsClubPointsUnofficial(data);
         var clubPointsMismatchNote = await LoadClubPointsMismatchNoteAsync(data, clubPointsVerified);
+        var clubAgeBands = await BuildOverviewClubAgeBandsAsync(data, filter, clubRules);
 
         // Клубы, напечатанные в протоколе под прежним названием (Р97): карточки показывают
         // напечатанное, «now: …» — по этой карте.
@@ -92,6 +93,7 @@ public partial class ResultRepository
             ClubPointsUnofficial = clubPointsUnofficial,
             TopClubsMen = cards.TopClubsMen,
             TopClubsWomen = cards.TopClubsWomen,
+            ClubAgeBands = clubAgeBands,
             TopMedalists = cards.TopMedalists,
             TopMedalistsMale = cards.TopMedalistsMale,
             TopMedalistsFemale = cards.TopMedalistsFemale,
@@ -732,7 +734,44 @@ public partial class ResultRepository
     private async Task<(List<ClubSummaryDto> All, List<ClubSummaryDto> Men, List<ClubSummaryDto> Women)>
         BuildOverviewClubSummariesAsync(OverviewData data, ResultFilter filter, List<PointRuleClubs> rules)
     {
-        var clubRows = data.Rows
+        var clubRows = OverviewClubRows(data);
+
+        var all = clubRows.Select(x => x.Row).ToList();
+        var men = clubRows.Where(x => x.Gender == "male").Select(x => x.Row).ToList();
+        var women = clubRows.Where(x => x.Gender == "female").Select(x => x.Row).ToList();
+
+        // Очки по Id строки: подвыборки по полу берут свои строки из того же словаря.
+        var contextPoints = await LoadContextClubPointsAsync(rules, all);
+
+        var summaryAll = BuildClubSummary(all, rules, contextPoints, filter.Combined);
+        var summaryMen = BuildClubSummary(men, rules, contextPoints, filter.Combined);
+        var summaryWomen = BuildClubSummary(women, rules, contextPoints, filter.Combined);
+        await ApplyFormerClubNamesAsync(summaryAll, summaryMen, summaryWomen);
+
+        return (summaryAll.Take(10).ToList(), summaryMen.Take(3).ToList(), summaryWomen.Take(3).ToList());
+    }
+
+    /// <summary>
+    /// Кнопки разбивки таба Clubs по возрастным категориям (<c>club_age_bands</c>) — по тем же
+    /// строкам и очкам, что и зачёт; составы эстафет уже загружены (<see cref="OverviewData.RelayMembers"/>).
+    /// </summary>
+    private async Task<List<ClubAgeBandDto>> BuildOverviewClubAgeBandsAsync(
+        OverviewData data, ResultFilter filter, List<PointRuleClubs> rules)
+    {
+        var ladder = await LoadAgeBandLadderAsync();
+        if (ladder.Count == 0) return [];
+
+        var all = OverviewClubRows(data).Select(x => x.Row).ToList();
+        var contextPoints = await LoadContextClubPointsAsync(rules, all);
+        var relayBirthYears = data.RelayMembers
+            .SelectMany(g => g.Select(m => (RelayId: g.Key, m.BirthYear)))
+            .ToLookup(x => x.RelayId, x => x.BirthYear);
+        return BuildClubAgeBands(all, rules, contextPoints, filter.Combined, relayBirthYears, ladder);
+    }
+
+    /// <summary>Строки клубного зачёта из общих строк Overview (псевдоклубы — мимо) и пол строки.</summary>
+    private static List<(string Gender, ClubSummaryRow Row)> OverviewClubRows(OverviewData data) =>
+        data.Rows
             .Where(r => !r.ClubIsPseudo)
             .Select(r =>
             {
@@ -754,27 +793,14 @@ public partial class ResultRepository
                     ShowCombine = c.ShowCombineAllResults,
                     TimeFail = r.TimeFail,
                     IsRelay = r.RelayId != null,
+                    RelayId = r.RelayId,
+                    BirthYear = r.BirthYear,
                     IsMasters = c.IsMasters,
                     RuleId = c.PointRuleClubsId,
                     CompetitionDate = r.CompetitionDate
                 });
             })
             .ToList();
-
-        var all = clubRows.Select(x => x.Row).ToList();
-        var men = clubRows.Where(x => x.Gender == "male").Select(x => x.Row).ToList();
-        var women = clubRows.Where(x => x.Gender == "female").Select(x => x.Row).ToList();
-
-        // Очки по Id строки: подвыборки по полу берут свои строки из того же словаря.
-        var contextPoints = await LoadContextClubPointsAsync(rules, all);
-
-        var summaryAll = BuildClubSummary(all, rules, contextPoints, filter.Combined);
-        var summaryMen = BuildClubSummary(men, rules, contextPoints, filter.Combined);
-        var summaryWomen = BuildClubSummary(women, rules, contextPoints, filter.Combined);
-        await ApplyFormerClubNamesAsync(summaryAll, summaryMen, summaryWomen);
-
-        return (summaryAll.Take(10).ToList(), summaryMen.Take(3).ToList(), summaryWomen.Take(3).ToList());
-    }
 
     /// <summary>
     /// Правила, по которым посчитан этот зачёт: разрешаем ровно так же, как BuildClubSummary

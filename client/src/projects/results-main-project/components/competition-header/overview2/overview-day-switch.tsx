@@ -1,5 +1,6 @@
 import React from 'react';
 import type { OverviewDay } from '../types';
+import UI_ThemeChip from '../../../../components/mix/theme-chip/theme-chip';
 
 // Переключатель «All / Day 1 / Day 2» над мозаикой Overview (docs/plans/official-awards-plan.md
 // §5.6). Только у многодневного события: «All» — обзор события (?eventId=), «Day N» — обзор
@@ -7,8 +8,8 @@ import type { OverviewDay } from '../types';
 // query (?day=N), а не в пути (правило routes.ts). Тот же ?day= стоит над табом Clubs (зачёт
 // дня); Swims, Records, Media и Start list переключатель не трогает.
 //
-// Своя вёрстка: общего чипа-фильтра на тем-токенах results-страницы в реестре нет
-// (docs/ui-components.md §6).
+// Пилюля — общая `UI_ThemeChip` (тем-токены results-страницы); ею же сделан ряд
+// возрастных категорий таба Clubs.
 
 interface Props {
   days: OverviewDay[];
@@ -44,21 +45,7 @@ export default function OverviewDaySwitch({ days, value, onChange }: Props) {
   if (days.length < 2) return null;
 
   const chip = (key: string, label: React.ReactNode, active: boolean, onClick: () => void, title?: string) => (
-    <button
-      key={key}
-      type="button"
-      role="tab"
-      aria-selected={active}
-      title={title}
-      onClick={onClick}
-      className="rounded-full px-3 py-1 text-[12.5px] font-bold transition-colors"
-      style={active
-        ? { background: 'var(--theme-primary)', color: 'var(--theme-mode-accent-text)' }
-        : { background: 'var(--theme-mode-surface)', color: 'var(--theme-mode-text-secondary)',
-            boxShadow: 'inset 0 0 0 1px var(--theme-mode-border)' }}
-    >
-      {label}
-    </button>
+    <UI_ThemeChip key={key} active={active} onClick={onClick} title={title}>{label}</UI_ThemeChip>
   );
 
   return (

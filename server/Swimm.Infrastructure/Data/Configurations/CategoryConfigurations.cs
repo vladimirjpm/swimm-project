@@ -16,11 +16,15 @@ internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
             // נוער Juniors, בוגרים Adults, мастерс Masters. Ключи приведены к подписям
             // (миграция CategoryLadderRenameAndHebrew) — старые ?category= уводятся
             // алиасами в results-categories.ts.
+            // Низ полос Juniors/Adults/Masters (15 / 18 / 25, вариант B, решение Влада 29.11.2026) —
+            // лестница клубного зачёта по категориям (AgeBandRule): ≤10 · 11–14 · 15–17 · 18–24 ·
+            // Masters 25+. Kids 8–11 и Adults без верха описывают категорию соревнования;
+            // перекрытия снимает правило «старшая полоса».
             new Category { Id = 3, Key = "results-kids-team",      Name = "Kids",    NameHe = "ילדים",  DisplayOrder = 1, Badge = "K", MinAge = 8,  MaxAge = 11 },
             new Category { Id = 4, Key = "results-youth-team",     Name = "Young",   NameHe = "צעירים", DisplayOrder = 2, Badge = "Y", MinAge = 11, MaxAge = 14 },
-            new Category { Id = 1, Key = "results-junior-results", Name = "Juniors", NameHe = "נוער",   DisplayOrder = 3, Badge = "J", MinAge = 14, MaxAge = 17 },
-            new Category { Id = 7, Key = "results-main",           Name = "Adults",  NameHe = "בוגרים", DisplayOrder = 4, Badge = "A", MinAge = 17 },
-            new Category { Id = 2, Key = "results-masters",        Name = "Masters", NameHe = "מסטרס",  DisplayOrder = 5, Badge = "M" }
+            new Category { Id = 1, Key = "results-junior-results", Name = "Juniors", NameHe = "נוער",   DisplayOrder = 3, Badge = "J", MinAge = 15, MaxAge = 17 },
+            new Category { Id = 7, Key = "results-main",           Name = "Adults",  NameHe = "בוגרים", DisplayOrder = 4, Badge = "A", MinAge = 18 },
+            new Category { Id = 2, Key = "results-masters",        Name = "Masters", NameHe = "מסטרס",  DisplayOrder = 5, Badge = "M", MinAge = 25 }
         );
     }
 }

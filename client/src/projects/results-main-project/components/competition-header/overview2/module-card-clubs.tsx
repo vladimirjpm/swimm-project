@@ -4,8 +4,7 @@ import { GENDER_CIRCLE } from '../overview-shared';
 import UI_ClubIcon from '../../../../components/mix/club-icon/club-icon';
 import UI_ClubNowHint from '../../../../components/mix/club-now/club-now';
 import UI_ClubPointsUnofficialChip from '../../../../components/mix/club-points-unofficial-chip/club-points-unofficial-chip';
-import { rootActions, useAppDispatch } from '../../../../../store/store';
-import { Enums } from '../../../../../utils/interfaces/enums';
+import UI_ClubPointsScale from '../../../../components/mix/club-points-scale/club-points-scale';
 
 // Карточка модуля Top clubs (9d): слева топ-5 + ♂/♀ топ-3, справа витрина клуба-чемпиона.
 // Реализация по спеке dc.html секция 9d (sc-if is9dClubs, композиция 1:1).
@@ -26,7 +25,8 @@ interface Props {
   /** Показывать медали (строки зачёта + витрина лидера). false — ненаградное соревнование:
    *  места в протоколе есть, медалей нет, остаётся только зачёт очков. */
   showMedals?: boolean;
-  /** Показывать кнопку «Points system» (шкала правила очков попапом). */
+  /** Показывать кнопку «Points system» с подписью шкалы (попап шкалы правила). С 29.11.2026
+   *  стоит всегда, когда есть клубные очки, — и у ненаградного соревнования тоже. */
   showPointsRule?: boolean;
   /** Показывать панели зачёта ♂/♀ под общим списком. */
   showGenderPanels?: boolean;
@@ -82,7 +82,6 @@ export default function ModuleCardClubs({
   overview, onOpenTab, onOpenClub,
   showMedals = true, showPointsRule = true, showGenderPanels = true,
 }: Props) {
-  const dispatch = useAppDispatch();
   const clubs = overview.top_clubs.slice(0, 5);
   const leader = overview.top_clubs[0] ?? null;
   const rules = overview.club_points_rules ?? [];
@@ -92,16 +91,6 @@ export default function ModuleCardClubs({
   // Официального зачёта нет — очки наша оценка, без подписи они читаются как официальные.
   const unofficial = !!overview.club_points_unofficial;
 
-  // Шкала очков — попапом: цифра очков без правила необъяснима, а разворачивать 24 места
-  // прямо в карточке негде.
-  const openPointsRule = () =>
-    dispatch(rootActions.updateState({
-      isPopup: true,
-      popUpType: Enums.PopupType.clubPoints,
-      // Объяснение расхождения едет в попап вместе со шкалой: бейдж на карточке говорит
-      // «официальные очки неверны», а ПОЧЕМУ — место есть только тут.
-      popUpObj: { rules, mismatchNote: officialMismatch ? overview.club_points_mismatch_note : null },
-    }));
 
   return (
     <section className="ov2-card grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_268px] items-start" data-module="clubs">
@@ -114,15 +103,17 @@ export default function ModuleCardClubs({
             <span className="text-[12px] font-semibold" style={{ color: 'var(--theme-mode-text-muted)' }}>
               club standings
             </span>
-            {showPointsRule && (
-              <button
-                type="button"
-                onClick={openPointsRule}
-                className="ov2-card__link"
-                title="How club points are scored"
-              >
-                Points system
-              </button>
+            {/* Шкала очков — кнопкой с подписью «30-28-26 … top 24 · relays ×2», сама шкала —
+                попапом: цифра очков без правила необъяснима, а 24 места в карточку не лягут.
+                Объяснение расхождения едет в попап вместе со шкалой: бейдж говорит «официальные
+                очки неверны», а ПОЧЕМУ — только там. Тот же компонент стоит на табе Clubs. */}
+            {showPointsRule && clubs.length > 0 && (
+              <UI_ClubPointsScale
+                rules={rules}
+                mismatchNote={officialMismatch ? overview.club_points_mismatch_note : null}
+                unofficial={unofficial}
+                buttonClassName="ov2-card__link"
+              />
             )}
             {officialMismatch && (
               <span

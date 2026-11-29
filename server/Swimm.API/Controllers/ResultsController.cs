@@ -182,7 +182,8 @@ public class ResultsController : ControllerBase
         [FromQuery] string? poolType,
         [FromQuery] DateTime? dateFrom,
         [FromQuery] DateTime? dateTo,
-        [FromQuery] bool? combined)
+        [FromQuery] bool? combined,
+        [FromQuery] string? ageBand)
     {
         int? competitionIdValue = null;
         var latest = false;
@@ -205,11 +206,14 @@ public class ResultsController : ControllerBase
             PoolType = poolType,
             DateFrom = dateFrom,
             DateTo = dateTo,
-            Combined = combined == true
+            Combined = combined == true,
+            // Возрастная категория зачёта (ключ категории с полосой, AgeBandRule): строки
+            // отбираются до подсчёта, места и очки — общего зачёта. Пусто — все возраста.
+            AgeBand = string.IsNullOrWhiteSpace(ageBand) ? null : ageBand.Trim()
         };
 
         return await this.CachedJson(_cache,
-            $"http:club-summary:{filter.CompetitionId}:{filter.Latest}:{filter.EventId}:{filter.Country}:{filter.PoolType}:{filter.DateFrom:yyyyMMdd}:{filter.DateTo:yyyyMMdd}:{filter.Combined}",
+            $"http:club-summary:{filter.CompetitionId}:{filter.Latest}:{filter.EventId}:{filter.Country}:{filter.PoolType}:{filter.DateFrom:yyyyMMdd}:{filter.DateTo:yyyyMMdd}:{filter.Combined}:{filter.AgeBand}",
             () => _results.GetClubSummaryAsync(filter), PayloadTtl, CacheControlValue);
     }
 

@@ -44,4 +44,11 @@ public class ResultFilter
     /// с <c>ShowCombineAllResults</c>: у остальных объединённых мест попросту нет.
     /// </summary>
     public bool Combined { get; set; }
+
+    /// <summary>
+    /// Возрастная категория клубного зачёта — ключ категории с полосой (<c>results-youth-team</c>),
+    /// правило <c>AgeBandRule</c>. Действует ТОЛЬКО в клубном зачёте (<c>/api/club-summary</c>):
+    /// строки отбираются до подсчёта, места и очки не пересчитываются. null — все возраста.
+    /// </summary>
+    public string? AgeBand { get; set; }
 }

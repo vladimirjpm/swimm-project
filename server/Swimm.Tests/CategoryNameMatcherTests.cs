@@ -144,4 +144,19 @@ public class CategoryNameMatcherTests
 
         Assert.Equal(["results-8-99"], keys);
     }
+
+    [Theory]
+    [InlineData("אליפות ישראל גילאי 17+")]
+    [InlineData("אליפות מסטרס חורף")]
+    [InlineData("ליגת ותיקים 25+")]
+    public void MastersBand_DoesNotChangeSuggestions(string name)
+    {
+        // Полоса Masters 25+ (клубный зачёт по категориям, 29.11.2026) в подборе по цифрам не
+        // участвует: «17+» не тянет Masters, мастерс по слову по-прежнему получает и «8-99».
+        var withBand = Categories
+            .Select(c => c.Key == CategoryNameMatcher.MastersKey ? c with { MinAge = 25 } : c)
+            .ToList();
+
+        Assert.Equal(Suggest(name).Order(), CategoryNameMatcher.Suggest(name, withBand).Order());
+    }
 }

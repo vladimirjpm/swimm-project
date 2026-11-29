@@ -93,6 +93,14 @@ public sealed class CompetitionOverviewDto
     [JsonPropertyName("top_clubs_women")] public IReadOnlyList<ClubSummaryDto> TopClubsWomen { get; init; } = [];
 
     /// <summary>
+    /// Кнопки разбивки клубного зачёта по возрастным категориям (таб Clubs,
+    /// <c>/api/club-summary?ageBand=&lt;key&gt;</c>): категории, у которых в выборке есть заплывы
+    /// с очками, в порядке лестницы. Пусто — разбивки у соревнования нет (категорий с очками
+    /// меньше двух: детская лига одного возраста, чистый мастерс). Правило — <c>AgeBandRule</c>.
+    /// </summary>
+    [JsonPropertyName("club_age_bands")] public IReadOnlyList<ClubAgeBandDto> ClubAgeBands { get; init; } = [];
+
+    /// <summary>
     /// Текущие названия клубов, которые в этом протоколе напечатаны под ПРЕЖНИМ названием
     /// (Р97, план swimmer-club-change §5 Н9): id клуба → текущее название. Карточки Overview
     /// пишут название как в протоколе (<c>club</c> строк), а по этой карте добавляют «now: …».
@@ -296,6 +304,18 @@ public sealed class OverviewSeriesRegulationDto
     /// новый выпуск считается по прошлогоднему регламенту без проверки.
     /// </summary>
     [JsonPropertyName("checked")] public bool Checked { get; init; }
+}
+
+/// <summary>Кнопка разбивки клубного зачёта: возрастная категория (строка Categories с полосой).</summary>
+public sealed class ClubAgeBandDto
+{
+    /// <summary>Ключ категории — значение <c>?ageBand=</c> и поля <c>age_band</c> строки результата.</summary>
+    [JsonPropertyName("key")] public string Key { get; init; } = "";
+    /// <summary>Подпись кнопки по лестнице: «≤10», «11–14», «Masters 25+».</summary>
+    [JsonPropertyName("label")] public string Label { get; init; } = "";
+    [JsonPropertyName("min_age")] public int MinAge { get; init; }
+    /// <summary>Верх полосы из Categories; null — открыта сверху.</summary>
+    [JsonPropertyName("max_age")] public int? MaxAge { get; init; }
 }
 
 public sealed class OverviewOfficialAwardDto

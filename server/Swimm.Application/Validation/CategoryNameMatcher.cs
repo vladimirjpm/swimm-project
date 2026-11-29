@@ -25,6 +25,16 @@ public static class CategoryNameMatcher
     public const string AllAgesKey = "results-8-99";
 
     /// <summary>
+    /// Мастерс узнаётся по признаку заплывов и по слову, но НЕ по цифрам: его полоса (MinAge 25,
+    /// с 29.11.2026 — для клубного зачёта по категориям) открыта сверху, и «17+» из названия
+    /// тянула бы его вместе с Adults. В подборе по возрасту она не участвует — как до неё.
+    /// </summary>
+    public const string MastersKey = "results-masters";
+
+    /// <summary>Возрастная полоса для подбора по названию: задана и это не мастерс.</summary>
+    private static bool IsAgeBand(CategoryWord c) => c.MinAge is not null && c.Key != MastersKey;
+
+    /// <summary>
     /// Возрастной диапазон цифрами: «לגילאי 8-11», «גילאי 11-10», «13-14». Годы пишут в обе
     /// стороны («11-10»), поэтому границы потом сортируются.
     ///
@@ -70,8 +80,8 @@ public static class CategoryNameMatcher
 
         // Мастерс узнаётся ещё и по содержимому файла: в названии его пишут не всегда
         // («ליגת ותיקים»), а признак у заплывов проставлен парсером.
-        if (isMasters && categories.Any(c => c.Key == "results-masters") && !found.Contains("results-masters"))
-            found.Add("results-masters");
+        if (isMasters && categories.Any(c => c.Key == MastersKey) && !found.Contains(MastersKey))
+            found.Add(MastersKey);
 
         // Возраст, названный ЦИФРАМИ («לגילאי 8-11»), — такое же указание, как слово: Влад
         // таким соревнованиям ставил Kids, а не «все возраста». Полосы берём из самой таблицы
@@ -84,7 +94,7 @@ public static class CategoryNameMatcher
         // «Не только эти возраста» → универсальная витрина. Это либо старт, про возраст
         // которого в названии не сказано ничего, либо диапазон, не легший ни в одну полосу
         // («8-99», «10-60»): значит он шире лестницы.
-        var ageWordFound = found.Any(k => categories.Any(c => c.Key == k && c.MinAge != null));
+        var ageWordFound = found.Any(k => categories.Any(c => c.Key == k && IsAgeBand(c)));
         if (!ageWordFound && !numbersFound)
             found.Add(AllAgesKey);
         else if (HasAgeNumbers(name) && !numbersFound)
@@ -104,7 +114,7 @@ public static class CategoryNameMatcher
     /// </summary>
     private static List<string> MatchBands(string name, IReadOnlyList<CategoryWord> categories)
     {
-        var bands = categories.Where(c => c.MinAge is not null).ToList();
+        var bands = categories.Where(IsAgeBand).ToList();
         if (bands.Count == 0) return [];
 
         var ranges = new List<(int From, int To)>();

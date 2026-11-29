@@ -17,6 +17,9 @@ interface PopupData {
   /** Чем наши очки расходятся с официальными — приходит только у соревнований с бейджем
    *  «Differs from official». null — расхождения нет либо объяснение не записано. */
   mismatchNote?: CompetitionMismatchNote | null;
+  /** Зачёт неофициальный (чип «Unofficial»): «шкала наша по умолчанию — <описание правила>».
+   *  Строит `unofficialScaleNote` (UI_ClubPointsScale); null — зачёт официальный. */
+  unofficialNote?: string | null;
 }
 
 /**
@@ -237,6 +240,7 @@ const PopupContentClubPoints: React.FC = () => {
   const popUpObj = useAppSelector((state) => state.popUpObj) as PopupData | null;
   const rules = popUpObj?.rules ?? [];
   const mismatchNote = popUpObj?.mismatchNote;
+  const unofficialNote = popUpObj?.unofficialNote;
 
   return (
     <div>
@@ -244,6 +248,12 @@ const PopupContentClubPoints: React.FC = () => {
       <p className="mb-4 text-[13px]" style={{ color: 'var(--theme-mode-text-muted)' }}>
         Points per place, as defined by the rule this meet is scored with.
       </p>
+
+      {unofficialNote && (
+        <p className="mb-4 text-[13px] font-semibold" style={{ color: 'var(--theme-mode-text-secondary)' }}>
+          {unofficialNote}
+        </p>
+      )}
 
       {mismatchNote && <MismatchBlock note={mismatchNote} />}
 

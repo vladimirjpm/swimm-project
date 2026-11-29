@@ -6,6 +6,12 @@ import UI_ClubPointsUnofficialChip from '../../../components/mix/club-points-uno
 import UI_ClubNowHint from '../../../components/mix/club-now/club-now';
 import type { Result } from '../../../../utils/interfaces/results';
 import HelperResults from '../../../../utils/helpers/helper-results';
+import type { ClubAgeBand, ClubPointsRule, CompetitionMismatchNote } from './types';
+import UI_ClubPointsScale from '../../../components/mix/club-points-scale/club-points-scale';
+import UI_ThemeSegment from '../../../components/mix/theme-segment/theme-segment';
+import ClubSwimmerSheet from './club-swimmer-sheet';
+import ClubAgeBandSwitch from './club-age-bands/club-age-band-switch';
+import { effectiveBand, inBand, readBandParam, withBandParam } from './club-age-bands/club-age-band-model';
 
 // Таб Clubs: клубный зачёт источника (/api/club-summary, фаза 3.4) + drill-down по клубу:
 // клик по строке → панель клуба справа (пловцы + разбор очков из загруженных результатов)
@@ -41,6 +47,15 @@ interface Props {
   /** Сужение разбора клуба (выбран день события): зачёт слева уже за день по sourceParams,
    *  а загруженные результаты — всего события, их фильтруем тем же днём. */
   rowFilter?(r: Result): boolean;
+  /** Кнопки возрастных категорий (`club_age_bands` overview выбранного дня/события). Меньше
+   *  двух — ряда нет. Выбор — в ?band=; зачёт слева берётся с ?ageBand=, разбор справа —
+   *  строки с тем же `age_band`. */
+  ageBands?: ClubAgeBand[];
+  /** Шкала очков (`club_points_rules` overview дня/события) — кнопка «Points system» с
+   *  подписью у заголовка зачёта, тот же компонент, что на Top clubs. */
+  pointsRules?: ClubPointsRule[];
+  /** Объяснение расхождения с официальным зачётом — едет в попап шкалы. */
+  mismatchNote?: CompetitionMismatchNote | null;
 }
 
 function writeClubUrl(club: string | null) {
@@ -67,8 +82,21 @@ function eventOf(r: Result): string {
   return `${r.event_style_len ?? ''} ${r.event_style_name ?? ''}`.trim() || r.event || '—';
 }
 
-export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, unofficial = false, rowFilter }: Props) {
-  const clubs = useClubSummary(sourceParams, !!sourceParams);
+export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, unofficial = false, rowFilter, ageBands = [], pointsRules, mismatchNote = null }: Props) {
+  const [bandParam, setBandParam] = useState<string | null>(() => readBandParam(window.location.search));
+  // Категория, которой у этой выборки нет (другой день, ссылка с чужого соревнования), — это «All».
+  const band = effectiveBand(ageBands, bandParam);
+  const selectBand = (b: string | null) => {
+    setBandParam(b);
+    window.history.replaceState(null, '', withBandParam(window.location.href, b));
+  };
+  const bandLabel = band ? ageBands.find((b) => b.key === band)?.label : undefined;
+  // Зачёт категории считает сервер тем же движком (места и очки — общего зачёта).
+  const summaryParams = useMemo(
+    () => (sourceParams && band ? { ...sourceParams, ageBand: band } : sourceParams),
+    [sourceParams, band],
+  );
+  const clubs = useClubSummary(summaryParams, !!summaryParams);
   const selectedSource = useAppSelector((s) => s.dataSourceSelected);
   // Тоггл «Combine All Results»: он же управляет зачётом слева, поэтому разбор справа
   // обязан брать ту же пару «место + очки», иначе панели противоречат друг другу.
@@ -77,6 +105,8 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
     () => new URLSearchParams(window.location.search).get('club'),
   );
   const [panelTab, setPanelTab] = useState<'swimmers' | 'points'>('swimmers');
+  /** Пловец, чьё окно открыто (тап по строке вкладки Swimmers); null — окна нет. */
+  const [sheetSwimmer, setSheetSwimmer] = useState<{ id: number; name: string } | null>(null);
 
   const selectClub = (club: string | null) => {
     setSelectedClub(club);
@@ -87,8 +117,9 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
   // может быть не весь протокол — отсюда сноска под разбором очков).
   const clubRows = useMemo<Result[]>(() => {
     if (!selectedClub) return [];
-    return (selectedSource?.results ?? []).filter((r: Result) => clubKeyOf(r) === selectedClub && (!rowFilter || rowFilter(r)));
-  }, [selectedClub, selectedSource, rowFilter]);
+    return (selectedSource?.results ?? []).filter((r: Result) =>
+      clubKeyOf(r) === selectedClub && (!rowFilter || rowFilter(r)) && inBand(r, band));
+  }, [selectedClub, selectedSource, rowFilter, band]);
 
   /** Место с учётом тоггла: объединённое место дисциплины либо протокольное. */
   const placeOf = (r: Result): number | null =>
@@ -104,11 +135,12 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
     // читается как пловец-фантом («кто этот пловец с именем клуба на 8 заплывов?»).
     // Бейдж «relay» тут такой же, как на вкладке Points.
     // swims — проплытые, entered — все строки протокола: неявка (NS) даёт «2/3».
-    const bySwimmer = new Map<string, { name: string; swims: number; entered: number; gold: number; silver: number; bronze: number; bestPts: number; isRelay: boolean }>();
+    const bySwimmer = new Map<string, { name: string; swimmerId: number | null; swims: number; entered: number; gold: number; silver: number; bronze: number; bestPts: number; isRelay: boolean }>();
     for (const r of clubRows) {
       const name = entrantOf(r);
-      const e = bySwimmer.get(name) ?? { name, swims: 0, entered: 0, gold: 0, silver: 0, bronze: 0, bestPts: 0, isRelay: false };
+      const e = bySwimmer.get(name) ?? { name, swimmerId: null, swims: 0, entered: 0, gold: 0, silver: 0, bronze: 0, bestPts: 0, isRelay: false };
       e.entered += 1;
+      if (!r.is_relay && e.swimmerId == null && r.swimmer_id) e.swimmerId = r.swimmer_id;
       if (!HelperResults.isNoStart(r)) e.swims += 1;
       if (r.is_relay) e.isRelay = true;
       const pos = placeOf(r);
@@ -136,13 +168,53 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
         place: placeOf(r),
         points: pointsOf(r),
         isRelay: !!r.is_relay,
+        // Личный заплыв — строка открывает окно пловца (как во вкладке Swimmers).
+        swimmerId: r.is_relay ? null : r.swimmer_id ?? null,
       }))
       .filter((r) => r.points > 0)
-      .sort((a, b) => b.points - a.points || (a.place ?? 999) - (b.place ?? 999));
+      // Сначала все эстафеты, потом личные (Влад, 29.11.2026: «так удобнее»); внутри группы —
+      // по очкам, при равных — по месту.
+      .sort((a, b) => Number(b.isRelay) - Number(a.isRelay)
+        || b.points - a.points || (a.place ?? 999) - (b.place ?? 999));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clubRows, isCombined]);
 
   const pointsTotal = pointRows.reduce((sum, r) => sum + r.points, 0);
+
+  // Окно пловца: его заплывы в рамках панели (клуб, день, категория уже применены) —
+  // личные и эстафеты, где он в составе (членство по RelayMembers, docs/relays.md).
+  const sheetRows = useMemo<Result[]>(() => {
+    if (!sheetSwimmer) return [];
+    return clubRows.filter((r) => (r.is_relay
+      ? !!r.member_swimmer_ids?.includes(sheetSwimmer.id)
+      : r.swimmer_id === sheetSwimmer.id));
+  }, [sheetSwimmer, clubRows]);
+  /**
+   * Строка таблицы панели (Swimmers и Points): у пловца — кнопка его окна (заплывы + профиль /
+   * заплывы в протоколе), у команды-эстафеты (swimmerId null) — обычная строка: профиля у
+   * команды нет, а её заплывы уже во вкладке Points и в «Open in Swims →» клуба.
+   */
+  const swimmerRowProps = (swimmerId: number | null | undefined, name: string) => {
+    const base = { className: 'border-t', style: { borderColor: 'var(--theme-mode-border)' } };
+    if (swimmerId == null) return base;
+    const open = () => setSheetSwimmer({ id: swimmerId, name });
+    return {
+      ...base,
+      className: 'border-t cursor-pointer hover:bg-[color-mix(in_srgb,var(--theme-primary)_6%,transparent)]',
+      role: 'button', tabIndex: 0, 'aria-haspopup': 'dialog' as const,
+      'aria-label': `${name}: swims and links`,
+      onClick: open,
+      onKeyDown: (e: React.KeyboardEvent) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+      },
+    };
+  };
+  // «Заплывы в протоколе»: день — адресом дня, событие — всем событием (routes.competitionSwims).
+  const swimsHrefOf = (swimmerId: number): string | null => {
+    if (sourceParams?.competitionId) return routes.competitionSwims(sourceParams.competitionId, { swimmerId });
+    if (sourceParams?.eventId) return routes.competitionSwims(sourceParams.eventId, { swimmerId, eventId: Number(sourceParams.eventId) });
+    return null;
+  };
   const selectedSummary = selectedClub ? clubs.find((c) => c.club === selectedClub) : null;
   // Id клуба для ссылки на его страницу: сперва из зачёта (сервер отдаёт clubId), затем из
   // загруженных строк. Второй путь нужен эстафетным командам и старым источникам, где
@@ -157,12 +229,18 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
     // Две колонки 50/50: слева полный зачёт, справа панель выбранного клуба. Без выбора
     // зачёт занимает всю ширину. На узком экране колонки схлопываются в одну, и панель
     // клуба идёт ПЕРВОЙ (order-first) — это ответ на только что сделанный тап по строке.
-    <div className={`mt-4 grid gap-3 ${selectedClub ? 'lg:grid-cols-2 lg:items-start' : ''}`}>
+    <div className="mt-4">
+    <ClubAgeBandSwitch bands={ageBands} value={band} onChange={selectBand} />
+    <div className={`grid gap-3 ${selectedClub ? 'lg:grid-cols-2 lg:items-start' : ''}`}>
       {/* Полный зачёт */}
       <div className="min-w-0 overflow-x-auto rounded-[12px] p-4" style={cardStyle}>
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <span className="text-[14px] font-extrabold">Club standings</span>
+          <span className="text-[14px] font-extrabold">
+            Club standings
+            {bandLabel && <span style={{ color: 'var(--theme-mode-text-secondary)' }}> · {bandLabel}</span>}
+          </span>
           {unofficial && <UI_ClubPointsUnofficialChip />}
+          <UI_ClubPointsScale rules={pointsRules} mismatchNote={mismatchNote} unofficial={unofficial} />
         </div>
         {clubs.length === 0 ? (
           <div className="py-6 text-center text-[12.5px] font-semibold" style={{ color: 'var(--theme-mode-text-muted)' }}>
@@ -254,22 +332,14 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
             </span>
           </div>
 
-          {/* Табы панели: кто плыл / из чего сложился рейтинг */}
-          <div className="mb-2 flex gap-1.5">
-            {([['swimmers', 'Swimmers'], ['points', 'Points']] as const).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setPanelTab(id)}
-                className="cursor-pointer rounded-full px-2.5 py-[3px] text-[11.5px] font-extrabold"
-                style={panelTab === id
-                  ? { background: 'var(--theme-primary)', color: 'var(--theme-mode-accent-text)' }
-                  : { background: 'transparent', color: 'var(--theme-mode-text-muted)', border: '1px solid var(--theme-mode-border)' }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          {/* Табы панели: кто плыл / из чего сложился рейтинг — сегмент-контролом. */}
+          <UI_ThemeSegment<'swimmers' | 'points'>
+            className="mb-2"
+            ariaLabel="Club details"
+            value={panelTab}
+            onChange={setPanelTab}
+            options={[{ key: 'swimmers', label: 'Swimmers' }, { key: 'points', label: 'Points' }]}
+          />
 
           {clubRows.length === 0 ? (
             <div className="py-3 text-[12.5px] font-semibold" style={{ color: 'var(--theme-mode-text-muted)' }}>
@@ -288,7 +358,7 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
                 </thead>
                 <tbody>
                   {clubSwimmers.map((s) => (
-                    <tr key={s.name} className="border-t" style={{ borderColor: 'var(--theme-mode-border)' }}>
+                    <tr key={s.name} {...swimmerRowProps(s.isRelay ? null : s.swimmerId, s.name)}>
                       <td className="py-1.5 pr-2 font-bold" dir="auto">
                         {s.name}
                         {s.isRelay && (
@@ -332,7 +402,7 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
                 </thead>
                 <tbody>
                   {pointRows.map((r) => (
-                    <tr key={r.key} className="border-t" style={{ borderColor: 'var(--theme-mode-border)' }}>
+                    <tr key={r.key} {...swimmerRowProps(r.swimmerId, r.entrant)}>
                       <td className="py-1.5 pr-2 font-bold" dir="auto">
                         {r.entrant}
                         {r.isRelay && (
@@ -365,6 +435,20 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
           )}
         </div>
       )}
+    </div>
+    {sheetSwimmer && (
+      <ClubSwimmerSheet
+        open
+        onClose={() => setSheetSwimmer(null)}
+        name={sheetSwimmer.name}
+        club={selectedClub ?? ''}
+        rows={sheetRows}
+        placeOf={placeOf}
+        pointsOf={pointsOf}
+        profileHref={routes.swimmer(sheetSwimmer.id)}
+        swimsHref={swimsHrefOf(sheetSwimmer.id)}
+      />
+    )}
     </div>
   );
 }

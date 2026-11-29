@@ -67,6 +67,7 @@ public partial class ResultRepository : IResultRepository
             .ToListAsync();
 
         await ApplyClubPointsAsync(items);
+        await ApplyAgeBandsAsync(items);
 
         // hasMore — из total; расхождение возможно только в пределах TTL кэша (2 мин), как и раньше.
         var hasMore = (page - 1) * pageSize + items.Count < total;
@@ -269,6 +270,8 @@ public partial class ResultRepository : IResultRepository
                 ShowCombine = r.Competition.ShowCombineAllResults,
                 TimeFail = r.TimeFail,
                 IsRelay = r.RelayId != null,
+                RelayId = r.RelayId,
+                BirthYear = r.Swimmer.BirthYear,
                 IsMasters = r.Competition.IsMasters,
                 RuleId = r.Competition.PointRuleClubsId,
                 CompetitionDate = r.CompetitionDate
@@ -277,7 +280,14 @@ public partial class ResultRepository : IResultRepository
 
         // Правила очков грузим целиком (их единицы), применяем в памяти — как в сезонном зачёте.
         var rules = await LoadClubRulesAsync();
+        // Контекстные очки — по ВСЕМ строкам выборки, до среза по возрасту: правило «по заплыву
+        // целиком» платит по всему заплыву, и категория его очки не пересчитывает.
         var contextPoints = await LoadContextClubPointsAsync(rules, rows);
+
+        // Срез по возрастной категории (?ageBand=): строки отбираются ДО подсчёта, места и очки
+        // строк те же, что в общем зачёте, — сумма категорий равна общему зачёту.
+        if (!string.IsNullOrWhiteSpace(filter.AgeBand))
+            rows = await FilterRowsByAgeBandAsync(rows, filter.AgeBand.Trim());
 
         var summary = BuildClubSummary(rows, rules, contextPoints, filter.Combined);
         await ApplyFormerClubNamesAsync(summary);
@@ -304,6 +314,10 @@ public partial class ResultRepository : IResultRepository
         public bool ShowCombine { get; init; }
         public bool TimeFail { get; init; }
         public bool IsRelay { get; init; }
+        /// <summary>Эстафета строки — по её ногам считается возрастная категория (старший).</summary>
+        public int? RelayId { get; init; }
+        /// <summary>Год рождения владельца строки; 0 — неизвестен.</summary>
+        public int BirthYear { get; init; }
         public bool IsMasters { get; init; }
         public int? RuleId { get; init; }
         public DateTime CompetitionDate { get; init; }
@@ -335,7 +349,20 @@ public partial class ResultRepository : IResultRepository
         // Агрегация и ранжирование — в общем ClubStandingCalculator (Application/Mapping):
         // тот же алгоритм считает материализованный зачёт страницы клуба. Здесь остаётся
         // только то, что зависит от Infrastructure: правило очков и выбор места.
-        var scoring = new List<ClubScoringRow>(rows.Count);
+        var scoring = ScoreClubRows(rows, rules, contextPoints, combined).Select(x => x.Scoring).ToList();
+        return SummarizeClubRows(rows, scoring);
+    }
+
+    /// <summary>
+    /// Очки и место каждой строки зачёта (строки без клуба пропускаются). Отдельно от сборки,
+    /// чтобы список возрастных категорий с очками (overview, кнопки таба Clubs) брал ровно те
+    /// же очки, что и зачёт.
+    /// </summary>
+    private static List<(ClubSummaryRow Row, ClubScoringRow Scoring)> ScoreClubRows(
+        IReadOnlyCollection<ClubSummaryRow> rows, IReadOnlyCollection<PointRuleClubs> rules,
+        IReadOnlyDictionary<long, int> contextPoints, bool combined)
+    {
+        var scoring = new List<(ClubSummaryRow, ClubScoringRow)>(rows.Count);
         foreach (var r in rows)
         {
             // Ключ клуба — как в клиентском getClubsSummary: club → relay_team_name → club_en.
@@ -361,11 +388,17 @@ public partial class ResultRepository : IResultRepository
                 ? contextPoints.GetValueOrDefault(r.Id)
                 : PointRulesClubsScoring.RelayPointsFor(rule, place, r.TimeFail, r.IsRelay);
 
-            scoring.Add(new ClubScoringRow(
+            scoring.Add((r, new ClubScoringRow(
                 ClubId: r.ClubId, ClubKey: club, SwimmerId: r.SwimmerId,
-                Place: place, IsRelay: r.IsRelay, Points: points));
+                Place: place, IsRelay: r.IsRelay, Points: points)));
         }
 
+        return scoring;
+    }
+
+    private static List<ClubSummaryDto> SummarizeClubRows(
+        IReadOnlyCollection<ClubSummaryRow> rows, List<ClubScoringRow> scoring)
+    {
         var summary = ClubStandingCalculator.Build(scoring)
             .Select(c => new ClubSummaryDto
             {
@@ -514,8 +547,8 @@ public partial class ResultRepository : IResultRepository
         $":{f.BirthYearFrom}:{f.BirthYearTo}:{f.AgeGroup}:{f.PositionMax}:{f.PositionKeepUnranked}:{f.EventDate:yyyyMMdd}" +
         $":{(f.SwimmerIds is { Count: > 0 } ids ? string.Join(",", ids.OrderBy(x => x)) : "")}" +
         // Combined меняет сами цифры агрегатов — без него включённый и выключенный тоггл
-        // делили бы один кэш и отдавали одинаковый ответ.
-        $":{f.Combined}";
+        // делили бы один кэш и отдавали одинаковый ответ. AgeBand — срез клубного зачёта.
+        $":{f.Combined}:{f.AgeBand}";
 
     private static string ResultsCacheKey(ResultFilter f, int page, int pageSize) =>
         $"results:{FilterCacheKey(f)}:{page}:{pageSize}";
