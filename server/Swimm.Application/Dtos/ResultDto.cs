@@ -146,6 +146,15 @@ public class ResultDto
     [JsonPropertyName("combined_club_points")]
     public int? CombinedClubPoints { get; set; }
 
+    /// <summary>
+    /// Возрастная категория строки для клубного зачёта по категориям — ключ категории
+    /// (<c>results-youth-team</c>). Считает сервер тем же правилом, что и
+    /// <c>/api/club-summary?ageBand=</c> (<c>AgeBandRule</c>: возраст в сезоне, эстафета — по
+    /// старшему из ног). null — возраст неизвестен: строка видна только в «All».
+    /// </summary>
+    [JsonPropertyName("age_band")]
+    public string? AgeBand { get; set; }
+
     /// <summary>Этот заплыв — лучший у пловца в дисциплине за событие.</summary>
     [JsonPropertyName("is_best_result")]
     public bool? IsBestResult { get; set; }
