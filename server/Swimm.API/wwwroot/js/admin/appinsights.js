@@ -6,7 +6,7 @@
 (() => {
     const RANGES = ['1h', '24h', '7d'];
     const ROLES = ['web', 'prodadmin'];
-    const SECTION_IDS = ['slow', 'errors', 'exceptions', 'background'];
+    const SECTION_IDS = ['slow', 'errors', 'exceptions', 'background', 'referrers'];
 
     // Как TileTone в Jobs.cshtml: рамка плитки и цвет числа.
     const TILE_TONE = {
@@ -148,11 +148,14 @@
     }
 
     // --- Таблицы ---
-    function section(id, title, hint, headers, rows) {
+    // empty — текст пустой таблицы; по умолчанию «Пусто — хорошо.» (таблицы ошибок).
+    function section(id, title, hint, headers, rows, empty) {
         const table = rows.length
             ? `<div class="overflow-x-auto"><table class="admin-table"><thead><tr>${headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
                <tbody>${rows.join('')}</tbody></table></div>`
-            : '<div class="px-4 py-3 text-sm text-admin-success">Пусто — хорошо.</div>';
+            : empty
+                ? `<div class="px-4 py-3 text-sm text-admin-text-muted">${esc(empty)}</div>`
+                : '<div class="px-4 py-3 text-sm text-admin-success">Пусто — хорошо.</div>';
         return `<div id="${id}" class="admin-card mb-4 overflow-hidden scroll-mt-4">
             <div class="px-4 pt-3 pb-2"><h2 class="m-0 text-base font-semibold text-admin-accent">${esc(title)}</h2>
             ${hint ? `<div class="text-[11px] text-admin-text-muted mt-0.5">${esc(hint)}</div>` : ''}</div>
@@ -190,6 +193,14 @@
             <td class="text-right font-semibold">${fmtN(b.count)}</td>
             ${when(b.lastAt)}</tr>`);
 
+        // Откуда пришли (метка swimm.referrer, с 29.11.2026): только имя чужого сайта; имя — текст с прода, через esc().
+        const refs = (d.referrers || []).map(r => `<tr>
+            <td class="text-xs font-semibold">${clip(r.referrer, 'max-w-[18rem]')}</td>
+            <td class="text-right font-semibold">${fmtN(r.visits)}</td>
+            <td class="text-right text-admin-text-muted">${fmtN(r.pages)}</td>
+            <td class="text-xs">${clip(r.topPage, 'max-w-[22rem]')}</td>
+            ${when(r.lastAt)}</tr>`);
+
         return section('exceptions', 'Частые исключения', 'до 10, частые сверху',
                 ['Тип', 'Сообщение', 'Сколько', 'Последний раз', 'Операция'], exc) +
             section('slow', 'Самые медленные операции', 'по p95 у посетителей и роботов — без наших проверок и первых 10 мин после старта; жёлтым — выше 1000 мс',
@@ -197,7 +208,10 @@
             section('errors', 'Ошибки по маршруту и коду', 'ответы 400+, серверные (5xx) первыми',
                 ['Операция', 'Код', 'Сколько', 'Последний раз'], errs) +
             section('background', 'Сбои фоновых служб', 'вне запроса: исключения и логи Error+',
-                ['Вид', 'Источник', 'Сообщение', 'Сколько', 'Последний раз'], bg);
+                ['Вид', 'Источник', 'Сообщение', 'Сколько', 'Последний раз'], bg) +
+            section('referrers', 'Откуда пришли', 'заходы с чужих сайтов, частые сверху: только имя сайта; прямые заходы, закладки и WhatsApp (не сообщает источник) сюда не попадают',
+                ['Сайт', 'Заходов', 'Страниц', 'Частая страница', 'Последний раз'], refs,
+                'Заходов с чужих сайтов за период нет (метка пишется с 29.11.2026).');
     }
 
     function render(d) {

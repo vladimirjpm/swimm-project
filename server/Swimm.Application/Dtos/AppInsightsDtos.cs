@@ -154,13 +154,20 @@ public sealed record AppInsightsErrorRow(string Operation, int Code, long Count,
 /// <summary>Сбой вне запроса: <c>Kind</c> — exception | log; <c>Source</c> — тип исключения или категория лога.</summary>
 public sealed record AppInsightsBackgroundRow(string Kind, string Source, string Message, long Count, DateTime LastAt);
 
+/// <summary>
+/// Откуда пришли: внешний сайт (только имя, <c>google.com</c>), сколько заходов, сколько разных адресов
+/// открыли, когда последний раз и самый частый адрес (имя запроса, <c>GET /clubs/490</c>).
+/// </summary>
+public sealed record AppInsightsReferrerRow(string Referrer, long Visits, long Pages, DateTime LastAt, string TopPage);
+
 /// <summary>Всё прочитанное для страницы за период — вход <c>AppInsightsOverviewBuilder.Overview</c>.</summary>
 public sealed record AppInsightsOverviewData(
     AppInsightsTotals Totals,
     IReadOnlyList<AppInsightsExceptionRow> Exceptions,
     IReadOnlyList<AppInsightsOperationRow> SlowOperations,
     IReadOnlyList<AppInsightsErrorRow> Errors,
-    IReadOnlyList<AppInsightsBackgroundRow> Background);
+    IReadOnlyList<AppInsightsBackgroundRow> Background,
+    IReadOnlyList<AppInsightsReferrerRow> Referrers);
 
 /// <summary>Метрика блока дашборда: подпись, значение, тон.</summary>
 public sealed record AppInsightsMetric(string Key, string Label, string Value, string Tone);
@@ -192,6 +199,7 @@ public sealed record AppInsightsOverview(
     IReadOnlyList<AppInsightsOperationRow> SlowOperations,
     IReadOnlyList<AppInsightsErrorRow> Errors,
     IReadOnlyList<AppInsightsBackgroundRow> Background,
+    IReadOnlyList<AppInsightsReferrerRow> Referrers,
     AppInsightsLinks? Links);
 
 /// <summary>
