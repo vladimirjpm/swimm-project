@@ -101,8 +101,8 @@ export function useStartListPlan(orgCompId: number | null): UseStartListPlan {
       try {
         const r = await fetch(`/api/me/start-list-plans/${orgCompId}`, { credentials: 'include' });
         if (cancelled) return;
-        // 404 — плана нет; это осмысленный ответ, а не ошибка.
-        setPlan(r.status === 404 ? null : r.ok ? normalize(await r.json()) : null);
+        // 204 (с 29.11.2026; раньше 404) — плана нет; это осмысленный ответ, а не ошибка. Тела у него нет.
+        setPlan(r.status === 200 ? normalize(await r.json()) : null);
       } catch {
         if (!cancelled) setPlan(null);
       } finally {

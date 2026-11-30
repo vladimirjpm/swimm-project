@@ -35,6 +35,17 @@ public class StartListController : ControllerBase
     /// <summary>Потолок источников в одном запросе: у составного чемпионата их единицы.</summary>
     private const int MaxOrgCompIds = 20;
 
+    /// <summary>
+    /// «Данных нет» — 204 с тем же коротким кэшем, а не 404 (решение Влада 29.11.2026): протокол ещё
+    /// не опубликован, пловца в заявках нет. Витрина спрашивает это постоянно — 404 на каждый такой
+    /// вопрос были главной «ошибкой» в Application Insights, как у планов дорожек (PR #329).
+    /// </summary>
+    private NoContentResult NoData()
+    {
+        Response.Headers.CacheControl = CacheControlValue;
+        return NoContent();
+    }
+
     private readonly IStartListPublicRepository _startList;
     private readonly ICacheService _cache;
 
@@ -69,7 +80,7 @@ public class StartListController : ControllerBase
     [HttpGet("{orgCompId:int}")]
     public async Task<IActionResult> GetProgramme(int orgCompId, CancellationToken ct)
     {
-        if (!await _startList.ExistsAsync(orgCompId, ct: ct)) return NotFound();
+        if (!await _startList.ExistsAsync(orgCompId, ct: ct)) return NoData();
 
         return await this.CachedJson(_cache,
             $"http:start-list:{orgCompId}:programme",
@@ -81,7 +92,7 @@ public class StartListController : ControllerBase
     [HttpGet("{orgCompId:int}/events/{orgDisciplineId:int}")]
     public async Task<IActionResult> GetEvent(int orgCompId, int orgDisciplineId, CancellationToken ct)
     {
-        if (!await _startList.ExistsAsync(orgCompId, orgDisciplineId: orgDisciplineId, ct: ct)) return NotFound();
+        if (!await _startList.ExistsAsync(orgCompId, orgDisciplineId: orgDisciplineId, ct: ct)) return NoData();
 
         return await this.CachedJson(_cache,
             $"http:start-list:{orgCompId}:event:{orgDisciplineId}",
@@ -93,7 +104,7 @@ public class StartListController : ControllerBase
     [HttpGet("{orgCompId:int}/swimmers/{swimmerId:int}")]
     public async Task<IActionResult> GetSwimmer(int orgCompId, int swimmerId, CancellationToken ct)
     {
-        if (!await _startList.ExistsAsync(orgCompId, swimmerId: swimmerId, ct: ct)) return NotFound();
+        if (!await _startList.ExistsAsync(orgCompId, swimmerId: swimmerId, ct: ct)) return NoData();
 
         return await this.CachedJson(_cache,
             $"http:start-list:{orgCompId}:swimmer:{swimmerId}",
@@ -196,7 +207,7 @@ public class StartListController : ControllerBase
         if (ids.Length == 0) return BadRequest("Укажите хотя бы один orgCompId.");
 
         var payload = await _startList.GetSwimmerAcrossAsync(ids, swimmerId, ct);
-        if (payload is null) return NotFound();
+        if (payload is null) return NoData();
 
         Response.Headers.CacheControl = CacheControlValue;
         return Ok(payload);
