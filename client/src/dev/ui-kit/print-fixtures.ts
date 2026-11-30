@@ -45,6 +45,22 @@ export const SHEET_2611: Workout = {
   ],
 };
 
+/**
+ * Тренировка 29.11 (в хендоффе «Main apart» названа 30.11 — по дню занесения): главный сет из двух частей,
+ * сеты ② и ③ с галочкой main, 2.6 km. Переписана с распечатки (`handoff-workout-print-main-apart-2026-11-30/
+ * sample-…json`): уровней и времён в ней нет.
+ */
+export const SHEET_2911_TWO_PART_MAIN: Workout = {
+  note: null,
+  sets: [
+    {"title":null,"repeat":1,"level_ids":null,"lines":[{"reps":1,"distance":75,"text":"חתירה","intensity":null,"per_level":null},{"reps":1,"distance":75,"text":"[25 סגנון + 50 חתירה]","intensity":null,"per_level":null},{"reps":1,"distance":75,"text":"[50 סגנון + 25 חתירה]","intensity":null,"per_level":null},{"reps":1,"distance":75,"text":"סגנון","intensity":null,"per_level":null}]},
+    {"title":null,"repeat":1,"level_ids":null,"main":true,"lines":[{"reps":4,"distance":50,"text":"זומרס תרגילי סגנון {יד אחת, כלב, מסרק, יד מחכה ליד, ידים ישרות, אגרופים}","intensity":null,"per_level":null},{"reps":3,"distance":100,"text":"חתירה","intensity":"2V","per_level":null},{"reps":4,"distance":25,"text":"מתגבר 1-4","intensity":"1-4V","per_level":null},{"reps":1,"distance":200,"text":"חתירה קצב","intensity":"3V","per_level":null},{"reps":1,"distance":50,"text":"קל","intensity":null,"per_level":null}]},
+    {"title":null,"repeat":1,"level_ids":null,"main":true,"lines":[{"reps":4,"distance":50,"text":"כפות תרגילי סגנון {כפות הפוכות, יד אחת, כלב, יד מחכה ליד, ידיים ישרות}","intensity":null,"per_level":null},{"reps":3,"distance":100,"text":"כפות ופולי חתירה","intensity":"2V","per_level":null},{"reps":4,"distance":25,"text":"1-1V מינימום תנועות, 1-3V לשמור על מספר תנועות","intensity":null,"per_level":null},{"reps":2,"distance":100,"text":"חתירה 1-3V 1-4V","intensity":null,"per_level":null},{"reps":1,"distance":50,"text":"קל","intensity":null,"per_level":null}]},
+    {"title":null,"repeat":1,"level_ids":null,"lines":[{"reps":1,"distance":100,"text":"שנורקל [חצי בריכה תחושת מים + חצי בריכה מלא]","intensity":null,"per_level":null},{"reps":2,"distance":100,"text":"חתירה","intensity":"3V","per_level":null}]},
+    {"title":null,"repeat":2,"level_ids":null,"lines":[{"reps":1,"distance":50,"text":"+","intensity":"4V","per_level":null},{"reps":1,"distance":100,"text":"","intensity":"1V","per_level":null}]},
+  ],
+};
+
 /** Копия листа с отметкой «главный» у сетов `nos` (номера с 1). */
 export function withMain(workout: Workout, nos: number[]): Workout {
   return { ...workout, sets: workout.sets.map((s, i) => ({ ...s, main: nos.includes(i + 1) || undefined })) };

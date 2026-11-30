@@ -59,3 +59,12 @@ test('запомненный вид (хендофф 27.11 §8): numbers-two-side
   for (const old of ['rows', 'two-sides', 'focus', '']) assert.equal(pickView(withMain, old, 'large').id, 'large', old);
   assert.equal(pickView(withMain, 'numbers', 'large').id, 'numbers');
 });
+
+test('запомненный вид (хендофф 30.11): numbers-main-apart недоступен на тренировке без главного или без обычного сета → large; доступен — открывается', () => {
+  const mainApart = view('numbers-main-apart', { available: (s) => s.levels > 1 }); // «есть и главный, и обычный»
+  const views = { large: view('large'), numbers: view('numbers'), 'numbers-two-sides': view('numbers-two-sides', { available: (s) => s.levels > 1 }), 'numbers-main-apart': mainApart };
+  assert.equal(pickView(availableViews(views, source(1)), 'numbers-main-apart', 'large').id, 'large');
+  const withMain = availableViews(views, source(2));
+  assert.deepEqual(withMain.map((v) => v.id), ['large', 'numbers', 'numbers-two-sides', 'numbers-main-apart'], 'порядок сегмента: Large · Numbers · Two sides · Main apart');
+  assert.equal(pickView(withMain, 'numbers-main-apart', 'large').id, 'numbers-main-apart');
+});

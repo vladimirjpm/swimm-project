@@ -2,7 +2,8 @@
 
 > План от 26.11.2026; ответы Влада на В1–В18 — того же дня (§7), открытых вопросов нет. **Сделано и на проде
 > (27.11.2026, Ш0–Ш6 закрыты, §6):** вид `large` (PR #302, #306–#308), к нему по хендоффу дизайнера — виды
-> `numbers` и `numbers-two-sides` («Numbers», «Two sides»; §4.3). Сначала были `rows` / `two-sides` (PR #311),
+> `numbers` и `numbers-two-sides` («Numbers», «Two sides»; §4.3); **30.11.2026 — четвёртый вид `numbers-main-apart`
+> («Main apart», Ш7, §4.4)** для большого главного сета из двух частей. Сначала были `rows` / `two-sides` (PR #311),
 > вторая версия хендоффа заменила их на Numbers (PR #312); Влад напечатал Numbers на бумаге — «вроде хорошо».
 > Как пользоваться — раздел «Печать» в [`../workouts/README.md`](../workouts/README.md). Статус фазы — в
 > [`../ROADMAP.md`](../ROADMAP.md) (8.19). Поток тренера, откуда берётся workout, —
@@ -322,7 +323,7 @@ export interface WorkoutPrintView {
   available?: (source: WorkoutPrintSource) => boolean; // нет — годится всегда
 }
 // workout/print/print-views.ts
-export const PRINT_VIEWS = { large: LARGE_VIEW, numbers: NUMBERS_VIEW, 'numbers-two-sides': NUMBERS_TWO_SIDES_VIEW } satisfies Record<string, WorkoutPrintView>;
+export const PRINT_VIEWS = { large: LARGE_VIEW, numbers: NUMBERS_VIEW, 'numbers-two-sides': NUMBERS_TWO_SIDES_VIEW, 'numbers-main-apart': NUMBERS_MAIN_APART_VIEW } satisfies Record<string, WorkoutPrintView>;
 export type WorkoutPrintViewId = keyof typeof PRINT_VIEWS;
 export const DEFAULT_PRINT_VIEW: WorkoutPrintViewId = 'large';
 ```
@@ -368,7 +369,7 @@ export const DEFAULT_PRINT_VIEW: WorkoutPrintViewId = 'large';
 | `workout-print.css` | `@media print` и механика листа (`.wprint-*`); вид листа — у самого вида (`views/large-view.css`, `views/numbers-sheet.css`) |
 | `use-probe-fit.ts` | DOM: скрытые копии листа порталом в `<body>` и перемер после `fonts.ready` — общая часть `use-sheet-fit.ts` и листа кубов |
 | `numbers-fit-measure.ts` | DOM без React: правило «текст под дистанцией» и подгонка листа кубов (§4.3) |
-| `views/numbers-view.tsx`, `views/numbers-two-sides-view.tsx`, `views/numbers-sheets.tsx`, `views/numbers-sheet-frame.tsx`, `views/numbers-set.tsx`, `views/numbers-pages.ts`, `views/numbers-sheet.css` | виды `numbers` и `numbers-two-sides` (§4.3) |
+| `views/numbers-view.tsx`, `views/numbers-two-sides-view.tsx`, `views/numbers-main-apart-view.tsx`, `views/numbers-stub.tsx`, `views/numbers-sheets.tsx`, `views/numbers-sheet-frame.tsx`, `views/numbers-set.tsx`, `views/numbers-pages.ts`, `views/numbers-sheet.css` | виды `numbers`, `numbers-two-sides` (§4.3) и `numbers-main-apart` (§4.4) |
 | `parts/print-rich-text.tsx` | текст строки с уровнями `4V` / `1-3V` чипами |
 | `print-sheet-model.test.mjs`, `print-fit.test.mjs`, `numbers-fit-measure.test.mjs`, `views/numbers-pages.test.mjs`, `print-view-pick.test.mjs` | юнит-тесты |
 
@@ -430,6 +431,38 @@ export const DEFAULT_PRINT_VIEW: WorkoutPrintViewId = 'large';
   не растёт с кеглем (`clamp`, как шапка). `large` 26.11 — по-прежнему 27 pt, одна страница, «מרכזי» в рамке. Скриншоты —
   `docs/plans/workout-print/numbers-*.png`, `two-sides-*.png`, `large-2611-main-word.png`.
 
+### 4.4 Вид `numbers-main-apart` — «Main apart» (30.11.2026, хендофф «main-apart»)
+
+Хендофф дизайнера `docs/design-briefs/workout-print/handoff-workout-print-main-apart-2026-11-30/` (README,
+`main-apart.css`, образец `sample-…json`, макеты; папка в гит не добавлена, лежит в основном чекауте). Нужен,
+когда главный сет из двух частей (два сета подряд с `main`) и занимает много места: в Two sides на лице
+остаётся один разминочный сет (72 pt / 28 pt на тренировке 29.11), здесь — 42 pt / 36 pt. Четвёртый
+сегмент после Two sides; `DEFAULT_PRINT_VIEW` и прежние виды не тронуты.
+
+- **Доступность:** в версии уровня есть и главный, и обычный сет (`mainApartAvailable`; в отличие от
+  Two sides главный может стоять первым). Запомненный вид, недоступный на тренировке → `large`.
+- **Страница 1:** все сеты по порядку, главные заменены **заглушкой** — одна на группу подряд идущих
+  главных (`mainApartFrontItems`; «главный, обычный, главный» → две на своих местах). Заглушка — куб
+  главного сета (`NumbersStub`): подпись (кружки номеров вплотную, слово главного по правилу §4 хендоффа 27.11
+  из названия ПЕРВОГО сета группы, метры — сумма группы с повторами) и большая стрелка → «page 2»: **всегда
+  LTR и вправо, и на ивритском листе** (решение Влада; древко — рамка `.2em`, наконечник — SVG). Полосы
+  Next внизу нет.
+- **Страница 2:** только главные сеты с исходными номерами обычными кубами; внизу полоса возврата
+  «← page 1 … Next ④» (`backNextNo` = первый сет после последнего главного; нет — полосы нет; полоса
+  всегда LTR, стили полосы Next). Эту полосу Влад не просил — добавил дизайн, замечаний не было.
+- **Общее:** шрифт подбирается для каждой страницы отдельно (`fitNumbersSheet`), время `.66em` (класс
+  `is-two-sides` у листа), подпись внизу — по кубам своей страницы (заглушка времён не содержит);
+  `duplex: true`, portrait; подпись в окне — «Main apart · 42 pt / 36 pt». Код: `views/numbers-pages.ts`
+  (чистые функции, тесты `numbers-main-apart.test.mjs`), `views/numbers-stub.tsx`, стили — в конце
+  `numbers-sheet.css`.
+- **Проверено 30.11** (стенд ui-kit `workout-print-numbers`, фикстуры «29.11 · main ②③» и «English · main
+  ③④»; PDF Playwright с открытого окна, `printBackground: false`): ровно 2 страницы; стрелка заглушки
+  вправо на иврите и английском; кружки главных — чёрные с `print-color-adjust: exact`. Кегли: 29.11 — 42 / 36 pt
+  (как в макете), 26.11 — 40 / 67 pt (макет 40 / 65), 24.11 — 26 / 72 pt (макет 27 / 72), английская
+  фикстура с главным ③④ — 55 / 68 pt, с главным ④ — 45 / 72 pt. На 24.11 вид проигрывает Two sides
+  (короткий главный) — ожидаемо, выбор за тренером. Скриншоты — `docs/plans/workout-print/main-apart-2911-p1|p2.png`,
+  `main-apart-english-p1|p2.png`.
+
 ## 5. Кто видит кнопку и где она
 
 - **Все, кто видит workout** (В10). Прав нет новых: кнопка стоит только там, где workout уже
@@ -465,6 +498,7 @@ export const DEFAULT_PRINT_VIEW: WorkoutPrintViewId = 'large';
 | Ш4 | `workout-print-dialog.tsx`, `print-button.tsx`, `print-views.ts`; кнопки в `YourWorkout` и `WorkoutPreview` | кнопка видна участнику, тренеру в View и Edit, на телефоне значком; гостю нет | 2–3 ч | Sonnet |
 | Ш5 | Проверка вживую (§8.2) + записи в ui-kit (короткий / средний / длинный лист, с главным и без) | ✅ 27.11: PDF и скриншоты фикстур в PR #311 / #312 (стенды ui-kit `workout-print-large`, `workout-print-dialog`, `workout-print-numbers`); Влад распечатал Numbers на бумаге — «вроде хорошо» | 2–2.5 ч | Opus + Влад (бумага) |
 | Ш6 | Доки: раздел «Печать» в `docs/workouts/README.md` (+ уточнить правило про `main`, когда поле есть), строка в `docs/ui-components.md` (если куб/стрелка станут общими), ✅ в ROADMAP 8.19, статус здесь | ✅ 27.11: раздел «Печать» (виды, `main`, V-чипы, `@`, подпись, запоминание вида, проверка «влез»); `ui-components.md` — строки обоих листов; ROADMAP 8.19 ✅ | 0.5 ч | тот, кто делает Ш5 |
+| Ш7 | Вид `numbers-main-apart` (§4.4): чистые функции в `numbers-pages.ts` + тесты, заглушка `numbers-stub.tsx`, вид и строка в реестре, фикстуры и стенд | ✅ 30.11: 234 теста зелёные (+16), `npm --prefix client run build` проходит, PDF 2 страницы, скриншоты на 29.11 и английском | 2 ч | Sonnet |
 
 Итого ≈ 17–20.5 ч (было 12.5–14.5: добавились метка `main` — Ш1б — и вторая раскладка «кубы»).
 **Миграции нет.** Серверный код — только `WorkoutDtos.cs` и `WorkoutRules.cs` (+ тесты); маршрутов,
@@ -527,6 +561,7 @@ Rows, Two sides в виде строк, Focus и Main poster отклонены.
 | В25 | Текст строки | **в одну строку** рядом с дистанцией, иначе под ней во всю ширину |
 | В26 | Время выхода | **со знаком `@`** («@2:10») на листах всех видов; на сайте без изменений |
 | В27 | Подпись про знаки | мелко внизу листа: `R = מנוחה`, `@ = יציאה` — только у листа кубов |
+| В28 (30.11) | Большой главный сет | **четвёртый вид `numbers-main-apart`**: стр. 1 — вся тренировка со стрелкой вправо на месте главных, стр. 2 — главные; одна заглушка на группу главных подряд; доступен при ≥1 главном и ≥1 обычном; полоса возврата на стр. 2 |
 
 В19–В21 остаются в силе (чипы из текста во всех видах, первым — `large`, вид запоминается).
 
