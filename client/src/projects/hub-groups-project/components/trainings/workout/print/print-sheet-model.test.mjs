@@ -26,14 +26,19 @@ function sheet2611({ mainNos = [] } = {}) {
 const plainSet = (title, main = false, lines = [{ reps: 1, distance: 100, text: 'free', intensity: null, per_level: null }]) =>
   ({ title, repeat: 1, level_ids: null, lines, ...(main ? { main: true } : {}) });
 
-test('restLabel: «rest :10» → «R:10», «Rest:30» → «R:30», «rest 0:30» → «R:0:30»; остальное как есть', () => {
-  assert.equal(restLabel('rest :10'), 'R:10');
-  assert.equal(restLabel('Rest:30'), 'R:30');
+test('restLabel: «rest :10» → «R:0:10», «Rest:30» → «R:0:30», «rest 0:30» → «R:0:30» (ноль не удваивается); остальное как есть', () => {
+  assert.equal(restLabel('rest :10'), 'R:0:10');
+  assert.equal(restLabel('Rest:30'), 'R:0:30');
   assert.equal(restLabel('rest 0:30'), 'R:0:30');
-  assert.equal(restLabel('rest :30'), 'R:30');
+  assert.equal(restLabel('rest 0:10'), 'R:0:10', 'уже с минутами — без второго нуля');
+  assert.equal(restLabel('rest :30'), 'R:0:30');
+  assert.equal(restLabel('rest 30'), 'R:0:30', 'голые секунды — тоже с нулём минут');
+  assert.equal(restLabel('rest 1:00'), 'R:1:00', 'минуты есть — как есть');
+  assert.equal(restLabel('rest 90'), 'R:90', 'не секунды — не трогаем');
   assert.equal(restLabel('1:45'), '1:45');
   assert.equal(restLabel(':35'), ':35');
-  assert.equal(restLabel('R:20'), 'R:20');
+  assert.equal(restLabel('R:20'), 'R:0:20', 'уже «R:20» (секунды) — тоже с нулём');
+  assert.equal(restLabel('R:0:20'), 'R:0:20');
   assert.equal(restLabel('rest'), 'rest');
   assert.equal(restLabel(null), '');
   assert.equal(restLabel(undefined), '');
@@ -83,16 +88,16 @@ test('лист 26.11: названия — свои или «Set N» по ном
   assert.deepEqual(m.cubes.map((c) => c.title), ['Set 1', 'שנורקל', 'כפות', 'מרכזי · סט שני עם זומרס', 'Set 5']);
 });
 
-test('лист 26.11: «rest :30» уезжает в «R:30», ячейка у строки без иврита на месте', () => {
+test('лист 26.11: «rest :30» уезжает в «R:0:30», ячейка у строки без иврита на месте', () => {
   const m = toSheetModel(source(sheet2611()));
   const cells = m.cubes.flatMap((c) => c.lines.map((l) => l.cell));
-  assert.ok(cells.includes('R:10') && cells.includes('R:30'));
+  assert.ok(cells.includes('R:0:10') && cells.includes('R:0:30'));
   assert.ok(cells.every((c) => !/rest/i.test(c)), cells.join('|'));
   const centre = m.cubes[3];
   const row = centre.lines.find((l) => l.head === '2×50');
-  assert.equal(row.cell, 'R:30');
+  assert.equal(row.cell, 'R:0:30');
   assert.equal(row.textDir, 'ltr', 'строка без иврита — свой bidi внутри подписи');
-  assert.equal(m.cellChars, 4, 'самая длинная ячейка листа — «R:30»');
+  assert.equal(m.cellChars, 6, 'самая длинная ячейка листа — «R:0:30»');
 });
 
 test('лист 26.11 с главным ④: правая колонка — главный, слева кубы и указатель «➜ ④» после ③ и перед ⑤', () => {
@@ -174,7 +179,7 @@ test('ширина ячейки — по самой длинной ячейке 
   const mk = (cell) => ({ reps: 1, distance: 50, text: 'x', intensity: null, per_level: { [INT]: cell } });
   const workout = { sets: [plainSet('a', false, [mk({ send_off: 'rest :30' }), mk({ send_off: '1:45' })]), plainSet('b', false, [mk({ reps: 3, send_off: '2:10' })])] };
   const m = toSheetModel(source(workout));
-  assert.deepEqual(m.cubes.map((c) => c.lines.map((l) => l.cell)), [['R:30', '@1:45'], ['3× @2:10']]);
+  assert.deepEqual(m.cubes.map((c) => c.lines.map((l) => l.cell)), [['R:0:30', '@1:45'], ['3× @2:10']]);
   assert.equal(m.cellChars, 8);
   assert.equal(toSheetModel(source({ sets: [plainSet('a')] }, null)).cellChars, 0);
 });
@@ -276,8 +281,8 @@ test('время строки: свои повторы уровня — в ди�
   const m = toSheetModel(source({ sets: [{ title: 'x', repeat: 1, level_ids: null, lines: [line] }] }));
   const l = m.cubes[0].lines[0];
   assert.equal(l.head, '3×100');
-  assert.equal(l.time, 'R:20');
-  assert.equal(l.cell, '3× R:20');
+  assert.equal(l.time, 'R:0:20');
+  assert.equal(l.cell, '3× R:0:20');
   assert.equal(toSheetModel(source({ sets: [{ title: 'x', repeat: 1, level_ids: null, lines: [line] }] }, null)).cubes[0].lines[0].time, '');
 });
 
@@ -291,13 +296,14 @@ test('ownTitle: своё название; «Set N» от версии уров�
 
 // ── Хендофф 27.11, вторая версия: время выхода «@» (§10), слово главного сета (§4) ──────────────
 
-test('sendOffLabel: «rest :20» → R:20 (отдых); «2:10» → @2:10, «:35» → @0:35 (выход, секунды без минут — с нулём); свой «@» — без второго; пусто — пусто', () => {
-  assert.deepEqual(sendOffLabel('rest :20'), { label: 'R:20', kind: 'rest' });
-  assert.deepEqual(sendOffLabel('R:20'), { label: 'R:20', kind: 'rest' }, 'уже «R:20» — тоже отдых, без «@»');
+test('sendOffLabel: «rest :20» → R:0:20 (отдых); «2:10» → @2:10, «:35» → @0:35 (выход, секунды без минут — с нулём); свой «@» — без второго; пусто — пусто', () => {
+  assert.deepEqual(sendOffLabel('rest :20'), { label: 'R:0:20', kind: 'rest' });
+  assert.deepEqual(sendOffLabel('R:20'), { label: 'R:0:20', kind: 'rest' }, 'уже «R:20» — тоже отдых, без «@»');
   assert.deepEqual(sendOffLabel('2:10'), { label: '@2:10', kind: 'send-off' });
   assert.deepEqual(sendOffLabel(':35'), { label: '@0:35', kind: 'send-off' });
   assert.deepEqual(sendOffLabel('@:30'), { label: '@0:30', kind: 'send-off' }, 'свой «@» без минут — тоже с нулём');
-  assert.deepEqual(sendOffLabel('rest :10'), { label: 'R:10', kind: 'rest' }, 'отдых без нуля — как был');
+  assert.deepEqual(sendOffLabel('rest :10'), { label: 'R:0:10', kind: 'rest' }, 'отдых — с нулём минут, как «@0:30»');
+  assert.deepEqual(sendOffLabel('rest 0:10'), { label: 'R:0:10', kind: 'rest' }, 'ноль не удваивается');
   assert.deepEqual(sendOffLabel('@1:55'), { label: '@1:55', kind: 'send-off' });
   assert.deepEqual(sendOffLabel(''), { label: '', kind: null });
   assert.deepEqual(sendOffLabel(null), { label: '', kind: null });
@@ -308,7 +314,7 @@ test('строка: time и timeKind — отдых / выход / нет; яч�
   const mk = (send_off, reps = null) => ({ reps: 1, distance: 50, text: 'x', intensity: null, per_level: { [INT]: { reps, send_off } } });
   const m = toSheetModel(source({ sets: [plainSet('a', false, [mk('rest :20'), mk('2:10', 3), mk(null)])] }));
   assert.deepEqual(m.cubes[0].lines.map((l) => [l.time, l.timeKind, l.cell]), [
-    ['R:20', 'rest', 'R:20'],
+    ['R:0:20', 'rest', 'R:0:20'],
     ['@2:10', 'send-off', '3× @2:10'],
     ['', null, ''],
   ]);
