@@ -44,8 +44,8 @@ public class StartListPlansController : ControllerBase
     }
 
     /// <summary>
-    /// План на одно соревнование. <b>404 — плана нет</b>, и это осмысленный ответ, а не
-    /// ошибка: витрина подставляет тогда избранных. Пустой сохранённый план — совсем другое
+    /// План на одно соревнование. <b>204 — плана нет</b> (до 29.11.2026 было 404), и это осмысленный
+    /// ответ, а не ошибка: витрина подставляет тогда избранных. Пустой сохранённый план — совсем другое
     /// состояние («я всё снял сам»), и он приходит с кодом 200 и пустыми списками.
     /// </summary>
     [HttpGet("{orgCompId:int}")]
@@ -55,7 +55,7 @@ public class StartListPlansController : ControllerBase
         if (userId is null) return Unauthorized();
 
         var plan = await _plans.GetAsync(userId.Value, orgCompId, ct);
-        return plan is null ? NotFound() : Ok(plan);
+        return plan is null ? NoContent() : Ok(plan);
     }
 
     /// <summary>Сохранить состав целиком (создать или переписать).</summary>

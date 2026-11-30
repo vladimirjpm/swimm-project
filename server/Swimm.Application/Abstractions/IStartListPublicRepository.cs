@@ -14,7 +14,7 @@ public interface IStartListPublicRepository
 {
     /// <summary>
     /// Есть ли вообще заявки под этот срез. Дешёвая проверка ДО кэшируемой загрузки —
-    /// иначе ради 404 пришлось бы тянуть весь payload мимо кэша (приём
+    /// иначе ради ответа «данных нет» (204) пришлось бы тянуть весь payload мимо кэша (приём
     /// <c>ClubsPublicController</c>).
     /// </summary>
     Task<bool> ExistsAsync(

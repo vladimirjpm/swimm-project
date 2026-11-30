@@ -6,11 +6,16 @@ import type {
 
 // Все /api/start-list/* — анонимные, ETag + Cache-Control: max-age=30 (сервер). Автообновления
 // нет (решение 7): страница обновляется только вручную по кнопке Refresh (см. `refresh()`).
+// «Данных нет» (протокол не опубликован, пловца нет в заявках) сервер с 29.11.2026 отвечает 204
+// без тела, раньше — 404; понимаем оба (вкладка, открытая до выкатки, говорит со старым сервером).
+
+/** Ответ «данных нет»: 204 (сейчас) или 404 (до 29.11.2026). Тела у него нет — `json()` не звать. */
+const isNoData = (r: Response) => r.status === 204 || r.status === 404;
 
 interface FetchState<T> {
   data: T | null;
   loading: boolean;
-  /** true — источник вернул 404: заявок на это соревнование ещё нет. */
+  /** true — источник ответил «данных нет» (204/404): заявок на это соревнование ещё нет. */
   notFound: boolean;
   refresh: () => void;
 }
@@ -34,7 +39,7 @@ function useJson<T>(url: string | null): FetchState<T> {
       try {
         const r = await fetch(url, { credentials: 'same-origin' });
         if (cancelled) return;
-        if (r.status === 404) { setNotFound(true); setData(null); return; }
+        if (isNoData(r)) { setNotFound(true); setData(null); return; }
         if (!r.ok) { setData(null); return; }
         const json = (await r.json()) as T;
         setNotFound(false);
@@ -85,7 +90,7 @@ export function useStartListProgrammes(orgCompIds: number[]) {
       const parts = await Promise.all(ids.map(async (id) => {
         try {
           const r = await fetch(`/api/start-list/${id}`, { credentials: 'same-origin' });
-          return r.ok ? ((await r.json()) as StartListProgramme) : null;
+          return r.ok && !isNoData(r) ? ((await r.json()) as StartListProgramme) : null;
         } catch {
           return null;
         }
@@ -153,7 +158,7 @@ export function useStartListClubs(orgCompIds: number[]) {
  * список начнёт расти (клуб целиком идёт ДРУГИМ путём, через `clubs/{id}`), это первое
  * место, куда смотреть.
  *
- * Пловец без заявок (404) в выдачу просто не попадает — он мог сняться после того, как его
+ * Пловец без заявок (204) в выдачу просто не попадает — он мог сняться после того, как его
  * добавили в план.
  */
 export function useStartListSwimmers(orgCompIds: number[], swimmerIds: number[]) {
@@ -178,7 +183,7 @@ export function useStartListSwimmers(orgCompIds: number[], swimmerIds: number[])
       const pairs = await Promise.all(ids.map(async (id) => {
         try {
           const r = await fetch(`/api/start-list/swimmers/${id}?${query}`, { credentials: 'same-origin' });
-          if (!r.ok) return null;
+          if (!r.ok || isNoData(r)) return null;
           return [id, (await r.json()) as StartListSwimmer] as const;
         } catch {
           return null;
