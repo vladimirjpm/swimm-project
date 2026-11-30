@@ -58,9 +58,15 @@ export function lineSummary(line: WorkoutLine, reps: number = line.reps): string
  * Направление строки workout: текст тренера с буквами иврита (или арабского) — `rtl`, иначе `ltr`.
  * Нужно явно: у подписи число и текст — изолированные куски (`<bdi>`), а `dir="auto"` изоляты не
  * читает и молча ставил ивритской строке LTR — номер слева, скобки «(…)» переставлены.
+ *
+ * Строка без слов — пустая, «4V+», «1-3V», «+» (латинского слова из двух букв нет, иврита нет) —
+ * своего направления не имеет и берёт `fallback`: направление всей тренировки (`sheetDir`). Иначе
+ * на ивритском листе «50 4V+» и «100» прижимались влево (Влад, 30.11.2026).
  */
-export function lineDir(text: string | null | undefined): 'rtl' | 'ltr' {
-  return text && /[֐-׿؀-ۿ]/.test(text) ? 'rtl' : 'ltr';
+export function lineDir(text: string | null | undefined, fallback: 'rtl' | 'ltr' = 'ltr'): 'rtl' | 'ltr' {
+  if (text && /[֐-׿؀-ۿ]/.test(text)) return 'rtl';
+  if (text && /[A-Za-z]{2,}/.test(text)) return 'ltr';
+  return fallback;
 }
 
 /**
