@@ -36,13 +36,15 @@ export function restLabel(sendOff: string | null | undefined): string {
  * Время уровня на печатном листе (хендофф 27.11 §10, решение Влада 27.11: «использовать этот символ
  * для времени выхода»): отдых — как у `restLabel` («rest :20» → «R:20»; уже «R:20» — тоже отдых),
  * любое другое непустое значение — время выхода со знаком «@» без пробела: «2:10» → «@2:10». Свой
- * «@» тренера второго не получает. Только печать: на сайте время показывается как раньше.
+ * «@» тренера второго не получает. Секунды без минут — с нулём («:30» → «@0:30», Влад 30.11: все
+ * времена начинаются с цифры). Отдых «R:10» не трогаем. Только печать: на сайте время как раньше.
  */
 export function sendOffLabel(sendOff: string | null | undefined): { label: string; kind: SheetTimeKind | null } {
   const label = restLabel(sendOff);
   if (!label) return { label: '', kind: null };
   if (/^R:/i.test(label)) return { label, kind: 'rest' };
-  return { label: label.startsWith('@') ? label : `@${label}`, kind: 'send-off' };
+  const bare = label.startsWith('@') ? label.slice(1) : label;
+  return { label: `@${bare.startsWith(':') ? `0${bare}` : bare}`, kind: 'send-off' };
 }
 
 /** Слова, которые в названии главного сета значат «главный»: их часть названия встаёт в рамку (§4). */

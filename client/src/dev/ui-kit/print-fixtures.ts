@@ -61,6 +61,21 @@ export const SHEET_2911_TWO_PART_MAIN: Workout = {
   ],
 };
 
+/** Копия листа, у строк которого по кругу проставлены времена Intermediate (id 37): «:30», «rest :10», «1:50»… */
+export function withTimes(workout: Workout, sendOffs: string[]): Workout {
+  let i = 0;
+  return {
+    ...workout,
+    sets: workout.sets.map((s) => ({
+      ...s,
+      lines: s.lines.map((l) => ({ ...l, per_level: { '37': { send_off: sendOffs[i++ % sendOffs.length], reps: null } } })),
+    })),
+  };
+}
+
+/** 29.11 с временами (на проде у Advanced они есть): «@0:30» рядом с «R:10» и «@1:50» — проверка колонки времени. */
+export const SHEET_2911_TIMED: Workout = withTimes(SHEET_2911_TWO_PART_MAIN, [':30', 'rest :10', '1:50', ':20', 'rest :15']);
+
 /** Копия листа с отметкой «главный» у сетов `nos` (номера с 1). */
 export function withMain(workout: Workout, nos: number[]): Workout {
   return { ...workout, sets: workout.sets.map((s, i) => ({ ...s, main: nos.includes(i + 1) || undefined })) };

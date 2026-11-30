@@ -291,11 +291,13 @@ test('ownTitle: своё название; «Set N» от версии уров�
 
 // ── Хендофф 27.11, вторая версия: время выхода «@» (§10), слово главного сета (§4) ──────────────
 
-test('sendOffLabel: «rest :20» → R:20 (отдых); «2:10» → @2:10, «:35» → @:35 (выход); свой «@» — без второго; пусто — пусто', () => {
+test('sendOffLabel: «rest :20» → R:20 (отдых); «2:10» → @2:10, «:35» → @0:35 (выход, секунды без минут — с нулём); свой «@» — без второго; пусто — пусто', () => {
   assert.deepEqual(sendOffLabel('rest :20'), { label: 'R:20', kind: 'rest' });
   assert.deepEqual(sendOffLabel('R:20'), { label: 'R:20', kind: 'rest' }, 'уже «R:20» — тоже отдых, без «@»');
   assert.deepEqual(sendOffLabel('2:10'), { label: '@2:10', kind: 'send-off' });
-  assert.deepEqual(sendOffLabel(':35'), { label: '@:35', kind: 'send-off' });
+  assert.deepEqual(sendOffLabel(':35'), { label: '@0:35', kind: 'send-off' });
+  assert.deepEqual(sendOffLabel('@:30'), { label: '@0:30', kind: 'send-off' }, 'свой «@» без минут — тоже с нулём');
+  assert.deepEqual(sendOffLabel('rest :10'), { label: 'R:10', kind: 'rest' }, 'отдых без нуля — как был');
   assert.deepEqual(sendOffLabel('@1:55'), { label: '@1:55', kind: 'send-off' });
   assert.deepEqual(sendOffLabel(''), { label: '', kind: null });
   assert.deepEqual(sendOffLabel(null), { label: '', kind: null });
