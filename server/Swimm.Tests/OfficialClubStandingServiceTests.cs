@@ -227,6 +227,27 @@ public class OfficialClubStandingServiceTests
     }
 
     [Fact]
+    public async Task Backfill_FindsUnknownDayWithoutCompId_ThroughEvent()
+    {
+        // День-сосед (Р124) без OrgCompId остался null, а голова события уже false —
+        // без поиска через событие добор такой день не видел никогда (1899, 1901, 1911).
+        await using var db = CreateDb(nameof(Backfill_FindsUnknownDayWithoutCompId_ThroughEvent));
+        db.Add(new CompetitionEvent { Id = 68, Name = "ליגה" });
+        var head = Comp(1904, orgCompId: 465, eventId: 68);
+        head.HasOfficialClubStanding = false;
+        db.Add(head);
+        db.Add(Comp(1911, orgCompId: null, eventId: 68));
+        db.Add(new DiscoveredCompetition { Id = 294, OrgCompId = 465, LogligId = 9961, Name = "ליגה" });
+        await db.SaveChangesAsync();
+
+        var report = await Service(db, new FakeLoglig(new LogligCompetitionStanding(false, new Dictionary<int, int>())))
+            .BackfillAsync();
+
+        Assert.Equal(1, report.WithoutStanding);
+        Assert.False((await db.Competitions.FindAsync(1911))!.HasOfficialClubStanding);
+    }
+
+    [Fact]
     public async Task Backfill_Force_RechecksAlreadyMarked()
     {
         // Зачёт публикуют не сразу — «нет» вчера не значит «нет» сегодня.

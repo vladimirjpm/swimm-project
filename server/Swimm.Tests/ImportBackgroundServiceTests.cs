@@ -462,6 +462,21 @@ public class ImportBackgroundServiceTests
         // По compID записи федерации (номер другого дня) — ничего.
         w.Splits.Verify(s => s.AttachAfterImportAsync(It.IsAny<int>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
         w.Discovery.Verify(d => d.SetStatusAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        // Кроме флага клубного зачёта: он общий на событие, штампуется по compID соседа (1911, 30.11.2026).
+        w.Standings.Verify(s => s.ProbeAndStampAsync(6611, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task SiblingDay_NotJoined_ClubStandingNotProbed()
+    {
+        // День не вошёл в событие — штамп по compID соседа его не найдёт, ходить в loglig незачем.
+        var w = new World(Created(1784));
+        w.Siblings.Setup(s => s.CompleteAsync(Sibling, It.IsAny<ImportResult>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SiblingDayCompletion(2101, null, false, "День записан, но в событие не собран."));
+
+        await w.RunAsync(orgCompId: null, discoveredId: null, new ImportEventOptions(null, null, SiblingDay: Sibling));
+
+        w.Standings.Verify(s => s.ProbeAndStampAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

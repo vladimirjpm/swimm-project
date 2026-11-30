@@ -78,8 +78,15 @@ public class OfficialClubStandingService : IOfficialClubStandingService
         bool force = false, CancellationToken ct = default)
     {
         // Один поход на соревнование, а не на день: у многодневки OrgCompId общий.
+        // OrgCompId стоит только у «головы» события, поэтому непроверенный день без него
+        // (день-сосед Р124) ищется через событие: голова уже false, а день — null.
+        var eventsWithUnknownDay = _db.Competitions
+            .Where(c => c.EventId != null && c.HasOfficialClubStanding == null)
+            .Select(c => c.EventId);
+
         var targets = await _db.Competitions.AsNoTracking()
-            .Where(c => c.OrgCompId != null && (force || c.HasOfficialClubStanding == null))
+            .Where(c => c.OrgCompId != null && (force || c.HasOfficialClubStanding == null
+                || (c.EventId != null && eventsWithUnknownDay.Contains(c.EventId))))
             .Select(c => new { OrgCompId = c.OrgCompId!.Value, c.Name, c.Date })
             .ToListAsync(ct);
 

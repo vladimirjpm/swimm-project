@@ -76,6 +76,7 @@ public sealed class ImportBackgroundService : BackgroundService
 
                 ImportResult result;
                 LogligStep? logligStep;
+                int? siblingOrgCompId = null;
                 await using var scope = _scopeFactory.CreateAsyncScope();
                 try
                 {
@@ -89,6 +90,8 @@ public sealed class ImportBackgroundService : BackgroundService
                     var sibling = eventOptions?.SiblingDay is { } target
                         ? await CompleteSiblingDayAsync(scope.ServiceProvider, jobId, target, result)
                         : null;
+                    // День вошёл в событие соседа — флаг клубного зачёта он получит вместе с ним (по compID соседа).
+                    if (sibling is { Joined: true }) siblingOrgCompId = eventOptions!.SiblingDay!.OrgCompId;
 
                     // «Доклейка в очереди» — ДО Completed: страница перезагружается по Completed и
                     // должна уже видеть, что за импортом идёт доклейка (иначе шаг 9 молчит).
@@ -114,7 +117,8 @@ public sealed class ImportBackgroundService : BackgroundService
                 // Импорт уже Completed — что бы ни случилось дальше, его итог не меняется.
                 try
                 {
-                    await AfterImportAsync(scope.ServiceProvider, jobId, result, discoveredId, orgCompId, logligStep, stoppingToken);
+                    await AfterImportAsync(scope.ServiceProvider, jobId, result, discoveredId, orgCompId, logligStep,
+                        stoppingToken, siblingOrgCompId);
                 }
                 catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
                 {
@@ -201,10 +205,34 @@ public sealed class ImportBackgroundService : BackgroundService
     }
 
     /// <summary>
+    /// Есть ли у соревнования ОФИЦИАЛЬНЫЙ клубный зачёт (דירוג מועדונים). Знать это нужно сразу:
+    /// без него наши клубные очки не с чем сверять, а с ним расхождение значимо. Сбой проверки
+    /// импорт не роняет — флаг просто останется «не проверяли», добирается прогоном
+    /// `--probe-club-standings`.
+    /// </summary>
+    private async Task ProbeClubStandingAsync(IServiceProvider sp, Guid jobId, int compId, CancellationToken stoppingToken)
+    {
+        try
+        {
+            var standings = sp.GetRequiredService<IOfficialClubStandingService>();
+            var probe = await standings.ProbeAndStampAsync(compId, stoppingToken);
+            _logger.LogInformation("Import job {JobId}: клубный зачёт compID {OrgCompId} — {Message}",
+                jobId, compId, probe?.Message ?? "проверить не удалось");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Import job {JobId}: не удалось проверить клубный зачёт compID {OrgCompId}", jobId, compId);
+        }
+    }
+
+    /// <summary>
     /// Быстрые пост-шаги в петле импорта и постановка шагов loglig во вторую очередь.
+    /// <paramref name="siblingOrgCompId"/> — Р124: день-сосед, собранный в событие; compID соседа
+    /// нужен только проверке клубного зачёта (шаги loglig идут по номеру соседа).
     /// </summary>
     internal async Task AfterImportAsync(IServiceProvider sp, Guid jobId, ImportResult result,
-        int? discoveredId, int? orgCompId, LogligStep? logligStep, CancellationToken stoppingToken)
+        int? discoveredId, int? orgCompId, LogligStep? logligStep, CancellationToken stoppingToken,
+        int? siblingOrgCompId = null)
     {
         // Отказ («Дубль», Р119, пустой JSON, откат на ошибках строк) — не импорт: строка входящих
         // не должна стать «✓ имп.», а loglig не должен получить сотню запросов впустую.
@@ -231,6 +259,12 @@ public sealed class ImportBackgroundService : BackgroundService
         // Р124: день-сосед идёт без compID (штамп у лежащего дня), его шаги loglig — по дню и номеру соседа.
         if (orgCompId is not int compId)
         {
+            // Флаг зачёта — свойство соревнования: проверка по compID соседа штампует все дни его
+            // события, и новый тоже. Без этого день-сосед навсегда оставался «не проверяли»
+            // (1899, 1901, 1911 — 30.11.2026).
+            if (siblingOrgCompId is int siblingCompId)
+                await ProbeClubStandingAsync(sp, jobId, siblingCompId, stoppingToken);
+
             if (logligStep is { DayId: not null })
             {
                 _logligSteps.Enqueue(logligStep);
@@ -241,21 +275,7 @@ public sealed class ImportBackgroundService : BackgroundService
 
         // Шаги ниже знают соревнование по compID: файл с /Admin/Import (без compID) их не получает.
 
-        // Есть ли у соревнования ОФИЦИАЛЬНЫЙ клубный зачёт (דירוג מועדונים). Знать это
-        // нужно сразу: без него наши клубные очки не с чем сверять, а с ним расхождение
-        // значимо. Сбой проверки импорт не роняет — флаг просто останется «не проверяли»,
-        // добирается прогоном `--probe-club-standings`.
-        try
-        {
-            var standings = sp.GetRequiredService<IOfficialClubStandingService>();
-            var probe = await standings.ProbeAndStampAsync(compId, stoppingToken);
-            _logger.LogInformation("Import job {JobId}: клубный зачёт compID {OrgCompId} — {Message}",
-                jobId, compId, probe?.Message ?? "проверить не удалось");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Import job {JobId}: не удалось проверить клубный зачёт compID {OrgCompId}", jobId, compId);
-        }
+        await ProbeClubStandingAsync(sp, jobId, compId, stoppingToken);
 
         if (logligStep is not null)
         {
