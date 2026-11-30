@@ -12,14 +12,19 @@ import UI_IntensityIcon from '../../../../components/mix/intensity-icon/intensit
  * разворачивает тем же `lineDir`, чтобы время ушло влево.
  * Строковая версия для подсказок и свёрнутых строк — `lineSummary` (`workout-format.ts`).
  */
-function WorkoutLineLabel({ line, reps = line.reps }: { line: WorkoutLine; reps?: number }) {
+function WorkoutLineLabel({ line, reps = line.reps, dir = lineDir(line.text) }: {
+  line: WorkoutLine;
+  reps?: number;
+  /** Направление строки; по умолчанию — по её тексту. Вид уровня передаёт с учётом языка тренировки. */
+  dir?: 'rtl' | 'ltr';
+}) {
   const head = repsDistanceLabel(reps, line.distance);
-  const dir = lineDir(line.text);
   return (
     <span dir={dir} className="min-w-0">
       {head && <bdi dir="ltr" className="hp-mono font-extrabold">{head}</bdi>}
       {head && line.text ? ' ' : ''}
-      {line.text && <bdi dir={dir}>{line.text}</bdi>}
+      {/* Текст — в СВОЁМ направлении: «4V+» в ивритской строке иначе стал бы «+4V». */}
+      {line.text && <bdi dir={lineDir(line.text)}>{line.text}</bdi>}
       {line.intensity && <>{' '}<Intensity raw={line.intensity} /></>}
     </span>
   );

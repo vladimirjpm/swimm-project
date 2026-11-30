@@ -129,6 +129,13 @@ test('направление строки: иврит — rtl, латиница 
   assert.equal(lineDir(''), 'ltr');
 });
 
+test('строка без слов берёт направление тренировки (лист 29.11: «50 4V+», «100» на иврите)', () => {
+  for (const text of ['4V+', '', null, '1-3V', '+']) assert.equal(lineDir(text, 'rtl'), 'rtl', String(text));
+  assert.equal(lineDir('free 2-3V', 'rtl'), 'ltr', 'латинское слово — своё направление');
+  assert.equal(lineDir('חתירה 1-3V', 'ltr'), 'rtl', 'иврит — своё направление');
+  assert.equal(lineDir('4V+'), 'ltr', 'без подсказки — как раньше');
+});
+
 test('версия уровня: сет без названия — «Set N» по номеру у тренера, пропуск не сдвигает номера', () => {
   const plain = (levelIds) => ({ title: null, repeat: 1, level_ids: levelIds, lines: [line(1, 100, 'x')] });
   const w = { note: null, sets: [plain(null), plain([ADV]), plain(null)] };

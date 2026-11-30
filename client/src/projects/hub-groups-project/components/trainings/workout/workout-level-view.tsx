@@ -2,6 +2,7 @@ import React from 'react';
 import type { Workout, WorkoutSet } from '../../../types';
 import WorkoutLineLabel from './workout-line-label';
 import { lineDir } from './workout-format';
+import { sheetDir } from './print/print-sheet-model';
 import { formatMeters, setMeters } from './workout-totals';
 
 /**
@@ -23,13 +24,15 @@ function WorkoutLevelView({ workout, levelId, hiddenSets = [] }: {
   /** Названия сетов, которых у уровня нет, — строка «Set 3 is not for this level» (превью тренера). */
   hiddenSets?: string[];
 }) {
+  // Строки без слов («50 4V+», «100») идут в сторону языка тренировки, а не влево (`lineDir`).
+  const dir = sheetDir(workout);
   return (
     <div className="flex min-w-0 flex-col">
       {workout.note && (
         <p dir="auto" className="m-0 mb-2.5 whitespace-pre-line text-[12.5px] font-bold" style={{ color: 'var(--t-text-2)' }}>{workout.note}</p>
       )}
       {workout.sets.map((set, si) => (
-        <SetBlock key={si} set={set} levelId={levelId} first={si === 0} />
+        <SetBlock key={si} set={set} levelId={levelId} first={si === 0} workoutDir={dir} />
       ))}
       {hiddenSets.map((title) => (
         <div
@@ -45,7 +48,9 @@ function WorkoutLevelView({ workout, levelId, hiddenSets = [] }: {
   );
 }
 
-function SetBlock({ set, levelId, first }: { set: WorkoutSet; levelId: number | null; first: boolean }) {
+function SetBlock({ set, levelId, first, workoutDir }: {
+  set: WorkoutSet; levelId: number | null; first: boolean; workoutDir: 'rtl' | 'ltr';
+}) {
   const key = levelId == null ? null : String(levelId);
   const meters = setMeters(set, levelId);
   return (
@@ -74,10 +79,11 @@ function SetBlock({ set, levelId, first }: { set: WorkoutSet; levelId: number | 
       </header>
       {set.lines.map((line, li) => {
         const cell = key != null ? line.per_level?.[key] : undefined;
+        const dir = lineDir(line.text, workoutDir);
         return (
-          <div key={li} dir={lineDir(line.text)} className="flex min-w-0 items-baseline justify-between gap-3 text-[13px] leading-snug">
+          <div key={li} dir={dir} className="flex min-w-0 items-baseline justify-between gap-3 text-[13px] leading-snug">
             <span className="min-w-0 break-words font-bold" style={{ color: 'var(--deep-text)' }}>
-              <WorkoutLineLabel line={line} reps={cell?.reps ?? line.reps} />
+              <WorkoutLineLabel line={line} reps={cell?.reps ?? line.reps} dir={dir} />
             </span>
             {cell?.send_off && (
               <span className="hp-mono flex-none font-extrabold" style={{ color: 'var(--deep-text)' }}>{cell.send_off}</span>
