@@ -317,6 +317,41 @@
   margin-left: auto;
 }
 
+/* ── Вид «Main apart» (хендофф 30.11): заглушка главных на листе 1 и полоса возврата на листе 2 ── */
+/* Номера главных сетов группы стоят вплотную: ❷❸ */
+.wprn-set-head .wprn-num + .wprn-num {
+  margin-inline-start: -0.3em;
+}
+/* Большая стрелка на страницу 2. Всегда LTR и вправо — и на ивритском листе (исключение из зеркальности). */
+.wprn-goto {
+  grid-column: 1 / -1;
+  direction: ltr;
+  display: flex;
+  align-items: center;
+  margin-top: 0.12em;
+}
+.wprn-goto-line {
+  flex: 1;
+  border-top: 0.2em solid #000; /* древко — рамка: печатается всегда */
+}
+.wprn-goto svg {
+  height: 0.95em;
+  width: auto;
+  flex: none;
+}
+/* «page 2» в такой же рамке, как метка страницы в шапке (.wprn-page), размер .6em от шрифта листа. */
+.wprn-goto-page {
+  flex: none;
+  border: 0.14em solid #000;
+  border-radius: 0.3em;
+  padding: 0.05em 0.45em;
+  font-size: 0.6em;
+  font-weight: 800;
+  white-space: nowrap;
+  margin-left: 0.5em;
+}
+/* Полоса возврата «← page 1 … Next ④» — те же .wprn-foot / .wprn-foot-page (прижимает «Next» вправо). */
+
 /* ── Подпись «R = מנוחה · @ = יציאה» — последняя мелкая строка листа, у края начала. ── */
 .wprn-legend {
   flex: none;

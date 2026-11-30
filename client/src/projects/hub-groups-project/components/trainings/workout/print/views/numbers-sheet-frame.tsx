@@ -6,11 +6,12 @@ import type { SheetModel } from '../print-types';
 import { FIT_AREA_ATTR, FIT_BOX_ATTR } from '../sheet-fit-measure';
 import type { NumbersPage, NumbersViewKind } from './numbers-pages';
 import { NumbersSet } from './numbers-set';
+import { NumbersStub } from './numbers-stub';
 
 const NO_BELOW: ReadonlySet<string> = new Set();
 
 /**
- * Один лист «листа кубов» (хендофф 27.11 вторая версия, §3, §6): шапка (группа · ② уровень · км ·
+ * Один лист «листа кубов» (хендофф 27.11 вторая версия, §3, §6; `main-apart` — хендофф 30.11): шапка (группа · ② уровень · км ·
  * метка «1 / 2»), заметка тренера, кубы сверху вниз, на лице двустороннего — полоса «Next ④ Main set …
  * page 2 →», последней мелкой строкой — подпись «R = מנוחה · @ = יציאה».
  * Тот же компонент рисует видимый лист и скрытую копию замера (`probe`): разметка обязана совпадать,
@@ -31,7 +32,7 @@ export const NumbersSheetFrame: React.FC<{
   const { header } = model;
   return (
     <div
-      className={`wprint-sheet wprn${kind === 'numbers-two-sides' ? ' is-two-sides' : ''}`}
+      className={`wprint-sheet wprn${kind !== 'numbers' ? ' is-two-sides' : ''}`}
       dir={model.dir}
       data-orientation="portrait"
       {...(probe ? { 'data-probe': '' } : {})}
@@ -56,7 +57,9 @@ export const NumbersSheetFrame: React.FC<{
             </div>
             {page.note && <div className="wprn-note" dir={lineDir(page.note)}>{page.note}</div>}
             <div className="wprn-body">
-              {page.cubes.map((cube) => <NumbersSet key={cube.no} cube={cube} below={below} />)}
+              {page.items.map((item) => item.kind === 'stub'
+                ? <NumbersStub key={`stub-${item.nos[0]}`} stub={item} />
+                : <NumbersSet key={item.cube.no} cube={item.cube} below={below} />)}
             </div>
             {page.nextMainNo != null && (
               // Английский UI — всегда LTR, в любом направлении листа.
@@ -66,6 +69,15 @@ export const NumbersSheetFrame: React.FC<{
                 <span>Main set</span>
                 <span className="wprn-foot-page">page 2</span>
                 <PrintArrow dir="right" />
+              </div>
+            )}
+            {page.backNextNo != null && (
+              // Полоса возврата второго листа «Main apart»: «← page 1 … Next ④», всегда LTR.
+              <div className="wprn-foot" dir="ltr">
+                <PrintArrow dir="left" />
+                <span>page 1</span>
+                <span className="wprn-foot-page">Next</span>
+                <PrintSetNo n={page.backNextNo} className="wprn-num" />
               </div>
             )}
             {page.legend.length > 0 && (

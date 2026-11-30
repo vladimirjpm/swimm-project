@@ -292,14 +292,14 @@ export const COMPONENTS: ComponentEntry[] = [
   },
   {
     id: 'workout-print-numbers',
-    name: 'NUMBERS_VIEW · NUMBERS_TWO_SIDES_VIEW',
+    name: 'NUMBERS_VIEW · NUMBERS_TWO_SIDES_VIEW · NUMBERS_MAIN_APART_VIEW',
     file: 'src/projects/hub-groups-project/components/trainings/workout/print/views/numbers-sheets.tsx',
     summary:
-      'Виды печати Numbers и Two sides (хендофф 27.11, вторая версия): «лист кубов» — куб во всю ширину на сет, сверху вниз, колонки «дистанция · текст · время» общие на лист, внизу подпись «R = מנוחה · @ = יציאה»; Two sides — лицо до главного и оборот с главным.',
+      'Виды печати Numbers, Two sides и Main apart (хендофф 27.11, вторая версия, и 30.11): «лист кубов» — куб во всю ширину на сет, сверху вниз, колонки «дистанция · текст · время» общие на лист, внизу подпись «R = מנוחה · @ = יציאה»; Two sides — лицо до главного и оборот с главным; Main apart — стр. 1 вся тренировка с заглушкой-стрелкой на месте главных, стр. 2 — только главные.',
     notes: [
-      'Листы — в масштабе 0.5, подпись — итог подгонки: «Numbers · 34 pt», «Two sides · 50 pt / 57 pt» (на Windows на 1–2 pt иначе, чем в макетах).',
-      'Open print dialog — настоящее окно с прод-реестром (Large · Numbers · Two sides), открытое на выбранном виде; Print → PDF: Numbers — 1 страница, Two sides — 2.',
-      '22.11 без главного: Two sides в окне не показывается. 224 lines — не влезает и на полу 8 pt: красная плашка.',
+      'Листы — в масштабе 0.5, подпись — итог подгонки: «Numbers · 34 pt», «Two sides · 50 pt / 57 pt», «Main apart · 42 pt / 36 pt» (на Windows на 1–2 pt иначе, чем в макетах).',
+      'Open print dialog — настоящее окно с прод-реестром (Large · Numbers · Two sides · Main apart), открытое на выбранном виде; Print → PDF: Numbers — 1 страница, Two sides и Main apart — 2.',
+      '22.11 без главного: Two sides и Main apart в окне не показываются. 224 lines — не влезает и на полу 8 pt: красная плашка.',
     ],
     defaultWidth: 0,
     props: [
