@@ -181,9 +181,9 @@ export const numbersLineKey = (cube: SheetCube, index: number) => `${cube.no}.${
 
 /**
  * Какие колонки берёт текст строки рядом с дистанцией (§3): без дистанции (пояснение) — и колонку
- * дистанции (`wide`), без времени — и колонку времени (`toEnd`). Под дистанцией (`NUM_BELOW_ATTR`)
- * текст и так идёт во всю ширину куба.
+ * дистанции (`wide`). В колонку времени текст не заходит никогда — ни рядом с дистанцией, ни под ней
+ * (Влад 30.11: колонка времени свободна по всей высоте куба, строка переносится раньше).
  */
-export function lineTextSpan(line: Pick<SheetLine, 'head' | 'time'>): { wide: boolean; toEnd: boolean } {
-  return { wide: !line.head, toEnd: !line.time };
+export function lineTextSpan(line: Pick<SheetLine, 'head'>): { wide: boolean } {
+  return { wide: !line.head };
 }

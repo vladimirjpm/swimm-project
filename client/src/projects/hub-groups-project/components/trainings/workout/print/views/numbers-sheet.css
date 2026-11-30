@@ -151,12 +151,39 @@
 .wprn-set-head {
   grid-column: 1 / -1;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 0.1em 0.5em;
   font-size: 0.55em;
   line-height: 1.2;
   min-width: 0;
+}
+/*
+ * Три зоны (Влад 30.11): со стороны начала листа — номер · «×2» · метры; по центру куба — слово главного
+ * в рамке и название; справа от центра пустая половина (зеркальна «началу», центр остаётся посередине).
+ * На ивритском листе «начало» — справа, на английском — слева.
+ */
+.wprn-set-start,
+.wprn-set-end {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 0.1em 0.5em;
+}
+.wprn-set-start {
+  min-width: max-content;
+}
+.wprn-set-end {
+  min-width: 0;
+}
+.wprn-set-mid {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1em 0.5em;
+  text-align: center;
 }
 .wprn-num {
   flex: none;
@@ -189,9 +216,6 @@
 }
 .wprn-title {
   min-width: 0;
-}
-.wprn-spacer {
-  flex: 1 0 0;
 }
 .wprn-metres {
   flex: none;
@@ -267,24 +291,18 @@
 .wprn-text.is-wide {
   grid-column: 1 / 3;
 }
-/* Строка без времени — текст может занять и колонку времени. */
-.wprn-text.is-to-end {
-  grid-column: 2 / -1;
-}
-.wprn-text.is-wide.is-to-end {
-  grid-column: 1 / -1;
-}
-/* Текст не помещается рядом с дистанцией в ОДНУ строку — второй строкой во всю ширину куба. */
+/* Текст не помещается рядом с дистанцией в ОДНУ строку — второй строкой под ней, но не шире колонок
+   дистанции и текста: колонка времени свободна по всей высоте куба (Влад 30.11). */
 .wprn-line[data-wprint-below] > .wprn-text {
-  grid-column: 1 / -1;
+  grid-column: 1 / 3;
   grid-row: 2;
 }
-/* Время — по правому краю колонки в обоих направлениях: секунды стоят друг под другом. */
+/* Время — по левому краю колонки в обоих направлениях: «@0:30», «R:10» и «@1:50» начинаются с одной вертикали (Влад 30.11). */
 .wprn-time {
   grid-column: 3;
   grid-row: 1;
   white-space: nowrap;
-  text-align: right;
+  text-align: left;
   font-size: 0.8em;
   line-height: 1.08;
   font-family: 'JetBrains Mono', Consolas, monospace;

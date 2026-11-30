@@ -53,18 +53,19 @@ export const PrintSetCube: React.FC<{
   return (
     <section className="wpl-cube" dir={dir} style={style} {...{ [FIT_X_ATTR]: '' }}>
       <header className="wpl-cube-head">
-        {/* Номер внутри названия: при переносе длинного названия он не остаётся один в строке. */}
-        <span className="wpl-cube-title" {...{ [FIT_X_ATTR]: '' }}>
-          <PrintSetNo n={cube.no} />{' '}
+        {/* Со стороны начала — номер · «2×» · метры; слово главного и название — по центру (Влад 30.11). */}
+        <span className="wpl-cube-start">
+          <PrintSetNo n={cube.no} />
           {cube.repeat > 1 && <bdi dir="ltr">{cube.repeat}×</bdi>}
-          {cube.repeat > 1 && ' '}
+          {cube.metersLabel && <bdi dir="ltr" className="wpl-cube-meters">{cube.metersLabel}</bdi>}
+        </span>
+        <span className="wpl-cube-title" {...{ [FIT_X_ATTR]: '' }}>
           {cube.mainWord && <PrintChip label={cube.mainWord} className="wpl-chip wpl-main-word" dir={lineDir(cube.mainWord)} />}
           {cube.mainWord && title && ' '}
           {title && <bdi dir={lineDir(title)}><PrintText text={title} /></bdi>}
         </span>
-        {/* Распорка, а не margin-inline-start у метров: у `<bdi dir="ltr">` «начало» — его собственное. */}
-        <span className="wpl-spacer" />
-        {cube.metersLabel && <bdi dir="ltr" className="wpl-cube-meters">{cube.metersLabel}</bdi>}
+        {/* Пустая половина справа от центра: центр остаётся посередине куба. */}
+        <span className="wpl-cube-end" />
       </header>
       {cube.lines.map((line, i) => <PrintLine key={i} line={line} cellChars={cellChars} />)}
     </section>

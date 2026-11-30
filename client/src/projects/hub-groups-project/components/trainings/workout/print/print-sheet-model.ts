@@ -19,16 +19,25 @@ export function isMainSet(set: WorkoutSet): boolean {
 }
 
 /**
- * Отдых на листе: «rest :30» / «Rest:30» → «R:30», «rest 0:30» → «R:0:30» (В3). Всё остальное
- * («1:45», «:35», уже «R:20») — как есть.
+ * Время без минут — с нулём минут (Влад 30.11): «:30» → «0:30», «30» → «0:30»; «0:30», «1:45» — как есть.
+ * Голое число — секунды, только если меньше 60 (иначе это не время, оставляем).
+ */
+function withMinutes(time: string): string {
+  if (time.startsWith(':')) return `0${time}`;
+  if (/^\d{1,2}$/.test(time) && Number(time) < 60) return `0:${time.padStart(2, '0')}`;
+  return time;
+}
+
+/**
+ * Отдых на листе: «rest :30» / «Rest:30» / уже «R:30» → «R:0:30»; «rest 0:30» → «R:0:30» (ноль не
+ * удваивается; Влад 30.11: «R:10 тоже делай R:0:10», В3). Всё остальное («1:45», «:35», «rest») — как есть.
  */
 export function restLabel(sendOff: string | null | undefined): string {
   const text = (sendOff ?? '').trim();
-  const m = /^rest\s*(.*)$/i.exec(text);
+  const m = /^(?:rest|R:)\s*(.*)$/i.exec(text);
   if (!m) return text;
   const rest = m[1].trim();
-  if (rest.startsWith(':')) return `R${rest}`;
-  if (/^\d/.test(rest)) return `R:${rest}`;
+  if (rest.startsWith(':') || /^\d/.test(rest)) return `R:${withMinutes(rest)}`;
   return text;
 }
 
@@ -36,13 +45,16 @@ export function restLabel(sendOff: string | null | undefined): string {
  * Время уровня на печатном листе (хендофф 27.11 §10, решение Влада 27.11: «использовать этот символ
  * для времени выхода»): отдых — как у `restLabel` («rest :20» → «R:20»; уже «R:20» — тоже отдых),
  * любое другое непустое значение — время выхода со знаком «@» без пробела: «2:10» → «@2:10». Свой
- * «@» тренера второго не получает. Только печать: на сайте время показывается как раньше.
+ * «@» тренера второго не получает. Секунды без минут — с нулём («:30» → «@0:30», Влад 30.11: все
+ * времена начинаются с цифры). Отдых — так же («R:10» → «R:0:10», см. `restLabel`). Только печать:
+ * на сайте время как раньше.
  */
 export function sendOffLabel(sendOff: string | null | undefined): { label: string; kind: SheetTimeKind | null } {
   const label = restLabel(sendOff);
   if (!label) return { label: '', kind: null };
   if (/^R:/i.test(label)) return { label, kind: 'rest' };
-  return { label: label.startsWith('@') ? label : `@${label}`, kind: 'send-off' };
+  const bare = label.startsWith('@') ? label.slice(1) : label;
+  return { label: `@${withMinutes(bare)}`, kind: 'send-off' };
 }
 
 /** Слова, которые в названии главного сета значат «главный»: их часть названия встаёт в рамку (§4). */

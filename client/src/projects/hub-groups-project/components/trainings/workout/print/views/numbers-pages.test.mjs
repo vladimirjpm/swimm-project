@@ -102,12 +102,12 @@ test('numbersLineKey: номер сета · индекс строки', () => {
   assert.equal(numbersLineKey(model([plainSet('a'), plainSet('b')]).cubes[1], 0), '2.0');
 });
 
-test('lineTextSpan: без дистанции — и её колонка; без времени — и колонка времени', async () => {
+test('lineTextSpan: без дистанции — и её колонка; в колонку времени текст не заходит', async () => {
   const { lineTextSpan } = await import('./numbers-pages.ts');
-  assert.deepEqual(lineTextSpan({ head: '3×100', time: 'R:10' }), { wide: false, toEnd: false });
-  assert.deepEqual(lineTextSpan({ head: '200', time: '' }), { wide: false, toEnd: true });
-  assert.deepEqual(lineTextSpan({ head: '', time: '@1:55' }), { wide: true, toEnd: false });
-  assert.deepEqual(lineTextSpan({ head: '', time: '' }), { wide: true, toEnd: true });
+  assert.deepEqual(lineTextSpan({ head: '3×100', time: 'R:10' }), { wide: false });
+  assert.deepEqual(lineTextSpan({ head: '200', time: '' }), { wide: false }, 'у строки без времени колонка времени всё равно не отдаётся тексту');
+  assert.deepEqual(lineTextSpan({ head: '', time: '@1:55' }), { wide: true });
+  assert.deepEqual(lineTextSpan({ head: '', time: '' }), { wide: true });
 });
 
 test('свои повторы уровня — в дистанции («3×100» у уровня с reps: 3), время — без «3×»', () => {

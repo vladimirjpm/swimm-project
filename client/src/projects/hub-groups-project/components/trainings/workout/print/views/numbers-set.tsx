@@ -19,8 +19,7 @@ import { lineTextSpan, numbersLineKey } from './numbers-pages';
 const NumbersLine: React.FC<{ line: SheetLine; lineKey: string; below: boolean }> = ({ line, lineKey, below }) => {
   const { rich } = line;
   const hasText = rich.parts.length > 0 || !!rich.chips || !!line.intensityText;
-  const { wide, toEnd } = lineTextSpan(line);
-  const span = `${wide ? ' is-wide' : ''}${toEnd ? ' is-to-end' : ''}`;
+  const span = lineTextSpan(line).wide ? ' is-wide' : '';
   return (
     <div className="wprn-line" {...{ [NUM_LINE_ATTR]: lineKey }} {...(below ? { [NUM_BELOW_ATTR]: '' } : {})}>
       {line.head && (
@@ -54,15 +53,20 @@ export const NumbersSet: React.FC<{ cube: SheetCube; below: ReadonlySet<string> 
   <section className={`wprn-set${cube.main ? ' is-main' : ''}`} {...{ [NUM_SET_ATTR]: '' }}>
     {/* Подпись куба есть всегда; «Set N» не печатается — у сета без названия только номер и метры. */}
     <div className="wprn-set-head" {...{ [FIT_X_ATTR]: '' }}>
-      <PrintSetNo n={cube.no} className="wprn-num" />
-      {cube.repeat > 1 && <bdi dir="ltr" className="wprn-repeat">×{cube.repeat}</bdi>}
-      {cube.mainWord && <PrintChip label={cube.mainWord} className="wprn-chip wprn-main-word" dir={lineDir(cube.mainWord)} />}
-      {cube.titleRest && (
-        <bdi dir={lineDir(cube.titleRest)} className="wprn-title"><PrintText text={cube.titleRest} /></bdi>
-      )}
-      {/* Распорка, а не margin-inline-start у метров: у `<bdi dir="ltr">` «начало» — его собственное. */}
-      <span className="wprn-spacer" />
-      {cube.metersLabel && <bdi dir="ltr" className="wprn-metres">{cube.metersLabel}</bdi>}
+      {/* Со стороны начала: номер · «×2» · метры (Влад 30.11); по центру — слово главного и название. */}
+      <span className="wprn-set-start">
+        <PrintSetNo n={cube.no} className="wprn-num" />
+        {cube.repeat > 1 && <bdi dir="ltr" className="wprn-repeat">×{cube.repeat}</bdi>}
+        {cube.metersLabel && <bdi dir="ltr" className="wprn-metres">{cube.metersLabel}</bdi>}
+      </span>
+      <span className="wprn-set-mid">
+        {cube.mainWord && <PrintChip label={cube.mainWord} className="wprn-chip wprn-main-word" dir={lineDir(cube.mainWord)} />}
+        {cube.titleRest && (
+          <bdi dir={lineDir(cube.titleRest)} className="wprn-title"><PrintText text={cube.titleRest} /></bdi>
+        )}
+      </span>
+      {/* Пустая половина слева от центра зеркальна «началу»: центр остаётся посередине куба. */}
+      <span className="wprn-set-end" />
     </div>
     {cube.lines.map((line, i) => {
       const key = numbersLineKey(cube, i);

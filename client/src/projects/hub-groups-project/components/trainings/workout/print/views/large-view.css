@@ -76,22 +76,34 @@
   border-radius: 0.3em;
   padding: 0.4em;
 }
-/* Длинное название не сжимается в столбик: «Main» и метры переносятся строкой ниже. */
+/*
+ * Шапка куба в три зоны (Влад 30.11): со стороны начала — номер · «2×» · метры; по центру — слово главного
+ * и название (длинное переносится внутри центра); справа от центра пустая половина, центр — посередине куба.
+ */
 .wpl-cube-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 0.1em 0.35em;
   font-size: 0.8em;
   margin-bottom: 0.2em;
 }
+.wpl-cube-start,
+.wpl-cube-end {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 0.1em 0.35em;
+}
+.wpl-cube-start {
+  min-width: max-content;
+}
+.wpl-cube-end {
+  min-width: 0;
+}
 .wpl-cube-title {
   flex: 0 1 auto;
   min-width: 0;
-}
-.wpl-spacer {
-  flex: 1 1 0;
-  min-width: 0.4em;
+  text-align: center;
 }
 .wpl-cube-meters {
   white-space: nowrap;
@@ -120,7 +132,7 @@
   font-family: 'JetBrains Mono', Consolas, monospace;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  text-align: right;
+  text-align: left; /* Влад 30.11: времена начинаются с одной вертикали */
 }
 
 /* Номер в кружке контуром (①②…). */
