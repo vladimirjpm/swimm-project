@@ -85,8 +85,9 @@ function SetBlock({ set, levelId, first, workoutDir }: {
             <span className="min-w-0 break-words font-bold" style={{ color: 'var(--deep-text)' }}>
               <WorkoutLineLabel line={line} reps={cell?.reps ?? line.reps} dir={dir} />
             </span>
+            {/* Время — всегда слева направо: в ивритской строке «:30» иначе печаталось «30:». */}
             {cell?.send_off && (
-              <span className="hp-mono flex-none font-extrabold" style={{ color: 'var(--deep-text)' }}>{cell.send_off}</span>
+              <span dir="ltr" className="hp-mono flex-none font-extrabold" style={{ color: 'var(--deep-text)' }}>{cell.send_off}</span>
             )}
           </div>
         );
