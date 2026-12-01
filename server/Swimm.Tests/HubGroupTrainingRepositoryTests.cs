@@ -73,6 +73,22 @@ public class HubGroupTrainingRepositoryTests
     }
 
     [Fact]
+    public async Task GetTrainingsAsync_MapsDiveStart()
+    {
+        await using var db = CreateDb(nameof(GetTrainingsAsync_MapsDiveStart));
+        var groupId = await SeedAsync(db, "M", "male");
+        var repo = new HubGroupTrainingRepository(db);
+
+        // По умолчанию — не с прыжка (из воды или неизвестно, Р131).
+        Assert.False(Assert.Single((await repo.GetTrainingsAsync(groupId)).Results).Training.IsDive);
+
+        (await db.TrainingResults.SingleAsync()).IsDive = true;
+        await db.SaveChangesAsync();
+
+        Assert.True(Assert.Single((await repo.GetTrainingsAsync(groupId)).Results).Training.IsDive);
+    }
+
+    [Fact]
     public async Task GetTrainingsAsync_NewestSessionFirst()
     {
         await using var db = CreateDb(nameof(GetTrainingsAsync_NewestSessionFirst));

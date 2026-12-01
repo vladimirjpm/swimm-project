@@ -201,6 +201,10 @@ public sealed class TrainingSetRowDto
     [JsonPropertyName("intensity")]
     public string? Intensity { get; set; }
 
+    /// <summary>Старт с прыжка (<c>Sys_TrainingResults.IsDive</c>, Р131); false — из воды или неизвестно.</summary>
+    [JsonPropertyName("dive")]
+    public bool Dive { get; set; }
+
     /// <summary>Текущий уровень пловца в группе; null — без уровня.</summary>
     [JsonPropertyName("level")]
     public LanePlanLevelDto? Level { get; set; }

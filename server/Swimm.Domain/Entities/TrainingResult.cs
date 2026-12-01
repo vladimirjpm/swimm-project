@@ -72,6 +72,12 @@ public class TrainingResult
     /// <summary>Плыл в ластах (training.isFins).</summary>
     public bool IsFins { get; set; }
 
+    /// <summary>
+    /// Старт с прыжка (с тумбочки), training.isDive. false — старт из воды ИЛИ неизвестно: тренер
+    /// отмечает только прыжок (решение Влада 01.12.2026, Р131 в data-integrity.md). Спина всегда false.
+    /// </summary>
+    public bool IsDive { get; set; }
+
     /// <summary>Плановое время, мс (training.expected_time).</summary>
     public int? ExpectedTimeMs { get; set; }
 }

@@ -214,6 +214,8 @@ export type TrainingMediaItem = HubGroupMediaItem;
   isPaddles: boolean;            // использовались лопатки
   isBuoy: boolean;               // использовалась колобашка
   isBoard: boolean;              // использовалась доска
+  /** Старт с прыжка (с тумбочки); false/нет — из воды или неизвестно (Р131, data-integrity.md). */
+  isDive?: boolean;
 
   /** Медиа этой тренировочной сессии — одинаково у всех строк одной тренировки. */
   media?: TrainingMediaItem[];

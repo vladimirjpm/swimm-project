@@ -300,6 +300,8 @@ export interface TrainingSetRow {
   time: string | null;
   /** v1..v5; null — не задана. */
   intensity: string | null;
+  /** Старт с прыжка (Р131, data-integrity.md); false/нет — из воды или неизвестно. */
+  dive?: boolean;
   level: { id: number; rank: number; name: string; color?: string | null } | null;
   /** Мой пловец (сам или семья) — подсветка и фильтр «Me». */
   mine: boolean;

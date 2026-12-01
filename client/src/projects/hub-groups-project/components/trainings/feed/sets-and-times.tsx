@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import UI_SwimTime from '../../../../components/mix/swim-time/swim-time';
+import UI_DiveBadge from '../../../../components/mix/dive-badge/dive-badge';
 import { levelColor } from '../../level-color';
 import type { TrainingSet, TrainingSetRow, TrainingSessionSets } from '../../../types';
-import { setSummary } from './feed-format';
+import { rowEventLabel, setSummary } from './feed-format';
 
 /**
  * «Sets & times» — раскрывается ВНУТРИ карточки ленты (прототип 5a). Данные приходят готовыми
@@ -10,11 +11,19 @@ import { setSummary } from './feed-format';
  * `All / Me`, заголовки сетов, ★ ключевого сета у тренера, строки повторов.
  *
  * Время — только через `UI_SwimTime` (тренировочный замер, без `quality`).
+ *
+ * Смешанный сет (заплывы на время: каждый своим стилем) — стиль подписан у строки
+ * (`rowEventLabel`); старт с прыжка — метка `UI_DiveBadge` (Р131, docs/data-integrity.md).
  */
 
 const ROW_GRID = '28px minmax(0,1fr) 62px 26px 14px';
 
-function RowLine({ row, setNo }: { row: TrainingSetRow; setNo: number }) {
+function RowLine({ row, setNo, event }: {
+  row: TrainingSetRow;
+  setNo: number;
+  /** «back» / «100 back» — у строки смешанного сета; null — сказано в заголовке сета. */
+  event: string | null;
+}) {
   const name = row.name || row.name_en;
   return (
     <div
@@ -27,8 +36,14 @@ function RowLine({ row, setNo }: { row: TrainingSetRow; setNo: number }) {
       <span className="hp-mono text-[10.5px] font-bold" style={{ color: 'var(--t-text-3)' }}>
         {setNo}.{row.order_no}
       </span>
-      <span dir="auto" className="min-w-0 truncate text-left text-[12px] font-extrabold" style={{ color: 'var(--t-text)' }}>
-        <bdi>{name}</bdi>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span dir="auto" className="min-w-0 truncate text-left text-[12px] font-extrabold" style={{ color: 'var(--t-text)' }}>
+          <bdi>{name}</bdi>
+        </span>
+        {event && (
+          <span className="hp-mono flex-none text-[10px] font-bold" style={{ color: 'var(--t-text-3)' }}>{event}</span>
+        )}
+        {row.dive && <UI_DiveBadge />}
       </span>
       <span className="text-right" style={{ color: row.mine ? 'var(--deep-accent)' : 'var(--t-text)' }}>
         {row.time == null ? (
@@ -147,7 +162,7 @@ function SetsAndTimes({
             )}
           </div>
           {set.rows.map((row, i) => (
-            <RowLine key={`${row.swimmer_id}-${row.order_no}-${i}`} row={row} setNo={set.set_no} />
+            <RowLine key={`${row.swimmer_id}-${row.order_no}-${i}`} row={row} setNo={set.set_no} event={rowEventLabel(set, row)} />
           ))}
         </div>
       ))}

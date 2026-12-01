@@ -84,7 +84,7 @@ public class HubGroupTrainingRepository : IHubGroupTrainingRepository
                 r.SessionId, r.SetNo, r.OrderNo, r.SwimmerId,
                 (r.Swimmer!.LastName + " " + r.Swimmer.FirstName).Trim(),
                 (r.Swimmer.LastNameEn + " " + r.Swimmer.FirstNameEn).Trim(),
-                r.Distance, r.Style != null ? r.Style.Name : "", r.TimeOriginal, r.TimeMillisecond, r.Intensity))
+                r.Distance, r.Style != null ? r.Style.Name : "", r.TimeOriginal, r.TimeMillisecond, r.Intensity, r.IsDive))
             .ToListAsync();
     }
 
@@ -145,6 +145,7 @@ public class HubGroupTrainingRepository : IHubGroupTrainingRepository
                 IsPaddles = r.IsPaddles,
                 IsBuoy = r.IsBuoy,
                 IsFins = r.IsFins,
+                IsDive = r.IsDive,
                 Media = mediaLookup.TryGetValue(session.Id, out var media) ? media : [],
             },
         };
