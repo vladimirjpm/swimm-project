@@ -7,6 +7,7 @@ import { levelAbbr } from './workout-format';
 import { setSwumBy, workoutForStream } from './workout-for-level';
 import type { WorkoutLevel } from './workout-level-tag';
 import WorkoutLevelView from './workout-level-view';
+import { streamLabel } from './workout-streams';
 import { formatKm, levelMeters } from './workout-totals';
 
 /**
@@ -71,7 +72,7 @@ function WorkoutPreview({ workout, levels, plan }: {
           coach
           value={String(stream)}
           onChange={(key) => setPickedStream(key)}
-          options={streams.map((s) => ({ id: s.key, label: s.title ?? s.key }))}
+          options={streams.map((s) => ({ id: s.key, label: streamLabel(streams, s.key) }))}
         />
       )}
       {version ? <WorkoutLevelView workout={version} levelId={levelId} hiddenSets={hidden} /> : (

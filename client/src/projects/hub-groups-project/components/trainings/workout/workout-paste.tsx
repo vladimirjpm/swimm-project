@@ -36,7 +36,8 @@ function WorkoutPaste({
   const empty = parsed.workout.sets.length === 0;
 
   const apply = (how: 'replace' | 'append') => onApply(how === 'replace'
-    ? { note: current.note ?? null, sets: parsed.workout.sets }
+    // Потоки (§5.5) остаются: заменены только сеты — новые стоят «всем потокам», пока тренер их не разнесёт.
+    ? { note: current.note ?? null, sets: parsed.workout.sets, ...(current.streams?.length ? { streams: current.streams } : {}) }
     : { ...current, sets: [...current.sets, ...parsed.workout.sets] });
 
   const confirm = () => {

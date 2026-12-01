@@ -1,10 +1,11 @@
 import React from 'react';
 import { SHEET_FIELD_BASE_CLS } from '../../../../components/deep/deep-sheet';
-import type { WorkoutSet } from '../../../types';
+import type { WorkoutSet, WorkoutStream } from '../../../types';
 import { setAudience, setSummary } from './workout-format';
 import { LevelTag, levelCellStyle, type WorkoutLevel } from './workout-level-tag';
 import WorkoutLineLabel from './workout-line-label';
 import WorkoutLineRow, { lineGrid } from './workout-line-row';
+import { setStream, streamLabel } from './workout-streams';
 import { metersRange, setMeters } from './workout-totals';
 
 /**
@@ -14,14 +15,17 @@ import { metersRange, setMeters } from './workout-totals';
  *
  * Галочка над колонкой — «этот уровень плывёт сет» (решение 8): снята — ячейки колонки в сете
  * выключены, метры уровня сет не считают. Все отмечены — `level_ids: null` («Everyone»).
+ *
+ * Поток сета (§5.5 «Потоки занятия», этап 2) — список «Stream», только когда у тренировки есть
+ * потоки: «All streams» или один из них. Сет потока получают только его дорожки.
  */
 
 function WorkoutSetCard({
-  set, index, levels, desktop, open, streamTitle = null, onToggle, onChange, onRemove,
+  set, index, levels, desktop, open, streams = null, onToggle, onChange, onRemove,
 }: {
   set: WorkoutSet;
-  /** Название потока сета (`Workout.streams`, 01.12.2026) — только подпись: выбора потока в редакторе пока нет. */
-  streamTitle?: string | null;
+  /** Потоки тренировки (`Workout.streams`); нет — выбора потока у сета нет. */
+  streams?: WorkoutStream[] | null;
   index: number;
   levels: WorkoutLevel[];
   desktop: boolean;
@@ -34,6 +38,9 @@ function WorkoutSetCard({
   const meters = levels.length > 0 ? levels.map((l) => setMeters(set, l.id)).filter((m) => m > 0) : [setMeters(set, null)];
   const metersText = meters.length > 0 ? metersRange(meters) : '0 m';
   const title = set.title?.trim() || `Set ${index + 1}`;
+  const hasStreams = !!streams && streams.length > 0;
+  // Поток сета убрали из списка (чужая вкладка) — подпись по ключу, в списке он остаётся выбранным.
+  const streamTitle = set.stream ? streamLabel(streams, set.stream) : null;
 
   if (!open) {
     return (
@@ -136,14 +143,21 @@ function WorkoutSetCard({
           />
           Main set
         </label>
-        {streamTitle && (
-          <bdi
-            className="flex-none rounded-full border px-2 text-[11px] font-extrabold leading-[20px]"
-            style={{ borderColor: 'var(--deep-ow-border)', color: 'var(--deep-ow)' }}
-            title="Only the lanes of this stream get the set"
-          >
-            {streamTitle}
-          </bdi>
+        {hasStreams && (
+          <label className="flex flex-none items-center gap-1 text-[11.5px] font-bold" style={{ color: 'var(--t-text-3)' }} title="Only the lanes of this stream get the set">
+            Stream
+            <select
+              value={set.stream ?? ''}
+              onChange={(e) => onChange(setStream(set, e.target.value || null))}
+              aria-label="Stream of the set"
+              className={`${SHEET_FIELD_BASE_CLS} h-9 cursor-pointer font-extrabold`}
+              style={{ width: 'auto', maxWidth: 170, paddingInline: 8, color: set.stream ? 'var(--deep-ow)' : undefined }}
+            >
+              <option value="">All streams</option>
+              {streams!.map((s) => <option key={s.key} value={s.key}>{streamLabel(streams, s.key)}</option>)}
+              {set.stream && !streams!.some((s) => s.key === set.stream) && <option value={set.stream}>{set.stream}</option>}
+            </select>
+          </label>
         )}
         <span className="hp-mono flex-none text-[12.5px] font-extrabold" style={{ color: 'var(--deep-text)' }}>{metersText}</span>
         <span className="ml-auto flex flex-none items-center gap-1">

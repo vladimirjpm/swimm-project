@@ -8,6 +8,7 @@ import type { WorkoutLevel } from './workout-level-tag';
 import WorkoutPaste from './workout-paste';
 import WorkoutPreview from './workout-preview';
 import WorkoutSetCard from './workout-set-card';
+import WorkoutStreamsPanel from './workout-streams-panel';
 import WorkoutTotalsRow from './workout-totals-row';
 
 /**
@@ -113,6 +114,8 @@ function WorkoutEditor({
         className={SHEET_TEXTAREA_CLS}
         style={{ height: 44 }}
       />
+      {/* Потоки (§5.5, этап 2): две программы в одном занятии — какие дорожки какую плывут. */}
+      <WorkoutStreamsPanel workout={workout} laneCount={ws.plan?.lane_count ?? 0} onChange={(next) => setWorkout(() => next)} />
       {workout.sets.length === 0 && (
         <p className="m-0 rounded-[12px] p-4 text-center text-[12.5px] font-bold" style={{ border: '1px dashed var(--deep-card-border)', color: 'var(--t-text-3)' }}>
           No sets yet. Add a set, or paste the plan the way you write it on the sheet.
@@ -126,7 +129,7 @@ function WorkoutEditor({
           levels={levels}
           desktop={desktop}
           open={open === i}
-          streamTitle={set.stream ? workout.streams?.find((s) => s.key === set.stream)?.title ?? set.stream : null}
+          streams={workout.streams}
           onToggle={() => setOpen((o) => (o === i ? null : i))}
           onChange={(s) => patchSet(i, s)}
           onRemove={() => (hasContent(set) ? setRemoving(i) : removeSet(i))}
