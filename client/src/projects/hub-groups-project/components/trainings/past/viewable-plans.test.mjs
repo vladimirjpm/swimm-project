@@ -2,7 +2,8 @@
 import '../workout/ts-resolve-hook.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const { feedPlanKey, feedSessionKey, planViewer, viewablePast } = await import('./viewable-plans.ts');
+const { feedPlanKey, feedSessionKey, planViewer, timesDay, viewablePast } = await import('./viewable-plans.ts');
+const { routes, trainingDayFromQuery } = await import('../../../../../utils/routes.ts');
 
 const past = (id) => ({ session: { id, date: id.slice(0, 10), start: null, end: null } });
 const plan = (id, status) => ({ date: id.slice(0, 10), session_id: id, status, lane_count: 8 });
@@ -48,4 +49,23 @@ test('feedPlanKey: со временем — точно по ключу; без 
   assert.equal(feedPlanKey({ date: '2026-11-17', start: null }, keys), '2026-11-17-2000');
   assert.equal(feedPlanKey({ date: '2026-11-15', start: null }, keys), null);
   assert.equal(feedPlanKey({ date: '2026-11-12', start: null }, keys), null);
+});
+
+test('ссылка «Sets & times»: только у дня, где записаны времена', () => {
+  const feed = [
+    { date: '2026-12-01', has_results: true },
+    { date: '2026-11-26', has_results: false },
+  ];
+  assert.equal(timesDay('2026-12-01', feed), '2026-12-01');
+  assert.equal(timesDay('2026-11-26', feed), null, 'тренировка без времён');
+  assert.equal(timesDay('2026-11-20', feed), null, 'в ленте такого дня нет');
+  assert.equal(timesDay('2026-12-01', null), null, 'лента ещё не пришла');
+});
+
+test('адрес таблицы времён тренировки и обратный разбор даты', () => {
+  const url = routes.groupTrainingTimes('dolphin-netanya-masters', '2026-12-01');
+  assert.equal(url, '/groups/dolphin-netanya-masters/results?tab=trainings&date=2026-12-01');
+  assert.equal(trainingDayFromQuery(url.slice(url.indexOf('?'))), '01/12/2026');
+  assert.equal(trainingDayFromQuery('?tab=trainings'), null);
+  assert.equal(trainingDayFromQuery('?date=01/12/2026'), null, 'только yyyy-MM-dd');
 });

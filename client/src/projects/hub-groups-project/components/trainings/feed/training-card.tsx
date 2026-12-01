@@ -9,10 +9,12 @@ import {
   dayOfMonth, formatKm, monthLabel, shortStyle, trainingMeta, weekdayShort,
 } from './feed-format';
 import SetsAndTimes from './sets-and-times';
+import TimesLink from '../times-link';
 
 /**
  * Одна запись ленты тренировок (прототип 2a / 3a / 3b): колонка даты + карточка с показателями,
- * строкой «You», полосой медиа и раскрываемыми на месте «Sets & times». Сама ничего не грузит:
+ * строкой «You», полосой медиа, ссылкой «Sets & times» на таблицу времён тренировки (01.12.2026)
+ * и раскрываемым на месте «Quick view» (тот же список сетов; тренер ставит в нём ★). Сама ничего не грузит:
  * сеты и «раскрыта ли» приходят от ленты, формы открываются через `openSheet` контекста.
  *
  * Над записью — разделитель месяца, когда он сменился (`monthDivider`): дата в карточке без
@@ -207,7 +209,7 @@ function TrainingCard({
           )}
 
           {((canAddMedia && !noMediaTile) || session.has_results || planKey) && (
-            <div className="flex flex-wrap gap-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {planKey && (
                 <button
                   type="button"
@@ -228,6 +230,7 @@ function TrainingCard({
                   + Add video
                 </button>
               )}
+              {session.has_results && <TimesLink date={session.date} />}
               {session.has_results && (
                 <button
                   type="button"
@@ -236,7 +239,7 @@ function TrainingCard({
                   aria-expanded={expanded}
                   onClick={onToggleSets}
                 >
-                  Sets &amp; times {expanded ? '▴' : '›'}
+                  Quick view {expanded ? '▴' : '▾'}
                 </button>
               )}
             </div>
