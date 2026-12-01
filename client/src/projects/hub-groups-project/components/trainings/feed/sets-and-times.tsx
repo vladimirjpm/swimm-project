@@ -27,7 +27,7 @@ function RowLine({ row, setNo, event }: {
   const name = row.name || row.name_en;
   return (
     <div
-      className="grid min-h-[32px] items-center gap-1.5 rounded-lg px-2"
+      className="grid min-h-[32px] items-center gap-1.5 rounded-lg px-2 py-1"
       style={{
         gridTemplateColumns: ROW_GRID,
         background: row.mine ? 'var(--deep-accent-chip)' : 'var(--deep-card-bg-raised)',
@@ -36,14 +36,19 @@ function RowLine({ row, setNo, event }: {
       <span className="hp-mono text-[10.5px] font-bold" style={{ color: 'var(--t-text-3)' }}>
         {setNo}.{row.order_no}
       </span>
-      <span className="flex min-w-0 items-center gap-1.5">
+      {/* Стиль и «dive» — второй строкой под именем: в одну строку на телефоне они выдавливали имя до нуля (01.12.2026). */}
+      <span className="flex min-w-0 flex-col gap-0.5">
         <span dir="auto" className="min-w-0 truncate text-left text-[12px] font-extrabold" style={{ color: 'var(--t-text)' }}>
           <bdi>{name}</bdi>
         </span>
-        {event && (
-          <span className="hp-mono flex-none text-[10px] font-bold" style={{ color: 'var(--t-text-3)' }}>{event}</span>
+        {(event || row.dive) && (
+          <span className="flex min-w-0 items-center gap-1.5">
+            {event && (
+              <span className="hp-mono text-[10px] font-bold leading-[15px]" style={{ color: 'var(--t-text-3)' }}>{event}</span>
+            )}
+            {row.dive && <UI_DiveBadge />}
+          </span>
         )}
-        {row.dive && <UI_DiveBadge />}
       </span>
       <span className="text-right" style={{ color: row.mine ? 'var(--deep-accent)' : 'var(--t-text)' }}>
         {row.time == null ? (
