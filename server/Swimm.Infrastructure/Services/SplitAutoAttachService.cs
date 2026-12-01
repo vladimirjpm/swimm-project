@@ -31,17 +31,21 @@ public class SplitAutoAttachService : ISplitAutoAttachService
 
     public async Task<SplitAutoOutcome> AttachAfterImportAsync(int orgCompId, Guid jobId, CancellationToken ct = default)
     {
-        var days = await _db.Competitions.AsNoTracking()
-            .Where(c => c.OrgCompId == orgCompId)
+        // Дни этого compID — как у игроков loglig по строкам (LogligRowPlayerService): штамп
+        // OrgCompId уникален и у многодневки стоит на ОДНОМ дне, поэтому день события БЕЗ штампа
+        // тоже свой. До 01.12.2026 брались только дни со штампом — у 469 (5 дней) промежуточные
+        // доклеились одному первому дню, 2143 пловца источника «не нашлись в базе» (И-74).
+        // День с ЧУЖИМ compID не берём: в окружных чемпионатах дни одного события — разные compID
+        // и разные турниры loglig (e1, e7, e10, e12); прогон по всему событию взял бы LogligId
+        // соседнего дня. Один прогон на событие — дни внутри него качаются за один раз.
+        var days = (await CompetitionIdentity.ResolveDaysAsync(_db, orgCompId, ct))
+            .Where(c => c.OrgCompId is null || c.OrgCompId == orgCompId)
             .Select(c => new { c.Id, c.EventId })
-            .ToListAsync(ct);
+            .ToList();
         if (days.Count == 0)
             return new SplitAutoOutcome(SplitAutoKind.Failed, 0, 0,
                 $"дней с compID {orgCompId} в базе нет — доклеивать не к чему", []);
 
-        // Только дни ЭТОГО compID (onlyDays): в окружных чемпионатах дни одного события — разные
-        // compID и разные турниры loglig (e1, e7, e10, e12); прогон по всему событию взял бы
-        // LogligId соседнего дня. Один прогон на событие — дни внутри него качаются за один раз.
         var runs = days.GroupBy(d => d.EventId ?? -d.Id)
             .Select(g => (Head: g.Min(d => d.Id), Ids: g.Select(d => d.Id).ToList()))
             .OrderBy(r => r.Head).ToList();
