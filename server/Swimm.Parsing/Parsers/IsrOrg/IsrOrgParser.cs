@@ -146,9 +146,15 @@ public class IsrOrgParser : IFormatParser
                 .ToHashSet())
             .ToList();
 
+        // Перепроплыв (swim-off) — всегда extra и в пары не входит: его «дисциплина» без пола
+        // и возраста, и с другим таким же заплывом дня проход 2 склеил бы их в «прелимы + финал».
+        var regular = Enumerable.Range(0, comps.Count).Where(i => !comps[i].IsSwimOff).ToList();
+        foreach (var i in Enumerable.Range(0, comps.Count).Where(i => comps[i].IsSwimOff))
+            types[i] = HeatTypes.Extra;
+
         // Проход 1: точный ключ (с категорией). Дважды за день одна и та же категория —
         // раннее событие prelim, позднее final.
-        var byKey = Enumerable.Range(0, comps.Count).GroupBy(i =>
+        var byKey = regular.GroupBy(i =>
             (comps[i].Date, comps[i].EventStyleName, comps[i].EventStyleLen,
              comps[i].EventStyleGender, comps[i].EventStyleAge));
         foreach (var g in byKey)
@@ -174,7 +180,7 @@ public class IsrOrgParser : IFormatParser
         // раннего (финалисты ⊂ пловцы прелимов). Настоящие разные категории (U17 vs open
         // Маккабиады) так не склеятся: их составы не пересекаются — пловец заявлен в одной.
         //
-        var byLooseKey = Enumerable.Range(0, comps.Count).GroupBy(i =>
+        var byLooseKey = regular.GroupBy(i =>
             (comps[i].Date, comps[i].EventStyleName, comps[i].EventStyleLen, comps[i].EventStyleGender));
         foreach (var g in byLooseKey)
         {
@@ -212,7 +218,7 @@ public class IsrOrgParser : IFormatParser
         // (настоящее разбиение отбора), а состав позднего лежит в их объединении.
         // Программы Маккабиады («open», «para», «U17») так не склеятся: их «возраст» —
         // не числовая полоса, и до проверки состава дело не доходит.
-        foreach (var g in Enumerable.Range(0, comps.Count).GroupBy(i =>
+        foreach (var g in regular.GroupBy(i =>
                      (comps[i].Date, comps[i].EventStyleName, comps[i].EventStyleLen, comps[i].EventStyleGender)))
         {
             var idxs = g.ToList();
