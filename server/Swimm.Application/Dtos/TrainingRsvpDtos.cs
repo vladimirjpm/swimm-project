@@ -110,6 +110,13 @@ public sealed class TrainingRsvpDto
     /// </summary>
     [JsonPropertyName("lane_change")]
     public LaneChangeDto? LaneChange { get; set; }
+
+    /// <summary>
+    /// У занятия есть поток вида «заплывы» (этап 3 потоков): управляющему — по плану в любом статусе,
+    /// участнику — по опубликованному. Включает переключатель «Racing / Not racing».
+    /// </summary>
+    [JsonPropertyName("has_races")]
+    public bool HasRaces { get; set; }
 }
 
 /// <summary>Место пловца в плане дорожек: нет в плане («Not today»), Unassigned (lane_no null) или дорожка.</summary>
@@ -127,6 +134,10 @@ public sealed class LanePlaceDto
 
     [JsonPropertyName("pinned")]
     public bool Pinned { get; set; }
+
+    /// <summary>Заплыв на дорожке (потоки занятия, этап 3); null — стоит списком.</summary>
+    [JsonPropertyName("heat_no")]
+    public int? HeatNo { get; set; }
 }
 
 /// <summary>Сдвиг одного пловца в плане дорожек: где был и где теперь.</summary>
@@ -204,6 +215,10 @@ public sealed class TrainingRsvpMineDto
     /// <summary>Ответ поставил тренер, а не сам участник.</summary>
     [JsonPropertyName("set_by_coach")]
     public bool SetByCoach { get; set; }
+
+    /// <summary>«Not racing»: идёт на занятие с заплывами, но в заплывах не участвует (этап 3 потоков).</summary>
+    [JsonPropertyName("race_opt_out")]
+    public bool RaceOptOut { get; set; }
 }
 
 /// <summary>
@@ -236,6 +251,13 @@ public sealed class TrainingRsvpPersonDto
 
     [JsonPropertyName("set_by_coach")]
     public bool SetByCoach { get; set; }
+
+    /// <summary>
+    /// «Not racing»: отказался от заплывов занятия (этап 3 потоков) — метка в перекличке и на дорожке;
+    /// «Auto-fill» его в клетку не ставит.
+    /// </summary>
+    [JsonPropertyName("race_opt_out")]
+    public bool RaceOptOut { get; set; }
 
     /// <summary>На перерыве в день занятия (Ш3.1).</summary>
     [JsonPropertyName("on_break")]
@@ -294,6 +316,58 @@ public sealed class TrainingLaneViewDto
     /// <summary>Имена других скрыты (у группы «Who's coming: coach only», зритель не тренер).</summary>
     [JsonPropertyName("names_hidden")]
     public bool NamesHidden { get; set; }
+
+    /// <summary>
+    /// Сетки заплывов опубликованного плана (потоки занятия, этап 3) — только потоки «заплывы», в
+    /// которых занята хотя бы одна клетка; null — таких нет (занятие выглядит как без заплывов).
+    /// Клетки — из ПЛАНА, а не из ответов: расстановку решил тренер.
+    /// </summary>
+    [JsonPropertyName("races")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<TrainingRaceDto>? Races { get; set; }
+}
+
+/// <summary>Сетка «заплыв × дорожка» одного потока «заплывы».</summary>
+public sealed class TrainingRaceDto
+{
+    [JsonPropertyName("key")]
+    public string Key { get; set; } = "";
+
+    [JsonPropertyName("title")]
+    public string? Title { get; set; }
+
+    /// <summary>Сколько заплывов; последний — самый быстрый.</summary>
+    [JsonPropertyName("heats")]
+    public int Heats { get; set; }
+
+    /// <summary>Дорожки потока в пределах плана, по возрастанию — столбцы сетки.</summary>
+    [JsonPropertyName("lanes")]
+    public List<int> Lanes { get; set; } = [];
+
+    [JsonPropertyName("cells")]
+    public List<TrainingRaceCellDto> Cells { get; set; } = [];
+}
+
+/// <summary>Занятая клетка сетки заплывов.</summary>
+public sealed class TrainingRaceCellDto
+{
+    [JsonPropertyName("heat_no")]
+    public int HeatNo { get; set; }
+
+    [JsonPropertyName("lane_no")]
+    public int LaneNo { get; set; }
+
+    /// <summary>null — имя скрыто (у группы «Who is coming: coach only»), клетка просто занята.</summary>
+    [JsonPropertyName("swimmer_id")]
+    public int? SwimmerId { get; set; }
+
+    /// <summary>Имя пловца (иврит по умолчанию); null — скрыто.</summary>
+    [JsonPropertyName("name")]
+    public string? Name { get; set; }
+
+    /// <summary>Клетка зрителя — подсветка и строка «Heat 2 · Lane 6».</summary>
+    [JsonPropertyName("is_me")]
+    public bool IsMe { get; set; }
 }
 
 public sealed class TrainingLaneDto
@@ -337,6 +411,11 @@ public sealed class TrainingLaneStreamDto
 
     [JsonPropertyName("title")]
     public string? Title { get; set; }
+
+    /// <summary><c>race</c> — поток «заплывы» (этап 3); null — обычный.</summary>
+    [JsonPropertyName("kind")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Kind { get; set; }
 }
 
 public sealed class TrainingLanePersonDto
@@ -402,6 +481,24 @@ public sealed class TrainingRsvpInputDto
     /// </summary>
     [JsonPropertyName("restore_lane")]
     public LanePlaceDto? RestoreLane { get; set; }
+}
+
+/// <summary>
+/// «Not racing» / «Race after all» (потоки занятия, этап 3) —
+/// <c>PUT /api/hub-groups/{id}/rsvp/{session}/racing</c>. Субъект — как у ответа: без него — сам
+/// зритель; чужой аккаунт или пловец без аккаунта — только управляющему.
+/// </summary>
+public sealed class TrainingRacingInputDto
+{
+    /// <summary>true — участвует в заплывах; false — «Not racing».</summary>
+    [JsonPropertyName("racing")]
+    public bool Racing { get; set; }
+
+    [JsonPropertyName("user_id")]
+    public int? UserId { get; set; }
+
+    [JsonPropertyName("swimmer_id")]
+    public int? SwimmerId { get; set; }
 }
 
 /// <summary>Отмена занятия (Р9): причина по желанию, до <c>TrainingRsvpRules.CancelReasonMax</c> символов.</summary>

@@ -56,6 +56,14 @@ public interface ILanePlanService
     Task<(LanePlanAutoLanesDto? Result, string? Error)> AutoLanesAsync(int hubGroupId, LanePlanAutoLanesInputDto input);
 
     /// <summary>
+    /// «Auto-fill» сетки заплывов (потоки занятия, этап 3): участники заплывов — присланные, кроме
+    /// отказавшихся («Not racing» на занятие <paramref name="key"/>) — по уровню и подуровню группы в
+    /// клетки «заплыв × дорожка», быстрые в последнем заплыве (<c>HeatAllocation</c>). Ничего не пишет.
+    /// </summary>
+    Task<(LanePlanAutoHeatsDto? Result, string? Error)> AutoHeatsAsync(
+        int hubGroupId, LanePlanKey key, LanePlanAutoHeatsInputDto input);
+
+    /// <summary>
     /// Идущие пловцы без уровня, которые не стоят на дорожке (решение 10 плана
     /// trainings-coach-flow): пока они есть, план не публикуется. null — плана нет.
     /// </summary>

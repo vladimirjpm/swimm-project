@@ -67,9 +67,12 @@ internal static class TrainingCoachNeeds
             .Select(p => new TrainingNeedPersonDto { UserId = p.UserId, SwimmerId = p.LinkedSwimmerId, Name = p.Name })
             .ToList();
 
+        // Дорожки потока «заплывы» (этап 3 потоков) в лимит не идут: на них стоят по одному в заплыве,
+        // а не все сразу.
+        var raceLanes = WorkoutRules.RaceStreams(WorkoutRules.Parse(plan?.Workout)).SelectMany(s => s.Lanes).ToHashSet();
         if (plan?.MaxPerLane is int max)
             needs.OverLanes = plan.Swimmers
-                .Where(s => s.LaneNo is int no && no <= plan.LaneCount)
+                .Where(s => s.LaneNo is int no && no <= plan.LaneCount && !raceLanes.Contains(no))
                 .GroupBy(s => s.LaneNo!.Value)
                 .Where(g => g.Count() > max)
                 .OrderBy(g => g.Key)

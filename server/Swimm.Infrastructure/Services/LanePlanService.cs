@@ -169,10 +169,20 @@ public class LanePlanService : ILanePlanService
 
         int SortKey(int swimmerId) => rosterById.TryGetValue(swimmerId, out var r) ? r.SortKey : int.MaxValue;
 
+        // Заплыв (этап 3 потоков): управляющему — как сохранён (редактор сверяет его со своим черновиком
+        // workout), участнику — только действующий при опубликованном workout.
+        var workout = WorkoutRules.Parse(plan.Workout);
+        int? HeatOf(LanePlanSwimmer s) => isManager ? s.HeatNo : WorkoutRules.EffectiveHeat(workout, s.LaneNo, s.HeatNo);
+
         List<LanePlanSwimmerDto> Bucket(int? laneNo) => plan.Swimmers
             .Where(s => s.LaneNo == laneNo)
             .OrderBy(s => s.OrderNo).ThenBy(s => SortKey(s.SwimmerId)).ThenBy(s => s.SwimmerId)
-            .Select(s => ToDto(s.SwimmerId))
+            .Select(s =>
+            {
+                var dto = ToDto(s.SwimmerId);
+                dto.HeatNo = HeatOf(s);
+                return dto;
+            })
             .ToList();
 
         var inPlan = plan.Swimmers.Select(s => s.SwimmerId).ToHashSet();
@@ -197,7 +207,7 @@ public class LanePlanService : ILanePlanService
             Note = plan.Note,
             UpdatedAt = plan.UpdatedAt,
             // Workout целиком — только управляющему; участнику — версия его уровня в lane_view (CF6).
-            Workout = isManager ? WorkoutRules.Parse(plan.Workout) : null,
+            Workout = isManager ? workout : null,
             Lanes = plan.Lanes
                 .Where(l => l.LaneNo <= plan.LaneCount)
                 .OrderBy(l => l.LaneNo)
@@ -335,6 +345,7 @@ public class LanePlanService : ILanePlanService
                 row.LaneNo = n.LaneNo;
                 row.OrderNo = n.OrderNo;
                 row.Pinned = n.Pinned;
+                row.HeatNo = n.HeatNo;
             }
 
             if (plan.Status == LanePlanStatus.Published)
@@ -445,6 +456,68 @@ public class LanePlanService : ILanePlanService
                 Pinned = p.LaneNo is int no && pinned.TryGetValue(p.SwimmerId, out var lane) && lane == no,
             }).ToList(),
         }, null);
+    }
+
+    public async Task<(LanePlanAutoHeatsDto? Result, string? Error)> AutoHeatsAsync(
+        int hubGroupId, LanePlanKey key, LanePlanAutoHeatsInputDto input)
+    {
+        var lanes = (input.Lanes ?? []).Distinct().ToList();
+        if (lanes.Count == 0) return (null, "The races stream has no lanes yet.");
+        if (lanes.Any(no => no is < LanePlanRules.MinLanes or > LanePlanRules.MaxLanes))
+            return (null, $"Lanes: from {LanePlanRules.MinLanes} to {LanePlanRules.MaxLanes}.");
+        if (input.Heats is < 1 or > WorkoutRules.MaxHeats)
+            return (null, $"Heats: from 1 to {WorkoutRules.MaxHeats}.");
+
+        var roster = await LoadRosterAsync(hubGroupId);
+        var levels = await LoadSwimmerLevelsAsync(hubGroupId);
+        var rankOf = (await LoadGroupLevelsAsync(hubGroupId)).ToDictionary(l => l.LevelId, l => l.Rank);
+        var sortKeys = roster.ToDictionary(r => r.SwimmerId, r => r.SortKey);
+        var optedOut = await LoadRaceOptOutsAsync(hubGroupId, key);
+
+        // Названный не из состава — ушедший, но стоявший в плане: раскладываем и его (в конец порядка).
+        var ids = (input.SwimmerIds ?? []).Distinct().ToList();
+        var racers = ids.Where(id => !optedOut.Contains(id)).Select(id =>
+        {
+            levels.TryGetValue(id, out var level);
+            return new HeatAllocation.Racer(
+                id,
+                level != null && rankOf.TryGetValue(level.LevelId, out var rank) ? rank : null,
+                level?.SubLevel,
+                sortKeys.TryGetValue(id, out var sortKey) ? sortKey : int.MaxValue);
+        });
+
+        var result = HeatAllocation.Fill(lanes, input.Heats, racers,
+            (input.Pinned ?? []).Select(p => new HeatAllocation.Cell(p.SwimmerId, p.LaneNo, p.HeatNo)));
+        return (new LanePlanAutoHeatsDto
+        {
+            Cells = result.Cells
+                .Select(c => new LanePlanHeatCellDto { SwimmerId = c.SwimmerId, LaneNo = c.LaneNo, HeatNo = c.HeatNo })
+                .ToList(),
+            LeftOut = result.LeftOut.ToList(),
+            OptedOut = ids.Where(optedOut.Contains).ToList(),
+        }, null);
+    }
+
+    /// <summary>
+    /// Кто отказался от заплывов занятия («Not racing», этап 3 потоков) — пловцами состава: флаг ответа
+    /// аккаунта относится к его пловцу (тот же резолвер, что у вида по дорожкам), ответа за пловца — к нему.
+    /// </summary>
+    private async Task<HashSet<int>> LoadRaceOptOutsAsync(int hubGroupId, LanePlanKey key)
+    {
+        var (date, start) = (key.Date, key.Start);
+        var rows = await _db.HubGroupTrainingRsvps.AsNoTracking()
+            .Where(r => r.HubGroupId == hubGroupId && r.SessionDate == date && r.SessionStart == start && r.RaceOptOut)
+            .Select(r => new { r.UserId, r.SwimmerId })
+            .ToListAsync();
+        if (rows.Count == 0) return [];
+
+        var userIds = rows.Where(r => r.UserId != null).Select(r => r.UserId!.Value).Distinct().ToList();
+        var swimmerOf = await HubGroupPersonResolver.ResolveAsync(_db, hubGroupId, userIds);
+        return rows
+            .Select(r => r.SwimmerId ?? (r.UserId is int uid ? swimmerOf[uid] : null))
+            .Where(id => id != null)
+            .Select(id => id!.Value)
+            .ToHashSet();
     }
 
     public async Task<LanePlanPublishCheckDto?> GetPublishCheckAsync(int hubGroupId, LanePlanKey key)

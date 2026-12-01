@@ -271,38 +271,9 @@ public class TrainingRsvpService : ITrainingRsvpService
         // приду» она бессмысленна и молча снимается.
         if (answer is null or TrainingRsvpAnswer.No) note = null;
 
-        if (input.UserId != null && input.SwimmerId != null)
-            return TrainingRsvpSaveResult.Fail(400, "Answer for a member or for a swimmer, not both.");
-
-        int? targetUserId = null, targetSwimmerId = null;
-        bool forOther;
-        if (input.SwimmerId is int swimmerId)
-        {
-            // Пловец группы без аккаунта (Р73): сам ответить не может — только тренер. Стоит им
-            // активный участник — отвечает аккаунт, иначе человек посчитался бы дважды.
-            if (!isManager)
-                return TrainingRsvpSaveResult.Fail(403, "Only the group coach can answer for a swimmer.");
-            var block = await GroupSwimmerBlockReasonAsync(hubGroupId, swimmerId);
-            if (block != null) return TrainingRsvpSaveResult.Fail(400, block);
-            targetSwimmerId = swimmerId;
-            forOther = true;
-        }
-        else
-        {
-            // За другого отвечает только управляющий (тренер по просьбе в WhatsApp), и только за
-            // активного участника. Сам за себя — только участник: управляющий вне состава в
-            // полосе не считается, и его ответ повис бы невидимым.
-            targetUserId = input.UserId ?? actorUserId;
-            forOther = targetUserId != actorUserId;
-            if (forOther && !isManager)
-                return TrainingRsvpSaveResult.Fail(403, "Only the group coach can answer for another member.");
-
-            var targetIsMember = await IsActiveMemberAsync(hubGroupId, targetUserId.Value);
-            if (!targetIsMember)
-                return TrainingRsvpSaveResult.Fail(400, forOther
-                    ? "This person is not an active member of the group."
-                    : "Only group members answer. Join the group first.");
-        }
+        var (subject, refused) = await ResolveSubjectAsync(hubGroupId, actorUserId, isManager, input.UserId, input.SwimmerId);
+        if (subject == null) return refused!;
+        var (targetUserId, targetSwimmerId, forOther) = subject;
 
         var row = await _db.HubGroupTrainingRsvps.FirstOrDefaultAsync(r =>
             r.HubGroupId == hubGroupId && r.SessionDate == date && r.SessionStart == start
@@ -347,6 +318,124 @@ public class TrainingRsvpService : ITrainingRsvpService
         var dto = await BuildAsync(hubGroupId, schedule, occurrence!, actorUserId, isManager, now);
         dto.LaneChange = laneChange;
         return TrainingRsvpSaveResult.Ok(dto);
+    }
+
+    /// <summary>За кого отвечают: аккаунт ИЛИ пловец группы без аккаунта; <c>ForOther</c> — не сам за себя.</summary>
+    private sealed record Subject(int? UserId, int? SwimmerId, bool ForOther);
+
+    /// <summary>
+    /// Субъект ответа и права на него — общие для ответа и «Not racing»: без субъекта — сам зритель;
+    /// чужой аккаунт или пловец без аккаунта — только управляющему. Отказ — готовым результатом.
+    /// </summary>
+    private async Task<(Subject? Subject, TrainingRsvpSaveResult? Refused)> ResolveSubjectAsync(
+        int hubGroupId, int actorUserId, bool isManager, int? userId, int? swimmerId)
+    {
+        if (userId != null && swimmerId != null)
+            return (null, TrainingRsvpSaveResult.Fail(400, "Answer for a member or for a swimmer, not both."));
+
+        if (swimmerId is int sid)
+        {
+            // Пловец группы без аккаунта (Р73): сам ответить не может — только тренер. Стоит им
+            // активный участник — отвечает аккаунт, иначе человек посчитался бы дважды.
+            if (!isManager)
+                return (null, TrainingRsvpSaveResult.Fail(403, "Only the group coach can answer for a swimmer."));
+            var block = await GroupSwimmerBlockReasonAsync(hubGroupId, sid);
+            return block != null
+                ? (null, TrainingRsvpSaveResult.Fail(400, block))
+                : (new Subject(null, sid, true), null);
+        }
+
+        // За другого отвечает только управляющий (тренер по просьбе в WhatsApp), и только за
+        // активного участника. Сам за себя — только участник: управляющий вне состава в
+        // полосе не считается, и его ответ повис бы невидимым.
+        var targetUserId = userId ?? actorUserId;
+        var forOther = targetUserId != actorUserId;
+        if (forOther && !isManager)
+            return (null, TrainingRsvpSaveResult.Fail(403, "Only the group coach can answer for another member."));
+
+        if (!await IsActiveMemberAsync(hubGroupId, targetUserId))
+            return (null, TrainingRsvpSaveResult.Fail(400, forOther
+                ? "This person is not an active member of the group."
+                : "Only group members answer. Join the group first."));
+        return (new Subject(targetUserId, null, forOther), null);
+    }
+
+    public async Task<TrainingRsvpSaveResult> SetRacingAsync(int hubGroupId, string sessionKey, int actorUserId,
+        bool isManager, TrainingRacingInputDto input, DateTime? nowLocal = null)
+    {
+        if (!TrainingRsvpRules.TryParseSessionKey(sessionKey, out var date, out var start))
+            return TrainingRsvpSaveResult.Fail(404, "Unknown training.");
+        var schedule = await ScheduleAsync(hubGroupId);
+        if (schedule == null) return TrainingRsvpSaveResult.Fail(404, "Group not found.");
+
+        var now = Now(nowLocal);
+        var occurrence = await FindOccurrenceAsync(hubGroupId, schedule, date, start);
+        var blocked = TrainingRsvpRules.EditBlockReason(occurrence, now, isManager);
+        if (blocked != null) return TrainingRsvpSaveResult.Fail(400, blocked);
+
+        var (subject, refused) = await ResolveSubjectAsync(hubGroupId, actorUserId, isManager, input.UserId, input.SwimmerId);
+        if (subject == null) return refused!;
+
+        if (!await HasRacesAsync(hubGroupId, date, start, isManager))
+            return TrainingRsvpSaveResult.Fail(400, "This training has no races.");
+
+        // Пловец, которым человек стоит в группе: в плане дорожек стоит он, а не аккаунт.
+        var swimmerId = subject.SwimmerId
+            ?? (await HubGroupPersonResolver.ResolveAsync(_db, hubGroupId, [subject.UserId!.Value]))[subject.UserId.Value];
+
+        // Строка ответа: своя, а у аккаунта без неё — ответ тренера за его пловца (TrainingAnswerFallback).
+        var row = await _db.HubGroupTrainingRsvps.FirstOrDefaultAsync(r =>
+            r.HubGroupId == hubGroupId && r.SessionDate == date && r.SessionStart == start
+            && (subject.SwimmerId != null ? r.SwimmerId == subject.SwimmerId : r.UserId == subject.UserId));
+        if (row == null && subject.UserId != null && swimmerId is int shadowOf)
+            row = await _db.HubGroupTrainingRsvps.FirstOrDefaultAsync(r =>
+                r.HubGroupId == hubGroupId && r.SessionDate == date && r.SessionStart == start && r.SwimmerId == shadowOf);
+        if (row == null || row.Answer == TrainingRsvpAnswer.No)
+            return TrainingRsvpSaveResult.Fail(400, "Answer “Going” first — the races are for those who come.");
+
+        var optOut = !input.Racing;
+        LaneChangeDto? laneChange = null;
+        if (row.RaceOptOut != optOut)
+        {
+            row.RaceOptOut = optOut;
+            row.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync();
+
+            if (swimmerId is int sid)
+            {
+                var plan = LanePlanKey.Session(date, start);
+                var source = new LanePlanEventLog.Source(
+                    optOut ? LanePlanEventKind.NotRacing : LanePlanEventKind.Racing, actorUserId, subject.ForOther);
+                // «Not racing» — сам переезжает на дорожку обычного потока (решение Влада 01.12.2026).
+                // «Race after all» — место то же: клетку даёт тренер или «Auto-fill».
+                if (optOut)
+                    laneChange = await LanePlanPlacementStore.ApplyAsync(
+                        _db, hubGroupId, plan, sid, LanePlanPlacementStore.Intent.NotRacing, source);
+                // Переезд сам пишет строку ленты. Места не сменил (уже стоял на обычной дорожке или
+                // вернулся в заплывы) — строка всё равно нужна: тренер узнаёт о решении человека.
+                var moved = laneChange != null
+                            && LanePlanEventRules.Place(laneChange.Before) != LanePlanEventRules.Place(laneChange.After);
+                if (!moved) await LanePlanPlacementStore.NoteRacingAsync(_db, hubGroupId, plan, sid, source);
+            }
+        }
+
+        var dto = await BuildAsync(hubGroupId, schedule, occurrence!, actorUserId, isManager, now);
+        dto.LaneChange = laneChange;
+        return TrainingRsvpSaveResult.Ok(dto);
+    }
+
+    /// <summary>
+    /// У занятия есть поток вида «заплывы» с дорожками (этап 3 потоков): управляющему — по плану в любом
+    /// статусе, участнику — только по опубликованному (черновик он не видит).
+    /// </summary>
+    private async Task<bool> HasRacesAsync(int hubGroupId, DateOnly date, string start, bool isManager)
+    {
+        var workout = await _db.LanePlans.AsNoTracking()
+            .Where(p => p.HubGroupId == hubGroupId && p.Date == date && p.Start == start
+                        && (isManager || p.Status == LanePlanStatus.Published))
+            .Select(p => p.Workout)
+            .FirstOrDefaultAsync();
+        return WorkoutRules.RaceStreams(WorkoutRules.Parse(workout)).Any(s => s.Lanes.Count > 0);
     }
 
     /// <summary>
@@ -528,11 +617,15 @@ public class TrainingRsvpService : ITrainingRsvpService
             plan.LaneCount,
             plan.Lanes.Select(l => new TrainingLaneView.PlanLane(l.LaneNo, l.LevelId, l.Workout)).ToList(),
             plan.Swimmers.ToDictionary(s => s.SwimmerId, s => (s.LaneNo, s.OrderNo)),
-            WorkoutRules.Parse(plan.Workout));
+            WorkoutRules.Parse(plan.Workout),
+            // Сетка заплывов (этап 3 потоков): клетки — из плана, имена — состава (в клетке бывает и не ответивший).
+            Heats: plan.Swimmers.Where(s => s.HeatNo != null).ToDictionary(s => s.SwimmerId, s => s.HeatNo!.Value),
+            Names: roster.ToDictionary(r => r.SwimmerId, r => string.IsNullOrEmpty(r.Name) ? r.NameEn : r.Name));
 
         var namesVisible = isManager || schedule.EffectiveWhoIsComing == GroupWhoIsComing.Members;
         return TrainingLaneView.Build(mode, planModel, schedule.UsualLanes, lastPlanLanes, levels, pool,
-            viewerUserId, namesVisible, workoutOnEveryLane: isManager || memberPast);
+            viewerUserId, namesVisible, workoutOnEveryLane: isManager || memberPast,
+            viewerSwimmerId: resolved.GetValueOrDefault(viewerUserId));
     }
 
     /// <summary>Убрать строку ответа за пловца, которым стоит аккаунт, на это занятие.</summary>
@@ -704,6 +797,7 @@ public class TrainingRsvpService : ITrainingRsvpService
             Mine = mine == null ? null : new TrainingRsvpMineDto
             {
                 Answer = mine.Answer, Note = mine.Note, SetByCoach = mine.SetByUserId != null,
+                RaceOptOut = mine.RaceOptOut,
             },
             IsMember = isMember,
             CanManage = isManager,
@@ -713,6 +807,7 @@ public class TrainingRsvpService : ITrainingRsvpService
             NotTraining = onBreak.NotTrainingUserIds.Contains(viewerUserId),
             BreakUntil = viewerBreakUntil?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             LaneView = laneView,
+            HasRaces = await HasRacesAsync(hubGroupId, date, start, isManager),
             People = !isManager ? null : members
                 .Select(m =>
                 {
@@ -725,6 +820,7 @@ public class TrainingRsvpService : ITrainingRsvpService
                         Answer = a?.Answer,
                         Note = a?.Note,
                         SetByCoach = a?.SetByUserId != null,
+                        RaceOptOut = a?.RaceOptOut == true,
                         OnBreak = onBreak.UserIds.Contains(m.UserId) && !onBreak.NotTrainingUserIds.Contains(m.UserId),
                         NotTraining = onBreak.NotTrainingUserIds.Contains(m.UserId),
                         BackAfterDays = backAfter.TryGetValue(m.UserId, out var days) ? days : null,
@@ -742,6 +838,7 @@ public class TrainingRsvpService : ITrainingRsvpService
                         Note = a?.Note,
                         // За пловца без аккаунта всегда отвечает тренер — пометка «by coach» тут шум.
                         SetByCoach = false,
+                        RaceOptOut = a?.RaceOptOut == true,
                         OnBreak = onBreak.SwimmerIds.Contains(s.SwimmerId) && !onBreak.NotTrainingSwimmerIds.Contains(s.SwimmerId),
                         NotTraining = onBreak.NotTrainingSwimmerIds.Contains(s.SwimmerId),
                         BackAfterDays = swimmerBackAfter.TryGetValue(s.SwimmerId, out var days) ? days : null,

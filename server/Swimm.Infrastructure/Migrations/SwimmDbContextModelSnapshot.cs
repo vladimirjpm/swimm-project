@@ -2009,6 +2009,9 @@ namespace Swimm.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<bool>("RaceOptOut")
+                        .HasColumnType("boolean");
+
                     b.Property<DateOnly>("SessionDate")
                         .HasColumnType("date");
 
@@ -2407,7 +2410,7 @@ namespace Swimm.Infrastructure.Migrations
 
                     b.ToTable("Sys_LanePlanEvents", null, t =>
                         {
-                            t.HasCheckConstraint("CK_LanePlanEvents_Kind", "\"Kind\" IN ('published', 'going', 'cant_come', 'moved')");
+                            t.HasCheckConstraint("CK_LanePlanEvents_Kind", "\"Kind\" IN ('published', 'going', 'cant_come', 'moved', 'not_racing', 'racing')");
 
                             t.HasCheckConstraint("CK_LanePlanEvents_Lanes", "(\"FromLane\" IS NULL OR \"FromLane\" >= 0) AND (\"ToLane\" IS NULL OR \"ToLane\" >= 0)");
                         });
@@ -2446,6 +2449,9 @@ namespace Swimm.Infrastructure.Migrations
                     b.Property<int>("SwimmerId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("HeatNo")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("LaneNo")
                         .HasColumnType("integer");
 
@@ -2467,6 +2473,8 @@ namespace Swimm.Infrastructure.Migrations
 
                     b.ToTable("Sys_LanePlanSwimmers", null, t =>
                         {
+                            t.HasCheckConstraint("CK_LanePlanSwimmers_HeatNo", "\"HeatNo\" IS NULL OR (\"HeatNo\" BETWEEN 1 AND 20 AND \"LaneNo\" IS NOT NULL)");
+
                             t.HasCheckConstraint("CK_LanePlanSwimmers_LaneNo", "\"LaneNo\" IS NULL OR \"LaneNo\" >= 1");
                         });
                 });

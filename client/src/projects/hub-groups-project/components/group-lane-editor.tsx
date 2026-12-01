@@ -14,6 +14,12 @@ import { useTrainingsTab, type PoolCommand } from './trainings/trainings-context
 import { useLaneAutosave } from './use-lane-autosave';
 import { hasWorkout } from './trainings/workout/workout-for-level';
 import WorkoutLaneSummary from './trainings/workout/workout-lane-summary';
+import { regularLanesRequest, regularLanesResult } from './trainings/heats/arrange-regular-lanes';
+import HeatGridEditor from './trainings/heats/heat-grid-editor';
+import {
+  applyAutoFill, autoFillRequest, buildCells, cellLabel, heatsForSave, placeInCell, presentIds, raceGrids, raceLaneNos,
+  waitingRacers, withoutHeat, type HeatMap, type LaneBuckets, type RaceGrid,
+} from './trainings/heats/heat-grid';
 
 /**
  * Редактор плана дорожек — тренер (docs/plans/lane-plans-plan.md, L3; доведён в Т7 по решению
@@ -70,6 +76,13 @@ import WorkoutLaneSummary from './trainings/workout/workout-lane-summary';
  * перекличка и карточка человека присылают сдвиг командой `lane-change` (`sendPoolCommand`
  * контекста), редактор повторяет его в черновике — иначе следующее автосохранение вернуло бы
  * пловца назад. Команды `show-swimmer` / `show-lane` — переход из «Needs you» и карточки.
+ *
+ * Заплывы (потоки занятия, этап 3 — §5.5 плана trainings-coach-flow): у потока вида «заплывы» вместо
+ * карточек его дорожек стоит сетка «заплыв × дорожка» (`trainings/heats/heat-grid-editor.tsx`, правила
+ * — `heat-grid.ts`). Пловец в клетке лежит в корзине своей дорожки, номер заплыва — рядом (`heats`).
+ * Постановка в клетку руками закрепляет пловца; «Auto-fill» (ручка `auto-heats`) раскладывает
+ * участников заплывов по уровню, закреплённых и отказавшихся («Not racing») не трогает. «Auto-arrange»
+ * у такого занятия раскладывает только обычные дорожки и людей без клетки.
  */
 
 const MAX_LANES = 12;
@@ -89,11 +102,14 @@ interface LaneDraft {
   workout: string;
 }
 
-interface Buckets {
-  /** Индекс — номер дорожки − 1, длина MAX_LANES. */
-  lanes: number[][];
-  unassigned: number[];
-  out: number[];
+/** Корзины: индекс дорожки — номер − 1, длина MAX_LANES (тип общий с сеткой заплывов). */
+type Buckets = LaneBuckets;
+
+/** Корзины, закрепления и заплывы — то, что возвращает «Undo» тоста. */
+interface Placement {
+  buckets: Buckets;
+  pinned: ReadonlySet<number>;
+  heats: HeatMap;
 }
 
 const field: React.CSSProperties = {
@@ -121,6 +137,8 @@ function initialDraft(
   const info = new Map<number, LanePlanSwimmer>();
   // Закрепление — только из своего сохранённого плана: в копию не переносится.
   const pinned = new Set<number>();
+  // Заплывы — тоже только свои: workout с потоком «заплывы» в копию не едет.
+  const heats = new Map<number, number>();
 
   // Текущий уровень — из карточки уровней (свежее снимка).
   const levelOf = new Map(levels.swimmers.map((s) => [s.swimmerId, s]));
@@ -148,6 +166,7 @@ function initialDraft(
         remember(s);
         buckets.lanes[l.lane_no - 1].push(s.swimmer_id);
         if (plan && s.pinned) pinned.add(s.swimmer_id);
+        if (plan && s.heat_no != null) heats.set(s.swimmer_id, s.heat_no);
       });
     });
     source.unassigned.filter(keep).forEach((s) => { remember(s); buckets.unassigned.push(s.swimmer_id); });
@@ -176,6 +195,7 @@ function initialDraft(
     buckets,
     info,
     pinned,
+    heats,
   };
 }
 
@@ -196,9 +216,10 @@ function applyLaneChange(b: Buckets, change: LaneChange): Buckets {
 /** Вход сохранения из черновика: видимые дорожки; люди убранных дорожек — в Unassigned. */
 function buildInput(
   laneCount: number, maxPerLane: number | null, reservedLanes: number, note: string, lanes: LaneDraft[],
-  buckets: Buckets, pinned: ReadonlySet<number>,
+  buckets: Buckets, pinned: ReadonlySet<number>, heats: HeatMap,
 ): LanePlanInput {
   const laneNos = Array.from({ length: laneCount }, (_, i) => i + 1);
+  const heatOf = heatsForSave(buckets, heats, laneCount);
   const unassigned = [...buckets.unassigned, ...buckets.lanes.slice(laneCount).flat()];
   return {
     lane_count: laneCount,
@@ -209,8 +230,10 @@ function buildInput(
       lane_no: no, level_id: lanes[no - 1].levelId, workout: lanes[no - 1].workout.trim() || null,
     })),
     swimmers: [
-      ...laneNos.flatMap((no) => buckets.lanes[no - 1].map((id) => ({ swimmer_id: id, lane_no: no, pinned: pinned.has(id) }))),
-      ...unassigned.map((id) => ({ swimmer_id: id, lane_no: null, pinned: false })),
+      ...laneNos.flatMap((no) => buckets.lanes[no - 1].map((id) => ({
+        swimmer_id: id, lane_no: no, pinned: pinned.has(id), heat_no: heatOf.get(id) ?? null,
+      }))),
+      ...unassigned.map((id) => ({ swimmer_id: id, lane_no: null, pinned: false, heat_no: null })),
     ],
   };
 }
@@ -295,6 +318,13 @@ function GroupLaneEditor({
   const [buckets, setBuckets] = useState<Buckets>(init.buckets);
   /** Закреплённые на своей дорожке: Auto-arrange их не двигает. */
   const [pinned, setPinned] = useState<ReadonlySet<number>>(init.pinned);
+  /** Заплыв пловца на дорожке потока «заплывы» — как записан; действует ли клетка, решает `buildCells`. */
+  const [heats, setHeats] = useState<HeatMap>(init.heats);
+  /** Пустая клетка, для которой тренер выбирает пловца («кого сюда?»). */
+  const [targetCell, setTargetCell] = useState<{ laneNo: number; heatNo: number } | null>(null);
+  /** Сетка, которую сейчас заполняет Auto-fill, и сетка, чьё повторное заполнение ждёт подтверждения. */
+  const [filling, setFilling] = useState<string | null>(null);
+  const [confirmFill, setConfirmFill] = useState<RaceGrid | null>(null);
   const { openSheet, setPoolListener, selectedRoll, deskSession } = useTrainingsTab();
   // Человек переклички этого занятия по пловцу — для кнопки «Card» строки «Move … to» (CF4).
   const deskRoll = deskSession ? selectedRoll?.rsvp ?? null : null;
@@ -317,6 +347,19 @@ function GroupLaneEditor({
   const levelById = useMemo(() => new Map(levels.levels.map((l) => [l.id, l])), [levels]);
   const laneNos = Array.from({ length: laneCount }, (_, i) => i + 1);
 
+  // Сетки заплывов: потоки вида «заплывы» черновика workout. На их дорожках — клетки, а не карточки.
+  const grids = useMemo(() => raceGrids(workout, laneCount), [workout, laneCount]);
+  const raceLanes = useMemo(() => raceLaneNos(grids), [grids]);
+  const cells = useMemo(() => buildCells(buckets, heats, grids), [buckets, heats, grids]);
+  const regularLaneNos = laneNos.filter((no) => !raceLanes.has(no));
+  // Кто отказался от заплывов («Not racing») — из ответов этого занятия, по пловцу.
+  const optedOut = useMemo(() => new Set(
+    (deskRoll?.session_id === planKey ? deskRoll.people ?? [] : [])
+      .filter((p) => p.race_opt_out)
+      .map((p) => p.linked_swimmer_id ?? p.swimmer_id)
+      .filter((id): id is number => id != null),
+  ), [deskRoll, planKey]);
+
   // Подпись плашки: только имя, тёзкам — с буквой фамилии (тёзки — по всему составу и плану).
   const shortName = useMemo(() => {
     const roster = new Map(levels.swimmers.map((s) => [s.swimmerId, s]));
@@ -334,14 +377,14 @@ function GroupLaneEditor({
 
   // ── Автосохранение ────────────────────────────────────────────────────────
 
-  const draftInput = buildInput(laneCount, maxPerLane, reservedLanes, note, lanes, buckets, pinned);
+  const draftInput = buildInput(laneCount, maxPerLane, reservedLanes, note, lanes, buckets, pinned, heats);
   const draftKey = inputKey(draftInput);
   // С чем сравнивать при открытии: сохранённый план; плана нет — сохраняем сразу (и пустой).
   // Читается один раз: дальше «сохранённое» ведёт сам хук.
   const [openedWith] = useState(() => ({
     plan,
     key: plan
-      ? inputKey(buildInput(base.laneCount, base.maxPerLane, base.reservedLanes, base.note, base.lanes, base.buckets, base.pinned))
+      ? inputKey(buildInput(base.laneCount, base.maxPerLane, base.reservedLanes, base.note, base.lanes, base.buckets, base.pinned, base.heats))
       : null,
   }));
   const autosave = useLaneAutosave({
@@ -352,13 +395,13 @@ function GroupLaneEditor({
   useEffect(() => { onDirtyChange(saveFailed); }, [saveFailed, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
 
-  // Esc снимает выбор пловца.
+  // Esc снимает выбор пловца и выбранную клетку сетки заплывов.
   useEffect(() => {
-    if (selected == null) return undefined;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelected(null); };
+    if (selected == null && targetCell == null) return undefined;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setSelected(null); setTargetCell(null); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected]);
+  }, [selected, targetCell]);
 
   // ── Перенос ───────────────────────────────────────────────────────────────
 
@@ -389,16 +432,9 @@ function GroupLaneEditor({
     else if (from !== target) setPin(swimmerId, true);
     // Тост с Undo — когда человек сменил корзину; перестановка внутри дорожки видна и так.
     if (from !== target) {
-      const before = { buckets, pinned };
-      const s = info.get(swimmerId);
-      toastId.current += 1;
-      setToast({
-        id: toastId.current,
-        name: shortName.get(swimmerId) || s?.name || s?.name_en || '',
-        answer: null,
-        label: target === 'unassigned' ? 'Unassigned' : target === 'out' ? 'Not today' : `lane ${target}`,
-        restore: () => { setBuckets(before.buckets); setPinned(before.pinned); },
-      });
+      showMoveToast(swimmerId, target === 'unassigned' ? 'Unassigned' : target === 'out' ? 'Not today' : `lane ${target}`);
+      // Ушёл с дорожки (в том числе из клетки сетки заплывов) — заплыв за ним не тянется.
+      setHeats((h) => withoutHeat(h, swimmerId));
     }
     setBuckets((b) => {
       const strip = (list: number[]) => list.filter((id) => id !== swimmerId);
@@ -410,6 +446,45 @@ function GroupLaneEditor({
       return next;
     });
     setSelected(null);
+    setTargetCell(null);
+  };
+
+  /** Тост «<имя> → …» с Undo: возвращает корзины, закрепления и заплывы, какими они были до переноса. */
+  function showMoveToast(swimmerId: number, label: string) {
+    const before: Placement = { buckets, pinned, heats };
+    const s = info.get(swimmerId);
+    toastId.current += 1;
+    setToast({
+      id: toastId.current,
+      name: shortName.get(swimmerId) || s?.name || s?.name_en || '',
+      answer: null,
+      label,
+      restore: () => { setBuckets(before.buckets); setPinned(before.pinned); setHeats(before.heats); },
+    });
+  }
+
+  /**
+   * Поставить пловца в клетку сетки заплывов (тап по клетке, выбор «кого сюда?», перетаскивание).
+   * Постановка руками закрепляет: Auto-fill его не сдвинет. Прежний хозяин клетки меняется местами с
+   * пришедшим из клетки, иначе уходит в Unassigned (и закрепление с него снимается).
+   */
+  const placeCell = (swimmerId: number, laneNo: number, heatNo: number) => {
+    const next = placeInCell({ buckets, heats }, grids, swimmerId, laneNo, heatNo);
+    setSelected(null);
+    setTargetCell(null);
+    if (next.buckets === buckets && next.heats === heats) return;
+    const displaced = cells.byCell.get(`${laneNo}:${heatNo}`);
+    showMoveToast(swimmerId, cellLabel(heatNo, laneNo).toLowerCase());
+    setBuckets(next.buckets);
+    setHeats(next.heats);
+    setPin(swimmerId, true);
+    if (displaced != null && next.buckets.unassigned.includes(displaced)) setPin(displaced, false);
+  };
+
+  /** Тап по клетке: выбран пловец — он встаёт сюда; иначе пустая клетка ждёт выбора («кого сюда?»). */
+  const tapCell = (laneNo: number, heatNo: number) => {
+    if (selected != null) { placeCell(selected, laneNo, heatNo); return; }
+    setTargetCell((t) => (t?.laneNo === laneNo && t.heatNo === heatNo ? null : { laneNo, heatNo }));
   };
 
   /** Unassigned на экране и в сохранении = своя корзина + люди убранных дорожек. */
@@ -420,46 +495,99 @@ function GroupLaneEditor({
 
   // ── Auto-arrange / Pool setup / Save ──────────────────────────────────────
 
-  const present = () => [...buckets.lanes.slice(0, laneCount).flat(), ...unassigned];
+  const present = () => presentIds(buckets, laneCount);
 
-  /** Раскладка с сервера → корзины; «Not today» не трогаем. Закреплены те, кого сервер оставил на месте. */
+  /**
+   * Раскладка с сервера → корзины; «Not today» не трогаем. Закреплены те, кого сервер оставил на месте.
+   * Кто стоит в клетке сетки заплывов, в раскладке не участвовал: остаётся в клетке, с закреплением.
+   */
   const place = (swimmers: LanePlanInput['swimmers']) => {
-    const next: Buckets = { lanes: Array.from({ length: MAX_LANES }, () => []), unassigned: [], out: buckets.out };
+    const inCell = (id: number) => cells.bySwimmer.has(id);
+    const next: Buckets = {
+      lanes: buckets.lanes.map((ids) => ids.filter(inCell)), unassigned: [], out: buckets.out,
+    };
     swimmers.forEach((s) => {
       if (s.lane_no == null) next.unassigned.push(s.swimmer_id);
       else next.lanes[s.lane_no - 1].push(s.swimmer_id);
     });
     setBuckets(next);
-    setPinned(new Set(swimmers.filter((s) => s.pinned && s.lane_no != null).map((s) => s.swimmer_id)));
+    setPinned(new Set([
+      ...swimmers.filter((s) => s.pinned && s.lane_no != null).map((s) => s.swimmer_id),
+      ...[...pinned].filter(inCell),
+    ]));
+    setHeats((h) => new Map([...h].filter(([id]) => inCell(id))));
     setSelected(null);
+    setTargetCell(null);
     // Раскладка заменила расстановку — «Undo» прошлого переноса вернул бы и её.
     setToast(null);
   };
 
   const autoLanes = async () => {
+    // Занятие с заплывами: раскладываются только обычные дорожки и люди без клетки (`arrange-regular-lanes.ts`).
+    const withRaces = grids.length > 0;
+    const arranged = withRaces ? regularLaneNos : laneNos;
+    if (arranged.length === 0) {
+      setConfirm(null);
+      setError('Every lane is a race lane — there is nothing to arrange. Use Auto-fill in the races grid.');
+      return;
+    }
     setDistributing(true);
     setError(null);
-    const result = await lanePlansApi.autoLanes(groupId, {
-      lane_count: laneCount, max_per_lane: maxPerLane, reserved_lanes: reservedLanes, swimmer_ids: present(),
-      // Закреплённые на видимых дорожках остаются на месте.
-      pinned: buckets.lanes.slice(0, laneCount).flatMap((ids, i) =>
-        ids.filter((id) => pinned.has(id)).map((id) => ({ swimmer_id: id, lane_no: i + 1 }))),
+    // Закреплённые на видимых дорожках остаются на месте.
+    const pinnedOnLanes = arranged.flatMap((no) =>
+      buckets.lanes[no - 1].filter((id) => pinned.has(id)).map((id) => ({ swimmer_id: id, lane_no: no })));
+    const subset = regularLanesRequest(arranged, pinnedOnLanes);
+    const response = await lanePlansApi.autoLanes(groupId, {
+      lane_count: subset.lane_count, max_per_lane: maxPerLane, reserved_lanes: reservedLanes,
+      swimmer_ids: present().filter((id) => !cells.bySwimmer.has(id)),
+      pinned: subset.pinned,
     });
     setDistributing(false);
     setConfirm(null);
-    if (!result.ok || !result.data) {
-      setError(result.error ?? 'Could not arrange the lanes. Try again.');
+    if (!response.ok || !response.data) {
+      setError(response.error ?? 'Could not arrange the lanes. Try again.');
       return;
     }
-    const levelOf = new Map(result.data.lanes.map((l) => [l.lane_no, l.level_id]));
-    // Уровни — на все видимые дорожки (лишним — «без уровня»), задания остаются на своих номерах.
-    setLanes((ls) => ls.map((l, i) => (i < laneCount ? { ...l, levelId: levelOf.get(i + 1) ?? null } : l)));
-    place(result.data.swimmers);
+    const result = regularLanesResult(arranged, response.data);
+    const levelOf = new Map(result.lanes.map((l) => [l.lane_no, l.level_id]));
+    // Уровни — на все разложенные дорожки (лишним — «без уровня»), задания остаются на своих номерах;
+    // дорожки заплывов свой уровень не меняют.
+    setLanes((ls) => ls.map((l, i) => (arranged.includes(i + 1) ? { ...l, levelId: levelOf.get(i + 1) ?? null } : l)));
+    place(result.swimmers);
+  };
+
+  /** «Auto-fill» сетки: сервер раскладывает участников заплывов по уровню, здесь — в черновик. */
+  const autoFill = async (grid: RaceGrid) => {
+    setFilling(grid.key);
+    setError(null);
+    const request = autoFillRequest({ buckets, heats }, grid, grids, laneCount, pinned);
+    const result = await lanePlansApi.autoHeats(groupId, planKey, request);
+    setFilling(null);
+    setConfirmFill(null);
+    if (!result.ok || !result.data) {
+      setError(result.error ?? 'Could not fill the heats. Try again.');
+      return;
+    }
+    const next = applyAutoFill({ buckets, heats }, grid, grids, request.swimmer_ids, result.data.cells);
+    setBuckets(next.buckets);
+    setHeats(next.heats);
+    setSelected(null);
+    setTargetCell(null);
+    // Раскладка заменила расстановку — «Undo» прошлого переноса вернул бы и её.
+    setToast(null);
+  };
+
+  const askAutoFill = (grid: RaceGrid) => {
+    // В сетке уже кто-то стоит — предупреждаем, что незакреплённые переедут.
+    const filled = [...cells.bySwimmer.values()].some((c) => c.gridKey === grid.key);
+    if (filled) setConfirmFill(grid);
+    else void autoFill(grid);
   };
 
   const askAutoLanes = () => {
     // Уже заданы уровни дорожек или кто-то разложен — предупреждаем, что это заменится.
-    const touched = laneNos.some((no) => lanes[no - 1].levelId != null || buckets.lanes[no - 1].length > 0);
+    const touched = (grids.length > 0 ? regularLaneNos : laneNos)
+      .some((no) => lanes[no - 1].levelId != null || buckets.lanes[no - 1].length > 0);
     if (touched) setConfirm('auto');
     else void autoLanes();
   };
@@ -508,6 +636,15 @@ function GroupLaneEditor({
       const { change } = command;
       setBuckets((b) => applyLaneChange(b, change));
       setPin(change.swimmer_id, change.after.in_plan && change.after.lane_no != null && change.after.pinned);
+      // Заплыв — как на сервере: «Not racing» и «Can't come» клетку освобождают, Undo её возвращает.
+      const heatNo = change.after.in_plan && change.after.lane_no != null ? change.after.heat_no ?? null : null;
+      setHeats((h) => {
+        if ((h.get(change.swimmer_id) ?? null) === heatNo) return h;
+        const next = new Map(h);
+        if (heatNo == null) next.delete(change.swimmer_id);
+        else next.set(change.swimmer_id, heatNo);
+        return next;
+      });
       // Undo прошлого переноса в редакторе вернул бы и этот сдвиг.
       setToast(null);
       return;
@@ -580,7 +717,14 @@ function GroupLaneEditor({
         e.stopPropagation();
         setDragOver(null);
         const dragged = Number(e.dataTransfer.getData('text/plain'));
-        if (dragged && dragged !== swimmerId) move(dragged, where(swimmerId), { before: swimmerId });
+        if (!dragged || dragged === swimmerId) return;
+        // Бросили на плашку в клетке сетки заплывов — в эту клетку (хозяин меняется местами или ждёт заплыва).
+        const cell = cells.bySwimmer.get(swimmerId);
+        if (cell) { placeCell(dragged, cell.laneNo, cell.heatNo); return; }
+        const at = where(swimmerId);
+        // На дорожке заплывов без клетки вставать некуда: туда ставят только в клетку.
+        if (typeof at === 'number' && raceLanes.has(at)) return;
+        move(dragged, at, { before: swimmerId });
       },
     } : undefined;
     return (
@@ -591,10 +735,15 @@ function GroupLaneEditor({
         color={circleColor(swimmerId)}
         subLevel={s.sub_level ?? null}
         pinned={pinned.has(swimmerId) && typeof where(swimmerId) === 'number'}
+        notRacing={grids.length > 0 && optedOut.has(swimmerId)}
         leftGroup={!!s.left_group}
         selected={selected === swimmerId}
         desktop={desktop}
-        onSelect={() => setSelected((cur) => (cur === swimmerId ? null : swimmerId))}
+        onSelect={() => {
+          // Ждёт клетка сетки заплывов («кого сюда?») — тап по плашке ставит пловца в неё.
+          if (targetCell) placeCell(swimmerId, targetCell.laneNo, targetCell.heatNo);
+          else setSelected((cur) => (cur === swimmerId ? null : swimmerId));
+        }}
         dragProps={dragProps}
         dropActive={dragOver === beforeKey}
       />
@@ -610,10 +759,11 @@ function GroupLaneEditor({
     return (
       <LaneMoveRow
         name={s.name || s.name_en}
-        laneNos={laneNos.filter((no) => no !== target)}
+        laneNos={regularLaneNos.filter((no) => no !== target)}
         canUnassign={target !== 'unassigned'}
         canOut={target !== 'out'}
-        canLead={typeof target === 'number' && index > 0}
+        // На дорожке заплывов порядок — это заплывы: «вести» там некого.
+        canLead={typeof target === 'number' && index > 0 && !raceLanes.has(target)}
         canUnpin={typeof target === 'number' && pinned.has(selected)}
         onUnpin={() => { setPin(selected, false); setSelected(null); }}
         onLane={(no) => move(selected, no)}
@@ -625,6 +775,32 @@ function GroupLaneEditor({
           return person ? () => { setSelected(null); openSheet({ kind: 'person', person }); } : undefined;
         })()}
       />
+    );
+  };
+
+  /** Сетка заплывов потока: клетки, «No heat yet» и строка «Move … to» выбранного на её дорожках. */
+  const raceCard = (grid: RaceGrid) => {
+    const at = selected != null ? where(selected) : null;
+    return (
+      <HeatGridEditor
+        key={grid.key}
+        grid={grid}
+        desktop={desktop}
+        occupant={(laneNo, heatNo) => cells.byCell.get(`${laneNo}:${heatNo}`) ?? null}
+        renderChip={chip}
+        selected={selected}
+        target={targetCell && grid.lanes.includes(targetCell.laneNo) ? targetCell : null}
+        waiting={waitingRacers(buckets, laneCount, grids, cells, optedOut, pinned)}
+        busy={filling === grid.key}
+        canAutoFill={filling == null && !distributing && present().length > 0}
+        dragOver={dragOver?.startsWith('cell:') ? dragOver.slice(5) : null}
+        onCell={tapCell}
+        onDropCell={(laneNo, heatNo, id) => placeCell(id, laneNo, heatNo)}
+        onDragOverCell={(key) => setDragOver(key ? `cell:${key}` : null)}
+        onAutoFill={() => askAutoFill(grid)}
+      >
+        {typeof at === 'number' && grid.lanes.includes(at) ? moveRow(at) : null}
+      </HeatGridEditor>
     );
   };
 
@@ -771,6 +947,7 @@ function GroupLaneEditor({
         setReservedLanes(next.reservedLanes);
         setLanes((ls) => ls.map((l, i) => ({ ...l, levelId: next.laneLevels[i] ?? null })));
         setSelected(null);
+        setTargetCell(null);
         setToast(null);
       },
       onCopy: askCopy,
@@ -848,22 +1025,26 @@ function GroupLaneEditor({
       />
 
       {/* Дорожки: телефон — столбиком; десктоп — все одной строкой (MIN_COLUMN, иначе прокрутка вбок), Unassigned — под ними. */}
+      {/* Потоки «заплывы»: сетка «заплыв × дорожка» вместо карточек их дорожек. */}
+      {grids.length > 0 && <div className="mt-3 flex flex-col gap-3">{grids.map((grid) => raceCard(grid))}</div>}
       {!desktop && (
         <div className="mt-3 flex flex-col gap-3">
-          {laneNos.map((no) => laneCard(no))}
+          {regularLaneNos.map((no) => laneCard(no))}
           {unassignedCard}
         </div>
       )}
       {desktop && (
         <>
-          <div className="mt-3 overflow-x-auto pb-1">
-            <div
-              className="grid items-start gap-2"
-              style={{ gridTemplateColumns: `repeat(${laneCount}, minmax(${MIN_COLUMN}px, 1fr))` }}
-            >
-              {laneNos.map((no) => laneCard(no))}
+          {regularLaneNos.length > 0 && (
+            <div className="mt-3 overflow-x-auto pb-1">
+              <div
+                className="grid items-start gap-2"
+                style={{ gridTemplateColumns: `repeat(${regularLaneNos.length}, minmax(${MIN_COLUMN}px, 1fr))` }}
+              >
+                {regularLaneNos.map((no) => laneCard(no))}
+              </div>
             </div>
-          </div>
+          )}
           <div className="mt-3">{unassignedCard}</div>
         </>
       )}
@@ -899,12 +1080,34 @@ function GroupLaneEditor({
           <p className="m-0 mt-2 text-[13px] text-[var(--t-text-2)]">
             Swimmers you moved by hand (📌) stay on their lanes.
           </p>
+          {grids.length > 0 && (
+            <p className="m-0 mt-2 text-[13px] text-[var(--t-text-2)]">
+              Race lanes and everyone who has a heat are left as they are — only the regular lanes are arranged.
+            </p>
+          )}
           {maxPerLane != null && (
             <p className="m-0 mt-2 text-[13px] text-[var(--t-text-2)]">
               With {maxPerLane} per lane, people from the bottom sub-level of a full lane move down to the next
               level’s lane, one by one, while it has room.
             </p>
           )}
+        </ConfirmDialog>
+      )}
+      {confirmFill && (
+        <ConfirmDialog
+          title="Fill the heats again?"
+          confirmLabel="Auto-fill"
+          busyLabel="Working…"
+          onConfirm={async () => { await autoFill(confirmFill); return { success: true }; }}
+          onClose={() => setConfirmFill(null)}
+        >
+          <p className="m-0 mt-3 text-[13px] text-[var(--t-text-2)]">
+            Everyone who is racing is placed again by level and sub-level: the fastest in the last heat, the
+            middle lanes first. Swimmers you placed by hand (📌) keep their cells; those who are not racing are skipped.
+          </p>
+          <p className="m-0 mt-2 text-[13px] text-[var(--t-text-2)]">
+            If there are more racers than cells, the slowest wait in “No heat yet” — add a heat or place them by hand.
+          </p>
         </ConfirmDialog>
       )}
       {confirm === 'copy' && copyFrom && (

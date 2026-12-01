@@ -12,8 +12,10 @@ import React from 'react';
  * двигает — CF2 плана trainings-coach-flow) — со значком 📌 после имени.
  */
 function LaneChip({
-  label, fullName, color, subLevel = null, pinned = false, leftGroup, selected, desktop, onSelect, dragProps, dropActive,
+  label, fullName, color, subLevel = null, pinned = false, notRacing = false, leftGroup, selected, desktop, onSelect, dragProps, dropActive,
 }: {
+  /** Отказался от заплывов занятия («Not racing», этап 3 потоков): Auto-fill его в клетку не ставит. */
+  notRacing?: boolean;
   /** Короткая подпись: имя (у тёзок — с буквой фамилии). */
   label: string;
   /** Полное имя — подсказка и aria. */
@@ -48,8 +50,8 @@ function LaneChip({
       {...(desktop ? dragProps : undefined)}
       onClick={onSelect}
       aria-pressed={selected}
-      aria-label={`Move ${fullName}${pinned ? ', pinned' : ''}`}
-      title={pinned ? `${fullName} · pinned to this lane` : fullName}
+      aria-label={`Move ${fullName}${pinned ? ', pinned' : ''}${notRacing ? ', not racing' : ''}`}
+      title={[fullName, pinned ? 'pinned to this lane' : null, notRacing ? 'not racing' : null].filter(Boolean).join(' · ')}
       className={`inline-flex h-[30px] max-w-full items-center gap-1 rounded-full px-3 text-left ${
         desktop ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
       }`}
@@ -70,6 +72,16 @@ function LaneChip({
       )}
       {/* Эмодзи, не свой значок (решение владельца, §8 плана): цвет не задаём. */}
       {pinned && <span className="flex-none text-[10px] leading-none" aria-hidden="true">📌</span>}
+      {/* «Not racing» — текстом, а не значком: тренер читает это с бортика, гадать по символу некогда. */}
+      {notRacing && (
+        <span
+          className="flex-none rounded-[4px] px-1 text-[8.5px] font-extrabold uppercase leading-[14px] tracking-[.03em]"
+          style={{ background: 'var(--deep-gold-chip)', color: 'var(--deep-gold)', border: '1px solid var(--deep-gold-border)' }}
+          aria-hidden="true"
+        >
+          no race
+        </span>
+      )}
     </button>
   );
 }

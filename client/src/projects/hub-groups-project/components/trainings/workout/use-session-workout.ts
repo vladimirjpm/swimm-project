@@ -36,8 +36,11 @@ export interface SessionWorkout {
 const SAVE_DELAY_MS = 700;
 const EMPTY: Workout = { note: null, sets: [] };
 
-/** Ключ содержимого: пустой документ — `null` (на сервере это «workout нет»). */
-const keyOf = (w: Workout) => (w.sets.length === 0 && !w.note?.trim() ? 'null' : JSON.stringify(w));
+/**
+ * Ключ содержимого: пустой документ — `null` (на сервере это «workout нет»). Потоки без сетов —
+ * не пусто (этап 3): по потоку «заплывы» стоит сетка заплывов, сеты можно дописать позже.
+ */
+const keyOf = (w: Workout) => (w.sets.length === 0 && !w.note?.trim() && !w.streams?.length ? 'null' : JSON.stringify(w));
 
 export function useSessionWorkout(groupId: number, sessionId: string | null): SessionWorkout {
   const [state, setState] = useState<SessionWorkoutState>('loading');

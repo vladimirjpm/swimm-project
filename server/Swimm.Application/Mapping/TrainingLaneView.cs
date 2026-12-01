@@ -38,14 +38,24 @@ public static class TrainingLaneView
 
     public sealed record PlanLane(int LaneNo, int? LevelId, string? Workout);
 
-    /// <summary>Опубликованный план на дату: дорожки и места пловцов (LaneNo null — Unassigned).</summary>
+    /// <summary>
+    /// Опубликованный план на дату: дорожки и места пловцов (LaneNo null — Unassigned).
+    /// <paramref name="Heats"/> — заплыв пловца на его дорожке, как сохранён (потоки занятия, этап 3);
+    /// <paramref name="Names"/> — имена пловцов плана для клеток сетки заплывов: в клетке может стоять
+    /// и тот, кто на занятие не отвечал (его нет в бассейне ответов).
+    /// </summary>
     public sealed record Plan(int LaneCount, IReadOnlyList<PlanLane> Lanes,
-        IReadOnlyDictionary<int, (int? LaneNo, int OrderNo)> Places, WorkoutDto? Workout = null);
+        IReadOnlyDictionary<int, (int? LaneNo, int OrderNo)> Places, WorkoutDto? Workout = null,
+        IReadOnlyDictionary<int, int>? Heats = null, IReadOnlyDictionary<int, string>? Names = null);
 
+    /// <param name="viewerSwimmerId">
+    /// Пловец, которым зритель стоит в группе, — его клетка сетки заплывов подсвечена, даже если он
+    /// на занятие не отвечал. null — зритель никем из состава не стоит.
+    /// </param>
     public static TrainingLaneViewDto? Build(
         string laneView, Plan? plan, int? usualLanes, int? lastPlanLaneCount,
         IReadOnlyList<LevelInfo> levels, IReadOnlyList<Person> pool, int viewerUserId, bool namesVisible,
-        bool workoutOnEveryLane = false)
+        bool workoutOnEveryLane = false, int? viewerSwimmerId = null)
     {
         if (laneView == GroupLaneView.Off) return null;
         if (plan == null && laneView == GroupLaneView.Plan) return null;
@@ -115,12 +125,13 @@ public static class TrainingLaneView
                         // Потоки (01.12.2026): версия — по потоку ДОРОЖКИ и её уровню.
                         lane.LevelWorkout = WorkoutRules.ForLevel(plan.Workout, lane.Level?.Id, l.LaneNo);
                         lane.Stream = WorkoutRules.StreamOfLane(plan.Workout, l.LaneNo) is { } stream
-                            ? new TrainingLaneStreamDto { Key = stream.Key, Title = stream.Title }
+                            ? new TrainingLaneStreamDto { Key = stream.Key, Title = stream.Title, Kind = stream.Kind }
                             : null;
                     }
                     return lane;
                 })
                 .ToList();
+            dto.Races = BuildRaces(plan, people, viewerUserId, viewerSwimmerId, namesVisible);
             return dto;
         }
 
@@ -164,5 +175,55 @@ public static class TrainingLaneView
             })
             .ToList();
         return dto;
+    }
+
+    /// <summary>
+    /// Сетки заплывов плана (потоки занятия, этап 3): по потоку вида «заплывы» — занятые клетки
+    /// «заплыв × дорожка». Клетки берутся из ПЛАНА (в клетке стоит и тот, кто не отвечал), действует
+    /// только заплыв в пределах потока (<see cref="WorkoutRules.EffectiveHeat"/>). Поток без единой
+    /// клетки не отдаётся: занятие тогда выглядит как раньше. Имена — по тому же правилу, что в
+    /// бассейне: скрыты у группы «Who's coming: coach only», своя клетка видна всегда.
+    /// </summary>
+    private static List<TrainingRaceDto>? BuildRaces(
+        Plan plan, IReadOnlyList<Person> people, int viewerUserId, int? viewerSwimmerId, bool namesVisible)
+    {
+        if (plan.Heats == null || plan.Heats.Count == 0) return null;
+
+        var bySwimmer = people.Where(p => p.SwimmerId != null)
+            .GroupBy(p => p.SwimmerId!.Value)
+            .ToDictionary(g => g.Key, g => g.First());
+        var races = new List<TrainingRaceDto>();
+        foreach (var stream in WorkoutRules.RaceStreams(plan.Workout))
+        {
+            var lanes = stream.Lanes.Where(no => no >= 1 && no <= plan.LaneCount).OrderBy(no => no).ToList();
+            var cells = new List<TrainingRaceCellDto>();
+            foreach (var (swimmerId, place) in plan.Places)
+            {
+                if (place.LaneNo is not int laneNo || !lanes.Contains(laneNo)) continue;
+                if (WorkoutRules.EffectiveHeat(plan.Workout, laneNo, plan.Heats.GetValueOrDefault(swimmerId)) is not int heat)
+                    continue;
+                bySwimmer.TryGetValue(swimmerId, out var person);
+                var isMe = swimmerId == viewerSwimmerId || (person != null && person.UserId == viewerUserId);
+                var shown = namesVisible || isMe;
+                cells.Add(new TrainingRaceCellDto
+                {
+                    HeatNo = heat,
+                    LaneNo = laneNo,
+                    SwimmerId = shown ? swimmerId : null,
+                    Name = !shown ? null : person?.Name ?? plan.Names?.GetValueOrDefault(swimmerId),
+                    IsMe = isMe,
+                });
+            }
+            if (cells.Count == 0) continue;
+            races.Add(new TrainingRaceDto
+            {
+                Key = stream.Key,
+                Title = stream.Title,
+                Heats = stream.Heats ?? 0,
+                Lanes = lanes,
+                Cells = cells.OrderByDescending(c => c.HeatNo).ThenBy(c => c.LaneNo).ToList(),
+            });
+        }
+        return races.Count == 0 ? null : races;
     }
 }

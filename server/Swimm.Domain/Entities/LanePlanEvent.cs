@@ -18,7 +18,19 @@ public static class LanePlanEventKind
     /// <summary>Тренер переставил человека руками (дорожка, Unassigned, «Not today»).</summary>
     public const string Moved = "moved";
 
-    public static readonly string[] All = [Published, Going, CantCome, Moved];
+    /// <summary>
+    /// «Not racing» (потоки занятия, этап 3): человек отказался от заплывов и переехал на дорожку
+    /// обычного потока (<see cref="LanePlanEvent.FromLane"/> → <see cref="LanePlanEvent.ToLane"/>).
+    /// </summary>
+    public const string NotRacing = "not_racing";
+
+    /// <summary>
+    /// «Race after all»: человек вернулся в участники заплывов. Место не меняется (откуда = куда) —
+    /// клетку ему даёт тренер или «Auto-fill»; строка нужна, чтобы тренер об этом узнал.
+    /// </summary>
+    public const string Racing = "racing";
+
+    public static readonly string[] All = [Published, Going, CantCome, Moved, NotRacing, Racing];
 }
 
 /// <summary>

@@ -85,5 +85,13 @@ public class HubGroupTrainingRsvp
     [ForeignKey(nameof(SetByUserId))]
     public AppUser? SetBy { get; set; }
 
+    /// <summary>
+    /// «Not racing» (потоки занятия, этап 3 — §5.5 плана trainings-coach-flow): человек идёт на занятие
+    /// с заплывами, но в заплывах не участвует. Ставит сам (или тренер за него); в этот момент он
+    /// уходит из клетки на дорожку обычного потока по своему уровню. «Auto-fill» таких в клетки не
+    /// ставит. Не путать с «не тренируется с группой» (Р74, <c>HubGroupBreakKind</c>).
+    /// </summary>
+    public bool RaceOptOut { get; set; }
+
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

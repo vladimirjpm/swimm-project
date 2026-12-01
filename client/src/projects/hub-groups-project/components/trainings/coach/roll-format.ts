@@ -104,7 +104,7 @@ export function findBreak(breaks: HubGroupBreak[] | null | undefined, p: Trainin
 }
 
 /**
- * Мета-строка под именем, части через « · »: заметка, «by coach», «no account», перерыв
+ * Мета-строка под именем, части через « · »: заметка, «by coach», «not racing», «no account», перерыв
  * («until Oct 12» — последний день; бессрочно — «on break»), «doesn't train with us»,
  * «back after N days». Пусто — строки нет.
  */
@@ -112,6 +112,8 @@ export function personMeta(p: TrainingRsvpPerson, brk: HubGroupBreak | null): st
   const parts: string[] = [];
   if (p.note) parts.push(NOTE_META[p.note]);
   if (p.set_by_coach) parts.push('by coach');
+  // «Not racing» (этап 3 потоков): идёт, но в заплывах не участвует — тренер видит это в перекличке.
+  if (p.race_opt_out && p.answer !== 'no') parts.push('not racing');
   if (p.user_id == null) parts.push('no account');
   if (p.on_break) parts.push(brk?.until ? `until ${monthDayLabel(brk.until)}` : 'on break');
   if (p.not_training) parts.push('doesn’t train with us');

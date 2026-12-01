@@ -23,12 +23,14 @@ public static class WorkoutRules
     public const int SendOffMaxLength = 24;
     public const int MaxStreams = 6;
     public const int StreamKeyMaxLength = 24;
+    /// <summary>Заплывов у потока «заплывы» — не больше (зеркало CHECK <c>CK_LanePlanSwimmers_HeatNo</c>).</summary>
+    public const int MaxHeats = 20;
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
 
     /// <summary>
     /// Проверить и привести к чистому виду: обрезать пробелы, пустое — null, пустые ячейки уровней
-    /// выбросить. Пустой документ (ни заметки, ни сетов) — null: workout стёрт.
+    /// выбросить. Пустой документ (ни заметки, ни сетов, ни потоков) — null: workout стёрт.
     /// </summary>
     public static (WorkoutDto? Workout, string? Error) Normalize(WorkoutDto? input)
     {
@@ -75,7 +77,9 @@ public static class WorkoutRules
             result.Sets.Add(clean);
         }
 
-        return result.Note == null && result.Sets.Count == 0 ? (null, null) : (result, null);
+        // Потоки без сетов — не пустой документ (этап 3): поток «заплывы» значим и сам по себе — по нему
+        // стоит сетка заплывов в плане дорожек, а сеты тренер может дописать позже.
+        return result.Note == null && result.Sets.Count == 0 && result.Streams == null ? (null, null) : (result, null);
     }
 
     /// <summary>
@@ -104,7 +108,18 @@ public static class WorkoutRules
                 return (null, $"Stream \"{key}\": lanes from 1 to {LanePlanRules.MaxLanes}.");
             foreach (var no in lanes)
                 if (!taken.Add(no)) return (null, $"Lane {no} is in two streams.");
-            result.Add(new WorkoutStreamDto { Key = key, Title = title, Lanes = lanes });
+            // Вид потока (этап 3): «заплывы» требует числа заплывов; у обычного потока оно не хранится.
+            var kind = Clean(stream.Kind);
+            if (kind != null && kind != WorkoutStreamKind.Race)
+                return (null, $"Stream \"{key}\": unknown kind \"{kind}\".");
+            if (kind == WorkoutStreamKind.Race && stream.Heats is not (>= 1 and <= MaxHeats))
+                return (null, $"Stream \"{key}\": heats from 1 to {MaxHeats}.");
+
+            result.Add(new WorkoutStreamDto
+            {
+                Key = key, Title = title, Lanes = lanes, Kind = kind,
+                Heats = kind == WorkoutStreamKind.Race ? stream.Heats : null,
+            });
         }
         return (result, null);
     }
@@ -112,6 +127,27 @@ public static class WorkoutRules
     /// <summary>Поток дорожки; null — потоков нет или дорожка ни в одном (плывёт только сеты «всем потокам»).</summary>
     public static WorkoutStreamDto? StreamOfLane(WorkoutDto? workout, int laneNo) =>
         workout?.Streams?.FirstOrDefault(s => s.Lanes.Contains(laneNo));
+
+    /// <summary>Потоки вида «заплывы» (этап 3), в порядке документа.</summary>
+    public static IReadOnlyList<WorkoutStreamDto> RaceStreams(WorkoutDto? workout) =>
+        workout?.Streams?.Where(s => s.Kind == WorkoutStreamKind.Race).ToList() ?? [];
+
+    /// <summary>Дорожка принадлежит потоку «заплывы»: люди на ней стоят клетками, а не списком.</summary>
+    public static bool IsRaceLane(WorkoutDto? workout, int laneNo) =>
+        StreamOfLane(workout, laneNo)?.Kind == WorkoutStreamKind.Race;
+
+    /// <summary>
+    /// Заплыв, который действует: дорожка — потока «заплывы», номер — в пределах его числа заплывов.
+    /// Иначе null — пловец стоит на дорожке списком. Проверка стоит на чтении, а не отказом при записи
+    /// плана: workout и план сохраняются двумя независимыми запросами, и клетка могла прийти раньше
+    /// потока (или поток уже сократили).
+    /// </summary>
+    public static int? EffectiveHeat(WorkoutDto? workout, int? laneNo, int? heatNo)
+    {
+        if (laneNo is not int lane || heatNo is not int heat) return null;
+        var stream = StreamOfLane(workout, lane);
+        return stream?.Kind == WorkoutStreamKind.Race && heat >= 1 && heat <= (stream.Heats ?? 0) ? heat : null;
+    }
 
     private static (WorkoutLineDto? Line, string? Error) NormalizeLine(WorkoutLineDto line, string label)
     {

@@ -263,6 +263,9 @@ public class SwimmerMergeService(SwimmDbContext db) : ISwimmerMergeService
                 db.LanePlanSwimmers.Add(new LanePlanSwimmer
                 {
                     PlanId = p.PlanId, SwimmerId = canonical.Id, LaneNo = p.LaneNo, OrderNo = p.OrderNo,
+                    // Клетка заплыва переезжает с местом (уникальность клетки отложенная — удаление
+                    // дубля и вставка канонического в одном сохранении её не нарушают).
+                    HeatNo = p.HeatNo,
                 });
             }
             Note(res, "Sys_LanePlanSwimmers", dupPlaces.Count);

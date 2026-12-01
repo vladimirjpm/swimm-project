@@ -11,6 +11,12 @@ import type { Workout, WorkoutSet, WorkoutStream } from '../../../types';
 /** Зеркало `WorkoutRules.MaxStreams`. */
 export const MAX_STREAMS = 6;
 
+/** Зеркало `WorkoutRules.MaxHeats`. */
+export const MAX_HEATS = 20;
+
+/** Число заплывов, с которым поток становится «заплывами» (пример тренера 01.12.2026 — три). */
+export const DEFAULT_HEATS = 3;
+
 /** Подпись потока: название тренера, а пока его нет — «Stream 2» по месту в списке. */
 export function streamLabel(streams: readonly WorkoutStream[] | null | undefined, key: string): string {
   const index = streams?.findIndex((s) => s.key === key) ?? -1;
@@ -77,4 +83,43 @@ export function setStream(set: WorkoutSet, key: string | null): WorkoutSet {
   if (key) next.stream = key;
   else delete next.stream;
   return next;
+}
+
+/** Поток вида «заплывы» (этап 3): на его дорожках люди стоят клетками сетки «заплыв × дорожка». */
+export function isRaceStream(stream: WorkoutStream | null | undefined): boolean {
+  return stream?.kind === 'race';
+}
+
+/**
+ * Пометить поток «заплывами» или вернуть обычным. Обычному число заплывов не хранится (поля
+ * снимаются, как у документов этапов 1–2); у «заплывов» оно есть всегда — сервер без него откажет.
+ */
+export function setStreamRace(workout: Workout, key: string, race: boolean): Workout {
+  return {
+    ...workout,
+    streams: (workout.streams ?? []).map((s) => {
+      if (s.key !== key) return s;
+      const next = { ...s };
+      if (race) {
+        next.kind = 'race';
+        next.heats = clampHeats(s.heats ?? DEFAULT_HEATS);
+      } else {
+        delete next.kind;
+        delete next.heats;
+      }
+      return next;
+    }),
+  };
+}
+
+/** Число заплывов потока «заплывы», в границах 1..MAX_HEATS; у обычного потока — без изменений. */
+export function setStreamHeats(workout: Workout, key: string, heats: number): Workout {
+  return {
+    ...workout,
+    streams: (workout.streams ?? []).map((s) => (s.key === key && isRaceStream(s) ? { ...s, heats: clampHeats(heats) } : s)),
+  };
+}
+
+function clampHeats(heats: number): number {
+  return Math.min(MAX_HEATS, Math.max(1, Math.round(heats) || 1));
 }

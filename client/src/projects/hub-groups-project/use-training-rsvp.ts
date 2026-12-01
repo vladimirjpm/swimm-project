@@ -32,6 +32,13 @@ export interface TrainingRsvpState {
   ) => Promise<RsvpSaveOutcome>;
   /** Перечитать с сервера — после того, что меняет ответы со стороны (перерыв, Ш3.1). */
   reload: () => void;
+  /**
+   * «Not racing» / «Race after all» на занятии с заплывами (потоки занятия, этап 3): `false` — не
+   * участвую. Ответ остаётся «Going»; сервер сам переводит человека из клетки на обычную дорожку.
+   */
+  setRacing: (racing: boolean) => Promise<RsvpSaveOutcome>;
+  /** То же за участника или пловца без аккаунта — управляющий (как `answerFor`). */
+  setRacingFor: (person: TrainingRsvpPerson, racing: boolean) => Promise<RsvpSaveOutcome>;
 }
 
 /** Итог записи ответа: ошибка (`null` — успех) и сдвиг пловца в плане дорожек, если был. */
@@ -83,13 +90,13 @@ export function useTrainingRsvp(groupId: number | null, sessionId: string | null
   }, [enabled, url, version]);
 
   /** Возвращает текст ошибки (он же уходит в `error`) или `null` при успехе. */
-  const send = useCallback(async (optimistic: TrainingRsvp, body: object): Promise<RsvpSaveOutcome> => {
+  const send = useCallback(async (optimistic: TrainingRsvp, body: object, path = ''): Promise<RsvpSaveOutcome> => {
     if (!url) return { error: null, laneChange: null };
     setError(null);
     setRsvp(optimistic);
     let message = 'Could not save your answer.';
     try {
-      const r = await publicationsApiFetch(url, { method: 'PUT', body: JSON.stringify(body) });
+      const r = await publicationsApiFetch(`${url}${path}`, { method: 'PUT', body: JSON.stringify(body) });
       if (r.ok) {
         const data = (await r.json()) as TrainingRsvp;
         // Сдвиг в плане — только итог этого PUT; в состоянии его не держим.
@@ -141,5 +148,24 @@ export function useTrainingRsvp(groupId: number | null, sessionId: string | null
     return send(optimistic, { answer: next, note: sentNote, ...subject, ...(restoreLane ? { restore_lane: restoreLane } : {}) });
   }, [send]);
 
-  return { rsvp, loading, error, answer, answerFor, reload };
+  const setRacing = useCallback(async (racing: boolean): Promise<RsvpSaveOutcome> => {
+    const current = confirmed.current;
+    if (!current?.mine) return { error: null, laneChange: null };
+    // Оптимистично меняется только признак: дорожку и сетку заплывов пришлёт сервер.
+    return send({ ...current, mine: { ...current.mine, race_opt_out: !racing } }, { racing }, '/racing');
+  }, [send]);
+
+  const setRacingFor = useCallback(async (target: TrainingRsvpPerson, racing: boolean): Promise<RsvpSaveOutcome> => {
+    const current = confirmed.current;
+    if (!current?.people) return { error: null, laneChange: null };
+    const key = rsvpPersonKey(target);
+    const optimistic = {
+      ...current,
+      people: current.people.map((p) => (rsvpPersonKey(p) === key ? { ...p, race_opt_out: !racing } : p)),
+    };
+    const subject = target.user_id != null ? { user_id: target.user_id } : { swimmer_id: target.swimmer_id };
+    return send(optimistic, { racing, ...subject }, '/racing');
+  }, [send]);
+
+  return { rsvp, loading, error, answer, answerFor, reload, setRacing, setRacingFor };
 }

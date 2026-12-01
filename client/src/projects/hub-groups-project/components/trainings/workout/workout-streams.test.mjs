@@ -70,3 +70,31 @@ test('убрать поток: его сеты остаются и идут вс
   assert.ok(none.sets.every((s) => !('stream' in s)));
   assert.equal(none.sets.length, 3);
 });
+
+// ── Этап 3: поток вида «заплывы» ─────────────────────────────────────────────
+const { DEFAULT_HEATS, isRaceStream, MAX_HEATS, setStreamHeats, setStreamRace } = await import('./workout-streams.ts');
+
+test('поток «заплывы»: пометить — вид и три заплыва; вернуть обычным — поля сняты', () => {
+  const w = toggleStreamLane(addStream(addStream(plain)), 's1', 3);
+  const race = setStreamRace(w, 's1', true);
+  assert.deepEqual(race.streams[0], { key: 's1', title: null, lanes: [3], kind: 'race', heats: DEFAULT_HEATS });
+  assert.equal(isRaceStream(race.streams[0]), true);
+  assert.equal(isRaceStream(race.streams[1]), false, 'соседний поток не тронут');
+  assert.equal(isRaceStream(null), false);
+  assert.equal(w.streams[0].kind, undefined, 'исходный документ не тронут');
+
+  const back = setStreamRace(race, 's1', false);
+  assert.deepEqual(back.streams[0], { key: 's1', title: null, lanes: [3] }, 'как документ этапов 1–2');
+});
+
+test('число заплывов: в границах 1..20, только у потока «заплывы»; число переживает выключение и включение', () => {
+  let w = setStreamRace(addStream(addStream(plain)), 's1', true);
+  w = setStreamHeats(w, 's1', 5);
+  assert.equal(w.streams[0].heats, 5);
+  assert.equal(setStreamHeats(w, 's1', 0).streams[0].heats, 1);
+  assert.equal(setStreamHeats(w, 's1', 99).streams[0].heats, MAX_HEATS);
+  assert.equal(setStreamHeats(w, 's1', 2.6).streams[0].heats, 3);
+  assert.equal(setStreamHeats(w, 's2', 4).streams[1].heats, undefined, 'обычному потоку число заплывов не ставится');
+  // Повторное «Races» на потоке, который уже «заплывы», число заплывов не сбрасывает.
+  assert.equal(setStreamRace(w, 's1', true).streams[0].heats, 5);
+});

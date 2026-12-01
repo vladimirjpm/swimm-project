@@ -95,6 +95,15 @@ public sealed class LanePlanSwimmerDto
     /// </summary>
     [JsonPropertyName("pinned")]
     public bool Pinned { get; set; }
+
+    /// <summary>
+    /// Заплыв пловца на его дорожке (потоки занятия, этап 3): клетка сетки «заплыв × дорожка» потока
+    /// «заплывы». Управляющему — как сохранено (редактор сам решает, действует ли клетка при нынешнем
+    /// workout); участнику — только действующая (<c>WorkoutRules.EffectiveHeat</c>). null — списком.
+    /// </summary>
+    [JsonPropertyName("heat_no")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? HeatNo { get; set; }
 }
 
 public sealed class LanePlanLaneDto
@@ -292,6 +301,13 @@ public sealed class LanePlanSwimmerInputDto
     /// </summary>
     [JsonPropertyName("pinned")]
     public bool Pinned { get; set; }
+
+    /// <summary>
+    /// Заплыв на этой дорожке (потоки занятия, этап 3) — клетка сетки потока «заплывы»; null — стоит
+    /// списком. Без дорожки не учитывается; клетка — не более чем у одного пловца.
+    /// </summary>
+    [JsonPropertyName("heat_no")]
+    public int? HeatNo { get; set; }
 }
 
 /// <summary>
@@ -369,6 +385,58 @@ public sealed class LanePlanAutoLanesDto
 }
 
 /// <summary>
+/// «Auto-fill» сетки заплывов (потоки занятия, этап 3): редактор присылает поток из своего черновика
+/// workout (дорожки и число заплывов — он мог ещё не сохраниться), кого раскладывать и кто закреплён
+/// в клетке. Сервер убирает отказавшихся от заплывов («Not racing»), сортирует по уровню и
+/// подуровню и заполняет клетки от последнего заплыва (<c>HeatAllocation</c>). Ничего не сохраняет.
+/// </summary>
+public sealed class LanePlanAutoHeatsInputDto
+{
+    /// <summary>Дорожки потока «заплывы» (в пределах числа дорожек плана).</summary>
+    [JsonPropertyName("lanes")]
+    public List<int> Lanes { get; set; } = [];
+
+    [JsonPropertyName("heats")]
+    public int Heats { get; set; }
+
+    /// <summary>Кого раскладывать: все в плане, кроме закреплённых. Отказавшихся сервер уберёт сам.</summary>
+    [JsonPropertyName("swimmer_ids")]
+    public List<int> SwimmerIds { get; set; } = [];
+
+    /// <summary>Закреплённые в клетке (тренер поставил руками): остаются, клетка занята.</summary>
+    [JsonPropertyName("pinned")]
+    public List<LanePlanHeatCellDto>? Pinned { get; set; }
+}
+
+/// <summary>Клетка сетки заплывов: кто, дорожка, заплыв.</summary>
+public sealed class LanePlanHeatCellDto
+{
+    [JsonPropertyName("swimmer_id")]
+    public int SwimmerId { get; set; }
+
+    [JsonPropertyName("lane_no")]
+    public int LaneNo { get; set; }
+
+    [JsonPropertyName("heat_no")]
+    public int HeatNo { get; set; }
+}
+
+/// <summary>Итог «Auto-fill»: клетки разложенных (закреплённых здесь нет — они не двигались).</summary>
+public sealed class LanePlanAutoHeatsDto
+{
+    [JsonPropertyName("cells")]
+    public List<LanePlanHeatCellDto> Cells { get; set; } = [];
+
+    /// <summary>Участники заплывов, которым клетки не хватило (самые слабые) — в порядке раскладки.</summary>
+    [JsonPropertyName("left_out")]
+    public List<int> LeftOut { get; set; } = [];
+
+    /// <summary>Кого из присланных сервер не раскладывал: отказались от заплывов («Not racing»).</summary>
+    [JsonPropertyName("opted_out")]
+    public List<int> OptedOut { get; set; } = [];
+}
+
+/// <summary>
 /// Строка ленты «Since publishing» опубликованного плана (CF8 плана trainings-coach-flow) — только
 /// управляющему. Место: <c>null</c> — не в плане («Not today»), <c>0</c> — Unassigned, N — дорожка N.
 /// </summary>
@@ -381,7 +449,10 @@ public sealed class LanePlanEventDto
     [JsonPropertyName("at")]
     public DateTime At { get; set; }
 
-    /// <summary><c>published</c> | <c>going</c> | <c>cant_come</c> | <c>moved</c>.</summary>
+    /// <summary>
+    /// <c>published</c> | <c>going</c> | <c>cant_come</c> | <c>moved</c> | <c>not_racing</c> (отказался от
+    /// заплывов и переехал) | <c>racing</c> (вернулся в участники заплывов; место то же).
+    /// </summary>
     [JsonPropertyName("kind")]
     public string Kind { get; set; } = "";
 

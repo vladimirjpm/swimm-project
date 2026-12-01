@@ -25,6 +25,16 @@ public interface ITrainingRsvpService
         TrainingRsvpInputDto input, DateTime? nowLocal = null);
 
     /// <summary>
+    /// «Not racing» / «Race after all» (потоки занятия, этап 3 — §5.5 плана trainings-coach-flow): признак
+    /// ответа на занятие с заплывами. Субъект и права — как у <see cref="SetAsync"/>. «Not racing»
+    /// сам переводит человека из клетки сетки заплывов на дорожку обычного потока по его уровню (он
+    /// остаётся «Going»); отмена возвращает его в участники заплывов, место не меняя — клетку даёт
+    /// тренер или «Auto-fill». Нужен ответ «Going» / «Not sure» и поток «заплывы» у занятия.
+    /// </summary>
+    Task<TrainingRsvpSaveResult> SetRacingAsync(int hubGroupId, string sessionKey, int actorUserId, bool isManager,
+        TrainingRacingInputDto input, DateTime? nowLocal = null);
+
+    /// <summary>
     /// Ближайшие занятия для вида Next (Р9): до трёх не отменённых по расписанию и разовым и
     /// отменённые между ними. Приватный список — в кэшируемую страницу группы разовые и отмены не
     /// попадают. Null — группы нет.

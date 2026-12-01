@@ -157,6 +157,11 @@ internal sealed class LanePlanSwimmerConfiguration : IEntityTypeConfiguration<La
             .OnDelete(DeleteBehavior.Cascade);
 
         entity.HasCheckConstraint("CK_LanePlanSwimmers_LaneNo", @"""LaneNo"" IS NULL OR ""LaneNo"" >= 1");
+        // Заплыв — только у стоящего на дорожке (потоки занятия, этап 3). Уникальность клетки
+        // (PlanId, LaneNo, HeatNo) — отложенное ограничение UQ_LanePlanSwimmers_Cell, заведённое SQL в
+        // миграции AddRaceHeats: обычный уникальный индекс падал бы на обмене клетками посреди UPDATE.
+        entity.HasCheckConstraint("CK_LanePlanSwimmers_HeatNo",
+            @"""HeatNo"" IS NULL OR (""HeatNo"" BETWEEN 1 AND 20 AND ""LaneNo"" IS NOT NULL)");
     }
 }
 
@@ -188,7 +193,7 @@ internal sealed class LanePlanEventConfiguration : IEntityTypeConfiguration<Lane
             .OnDelete(DeleteBehavior.SetNull);
 
         entity.HasCheckConstraint("CK_LanePlanEvents_Kind",
-            @"""Kind"" IN ('published', 'going', 'cant_come', 'moved')");
+            @"""Kind"" IN ('published', 'going', 'cant_come', 'moved', 'not_racing', 'racing')");
         entity.HasCheckConstraint("CK_LanePlanEvents_Lanes",
             @"(""FromLane"" IS NULL OR ""FromLane"" >= 0) AND (""ToLane"" IS NULL OR ""ToLane"" >= 0)");
     }

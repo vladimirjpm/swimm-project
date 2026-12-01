@@ -64,9 +64,10 @@ public static class LanePlanRules
 
     /// <summary>
     /// Пловец плана: <c>OrderNo</c> — место в своей дорожке (или среди Unassigned);
-    /// <c>Pinned</c> — закреплён на дорожке («Auto-arrange» не двигает).
+    /// <c>Pinned</c> — закреплён на дорожке («Auto-arrange» не двигает); <c>HeatNo</c> — заплыв на
+    /// дорожке (клетка сетки потока «заплывы», этап 3 потоков), только у стоящего на дорожке.
     /// </summary>
-    public sealed record NormalizedSwimmer(int SwimmerId, int? LaneNo, int OrderNo, bool Pinned = false);
+    public sealed record NormalizedSwimmer(int SwimmerId, int? LaneNo, int OrderNo, bool Pinned = false, int? HeatNo = null);
 
     public sealed record NormalizedPlan(
         int LaneCount, int? MaxPerLane, string? Note, IReadOnlyList<NormalizedLane> Lanes, IReadOnlyList<NormalizedSwimmer> Swimmers,
@@ -99,17 +100,27 @@ public static class LanePlanRules
         var swimmers = new List<NormalizedSwimmer>(input.Swimmers?.Count ?? 0);
         var seen = new HashSet<int>();
         var orderInLane = new Dictionary<int, int>();   // ключ 0 — Unassigned
+        var cells = new HashSet<(int Lane, int Heat)>();
         foreach (var s in input.Swimmers ?? [])
         {
             if (!seen.Add(s.SwimmerId)) return (null, "The same swimmer is listed twice.");
             if (s.LaneNo is int no && (no < 1 || no > input.LaneCount))
                 return (null, $"Lane {no} is not in this plan.");
 
+            // Заплыв (этап 3 потоков) — только на дорожке; клетка «дорожка + заплыв» одна на пловца.
+            // Что дорожка — потока «заплывы», здесь не проверяется (WorkoutRules.EffectiveHeat, на чтении).
+            var heat = s.LaneNo == null ? null : s.HeatNo;
+            if (heat is int h)
+            {
+                if (h < 1 || h > WorkoutRules.MaxHeats) return (null, $"Heats: from 1 to {WorkoutRules.MaxHeats}.");
+                if (!cells.Add((s.LaneNo!.Value, h))) return (null, $"Two swimmers are in heat {h}, lane {s.LaneNo}.");
+            }
+
             var key = s.LaneNo ?? 0;
             var order = orderInLane.GetValueOrDefault(key);
             orderInLane[key] = order + 1;
             // Закрепление — только на дорожке (CF2).
-            swimmers.Add(new NormalizedSwimmer(s.SwimmerId, s.LaneNo, order, s.Pinned && s.LaneNo != null));
+            swimmers.Add(new NormalizedSwimmer(s.SwimmerId, s.LaneNo, order, s.Pinned && s.LaneNo != null, heat));
         }
 
         return (new NormalizedPlan(input.LaneCount, input.MaxPerLane, note, lanes, swimmers, input.ReservedLanes), null);

@@ -11,7 +11,7 @@ import type { TrainingsSheetProps } from '../trainings-sheets';
 import { addDays, formatSheetDate } from './link-helpers';
 import { useGroupLevels } from '../../use-group-levels';
 import { lanePlansApi as plansApi } from '../../lane-plans-api';
-import { PersonAccountField, PersonLaneField, PersonLevelField, placeInPlan } from './person-pool-fields';
+import { PersonAccountField, PersonLaneField, PersonLevelField, PersonRacesField, placeInPlan } from './person-pool-fields';
 
 /**
  * Шторка человека переклички (Т6, хендофф Trainings Tab, 1d #3; тон `coach`): ответ на выбранное
@@ -23,6 +23,9 @@ import { PersonAccountField, PersonLaneField, PersonLevelField, placeInPlan } fr
  * пловца, у аккаунта без пловца — аккаунта), дорожка на это занятие с закреплением и строка
  * «Account: linked to …» со сменой привязки (шторка «Who is this?»). Новый уровень идущему —
  * по Save он встаёт на дорожку уровня (`POST …/place`), редактор повторяет сдвиг.
+ *
+ * Занятие с заплывами (потоки занятия, этап 3): переключатель «Racing / Not racing» — то же, что
+ * кнопка участника; «Not racing» сам переводит человека на обычную дорожку, редактор повторяет сдвиг.
  *
  * ВСЁ применяется по Save: ответ/заметка — `answerFor`, статус и дата — `breaks.setBreak`
  * (затем ответы занятия перечитываются: знаменатель и дорожки зависят от статуса). Ошибка
@@ -76,6 +79,8 @@ function PersonSheet({ sheet, onClose }: TrainingsSheetProps<'person'>) {
   const plan = r ? upcomingPlans[r.session_id] ?? null : null;
   const place = placeInPlan(plan, linked);
   const [pinned, setPinned] = useState(!!place?.pinned);
+  const startRacing = !person.race_opt_out;
+  const [racing, setRacing] = useState(startRacing);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -99,6 +104,9 @@ function PersonSheet({ sheet, onClose }: TrainingsSheetProps<'person'>) {
   const statusChanged = status !== startStatus || (status === 'break' && until !== startUntil);
   const levelChanged = levelId !== startLevel || (levelId != null && subLevel !== startSub);
   const pinChanged = place?.lane != null && pinned !== place.pinned;
+  // Заплывы — только у идущего на занятие с заплывами.
+  const racesShown = !!r?.has_races && (answer === 'yes' || answer === 'maybe');
+  const racingChanged = racesShown && racing !== startRacing;
 
   const save = async () => {
     if (busy) return;
@@ -117,6 +125,12 @@ function PersonSheet({ sheet, onClose }: TrainingsSheetProps<'person'>) {
         next: { answer, note: answer ? note : null },
         lane: laneChange,
       });
+    }
+
+    if (racingChanged && roll) {
+      const { error: err, laneChange } = await roll.setRacingFor(person, racing);
+      if (err) { setError(err); setBusy(false); return; }
+      if (laneChange) sendPoolCommand({ kind: 'lane-change', change: laneChange });
     }
 
     if (levelChanged) {
@@ -205,6 +219,8 @@ function PersonSheet({ sheet, onClose }: TrainingsSheetProps<'person'>) {
           <RsvpNotes current={note} onPick={setNote} disabled={!canAnswer} />
         )}
       </div>
+
+      {racesShown && <PersonRacesField racing={racing} disabled={busy || !canAnswer} onChange={setRacing} />}
 
       <PersonLevelField
         levels={levels.data?.levels ?? (levels.loadError ? [] : null)}
