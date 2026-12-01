@@ -54,7 +54,11 @@ function LevelWorkoutRow({ item, open, onToggle }: { item: PastLevelWorkout; ope
       >
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <span className="hp-mono text-[12px] font-extrabold" style={{ color: 'var(--deep-pool-label)' }}>{lanesLabel(item.laneNos)}</span>
-          {lane.level ? <LevelTag level={lane.level} full /> : (
+          {/* Поток дорожки (01.12.2026) — «заплывы» / «обычная»: у дорожки заплывов уровня нет. */}
+          {lane.stream && (
+            <bdi className="text-[12px] font-extrabold" style={{ color: 'var(--deep-accent)' }}>{lane.stream.title ?? lane.stream.key}</bdi>
+          )}
+          {lane.level ? <LevelTag level={lane.level} full /> : !lane.stream && (
             <span className="text-[12px] font-extrabold" style={{ color: 'var(--t-text-3)' }}>No level</span>
           )}
           {item.mine && <span className="text-[10px] font-extrabold" style={{ color: 'var(--deep-accent)' }}>YOU</span>}

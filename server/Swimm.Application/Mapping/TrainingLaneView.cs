@@ -111,7 +111,13 @@ public static class TrainingLaneView
                     // Управляющему (`workoutOnEveryLane`) — на каждой: режим «View» страницы показывает
                     // ему экран участника любой дорожки, а весь workout он и так видит в редакторе.
                     if (plan.Workout != null && (workoutOnEveryLane || lane.People.Any(p => p.IsMe)))
-                        lane.LevelWorkout = WorkoutRules.ForLevel(plan.Workout, lane.Level?.Id);
+                    {
+                        // Потоки (01.12.2026): версия — по потоку ДОРОЖКИ и её уровню.
+                        lane.LevelWorkout = WorkoutRules.ForLevel(plan.Workout, lane.Level?.Id, l.LaneNo);
+                        lane.Stream = WorkoutRules.StreamOfLane(plan.Workout, l.LaneNo) is { } stream
+                            ? new TrainingLaneStreamDto { Key = stream.Key, Title = stream.Title }
+                            : null;
+                    }
                     return lane;
                 })
                 .ToList();

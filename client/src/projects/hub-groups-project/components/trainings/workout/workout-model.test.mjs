@@ -1,12 +1,13 @@
 // Юнит-тесты чистых функций workout (CF6, docs/plans/trainings-coach-flow-plan.md §5.5).
 // Запуск: `npm --prefix client test`.
 
+import './ts-resolve-hook.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fillByStep, formatSendOff, parseSendOff } from './workout-time.ts';
-import { formatKm, kmRange, levelMeters } from './workout-totals.ts';
-import { workoutForLevel } from './workout-for-level.ts';
-import { cellLabel, intensityKeys, levelAbbr, lineDir, lineSummary, parseCellLabel, parseRepsDistance, setAudience } from './workout-format.ts';
+const { fillByStep, formatSendOff, parseSendOff } = await import('./workout-time.ts');
+const { formatKm, kmRange, laneMeters, levelMeters, planKmRange } = await import('./workout-totals.ts');
+const { laneStreamKey, setSwumBy, workoutForLevel, workoutForStream } = await import('./workout-for-level.ts');
+const { cellLabel, intensityKeys, levelAbbr, lineDir, lineSummary, parseCellLabel, parseRepsDistance, setAudience } = await import('./workout-format.ts');
 
 const ADV = 1, INT = 2, DEV = 3, BEG = 4;
 
@@ -151,6 +152,71 @@ test('версия уровня сохраняет main: у плывущих г�
   assert.deepEqual(workoutForLevel(w, INT).sets.map((s) => !!s.main), [true, false]);
   const onlyAdvMain = { note: null, sets: [set(null, false), set([ADV], true)] };
   assert.ok(workoutForLevel(onlyAdvMain, INT).sets.every((s) => !s.main), 'уровень без главного сета видит версию без метки');
+});
+
+// ── Потоки занятия (01.12.2026, «אימון תחרויות») ─────────────────────────────
+// Лист 01.12: заплывы на дорожках 3–7 (уровня у дорожек нет), обычная тренировка на 1, 2, 8.
+const sheetRace = {
+  note: 'מקצה 1: …',
+  streams: [
+    { key: 'race', title: 'תחרויות', lanes: [3, 4, 5, 6, 7] },
+    { key: 'regular', title: 'אימון רגיל', lanes: [1, 2, 8] },
+  ],
+  sets: [
+    { title: 'חימום תחרויות', stream: 'race', repeat: 1, level_ids: null, lines: [line(1, 200, 'חופשי'), line(1, 100, 'תרגילי סגנון'), line(1, 200, null, [], '2V'), line(4, 50, '(1V 25 + 4V 25)')] },
+    { title: 'תחרויות', stream: 'race', repeat: 1, level_ids: null, lines: [line(1, 100, '20:20'), line(1, 100, '20:30'), line(1, 50, '20:40'), line(1, 50, '20:50')] },
+    { title: 'אימון רגיל', stream: 'regular', repeat: 1, level_ids: null, lines: [line(1, 200, 'חופשי'), line(1, 100, 'תרגילי סגנון')] },
+    { title: 'זומרס', stream: 'regular', repeat: 2, level_ids: null, lines: [line(2, 50, 'רגליים', ['1:15', '1:15', '1:15', '1:15']), line(1, 100, 'מלא', ['2:00', '2:00', '2:00', '2:00'])] },
+    { title: null, stream: 'regular', repeat: 1, level_ids: null, lines: [line(4, 25, 'חתירה', [':40', ':40', ':40', ':40']), line(4, 100, 'חתירה', ['2:20', '2:20', '2× 2:20', '2× 2:20'], '1V'), line(6, 50, '1 X 3V', ['1:15', '1:15', '1:15', '1:15'])] },
+    { title: 'כפות', stream: 'regular', repeat: 1, level_ids: null, lines: [line(4, 25, 'חתירה', [':40', ':40', ':40', ':40']), line(4, 100, 'חתירה', ['2:20', '2:20', '2× 2:20', '2× 2:20'], '1V'), line(6, 50, '1 X 4V', ['1:15', '1:15', '1:15', '1:15'])] },
+  ],
+};
+
+test('потоки: дорожка получает сеты своего потока, км считаются по нему', () => {
+  assert.equal(laneStreamKey(sheetRace, 4), 'race');
+  assert.equal(laneStreamKey(sheetRace, 8), 'regular');
+  assert.equal(laneStreamKey(sheetRace, 9), null, 'дорожка ни в одном потоке');
+  assert.equal(laneStreamKey(sheet1, 4), undefined, 'потоков нет — отбор не делается');
+  assert.equal(laneStreamKey(sheetRace, null), undefined);
+
+  // Заплывы: дорожка без уровня — 700 + 300; обычная: 2300 у верхних уровней, 1900 у нижних (лист «1.9 – 2.3»).
+  assert.equal(laneMeters(sheetRace, null, 4), 1000);
+  assert.equal(laneMeters(sheetRace, INT, 2), 2300);
+  assert.equal(laneMeters(sheetRace, BEG, 1), 1900);
+  // Уровень не решает, кто плывёт заплывы: Advanced на дорожке заплывов — 1000.
+  assert.equal(laneMeters(sheetRace, ADV, 5), 1000);
+  // Без потока — как до потоков: всё подряд (так считать нельзя, поэтому есть laneMeters).
+  assert.equal(levelMeters(sheetRace, INT), 3300);
+
+  const race = workoutForLevel(sheetRace, null, 4);
+  assert.deepEqual(race.sets.map((s) => s.title), ['חימום תחרויות', 'תחרויות']);
+  const regular = workoutForLevel(sheetRace, BEG, 1);
+  assert.deepEqual(regular.sets.map((s) => s.title), ['אימון רגיל', 'זומרס', 'Set 5', 'כפות'], 'номер сета — как у тренера');
+  assert.equal(regular.sets[2].lines[1].per_level[String(BEG)].reps, 2);
+  // В версии потоков нет — её метры считаются как у обычного workout (так приходит и level_workout сервера).
+  assert.ok(regular.sets.every((s) => !('stream' in s)));
+  assert.equal(levelMeters(regular, BEG), 1900);
+  assert.deepEqual(workoutForStream(sheetRace, INT, 'regular').sets.length, 4);
+  assert.equal(workoutForLevel(sheetRace, INT).sets.length, 6, 'дорожку не назвали — потоки не учитываются');
+});
+
+test('потоки: сет без потока плывут все; разброс км по плану дорожек', () => {
+  const shared = { repeat: 1, level_ids: null, lines: [line(1, 300, 'x')] };
+  assert.ok(setSwumBy(shared, null, 'race'));
+  assert.ok(setSwumBy(shared, null, null), 'дорожка ни в одном потоке плывёт общий сет');
+  assert.ok(!setSwumBy({ ...shared, stream: 'race' }, null, null));
+  assert.ok(!setSwumBy({ ...shared, stream: 'race' }, ADV, 'regular'));
+  assert.ok(setSwumBy({ ...shared, stream: 'race' }, ADV), 'поток не назван — не учитывается');
+
+  const lanes = [
+    { lane_no: 1, level: { id: BEG } }, { lane_no: 2, level: { id: INT } }, { lane_no: 3, level: null },
+    { lane_no: 4, level: null }, { lane_no: 8, level: { id: INT } },
+  ];
+  assert.equal(planKmRange(sheetRace, lanes), '1.0–2.3 km');
+  // Без потоков — по уровням дорожек, как раньше; плана нет — одна сумма «для всех».
+  assert.equal(planKmRange(sheet1, [{ lane_no: 1, level: { id: ADV } }, { lane_no: 2, level: { id: BEG } }]), '2.1–2.8 km');
+  assert.equal(planKmRange(sheet1, null), '2.3 km');
+  assert.equal(planKmRange({ sets: [] }, lanes), null);
 });
 
 test('нагрузка → чипы шкалы V0–V5', () => {

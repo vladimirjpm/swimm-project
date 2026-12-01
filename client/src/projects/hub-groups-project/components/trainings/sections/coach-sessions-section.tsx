@@ -9,7 +9,7 @@ import { formatSheetDate } from '../sheets/link-helpers';
 import { useTrainingsTab } from '../trainings-context';
 import TrainingsEmpty, { TrainingsEmptyActions, TrainingsEmptyButton } from '../trainings-empty';
 import { MarkDot, TrainingsSection } from '../trainings-section';
-import { kmRange, levelMeters } from '../workout/workout-totals';
+import { planKmRange } from '../workout/workout-totals';
 
 /**
  * Список занятий УПРАВЛЯЮЩЕГО — вход в таб (docs/plans/trainings-coach-flow-plan.md, CF1; макет F1).
@@ -53,10 +53,8 @@ function SessionCard({ session, index, first }: { session: NextTraining; index: 
   // Workout занятия (CF6): км — по уровням дорожек плана; уровней на дорожках нет — одна сумма.
   const fullPlan = (session.id ? upcomingPlans[session.id] : null) ?? null;
   const workout = fullPlan?.workout ?? null;
-  const laneLevels = [...new Set(fullPlan?.lanes.map((l) => l.level?.id).filter((id): id is number => id != null) ?? [])];
-  const workoutKm = workout && workout.sets.length > 0
-    ? kmRange((laneLevels.length > 0 ? laneLevels : [null]).map((id) => levelMeters(workout, id)))
-    : null;
+  // С потоками (01.12.2026) — по каждой дорожке: её поток и её уровень (`planKmRange`).
+  const workoutKm = workout ? planKmRange(workout, fullPlan?.lanes) : null;
 
   const until = session.cancelled ? '' : untilLabel(session.date, session.start, session.end);
 

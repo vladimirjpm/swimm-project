@@ -317,8 +317,26 @@ public sealed class TrainingLaneDto
     [JsonPropertyName("level_workout")]
     public WorkoutDto? LevelWorkout { get; set; }
 
+    /// <summary>
+    /// Поток дорожки у workout с потоками (01.12.2026: «заплывы» / «обычная тренировка») — приходит
+    /// вместе с <see cref="LevelWorkout"/>; null — потоков нет или дорожка ни в одном.
+    /// </summary>
+    [JsonPropertyName("stream")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrainingLaneStreamDto? Stream { get; set; }
+
     [JsonPropertyName("people")]
     public List<TrainingLanePersonDto> People { get; set; } = [];
+}
+
+/// <summary>Поток дорожки: ключ и название тренера.</summary>
+public sealed class TrainingLaneStreamDto
+{
+    [JsonPropertyName("key")]
+    public string Key { get; set; } = "";
+
+    [JsonPropertyName("title")]
+    public string? Title { get; set; }
 }
 
 public sealed class TrainingLanePersonDto

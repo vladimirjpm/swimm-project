@@ -1,7 +1,7 @@
 import React from 'react';
 import type { SessionWorkout } from './use-session-workout';
 import type { WorkoutLevel } from './workout-level-tag';
-import { kmRange, levelMeters } from './workout-totals';
+import { kmRange, levelMeters, planKmRange } from './workout-totals';
 
 /**
  * Полоса Workout над бассейном рабочего стола (CF6, макет F2): состав («5 sets»), разброс
@@ -11,9 +11,10 @@ function WorkoutStrip({ ws, levels, onOpen }: { ws: SessionWorkout; levels: Work
   if (ws.state === 'loading' || ws.state === 'error') return null;
 
   const count = ws.workout.sets.length;
-  const range = count > 0
-    ? kmRange(levels.length > 0 ? levels.map((l) => levelMeters(ws.workout, l.id)) : [levelMeters(ws.workout, null)])
-    : null;
+  // С потоками (01.12.2026) км зависят от дорожки, а не только от уровня, — считаем по плану.
+  const range = count === 0 ? null
+    : ws.workout.streams?.length && ws.plan?.lanes.length ? planKmRange(ws.workout, ws.plan.lanes)
+      : kmRange(levels.length > 0 ? levels.map((l) => levelMeters(ws.workout, l.id)) : [levelMeters(ws.workout, null)]);
   const none = ws.state === 'none';
 
   return (

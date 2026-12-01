@@ -7,22 +7,46 @@ import type { Workout, WorkoutSet } from '../../../types';
  * клиент). Тесты — `workout-for-level.test.mjs`.
  */
 
-/** Плывёт ли уровень этот сет: галочек нет — плывут все. Та же проверка — в `workout-totals.ts`. */
-export function setSwumBy(set: WorkoutSet, levelId: number | null): boolean {
+/**
+ * Поток дорожки (`Workout.streams`, 01.12.2026): ключ потока; `null` — потоки есть, но дорожка ни в
+ * одном (плывёт только сеты «всем потокам»); `undefined` — потоков у workout нет или дорожку не
+ * назвали, и отбор по потоку не делается. Зеркало серверного `WorkoutRules.StreamOfLane`.
+ */
+export function laneStreamKey(workout: Workout | null | undefined, laneNo: number | null | undefined): string | null | undefined {
+  if (laneNo == null || !workout?.streams?.length) return undefined;
+  return workout.streams.find((s) => s.lanes.includes(laneNo))?.key ?? null;
+}
+
+/**
+ * Плывёт ли этот сет дорожка уровня `levelId` из потока `stream`: галочек уровней нет — плывут все;
+ * сет без потока — все потоки. `stream` undefined — поток не учитывается (значение — из
+ * `laneStreamKey`). Единственная проверка — её же зовёт `workout-totals.ts`.
+ */
+export function setSwumBy(set: WorkoutSet, levelId: number | null, stream?: string | null): boolean {
+  if (stream !== undefined && set.stream != null && set.stream !== stream) return false;
   return set.level_ids == null || (levelId != null && set.level_ids.includes(levelId));
 }
 
-/** `levelId` null — дорожка без уровня: только сеты для всех и без времён. Ничего нет — null. */
-export function workoutForLevel(workout: Workout | null | undefined, levelId: number | null): Workout | null {
+/**
+ * `levelId` null — дорожка без уровня: только сеты для всех и без времён. Ничего нет — null.
+ * `laneNo` — дорожка, для которой версия: у workout с потоками остаются сеты её потока. В версии
+ * потоков уже нет (`streams` и `stream` сняты) — её метры считаются как у обычного workout.
+ */
+export function workoutForLevel(workout: Workout | null | undefined, levelId: number | null, laneNo?: number | null): Workout | null {
+  return workoutForStream(workout, levelId, laneStreamKey(workout, laneNo));
+}
+
+/** То же по ключу потока (превью тренера выбирает поток сегментом); `stream` undefined — поток не учитывается. */
+export function workoutForStream(workout: Workout | null | undefined, levelId: number | null, stream: string | null | undefined): Workout | null {
   if (!workout) return null;
   const key = levelId == null ? null : String(levelId);
   // Сет без названия — «Set N» по номеру у ТРЕНЕРА (до отсева): уровень, пропускающий сет 2, видит
   // дальше «Set 3», как на листе. Зеркало серверного `ForLevel`.
   const sets = workout.sets
     .map((set, i) => ({ set, no: i + 1 }))
-    .filter(({ set }) => setSwumBy(set, levelId))
+    .filter(({ set }) => setSwumBy(set, levelId, stream))
     .map(({ set, no }) => ({
-      ...set,
+      ...withoutStream(set),
       title: set.title ?? `Set ${no}`,
       level_ids: null,
       lines: set.lines.map((line) => {
@@ -32,6 +56,12 @@ export function workoutForLevel(workout: Workout | null | undefined, levelId: nu
     }));
   if (sets.length === 0 && !workout.note) return null;
   return { note: workout.note ?? null, sets };
+}
+
+function withoutStream(set: WorkoutSet): WorkoutSet {
+  const copy = { ...set };
+  delete copy.stream;
+  return copy;
 }
 
 /** Есть ли что показывать: хоть один сет. */

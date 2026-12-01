@@ -33,3 +33,19 @@ test('подпись дорожек', () => {
   assert.equal(lanesLabel([2]), 'Lane 2');
   assert.equal(lanesLabel([1, 2]), 'Lanes 1, 2');
 });
+
+test('потоки (01.12.2026): карточка на пару «поток + уровень», заплывы и обычная не сливаются', () => {
+  const race = { key: 'race', title: 'תחרויות' };
+  const regular = { key: 'regular', title: 'אימון רגיל' };
+  const lanes = [
+    { ...lane(1, slow, w('R')), stream: regular },
+    { ...lane(2, fast, w('R')), stream: regular },
+    { ...lane(3, null, w('H')), stream: race },
+    { ...lane(4, fast, w('H')), stream: race },
+    { ...lane(5, null, w('H')), stream: race },
+  ];
+  const list = pastLevelWorkouts(lanes, 5);
+  assert.deepEqual(list.map((l) => [l.key, l.laneNos]), [
+    ['none|race', [3, 5]], ['2|regular', [1]], ['1|regular', [2]], ['1|race', [4]],
+  ]);
+});
