@@ -105,28 +105,16 @@ export default function ModuleCardClubs({
             </span>
             {/* Шкала очков — кнопкой с подписью «30-28-26 … top 24 · relays ×2», сама шкала —
                 попапом: цифра очков без правила необъяснима, а 24 места в карточку не лягут.
-                Объяснение расхождения едет в попап вместе со шкалой: бейдж говорит «официальные
-                очки неверны», а ПОЧЕМУ — только там. Тот же компонент стоит на табе Clubs. */}
+                Бейдж «★ Differs from official» — внутри того же компонента и открывает тот же
+                попап с объяснением. Тот же компонент стоит на табе Clubs. */}
             {showPointsRule && clubs.length > 0 && (
               <UI_ClubPointsScale
                 rules={rules}
                 mismatchNote={officialMismatch ? overview.club_points_mismatch_note : null}
                 unofficial={unofficial}
+                officialMismatch={officialMismatch}
                 buttonClassName="ov2-card__link"
               />
-            )}
-            {officialMismatch && (
-              <span
-                className="rounded-full px-2 py-[2px] text-[11px] font-extrabold"
-                style={{
-                  background: 'color-mix(in srgb, #dc2626 14%, transparent)',
-                  color: '#dc2626',
-                  border: '1px solid color-mix(in srgb, #dc2626 30%, transparent)',
-                }}
-                title="The official standings contain an error. We checked the results by hand — the points shown here are correct. See “Points system” for details."
-              >
-                ★ Differs from official — ours verified
-              </span>
             )}
             {unofficial && <UI_ClubPointsUnofficialChip />}
             <span className="flex-1" />
