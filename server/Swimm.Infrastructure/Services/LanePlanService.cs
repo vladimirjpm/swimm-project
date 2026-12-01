@@ -330,6 +330,8 @@ public class LanePlanService : ILanePlanService
             // Места до правки — для ленты «Since publishing» (CF8): у опубликованного плана каждый
             // перенос тренера — строка (частые переносы одного человека склеиваются).
             var placeBefore = swimmers.Values.ToDictionary(s => s.SwimmerId, s => LanePlanEventRules.Place(true, s.LaneNo));
+            // Клетки сетки заплывов до правки — чтобы узнать, кого тренер поставил в клетку этим сохранением.
+            var cellBefore = swimmers.Values.ToDictionary(s => s.SwimmerId, s => (s.LaneNo, s.HeatNo));
             var keep = normalized.Swimmers.Select(s => s.SwimmerId).ToHashSet();
             foreach (var gone in swimmers.Values.Where(s => !keep.Contains(s.SwimmerId)).ToList())
                 plan.Swimmers.Remove(gone);
@@ -342,11 +344,27 @@ public class LanePlanService : ILanePlanService
                 }
                 else if (plan.Status == LanePlanStatus.Published)
                     RecordMove(row, n.LaneNo, now);
+                // Заплыв: запрос о заплывах знает — как прислан (явный null снимает). Не знает (редактор,
+                // открытый до выкладки этапа 3, поля heat_no не шлёт) — сохранённый заплыв остаётся, пока
+                // пловец на той же дорожке; сменил дорожку или ушёл с неё — клетки у него больше нет.
+                row.HeatNo = normalized.HeatsSent ? n.HeatNo
+                    : n.LaneNo != null && row.LaneNo == n.LaneNo ? row.HeatNo
+                    : null;
                 row.LaneNo = n.LaneNo;
                 row.OrderNo = n.OrderNo;
                 row.Pinned = n.Pinned;
-                row.HeatNo = n.HeatNo;
             }
+
+            // Тренер руками (закрепив) поставил в клетку отказавшегося от заплывов — он плывёт: отказ
+            // снимается, иначе «Auto-fill» и метка «no race» продолжали бы считать его отказавшимся.
+            // Только НОВАЯ клетка и только закреплённая: раскладка «Auto-fill» отказавшихся не ставит,
+            // а пересохранение прежней расстановки чужой отказ отменять не должно.
+            var placed = plan.Swimmers
+                .Where(s => s.HeatNo != null && s.Pinned
+                            && (!cellBefore.TryGetValue(s.SwimmerId, out var was) || was != (s.LaneNo, s.HeatNo)))
+                .Select(s => s.SwimmerId)
+                .ToHashSet();
+            if (placed.Count > 0) await ClearRaceOptOutsAsync(hubGroupId, key, placed);
 
             if (plan.Status == LanePlanStatus.Published)
             {
@@ -502,22 +520,38 @@ public class LanePlanService : ILanePlanService
     /// Кто отказался от заплывов занятия («Not racing», этап 3 потоков) — пловцами состава: флаг ответа
     /// аккаунта относится к его пловцу (тот же резолвер, что у вида по дорожкам), ответа за пловца — к нему.
     /// </summary>
-    private async Task<HashSet<int>> LoadRaceOptOutsAsync(int hubGroupId, LanePlanKey key)
+    private async Task<HashSet<int>> LoadRaceOptOutsAsync(int hubGroupId, LanePlanKey key) =>
+        (await LoadRaceOptOutRowsAsync(hubGroupId, key, tracking: false)).Select(x => x.SwimmerId).ToHashSet();
+
+    /// <summary>Снять отказ от заплывов у пловцов <paramref name="swimmerIds"/>; сохраняет вызывающий.</summary>
+    private async Task ClearRaceOptOutsAsync(int hubGroupId, LanePlanKey key, IReadOnlySet<int> swimmerIds)
+    {
+        foreach (var (row, swimmerId) in await LoadRaceOptOutRowsAsync(hubGroupId, key, tracking: true))
+            if (swimmerIds.Contains(swimmerId))
+            {
+                row.RaceOptOut = false;
+                row.UpdatedAt = DateTime.UtcNow;
+            }
+    }
+
+    /// <summary>Строки ответов занятия с отказом от заплывов и пловец состава, к которому отказ относится.</summary>
+    private async Task<List<(HubGroupTrainingRsvp Row, int SwimmerId)>> LoadRaceOptOutRowsAsync(
+        int hubGroupId, LanePlanKey key, bool tracking)
     {
         var (date, start) = (key.Date, key.Start);
-        var rows = await _db.HubGroupTrainingRsvps.AsNoTracking()
+        IQueryable<HubGroupTrainingRsvp> query = tracking ? _db.HubGroupTrainingRsvps : _db.HubGroupTrainingRsvps.AsNoTracking();
+        var rows = await query
             .Where(r => r.HubGroupId == hubGroupId && r.SessionDate == date && r.SessionStart == start && r.RaceOptOut)
-            .Select(r => new { r.UserId, r.SwimmerId })
             .ToListAsync();
         if (rows.Count == 0) return [];
 
         var userIds = rows.Where(r => r.UserId != null).Select(r => r.UserId!.Value).Distinct().ToList();
         var swimmerOf = await HubGroupPersonResolver.ResolveAsync(_db, hubGroupId, userIds);
         return rows
-            .Select(r => r.SwimmerId ?? (r.UserId is int uid ? swimmerOf[uid] : null))
-            .Where(id => id != null)
-            .Select(id => id!.Value)
-            .ToHashSet();
+            .Select(r => (Row: r, SwimmerId: r.SwimmerId ?? (r.UserId is int uid ? swimmerOf[uid] : null)))
+            .Where(x => x.SwimmerId != null)
+            .Select(x => (x.Row, x.SwimmerId!.Value))
+            .ToList();
     }
 
     public async Task<LanePlanPublishCheckDto?> GetPublishCheckAsync(int hubGroupId, LanePlanKey key)

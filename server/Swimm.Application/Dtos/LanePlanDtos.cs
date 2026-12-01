@@ -305,9 +305,30 @@ public sealed class LanePlanSwimmerInputDto
     /// <summary>
     /// Заплыв на этой дорожке (потоки занятия, этап 3) — клетка сетки потока «заплывы»; null — стоит
     /// списком. Без дорожки не учитывается; клетка — не более чем у одного пловца.
+    /// <para>
+    /// «Поля нет» и «явный null» — разное (<see cref="HeatNoSet"/>): редактор, открытый до выкладки
+    /// этапа 3, поля не шлёт вовсе, и его сохранение не должно стирать сетку заплывов.
+    /// </para>
     /// </summary>
     [JsonPropertyName("heat_no")]
-    public int? HeatNo { get; set; }
+    public int? HeatNo
+    {
+        get => _heatNo;
+        set
+        {
+            _heatNo = value;
+            HeatNoSet = true;
+        }
+    }
+
+    private int? _heatNo;
+
+    /// <summary>
+    /// Поле <c>heat_no</c> пришло в запросе (значением или явным null): десериализатор зовёт сеттер
+    /// только для присутствующего поля. Ни у одного пловца запроса его нет — заплывы не трогаются.
+    /// </summary>
+    [JsonIgnore]
+    public bool HeatNoSet { get; private set; }
 }
 
 /// <summary>

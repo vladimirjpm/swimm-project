@@ -132,6 +132,14 @@ public static class WorkoutRules
     public static IReadOnlyList<WorkoutStreamDto> RaceStreams(WorkoutDto? workout) =>
         workout?.Streams?.Where(s => s.Kind == WorkoutStreamKind.Race).ToList() ?? [];
 
+    /// <summary>
+    /// У плана есть заплывы: хотя бы одна дорожка потока «заплывы» лежит в пределах его дорожек. Поток,
+    /// все дорожки которого убраны уменьшением числа дорожек, заплывов не даёт — как у сетки и у
+    /// постановки по ответу.
+    /// </summary>
+    public static bool HasRaces(WorkoutDto? workout, int laneCount) =>
+        RaceStreams(workout).Any(s => s.Lanes.Any(no => no >= 1 && no <= laneCount));
+
     /// <summary>Дорожка принадлежит потоку «заплывы»: люди на ней стоят клетками, а не списком.</summary>
     public static bool IsRaceLane(WorkoutDto? workout, int laneNo) =>
         StreamOfLane(workout, laneNo)?.Kind == WorkoutStreamKind.Race;

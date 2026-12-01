@@ -166,6 +166,131 @@ public class RaceHeatsServiceTests
         Assert.Equal("Two swimmers are in heat 2, lane 3.", result.Error);
     }
 
+    [Fact]
+    public async Task PlanSave_WithoutHeatField_KeepsHeatsOnSameLane_ExplicitNullClears()
+    {
+        await using var db = CreateDb(nameof(PlanSave_WithoutHeatField_KeepsHeatsOnSameLane_ExplicitNullClears));
+        var s = await SeedAsync(db);
+        var plans = new LanePlanService(db);
+        LanePlanSwimmerInputDto Old(int swimmerId, int? laneNo) => new() { SwimmerId = swimmerId, LaneNo = laneNo };
+
+        // Вкладка редактора, открытая до выкладки этапа 3: пловцы без heat_no. Сетку она стирать не должна.
+        var saved = await plans.SaveAsync(s.GroupId, Plan, new LanePlanInputDto
+        {
+            LaneCount = 4,
+            Swimmers =
+            [
+                Old(s.AnnaSwimmer, 3),    // на той же дорожке — заплыв остаётся
+                Old(s.BenSwimmer, 1),     // перенесли на другую дорожку — заплыв снят
+                Old(s.Gil, null),         // в Unassigned — заплыв снят
+                Old(s.Dan, 4),            // на той же дорожке
+                Old(s.Eli, 4),            // пришёл из Unassigned — клетки у него и не было
+            ],
+        }, s.Coach);
+        Assert.True(saved.Success, saved.Error);
+        Assert.Equal((3, 2), await PlaceAsync(db, s.AnnaSwimmer));
+        Assert.Equal((1, null), await PlaceAsync(db, s.BenSwimmer));
+        Assert.Equal((null, null), await PlaceAsync(db, s.Gil));
+        Assert.Equal((4, 1), await PlaceAsync(db, s.Dan));
+        Assert.Equal((4, null), await PlaceAsync(db, s.Eli));
+
+        // Нынешний редактор шлёт heat_no всегда: явный null снимает заплыв, значение — ставит.
+        saved = await plans.SaveAsync(s.GroupId, Plan, new LanePlanInputDto
+        {
+            LaneCount = 4,
+            Swimmers =
+            [
+                new LanePlanSwimmerInputDto { SwimmerId = s.AnnaSwimmer, LaneNo = 3, HeatNo = null },
+                new LanePlanSwimmerInputDto { SwimmerId = s.Dan, LaneNo = 4, HeatNo = 2 },
+            ],
+        }, s.Coach);
+        Assert.True(saved.Success, saved.Error);
+        Assert.Equal((3, null), await PlaceAsync(db, s.AnnaSwimmer));
+        Assert.Equal((4, 2), await PlaceAsync(db, s.Dan));
+    }
+
+    [Fact]
+    public async Task CoachPinsOptedOutIntoCell_ClearsOptOut_PlainResaveDoesNot()
+    {
+        await using var db = CreateDb(nameof(CoachPinsOptedOutIntoCell_ClearsOptOut_PlainResaveDoesNot));
+        var s = await SeedAsync(db);
+        await PublishAsync(db, s);
+        var plans = new LanePlanService(db);
+        var rsvp = new TrainingRsvpService(db);
+        Task<bool> OptedOutAsync(int userId) =>
+            db.HubGroupTrainingRsvps.AsNoTracking().Where(r => r.UserId == userId).Select(r => r.RaceOptOut).SingleAsync();
+        LanePlanInputDto Grid(bool annaPinned, bool benInCell) => new()
+        {
+            LaneCount = 4,
+            Lanes = [new LanePlanLaneInputDto { LaneNo = 1, LevelId = s.Fast }, new LanePlanLaneInputDto { LaneNo = 2, LevelId = s.Slow }],
+            Swimmers =
+            [
+                new LanePlanSwimmerInputDto { SwimmerId = s.AnnaSwimmer, LaneNo = 3, HeatNo = 2, Pinned = annaPinned },
+                new LanePlanSwimmerInputDto { SwimmerId = s.BenSwimmer, LaneNo = benInCell ? 3 : 2, HeatNo = benInCell ? 1 : null },
+                new LanePlanSwimmerInputDto { SwimmerId = s.Gil, LaneNo = 4, HeatNo = 2 },
+                new LanePlanSwimmerInputDto { SwimmerId = s.Dan, LaneNo = 4, HeatNo = 1 },
+                new LanePlanSwimmerInputDto { SwimmerId = s.Eli },
+            ],
+        };
+
+        // Anna и Ben отказались сами — оба на обычных дорожках.
+        await RacingAsync(db, s, racing: false, actor: s.Anna);
+        await RacingAsync(db, s, racing: false, actor: s.Ben);
+        Assert.Equal((1, null), await PlaceAsync(db, s.AnnaSwimmer));
+
+        // Редактор тренера с прежней расстановкой досохранил её (никого не закрепляя): клетки вернулись,
+        // но чужой отказ это не отменяет.
+        Assert.True((await plans.SaveAsync(s.GroupId, Plan, Grid(annaPinned: false, benInCell: true), s.Coach)).Success);
+        Assert.Equal((3, 2), await PlaceAsync(db, s.AnnaSwimmer));
+        Assert.True(await OptedOutAsync(s.Anna));
+        Assert.True(await OptedOutAsync(s.Ben));
+
+        // Участница снова жмёт «Not racing»: признак уже стоит, но из клетки она всё равно уходит.
+        var again = (await RacingAsync(db, s, racing: false, actor: s.Anna)).Rsvp!;
+        Assert.Equal((3, 2), (again.LaneChange!.Before.LaneNo, again.LaneChange.Before.HeatNo));
+        Assert.Equal((1, null), await PlaceAsync(db, s.AnnaSwimmer));
+
+        // Тренер ставит её в клетку руками (закрепляя): она плывёт — отказ снят; Ben на обычной дорожке — нет.
+        Assert.True((await plans.SaveAsync(s.GroupId, Plan, Grid(annaPinned: true, benInCell: false), s.Coach)).Success);
+        Assert.False(await OptedOutAsync(s.Anna));
+        Assert.True(await OptedOutAsync(s.Ben));
+        var dto = (await rsvp.GetAsync(s.GroupId, TueKey, s.Anna, false, MondayNoon))!;
+        Assert.False(dto.Mine!.RaceOptOut);
+        Assert.Contains(Assert.Single(dto.LaneView!.Races!).Cells, c => c.IsMe);
+
+        // Тренер отметил её «Not racing» (сервер увёл её на дорожку 1), а потом снова поставил руками в
+        // ту же клетку: для неё клетка опять новая — отказ снова снят.
+        await RacingAsync(db, s, racing: false, actor: null, userId: s.Anna);
+        Assert.True(await OptedOutAsync(s.Anna));
+        Assert.True((await plans.SaveAsync(s.GroupId, Plan, Grid(annaPinned: true, benInCell: false), s.Coach)).Success);
+        Assert.False(await OptedOutAsync(s.Anna));
+    }
+
+    [Fact]
+    public async Task HasRaces_FollowsLaneCount_ManagerSeesDraft()
+    {
+        await using var db = CreateDb(nameof(HasRaces_FollowsLaneCount_ManagerSeesDraft));
+        var s = await SeedAsync(db);
+        var rsvp = new TrainingRsvpService(db);
+
+        // Черновик: тренеру заплывы видны, участнику — нет.
+        Assert.True((await rsvp.GetAsync(s.GroupId, TueKey, s.Coach, true, MondayNoon))!.HasRaces);
+        Assert.False((await rsvp.GetAsync(s.GroupId, TueKey, s.Anna, false, MondayNoon))!.HasRaces);
+
+        // Дорожек стало две: дорожки потока заплывов (3, 4) убраны — заплывов у занятия нет.
+        var saved = await new LanePlanService(db).SaveAsync(s.GroupId, Plan, new LanePlanInputDto
+        {
+            LaneCount = 2,
+            Swimmers = [new LanePlanSwimmerInputDto { SwimmerId = s.AnnaSwimmer, LaneNo = 1, HeatNo = null }],
+        }, s.Coach);
+        Assert.True(saved.Success, saved.Error);
+        await PublishAsync(db, s);
+
+        Assert.False((await rsvp.GetAsync(s.GroupId, TueKey, s.Coach, true, MondayNoon))!.HasRaces);
+        Assert.False((await rsvp.GetAsync(s.GroupId, TueKey, s.Anna, false, MondayNoon))!.HasRaces);
+        Assert.Equal("This training has no races.", (await RacingAsync(db, s, racing: false, actor: s.Anna)).Error);
+    }
+
     // ── «Not racing» ─────────────────────────────────────────────────────────
 
     [Fact]

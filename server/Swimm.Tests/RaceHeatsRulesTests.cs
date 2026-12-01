@@ -76,6 +76,20 @@ public class RaceHeatsRulesTests
     }
 
     [Fact]
+    public void HasRaces_OnlyRaceLanesWithinThePlan()
+    {
+        var workout = WithStreams(Race(3, 5, 6), Regular(1, 2));
+
+        Assert.True(WorkoutRules.HasRaces(workout, 6));
+        Assert.True(WorkoutRules.HasRaces(workout, 5));
+        // Дорожек стало четыре: обе дорожки потока заплывов убраны — сетки быть не может.
+        Assert.False(WorkoutRules.HasRaces(workout, 4));
+        Assert.False(WorkoutRules.HasRaces(WithStreams(Regular(1, 2)), 6));
+        Assert.False(WorkoutRules.HasRaces(WithStreams(Race(3)), 6));    // поток без дорожек
+        Assert.False(WorkoutRules.HasRaces(null, 6));
+    }
+
+    [Fact]
     public void EffectiveHeat_OnlyOnRaceLane_WithinHeats()
     {
         var workout = WithStreams(Race(3, 3, 4), Regular(1, 2));
@@ -107,6 +121,23 @@ public class RaceHeatsRulesTests
 
         Assert.Null(error);
         Assert.Equal([2, 1, null, null], plan!.Swimmers.Select(s => s.HeatNo));
+    }
+
+    [Fact]
+    public void PlanInput_TellsMissingHeatFieldFromExplicitNull()
+    {
+        // Редактор до этапа 3 поля heat_no не шлёт вовсе; новый шлёт его всегда, пустую клетку — null.
+        const string old = """{"lane_count":4,"swimmers":[{"swimmer_id":1,"lane_no":3},{"swimmer_id":2,"lane_no":null}]}""";
+        const string current = """{"lane_count":4,"swimmers":[{"swimmer_id":1,"lane_no":3,"heat_no":null},{"swimmer_id":2,"lane_no":3,"heat_no":2}]}""";
+
+        var oldPlan = LanePlanRules.Normalize(System.Text.Json.JsonSerializer.Deserialize<LanePlanInputDto>(old)).Plan!;
+        var newPlan = LanePlanRules.Normalize(System.Text.Json.JsonSerializer.Deserialize<LanePlanInputDto>(current)).Plan!;
+
+        Assert.False(oldPlan.HeatsSent);
+        Assert.True(newPlan.HeatsSent);
+        Assert.Equal([null, 2], newPlan.Swimmers.Select(s => s.HeatNo));
+        // В ответ служебный признак не попадает.
+        Assert.DoesNotContain("HeatNoSet", System.Text.Json.JsonSerializer.Serialize(new LanePlanSwimmerInputDto { SwimmerId = 1, HeatNo = 2 }));
     }
 
     [Fact]

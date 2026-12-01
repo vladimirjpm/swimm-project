@@ -395,28 +395,31 @@ public class TrainingRsvpService : ITrainingRsvpService
 
         var optOut = !input.Racing;
         LaneChangeDto? laneChange = null;
-        if (row.RaceOptOut != optOut)
+        var changed = row.RaceOptOut != optOut;
+        if (changed)
         {
             row.RaceOptOut = optOut;
             row.UpdatedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
+        }
 
-            if (swimmerId is int sid)
-            {
-                var plan = LanePlanKey.Session(date, start);
-                var source = new LanePlanEventLog.Source(
-                    optOut ? LanePlanEventKind.NotRacing : LanePlanEventKind.Racing, actorUserId, subject.ForOther);
-                // «Not racing» — сам переезжает на дорожку обычного потока (решение Влада 01.12.2026).
-                // «Race after all» — место то же: клетку даёт тренер или «Auto-fill».
-                if (optOut)
-                    laneChange = await LanePlanPlacementStore.ApplyAsync(
-                        _db, hubGroupId, plan, sid, LanePlanPlacementStore.Intent.NotRacing, source);
-                // Переезд сам пишет строку ленты. Места не сменил (уже стоял на обычной дорожке или
-                // вернулся в заплывы) — строка всё равно нужна: тренер узнаёт о решении человека.
-                var moved = laneChange != null
-                            && LanePlanEventRules.Place(laneChange.Before) != LanePlanEventRules.Place(laneChange.After);
-                if (!moved) await LanePlanPlacementStore.NoteRacingAsync(_db, hubGroupId, plan, sid, source);
-            }
+        if (swimmerId is int sid)
+        {
+            var plan = LanePlanKey.Session(date, start);
+            var source = new LanePlanEventLog.Source(
+                optOut ? LanePlanEventKind.NotRacing : LanePlanEventKind.Racing, actorUserId, subject.ForOther);
+            // «Not racing» — сам переезжает на дорожку обычного потока (решение Влада 01.12.2026).
+            // Уводит из клетки и тогда, когда признак уже стоял (в клетку его мог вернуть тренер):
+            // на обычной дорожке это ничего не меняет. «Race after all» — место то же: клетку даёт
+            // тренер или «Auto-fill».
+            if (optOut)
+                laneChange = await LanePlanPlacementStore.ApplyAsync(
+                    _db, hubGroupId, plan, sid, LanePlanPlacementStore.Intent.NotRacing, source);
+            // Переезд сам пишет строку ленты. Признак сменился, а места нет (уже стоял на обычной
+            // дорожке или вернулся в заплывы) — строка всё равно нужна: тренер узнаёт о решении человека.
+            var moved = laneChange != null
+                        && LanePlanEventRules.Place(laneChange.Before) != LanePlanEventRules.Place(laneChange.After);
+            if (changed && !moved) await LanePlanPlacementStore.NoteRacingAsync(_db, hubGroupId, plan, sid, source);
         }
 
         var dto = await BuildAsync(hubGroupId, schedule, occurrence!, actorUserId, isManager, now);
@@ -425,18 +428,32 @@ public class TrainingRsvpService : ITrainingRsvpService
     }
 
     /// <summary>
-    /// У занятия есть поток вида «заплывы» с дорожками (этап 3 потоков): управляющему — по плану в любом
-    /// статусе, участнику — только по опубликованному (черновик он не видит).
+    /// У занятия есть поток вида «заплывы» с дорожками в пределах плана (этап 3 потоков): управляющему —
+    /// по плану в любом статусе, участнику — только по опубликованному (черновик он не видит).
+    /// Ответ занятия (<see cref="BuildAsync"/>) берёт тот же признак из уже загруженного плана.
     /// </summary>
     private async Task<bool> HasRacesAsync(int hubGroupId, DateOnly date, string start, bool isManager)
     {
-        var workout = await _db.LanePlans.AsNoTracking()
+        var plan = await _db.LanePlans.AsNoTracking()
             .Where(p => p.HubGroupId == hubGroupId && p.Date == date && p.Start == start
                         && (isManager || p.Status == LanePlanStatus.Published))
-            .Select(p => p.Workout)
+            .Select(p => new { p.Workout, p.LaneCount })
             .FirstOrDefaultAsync();
-        return WorkoutRules.RaceStreams(WorkoutRules.Parse(workout)).Any(s => s.Lanes.Count > 0);
+        return plan != null && WorkoutRules.HasRaces(WorkoutRules.Parse(plan.Workout), plan.LaneCount);
     }
+
+    /// <summary>
+    /// План занятия для его ответа — одним запросом на весь ответ: вид по дорожкам берёт его, только
+    /// если он опубликован, признак «есть заплывы» управляющему считается и по черновику. Участнику
+    /// черновик не загружается вовсе.
+    /// </summary>
+    private Task<LanePlan?> LoadPlanForAnswerAsync(int hubGroupId, DateOnly date, string start, bool isManager) =>
+        _db.LanePlans.AsNoTracking()
+            .Include(p => p.Lanes)
+            .Include(p => p.Swimmers)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(p => p.HubGroupId == hubGroupId && p.Date == date && p.Start == start
+                                       && (isManager || p.Status == LanePlanStatus.Published));
 
     /// <summary>
     /// Ответ двигает пловца в плане дорожек ЭТОГО занятия (§5.3 плана trainings-coach-flow, CF4; с CF5 план —
@@ -499,17 +516,12 @@ public class TrainingRsvpService : ITrainingRsvpService
         DateOnly date, string start, IReadOnlyDictionary<int, (string Name, string? Gender)> members,
         IReadOnlyDictionary<int, int?> resolved, IReadOnlyDictionary<int, HubGroupTrainingRsvp> answers,
         IReadOnlyDictionary<int, HubGroupTrainingRsvp> swimmerAnswers, int viewerUserId, bool isManager,
-        bool memberPast = false)
+        LanePlan? plan, bool memberPast = false)
     {
         var mode = memberPast ? GroupLaneView.Plan : schedule.EffectiveLaneView;
         if (mode == GroupLaneView.Off) return null;
 
-        var plan = await _db.LanePlans.AsNoTracking()
-            .Include(p => p.Lanes)
-            .Include(p => p.Swimmers)
-            .AsSplitQuery()
-            .FirstOrDefaultAsync(p => p.HubGroupId == hubGroupId && p.Date == date && p.Start == start
-                                       && p.Status == LanePlanStatus.Published);
+        // <paramref name="plan"/> — опубликованный план занятия (его загрузил BuildAsync); null — нет.
         if (plan == null && mode == GroupLaneView.Plan) return null;
         var lastPlanLanes = plan != null || schedule.UsualLanes != null ? null : await _db.LanePlans.AsNoTracking()
             .Where(p => p.HubGroupId == hubGroupId)
@@ -776,9 +788,12 @@ public class TrainingRsvpService : ITrainingRsvpService
         var isMember = memberIds.Contains(viewerUserId);
         answers.TryGetValue(viewerUserId, out var mine);
 
+        // План занятия — один запрос на ответ: вид по дорожкам строится только по опубликованному,
+        // признак «есть заплывы» управляющему — и по черновику.
+        var plan = await LoadPlanForAnswerAsync(hubGroupId, date, start, isManager);
         var laneView = await BuildLaneViewAsync(hubGroupId, schedule, date, start,
             members.ToDictionary(m => m.UserId, m => (m.Name, m.Gender)), resolved, answers, swimmerAnswers,
-            viewerUserId, isManager, memberPast);
+            viewerUserId, isManager, plan?.Status == LanePlanStatus.Published ? plan : null, memberPast);
 
         var dto = new TrainingRsvpDto
         {
@@ -807,7 +822,7 @@ public class TrainingRsvpService : ITrainingRsvpService
             NotTraining = onBreak.NotTrainingUserIds.Contains(viewerUserId),
             BreakUntil = viewerBreakUntil?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             LaneView = laneView,
-            HasRaces = await HasRacesAsync(hubGroupId, date, start, isManager),
+            HasRaces = plan != null && WorkoutRules.HasRaces(WorkoutRules.Parse(plan.Workout), plan.LaneCount),
             People = !isManager ? null : members
                 .Select(m =>
                 {

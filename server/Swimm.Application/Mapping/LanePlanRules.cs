@@ -69,9 +69,14 @@ public static class LanePlanRules
     /// </summary>
     public sealed record NormalizedSwimmer(int SwimmerId, int? LaneNo, int OrderNo, bool Pinned = false, int? HeatNo = null);
 
+    /// <param name="HeatsSent">
+    /// Запрос назвал заплывы (<c>heat_no</c> хотя бы у одного пловца, значением или явным null): тогда
+    /// они записываются как присланы. false — запрос о заплывах не знает (редактор до этапа 3 потоков):
+    /// сохранённые заплывы остаются у тех, кто не сменил дорожку.
+    /// </param>
     public sealed record NormalizedPlan(
         int LaneCount, int? MaxPerLane, string? Note, IReadOnlyList<NormalizedLane> Lanes, IReadOnlyList<NormalizedSwimmer> Swimmers,
-        int ReservedLanes = LanePlanDefaults.ReservedLanes);
+        int ReservedLanes = LanePlanDefaults.ReservedLanes, bool HeatsSent = false);
 
     /// <summary>
     /// Проверить план и привести к полному виду: дорожки 1..LaneCount все (недостающие — пустые),
@@ -123,7 +128,8 @@ public static class LanePlanRules
             swimmers.Add(new NormalizedSwimmer(s.SwimmerId, s.LaneNo, order, s.Pinned && s.LaneNo != null, heat));
         }
 
-        return (new NormalizedPlan(input.LaneCount, input.MaxPerLane, note, lanes, swimmers, input.ReservedLanes), null);
+        var heatsSent = (input.Swimmers ?? []).Any(s => s.HeatNoSet);
+        return (new NormalizedPlan(input.LaneCount, input.MaxPerLane, note, lanes, swimmers, input.ReservedLanes, heatsSent), null);
     }
 
     /// <summary>Дорожки «Distribute»/плана: номера в 1..LaneCount без повторов, задание ≤ лимита.</summary>

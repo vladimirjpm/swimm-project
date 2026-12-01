@@ -7,6 +7,14 @@ const { canToggleRacing, myCell, raceRows, raceStatus } = await import('./race-v
 
 const cell = (heat_no, lane_no, name, is_me = false) => ({ heat_no, lane_no, swimmer_id: name ? lane_no * 10 + heat_no : null, name, is_me });
 const race = (cells) => ({ key: 's1', title: 'תחרויות', heats: 2, lanes: [3, 4], cells });
+const me = { user_id: 7, swimmer_id: 33, name: 'A', gender: null, answer: 'yes', is_me: true, claims: 1 };
+/** Вид по дорожкам: зритель на дорожке `myLane` (null — без дорожки, 'none' — его нет вовсе), заплывы на 3–4. */
+const view = (myLane, cells) => ({
+  source: 'plan', lane_count: 4, names_hidden: false,
+  lanes: [1, 2, 3, 4].map((lane_no) => ({ lane_no, level: null, people: lane_no === myLane ? [me] : [] })),
+  no_lane: myLane === null ? [me] : [],
+  races: [race(cells)],
+});
 const rsvp = (over = {}) => ({
   session_id: '2026-12-01-2000', date: '2026-12-01', start: '20:00', yes: 5, maybe: 0, no: 0, total: 6,
   mine: { answer: 'yes', set_by_coach: false }, is_member: true, can_manage: false, can_answer: true, people: null,
@@ -26,12 +34,40 @@ test('своя клетка и строки сетки: последний за�
   ]);
 });
 
+test('идущий без клетки: «No heat yet» — только без дорожки или на дорожке заплывов; на обычной — одна сетка', () => {
+  const others = [cell(1, 4, 'B')];
+  // Тренер оставил его на обычной дорожке (01.12 так плыли пятеро): «ждёшь заплыва» ему не пишем.
+  assert.equal(raceStatus(rsvp({ lane_view: view(1, others) })), 'grid');
+  assert.equal(canToggleRacing(rsvp({ lane_view: view(1, others) })), false, 'отказываться не от чего');
+  // В плане без дорожки (Unassigned) — клетку даст тренер.
+  assert.equal(raceStatus(rsvp({ lane_view: view(null, others) })), 'waiting');
+  assert.equal(canToggleRacing(rsvp({ lane_view: view(null, others) })), true);
+  // Идёт, а в виде по дорожкам его нет вовсе — тоже без дорожки.
+  assert.equal(raceStatus(rsvp({ lane_view: view('none', others) })), 'waiting');
+  // На дорожке заплывов без клетки (расстановка списком, сокращённые заплывы).
+  assert.equal(raceStatus(rsvp({ lane_view: view(3, others) })), 'waiting');
+  assert.equal(canToggleRacing(rsvp({ lane_view: view(3, others) })), true);
+  // Прошедшее занятие — то же правило; кнопки там нет (окно ответа закрыто).
+  assert.equal(raceStatus(rsvp({ can_answer: false, lane_view: view(2, others) })), 'grid');
+  assert.equal(raceStatus(rsvp({ can_answer: false, lane_view: view(null, others) })), 'waiting');
+});
+
+test('своя клетка главнее отказа: тренер поставил отказавшегося в заплыв — он плывёт', () => {
+  const r = rsvp({ mine: { answer: 'yes', set_by_coach: false, race_opt_out: true }, lane_view: view(3, [cell(2, 3, 'A', true)]) });
+  assert.equal(raceStatus(r), 'cell');
+  assert.equal(canToggleRacing(r), true, '«Not racing» снова уведёт его из клетки');
+  // Отказавшийся на обычной дорожке — «Race after all» на месте.
+  const out = rsvp({ mine: { answer: 'yes', set_by_coach: false, race_opt_out: true }, lane_view: view(1, [cell(1, 4, 'B')]) });
+  assert.equal(raceStatus(out), 'opted-out');
+  assert.equal(canToggleRacing(out), true);
+});
+
 test('что показать участнику: клетка, отказ, ожидание клетки, только сетка, ничего', () => {
   assert.equal(raceStatus(rsvp()), 'cell');
 
   const waiting = rsvp();
   waiting.lane_view.races = [race([cell(1, 4, 'B')])];
-  assert.equal(raceStatus(waiting), 'waiting', 'идёт, а клетки нет');
+  assert.equal(raceStatus(waiting), 'waiting', 'идёт, а дорожки и клетки нет');
 
   const optedOut = rsvp({ mine: { answer: 'yes', set_by_coach: false, race_opt_out: true } });
   optedOut.lane_view.races = [race([cell(1, 4, 'B')])];
