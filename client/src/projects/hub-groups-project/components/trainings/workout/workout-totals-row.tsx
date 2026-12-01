@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Workout } from '../../../types';
 import { LevelTag, levelCellStyle, type WorkoutLevel } from './workout-level-tag';
+import { streamLabel } from './workout-streams';
 import { formatKm, kmRange, levelMeters } from './workout-totals';
 
 /**
@@ -22,7 +23,7 @@ function WorkoutTotalsRow({ workout, levels, full }: { workout: Workout; levels:
             style={{ borderColor: 'var(--deep-ow-border)', color: 'var(--deep-text)' }}
             title={`Lanes ${stream.lanes.join(', ')}`}
           >
-            <bdi className="min-w-0 truncate text-[11.5px] font-extrabold">{stream.title ?? stream.key}</bdi>
+            <bdi className="min-w-0 truncate text-[11.5px] font-extrabold">{streamLabel(workout.streams, stream.key)}</bdi>
             <span className="hp-mono flex-none text-[12px] font-extrabold">{kmRange(ids.map((id) => levelMeters(workout, id, stream.key)))}</span>
           </span>
         ))}
