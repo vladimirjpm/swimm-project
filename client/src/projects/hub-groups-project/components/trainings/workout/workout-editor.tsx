@@ -126,6 +126,7 @@ function WorkoutEditor({
           levels={levels}
           desktop={desktop}
           open={open === i}
+          streamTitle={set.stream ? workout.streams?.find((s) => s.key === set.stream)?.title ?? set.stream : null}
           onToggle={() => setOpen((o) => (o === i ? null : i))}
           onChange={(s) => patchSet(i, s)}
           onRemove={() => (hasContent(set) ? setRemoving(i) : removeSet(i))}

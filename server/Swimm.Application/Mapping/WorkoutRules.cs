@@ -21,6 +21,8 @@ public static class WorkoutRules
     public const int TextMaxLength = 500;
     public const int IntensityMaxLength = 12;
     public const int SendOffMaxLength = 24;
+    public const int MaxStreams = 6;
+    public const int StreamKeyMaxLength = 24;
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
 
@@ -38,7 +40,10 @@ public static class WorkoutRules
         var sets = input.Sets ?? [];
         if (sets.Count > MaxSets) return (null, $"A workout has at most {MaxSets} sets.");
 
-        var result = new WorkoutDto { Note = note };
+        var (streams, streamError) = NormalizeStreams(input.Streams);
+        if (streamError != null) return (null, streamError);
+
+        var result = new WorkoutDto { Note = note, Streams = streams };
         for (var i = 0; i < sets.Count; i++)
         {
             var set = sets[i];
@@ -57,7 +62,10 @@ public static class WorkoutRules
                 // Пустой список галочек — «никому»: так не бывает осмысленно, но хранится как есть.
                 LevelIds = set.LevelIds?.Distinct().ToList(),
                 Main = set.Main,
+                Stream = Clean(set.Stream),
             };
+            if (clean.Stream != null && streams?.Any(s => s.Key == clean.Stream) != true)
+                return (null, $"{label}: unknown stream \"{clean.Stream}\".");
             foreach (var line in lines)
             {
                 var (cleanLine, error) = NormalizeLine(line, label);
@@ -69,6 +77,41 @@ public static class WorkoutRules
 
         return result.Note == null && result.Sets.Count == 0 ? (null, null) : (result, null);
     }
+
+    /// <summary>
+    /// Потоки: ключи непустые и разные, дорожка — не более чем в одном потоке. Пустой список — null
+    /// (потоков нет). Что номера дорожек не больше числа дорожек плана, не проверяем: план меняют
+    /// отдельным запросом, а лишний номер просто не встретится.
+    /// </summary>
+    private static (List<WorkoutStreamDto>? Streams, string? Error) NormalizeStreams(List<WorkoutStreamDto>? input)
+    {
+        if (input == null || input.Count == 0) return (null, null);
+        if (input.Count > MaxStreams) return (null, $"A workout has at most {MaxStreams} streams.");
+
+        var result = new List<WorkoutStreamDto>();
+        var taken = new HashSet<int>();
+        foreach (var stream in input)
+        {
+            var key = Clean(stream.Key);
+            if (key == null) return (null, "A stream needs a key.");
+            if (key.Length > StreamKeyMaxLength) return (null, $"A stream key is longer than {StreamKeyMaxLength} characters.");
+            if (result.Any(s => s.Key == key)) return (null, $"Stream \"{key}\" is listed twice.");
+            var title = Clean(stream.Title);
+            if (title?.Length > TitleMaxLength) return (null, $"Stream \"{key}\": the title is longer than {TitleMaxLength} characters.");
+
+            var lanes = (stream.Lanes ?? []).Distinct().OrderBy(n => n).ToList();
+            if (lanes.Any(n => n < 1 || n > LanePlanRules.MaxLanes))
+                return (null, $"Stream \"{key}\": lanes from 1 to {LanePlanRules.MaxLanes}.");
+            foreach (var no in lanes)
+                if (!taken.Add(no)) return (null, $"Lane {no} is in two streams.");
+            result.Add(new WorkoutStreamDto { Key = key, Title = title, Lanes = lanes });
+        }
+        return (result, null);
+    }
+
+    /// <summary>Поток дорожки; null — потоков нет или дорожка ни в одном (плывёт только сеты «всем потокам»).</summary>
+    public static WorkoutStreamDto? StreamOfLane(WorkoutDto? workout, int laneNo) =>
+        workout?.Streams?.FirstOrDefault(s => s.Lanes.Contains(laneNo));
 
     private static (WorkoutLineDto? Line, string? Error) NormalizeLine(WorkoutLineDto line, string label)
     {
@@ -128,15 +171,25 @@ public static class WorkoutRules
     /// дорожки»): сеты, отмеченные для этого уровня (или для всех), в ячейках — только его время.
     /// <paramref name="levelId"/> null (дорожка без уровня) — только сеты для всех, без времён.
     /// Ничего не осталось — null.
+    /// <para>
+    /// <paramref name="laneNo"/> — дорожка, для которой версия: у workout с потоками остаются сеты её
+    /// потока и сеты «всем потокам»; уровень отбирает внутри потока. null — потоки не учитываются.
+    /// В версии потоков уже нет (<c>streams</c> и <c>stream</c> сняты): клиент считает её метры как
+    /// обычный workout.
+    /// </para>
     /// </summary>
-    public static WorkoutDto? ForLevel(WorkoutDto? workout, int? levelId)
+    public static WorkoutDto? ForLevel(WorkoutDto? workout, int? levelId, int? laneNo = null)
     {
         if (workout == null) return null;
+
+        var byStream = laneNo != null && workout.Streams is { Count: > 0 };
+        var laneStream = byStream ? StreamOfLane(workout, laneNo!.Value)?.Key : null;
 
         // Сет без названия получает «Set N» по номеру у ТРЕНЕРА: уровень, который пропускает сет 2,
         // видит дальше «Set 3», а не «Set 2» — номер совпадает с листом и с тем, что говорит тренер.
         var sets = workout.Sets
             .Select((s, i) => (Set: s, No: i + 1))
+            .Where(x => !byStream || x.Set.Stream == null || x.Set.Stream == laneStream)
             .Where(x => x.Set.LevelIds == null || (levelId is int id && x.Set.LevelIds.Contains(id)))
             .Select(x => new WorkoutSetDto
             {

@@ -15,6 +15,30 @@ public sealed class WorkoutDto
 
     [JsonPropertyName("sets")]
     public List<WorkoutSetDto> Sets { get; set; } = [];
+
+    /// <summary>
+    /// Потоки занятия (01.12.2026, «אימון תחרויות»): в одном занятии идут две программы — заплывы
+    /// на дорожках 3–7 и обычная тренировка на 1, 2, 8 — и кто в какой, от уровня не зависит.
+    /// Поток — название и номера его дорожек; сет называет свой поток ключом (<see cref="WorkoutSetDto.Stream"/>).
+    /// null — потоков нет, один workout на всех (в JSON не пишется, старые документы не меняются).
+    /// </summary>
+    [JsonPropertyName("streams")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<WorkoutStreamDto>? Streams { get; set; }
+}
+
+/// <summary>Поток занятия: ключ (на него ссылаются сеты), название тренера и дорожки потока.</summary>
+public sealed class WorkoutStreamDto
+{
+    [JsonPropertyName("key")]
+    public string Key { get; set; } = "";
+
+    [JsonPropertyName("title")]
+    public string? Title { get; set; }
+
+    /// <summary>Номера дорожек плана, которые плывут этот поток. Дорожка — не более чем в одном потоке.</summary>
+    [JsonPropertyName("lanes")]
+    public List<int> Lanes { get; set; } = [];
 }
 
 /// <summary>Сет: название, сколько раз повторить весь сет и кому он (null — всем уровням).</summary>
@@ -39,6 +63,14 @@ public sealed class WorkoutSetDto
     [JsonPropertyName("main")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Main { get; set; }
+
+    /// <summary>
+    /// Ключ потока (<see cref="WorkoutDto.Streams"/>), которому принадлежит сет; null — сет плывут
+    /// все потоки. Отбор по уровню (<see cref="LevelIds"/>) действует внутри потока как обычно.
+    /// </summary>
+    [JsonPropertyName("stream")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Stream { get; set; }
 
     [JsonPropertyName("lines")]
     public List<WorkoutLineDto> Lines { get; set; } = [];

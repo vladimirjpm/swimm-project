@@ -719,12 +719,28 @@ export interface WorkoutSet {
   level_ids?: number[] | null;
   /** Главный сет (תרגיל מרכזי): отмечает тренер галочкой «Main set»; главных может быть несколько. */
   main?: boolean;
+  /** Ключ потока (`Workout.streams`), которому принадлежит сет; нет — сет плывут все потоки. */
+  stream?: string | null;
   lines: WorkoutLine[];
+}
+
+/**
+ * Поток занятия (01.12.2026, «אימון תחרויות»): в одном занятии идут две программы — заплывы на
+ * дорожках 3–7 и обычная тренировка на 1, 2, 8, — и кто в какой, от уровня не зависит. Поток —
+ * название и номера его дорожек; уровень отбирает сеты и времена уже внутри потока.
+ */
+export interface WorkoutStream {
+  key: string;
+  title?: string | null;
+  /** Номера дорожек плана; дорожка — не более чем в одном потоке. */
+  lanes: number[];
 }
 
 export interface Workout {
   note?: string | null;
   sets: WorkoutSet[];
+  /** Потоки занятия; нет — один workout на всех. В версии уровня (`level_workout`) их уже нет. */
+  streams?: WorkoutStream[] | null;
 }
 
 /** `GET …/lane-plans/{date}/publish-check`: кто мешает опубликовать (решение 10 потока тренера). */
@@ -842,6 +858,8 @@ export interface TrainingLane {
    * занятии (26.11.2026) — на каждой дорожке.
    */
   level_workout?: Workout | null;
+  /** Поток дорожки у workout с потоками — приходит вместе с `level_workout`; нет — потоков нет. */
+  stream?: { key: string; title?: string | null } | null;
   people: TrainingLanePerson[];
 }
 

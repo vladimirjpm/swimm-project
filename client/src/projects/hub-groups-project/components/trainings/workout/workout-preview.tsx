@@ -4,7 +4,7 @@ import { useTrainingsTab } from '../trainings-context';
 import { SegmentBar } from '../trainings-segments';
 import { PrintButton } from './print/print-button';
 import { levelAbbr } from './workout-format';
-import { setSwumBy, workoutForLevel } from './workout-for-level';
+import { setSwumBy, workoutForStream } from './workout-for-level';
 import type { WorkoutLevel } from './workout-level-tag';
 import WorkoutLevelView from './workout-level-view';
 import { formatKm, levelMeters } from './workout-totals';
@@ -12,6 +12,7 @@ import { formatKm, levelMeters } from './workout-totals';
 /**
  * Превью «что получит дорожка» (CF6, макет F6 справа): выбор уровня сегментом, версия уровня
  * (`workoutForLevel`) только для чтения, итог в км и какие дорожки плана её получат.
+ * У workout с потоками (01.12.2026) — ещё выбор потока: дорожка получает сеты своего потока.
  */
 function WorkoutPreview({ workout, levels, plan }: {
   workout: Workout;
@@ -22,12 +23,19 @@ function WorkoutPreview({ workout, levels, plan }: {
   const [picked, setPicked] = useState<number | null>(null);
   const levelId = picked != null && levels.some((l) => l.id === picked) ? picked : levels[0]?.id ?? null;
   const level = levels.find((l) => l.id === levelId) ?? null;
-  const version = workoutForLevel(workout, levelId);
+  const streams = workout.streams ?? [];
+  const [pickedStream, setPickedStream] = useState<string | null>(null);
+  const stream = streams.length === 0 ? undefined : (streams.find((s) => s.key === pickedStream) ?? streams[0]).key;
+  const streamLanes = streams.find((s) => s.key === stream)?.lanes ?? null;
+  const version = workoutForStream(workout, levelId, stream);
+  // «Не для этого уровня» — только сеты выбранного потока: чужой поток уровню не «спрятан», он просто не его.
   const hidden = workout.sets
     .map((set, i) => ({ set, i }))
-    .filter(({ set }) => !setSwumBy(set, levelId))
+    .filter(({ set }) => (stream === undefined || set.stream == null || set.stream === stream) && !setSwumBy(set, levelId, stream))
     .map(({ set, i }) => set.title?.trim() || `Set ${i + 1}`);
-  const lanes = plan?.lanes.filter((l) => l.level?.id === levelId).map((l) => l.lane_no) ?? [];
+  const lanes = plan?.lanes
+    .filter((l) => l.level?.id === levelId && (streamLanes == null || streamLanes.includes(l.lane_no)))
+    .map((l) => l.lane_no) ?? [];
 
   return (
     <div className="flex min-w-0 flex-col gap-3 rounded-[14px] p-3.5" style={{ background: 'var(--deep-card-bg-row)', border: '1px solid var(--deep-card-border)' }}>
@@ -43,7 +51,7 @@ function WorkoutPreview({ workout, levels, plan }: {
               level: level ? { rank: level.rank, name: level.name } : null,
               groupName: group.name,
               // Номера сетов — как у тренера: уровень, пропускающий сет, видит дырку в нумерации (план §3.2).
-              setNumbers: workout.sets.map((_, i) => i + 1).filter((_, i) => setSwumBy(workout.sets[i], levelId)),
+              setNumbers: workout.sets.map((_, i) => i + 1).filter((_, i) => setSwumBy(workout.sets[i], levelId, stream)),
             }}
           />
         )}
@@ -57,12 +65,21 @@ function WorkoutPreview({ workout, levels, plan }: {
           options={levels.map((l) => ({ id: String(l.id), label: levelAbbr(l.name) }))}
         />
       )}
+      {streams.length > 1 && (
+        <SegmentBar
+          label="Stream to preview"
+          coach
+          value={String(stream)}
+          onChange={(key) => setPickedStream(key)}
+          options={streams.map((s) => ({ id: s.key, label: s.title ?? s.key }))}
+        />
+      )}
       {version ? <WorkoutLevelView workout={version} levelId={levelId} hiddenSets={hidden} /> : (
         <p className="m-0 text-[12.5px] font-bold" style={{ color: 'var(--t-text-3)' }}>Nothing for this level yet.</p>
       )}
       <div className="flex items-baseline justify-between gap-3 border-t pt-2" style={{ borderColor: 'var(--deep-divider)' }}>
         <span className="text-[12px] font-bold" style={{ color: 'var(--t-text-3)' }}>Total</span>
-        <span className="hp-mono text-[13px] font-extrabold" style={{ color: 'var(--deep-text)' }}>{formatKm(levelMeters(workout, levelId))}</span>
+        <span className="hp-mono text-[13px] font-extrabold" style={{ color: 'var(--deep-text)' }}>{formatKm(levelMeters(workout, levelId, stream))}</span>
       </div>
       {level && (
         <p dir="auto" className="m-0 text-[11.5px] font-bold" style={{ color: 'var(--t-text-3)' }}>

@@ -220,6 +220,109 @@ public class WorkoutTests
         Assert.Equal("1:50", coach.Lanes[1].LevelWorkout!.Sets[0].Lines[0].PerLevel![Int].SendOff);
     }
 
+    // ── Потоки занятия (01.12.2026, «אימון תחרויות») ───────────────────────
+
+    /// <summary>
+    /// Лист 01.12: разминка всем потокам, заплывы — дорожки 2–3, обычная — дорожка 1 (времена по
+    /// уровням), дорожка 4 ни в одном потоке.
+    /// </summary>
+    private static WorkoutDto WithStreams() => new()
+    {
+        Streams =
+        [
+            new WorkoutStreamDto { Key = "race", Title = "תחרויות", Lanes = [3, 2] },
+            new WorkoutStreamDto { Key = "regular", Title = "אימון רגיל", Lanes = [1] },
+        ],
+        Sets =
+        [
+            new WorkoutSetDto { Title = "חימום", Lines = [Line(1, 200)] },
+            new WorkoutSetDto { Title = "תחרויות", Stream = "race", Lines = [Line(1, 100)] },
+            new WorkoutSetDto { Title = "זומרס", Stream = "regular", Lines = [Line(4, 100, (Adv, "1:40"), (Int, "1:50"))] },
+        ],
+    };
+
+    [Fact]
+    public void ForLevel_Streams_LaneGetsItsStreamOnly_LevelStillPicksTimes()
+    {
+        // Дорожка заплывов без уровня: общий сет + заплывы, обычной тренировки нет.
+        var race = WorkoutRules.ForLevel(WithStreams(), null, laneNo: 2)!;
+        Assert.Equal(["חימום", "תחרויות"], race.Sets.Select(s => s.Title));
+
+        // Дорожка обычной тренировки: общий сет + свой поток, время — своего уровня.
+        var regular = WorkoutRules.ForLevel(WithStreams(), Int, laneNo: 1)!;
+        Assert.Equal(["חימום", "זומרס"], regular.Sets.Select(s => s.Title));
+        Assert.Equal("1:50", regular.Sets[1].Lines[0].PerLevel![Int].SendOff);
+
+        // В версии потоков уже нет — клиент считает её метры как обычный workout.
+        Assert.Null(regular.Streams);
+        Assert.All(regular.Sets, s => Assert.Null(s.Stream));
+
+        // Дорожка ни в одном потоке — только сеты «всем потокам».
+        Assert.Equal(["חימום"], WorkoutRules.ForLevel(WithStreams(), Adv, laneNo: 4)!.Sets.Select(s => s.Title));
+        // Дорожку не назвали — потоки не учитываются (как до потоков).
+        Assert.Equal(3, WorkoutRules.ForLevel(WithStreams(), Adv)!.Sets.Count);
+        // Workout без потоков от номера дорожки не зависит.
+        Assert.Equal(2, WorkoutRules.ForLevel(Sample(), Adv, laneNo: 7)!.Sets.Count);
+    }
+
+    [Fact]
+    public void Normalize_Streams_KeptSorted_RoundTrip_BadOnesRejected()
+    {
+        var (clean, error) = WorkoutRules.Normalize(WithStreams());
+        Assert.Null(error);
+        Assert.Equal([2, 3], clean!.Streams![0].Lanes);
+        Assert.Equal("race", clean.Sets[1].Stream);
+
+        var back = WorkoutRules.Parse(WorkoutRules.Serialize(clean))!;
+        Assert.Equal("אימון רגיל", back.Streams![1].Title);
+        Assert.Equal("regular", back.Sets[2].Stream);
+
+        // Без потоков поля в JSON не пишутся — старые документы от пересохранения не меняются.
+        var plain = WorkoutRules.Serialize(Sample());
+        Assert.DoesNotContain("stream", plain);
+
+        var twice = WithStreams();
+        twice.Streams![1].Lanes = [1, 3];
+        Assert.NotNull(WorkoutRules.Normalize(twice).Error);
+
+        var unknown = WithStreams();
+        unknown.Sets[1].Stream = "sprint";
+        Assert.NotNull(WorkoutRules.Normalize(unknown).Error);
+
+        var sameKey = WithStreams();
+        sameKey.Streams![1].Key = "race";
+        Assert.NotNull(WorkoutRules.Normalize(sameKey).Error);
+
+        // Пустой список потоков — «потоков нет».
+        var none = Sample();
+        none.Streams = [];
+        Assert.Null(WorkoutRules.Normalize(none).Workout!.Streams);
+    }
+
+    [Fact]
+    public void LaneView_Streams_EachLaneGetsItsStreamVersionAndLabel()
+    {
+        var levels = new TrainingLaneView.LevelInfo[] { new(Adv, 1, "Advanced", null), new(Int, 2, "Intermediate", null) };
+        var plan = new TrainingLaneView.Plan(3,
+            [new TrainingLaneView.PlanLane(1, Int, null), new TrainingLaneView.PlanLane(2, null, null), new TrainingLaneView.PlanLane(3, null, null)],
+            new Dictionary<int, (int? LaneNo, int OrderNo)> { [101] = (1, 0), [102] = (2, 0) },
+            WithStreams());
+        var pool = new[]
+        {
+            new TrainingLaneView.Person(1, 101, "A", null, "yes", null, Int, 2, 1),
+            new TrainingLaneView.Person(2, 102, "B", null, "yes", null, Adv, 1, 1),
+        };
+
+        var coach = TrainingLaneView.Build(GroupLaneView.Plan, plan, null, null, levels, pool, viewerUserId: 99,
+            namesVisible: true, workoutOnEveryLane: true)!;
+
+        Assert.Equal(["חימום", "זומרס"], coach.Lanes[0].LevelWorkout!.Sets.Select(s => s.Title));
+        Assert.Equal("regular", coach.Lanes[0].Stream!.Key);
+        // Пловец уровня Advanced стоит на дорожке заплывов — плывёт заплывы: решает дорожка, не уровень.
+        Assert.Equal(["חימום", "תחרויות"], coach.Lanes[1].LevelWorkout!.Sets.Select(s => s.Title));
+        Assert.Equal("תחרויות", coach.Lanes[1].Stream!.Title);
+    }
+
     // ── Сервис ──────────────────────────────────────────────────────────────
 
     private static SwimmDbContext CreateDb(string name) =>

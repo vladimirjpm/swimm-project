@@ -1,0 +1,337 @@
+{
+  "note": "אימון תחרויות: 4 משחים, שני 100 ושני 50, אפשר בכל קטגוריה 1 חתירה ו-1 סגנון, כל 10 דקות מתחיל מקצה.\nמקצה 1: עודד (4)\nמקצה 2: רן (3) · דוד (4) · מרטין (5) · מיכאל (6) · סלבה (7)\nמקצה 3 (אחרון): חן (3) · פטר (4) · מקסים (5) · אורי (6) · אלכס (7)\nמסלול 1 — שחייה בלי ספרינטים; מסלולים 2 ו-8 — שחרור. מסלולים 1, 2, 8 — אימון רגיל.",
+  "streams": [
+    {
+      "key": "race",
+      "title": "תחרויות",
+      "lanes": [
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "key": "regular",
+      "title": "אימון רגיל",
+      "lanes": [
+        1,
+        2,
+        8
+      ]
+    }
+  ],
+  "sets": [
+    {
+      "title": "חימום תחרויות",
+      "stream": "race",
+      "repeat": 1,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "חופשי",
+          "intensity": null,
+          "per_level": null
+        },
+        {
+          "reps": 1,
+          "distance": 100,
+          "text": "תרגילי סגנון",
+          "intensity": null,
+          "per_level": null
+        },
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": null,
+          "intensity": "2V",
+          "per_level": null
+        },
+        {
+          "reps": 4,
+          "distance": 50,
+          "text": "(1V 25 + 4V 25)",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": "תחרויות",
+      "stream": "race",
+      "repeat": 1,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 100,
+          "text": "20:20 ! כל 2 דקות יוצא מקצה",
+          "intensity": null,
+          "per_level": null
+        },
+        {
+          "reps": 1,
+          "distance": 100,
+          "text": "20:30 ! כל 2 דקות יוצא מקצה",
+          "intensity": null,
+          "per_level": null
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "20:40 ! כל דקה יוצא מקצה",
+          "intensity": null,
+          "per_level": null
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "20:50 ! כל דקה יוצא מקצה",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": "אימון רגיל",
+      "stream": "regular",
+      "repeat": 1,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "חופשי",
+          "intensity": null,
+          "per_level": null
+        },
+        {
+          "reps": 1,
+          "distance": 100,
+          "text": "תרגילי סגנון",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": "זומרס",
+      "stream": "regular",
+      "repeat": 2,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 2,
+          "distance": 50,
+          "text": "רגליים",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "1:15",
+              "reps": null
+            },
+            "37": {
+              "send_off": "1:15",
+              "reps": null
+            },
+            "38": {
+              "send_off": "1:15",
+              "reps": null
+            },
+            "39": {
+              "send_off": "1:15",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 100,
+          "text": "מלא",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "2:00",
+              "reps": null
+            },
+            "37": {
+              "send_off": "2:00",
+              "reps": null
+            },
+            "38": {
+              "send_off": "2:00",
+              "reps": null
+            },
+            "39": {
+              "send_off": "2:00",
+              "reps": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": null,
+      "stream": "regular",
+      "repeat": 1,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 4,
+          "distance": 25,
+          "text": "חתירה כמה שפחות תנועות לבריכה 14-18",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": ":40",
+              "reps": null
+            },
+            "37": {
+              "send_off": ":40",
+              "reps": null
+            },
+            "38": {
+              "send_off": ":40",
+              "reps": null
+            },
+            "39": {
+              "send_off": ":40",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 4,
+          "distance": 100,
+          "text": "חתירה, 1 נשימה כל 5 \\ 1 רגיל הכל 1V",
+          "intensity": "1V",
+          "per_level": {
+            "36": {
+              "send_off": "2:20",
+              "reps": 2
+            },
+            "37": {
+              "send_off": "2:20",
+              "reps": null
+            },
+            "38": {
+              "send_off": "2:20",
+              "reps": null
+            },
+            "39": {
+              "send_off": "2:20",
+              "reps": 2
+            }
+          }
+        },
+        {
+          "reps": 6,
+          "distance": 50,
+          "text": "1 X 3V, 1 X 1V אפשר לשלב סגנונות",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "1:15",
+              "reps": null
+            },
+            "37": {
+              "send_off": "1:15",
+              "reps": null
+            },
+            "38": {
+              "send_off": "1:15",
+              "reps": null
+            },
+            "39": {
+              "send_off": "1:15",
+              "reps": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "כפות",
+      "stream": "regular",
+      "repeat": 1,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 4,
+          "distance": 25,
+          "text": "חתירה 2 תנועות פחות מהסט הקודם",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": ":40",
+              "reps": null
+            },
+            "37": {
+              "send_off": ":40",
+              "reps": null
+            },
+            "38": {
+              "send_off": ":40",
+              "reps": null
+            },
+            "39": {
+              "send_off": ":40",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 4,
+          "distance": 100,
+          "text": "חתירה, 1 נשימה כל 7 \\ 1 רגיל הכל 1V",
+          "intensity": "1V",
+          "per_level": {
+            "36": {
+              "send_off": "2:20",
+              "reps": 2
+            },
+            "37": {
+              "send_off": "2:20",
+              "reps": null
+            },
+            "38": {
+              "send_off": "2:20",
+              "reps": null
+            },
+            "39": {
+              "send_off": "2:20",
+              "reps": 2
+            }
+          }
+        },
+        {
+          "reps": 6,
+          "distance": 50,
+          "text": "1 X 4V, 1 X 1V",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "1:15",
+              "reps": null
+            },
+            "37": {
+              "send_off": "1:15",
+              "reps": null
+            },
+            "38": {
+              "send_off": "1:15",
+              "reps": null
+            },
+            "39": {
+              "send_off": "1:15",
+              "reps": null
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

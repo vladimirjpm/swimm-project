@@ -687,7 +687,7 @@ function GroupLaneEditor({
         {/* CF6: workout один на занятие — в дорожке сводка версии её уровня. Старое задание дорожки
             (прошлые планы) — только для чтения, пока нового workout нет; в черновике оно сохраняется как было. */}
         {hasWorkout(workout) ? (
-          <WorkoutLaneSummary workout={workout} levelId={lane.levelId} />
+          <WorkoutLaneSummary workout={workout} levelId={lane.levelId} laneNo={no} />
         ) : lane.workout.trim() !== '' ? (
           <div
             dir="auto"

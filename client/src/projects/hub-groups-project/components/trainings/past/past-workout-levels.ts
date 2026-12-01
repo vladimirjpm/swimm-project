@@ -4,11 +4,13 @@ import { hasWorkout } from '../workout/workout-for-level';
 /**
  * Workout прошедшего занятия по уровням (решение Влада 26.11.2026): сервер кладёт версию уровня на
  * КАЖДУЮ дорожку, а дорожки одного уровня несут одну и ту же версию — карточка одна на уровень.
+ * У workout с потоками (01.12.2026) версия зависит ещё и от потока дорожки — карточка на пару
+ * «поток + уровень»: заплывы и обычная тренировка одного уровня не сливаются.
  * Своя (дорожка зрителя) — первой; остальные — в порядке дорожек. Чистая функция — тесты в
  * `past-workout-levels.test.mjs`.
  */
 export interface PastLevelWorkout {
-  /** Ключ уровня: id или `none` (дорожка без уровня). */
+  /** Ключ уровня: id или `none` (дорожка без уровня); у дорожки с потоком — ещё и ключ потока. */
   key: string;
   /** Дорожка-представитель: её `level` и `level_workout`. */
   lane: TrainingLane;
@@ -22,7 +24,8 @@ export function pastLevelWorkouts(lanes: readonly TrainingLane[], myLaneNo: numb
   const byKey = new Map<string, PastLevelWorkout>();
   for (const lane of [...lanes].sort((a, b) => a.lane_no - b.lane_no)) {
     if (!hasWorkout(lane.level_workout)) continue;
-    const key = lane.level ? String(lane.level.id) : 'none';
+    const level = lane.level ? String(lane.level.id) : 'none';
+    const key = lane.stream ? `${level}|${lane.stream.key}` : level;
     const entry = byKey.get(key);
     if (entry) {
       entry.laneNos.push(lane.lane_no);

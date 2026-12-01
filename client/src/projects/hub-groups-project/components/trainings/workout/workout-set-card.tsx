@@ -17,9 +17,11 @@ import { metersRange, setMeters } from './workout-totals';
  */
 
 function WorkoutSetCard({
-  set, index, levels, desktop, open, onToggle, onChange, onRemove,
+  set, index, levels, desktop, open, streamTitle = null, onToggle, onChange, onRemove,
 }: {
   set: WorkoutSet;
+  /** Название потока сета (`Workout.streams`, 01.12.2026) — только подпись: выбора потока в редакторе пока нет. */
+  streamTitle?: string | null;
   index: number;
   levels: WorkoutLevel[];
   desktop: boolean;
@@ -53,7 +55,7 @@ function WorkoutSetCard({
           </span>
         )}
         <span className={`truncate text-[11.5px] font-bold ${desktop ? 'flex-none' : 'min-w-0 flex-1 text-right'}`} style={{ color: 'var(--t-text-3)' }}>
-          {setAudience(set, levels)}
+          {streamTitle && <><bdi style={{ color: 'var(--deep-ow)' }}>{streamTitle}</bdi>{' · '}</>}{setAudience(set, levels)}
         </span>
         <span className="hp-mono flex-none text-[12.5px] font-extrabold" style={{ color: 'var(--deep-text)' }}>{metersText}</span>
         <span aria-hidden="true" className="flex-none text-[14px]" style={{ color: 'var(--t-text-3)' }}>›</span>
@@ -134,6 +136,15 @@ function WorkoutSetCard({
           />
           Main set
         </label>
+        {streamTitle && (
+          <bdi
+            className="flex-none rounded-full border px-2 text-[11px] font-extrabold leading-[20px]"
+            style={{ borderColor: 'var(--deep-ow-border)', color: 'var(--deep-ow)' }}
+            title="Only the lanes of this stream get the set"
+          >
+            {streamTitle}
+          </bdi>
+        )}
         <span className="hp-mono flex-none text-[12.5px] font-extrabold" style={{ color: 'var(--deep-text)' }}>{metersText}</span>
         <span className="ml-auto flex flex-none items-center gap-1">
           <button
