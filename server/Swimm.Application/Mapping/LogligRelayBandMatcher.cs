@@ -100,6 +100,22 @@ public static class LogligRelayBandMatcher
     public static bool IsNotSwumYet(IEnumerable<int?> teamTimesMs) =>
         !teamTimesMs.Any(t => t is not null);
 
+    /// <summary>
+    /// Место по всей эстафете, а не внутри секции страницы. loglig раскладывает событие
+    /// «4X50 מעורב שליחים - נשים 13-99» на секции «כללי», «בנות 14», «בנות 15»… и в каждой
+    /// нумерует с 1 — у одного события выходило пять первых мест (событие 60, 01.12.2026).
+    /// Регламент же считает эстафету одним событием: место — среди всех команд по времени.
+    /// Равное время — равное место, следующее пропускается (1, 2, 2, 4); команда без времени
+    /// места не получает. Индексы результата совпадают с индексами входа.
+    /// </summary>
+    public static IReadOnlyList<int?> RankWholeEvent(IReadOnlyList<int?> teamTimesMs)
+    {
+        var timed = teamTimesMs.Where(t => t is not null).Select(t => t!.Value).ToList();
+        return teamTimesMs
+            .Select(t => t is int ms ? 1 + timed.Count(other => other < ms) : (int?)null)
+            .ToList();
+    }
+
     public static RelayBandPlan Build(
         IReadOnlyList<RelayRowFromSource> source,
         IReadOnlyList<RelayRowInDb> db)

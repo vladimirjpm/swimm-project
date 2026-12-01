@@ -16,7 +16,7 @@ public sealed class LogligRelayBandService(
     ILogger<LogligRelayBandService> logger) : ILogligRelayBandService
 {
     public async Task<LogligRelayBandReport> RepairAsync(
-        int discoveredId, bool apply, CancellationToken ct = default)
+        int discoveredId, bool apply, CancellationToken ct = default, bool wholeEventPlaces = false)
     {
         var discovered = await db.DiscoveredCompetitions.AsNoTracking()
             .FirstOrDefaultAsync(d => d.Id == discoveredId, ct)
@@ -75,21 +75,32 @@ public sealed class LogligRelayBandService(
                 notSwum.Add(eventId);
                 continue;
             }
-            foreach (var r in ev.Rows)
+            var times = ev.Rows.Select(r => SwimTime.ParseToMs(r.Time)).ToList();
+            var wholeEvent = wholeEventPlaces ? LogligRelayBandMatcher.RankWholeEvent(times) : null;
+            for (var i = 0; i < ev.Rows.Count; i++)
+            {
+                var r = ev.Rows[i];
                 source.Add(new RelayRowFromSource(
-                    ev.StyleName, ev.Distance, r.Club, SwimTime.ParseToMs(r.Time), r.Position,
+                    ev.StyleName, ev.Distance, r.Club, times[i],
+                    wholeEvent is null ? r.Position : wholeEvent[i],
                     // Пол и полоса — из шапки события: подзаголовок секции у эстафет 1581
                     // подписан «גמר ישיר - נשים 19-99» при плывущих детях 14-15.
                     ev.Gender, ev.AgeBand,
                     // Пустая ячейка «ניקוד קבוצתי» — «организатор не заплатил», а не «нет
                     // данных»: колонка есть всегда (то же решение, что у личных строк).
                     r.ClubPoints ?? 0, r.Heat, r.Lane));
+            }
         }
 
+        // Клуб — как НАПЕЧАТАН в протоколе (Р97), а не текущее имя: источник пишет то же, что
+        // протокол. Клуб, переименованный после старта, иначе не находил пары и блокировал весь
+        // план (события 60 и 61: «הפועל עירוני הוד השרון» тогда, «אלומה עירוני הוד השרון» сейчас).
         var ours = await db.Results.AsNoTracking()
             .Where(r => competitionIds.Contains(r.CompetitionId) && r.RelayId != null)
             .Select(r => new RelayRowInDb(
-                r.Id, r.Style!.Name, r.Distance, r.Club!.Name, r.TimeMillisecond, r.Position,
+                r.Id, r.Style!.Name, r.Distance,
+                r.ClubName != null ? r.ClubName.Name : r.Club!.Name,
+                r.TimeMillisecond, r.Position,
                 r.Gender, r.EventStyleAge, r.AgeGroup, r.OfficialClubPoints, r.Heat, r.Lane))
             .ToListAsync(ct);
 

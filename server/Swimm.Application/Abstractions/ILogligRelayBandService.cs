@@ -23,7 +23,15 @@ public interface ILogligRelayBandService
     /// зачёт соревнования. Неприменимый план (<see cref="RelayBandPlan.CanApply"/> = false)
     /// не записывается никогда.
     /// </param>
-    Task<LogligRelayBandReport> RepairAsync(int discoveredId, bool apply, CancellationToken ct = default);
+    /// <param name="wholeEventPlaces">
+    /// false (по умолчанию) — место как на странице loglig: внутри секции события («בנות 14»,
+    /// «כללי»…), у каждой секции своё первое место (16891: награждение по возрасту).
+    /// true — место по всей эстафете: все команды события ранжируются по времени вместе
+    /// (<see cref="LogligRelayBandMatcher.RankWholeEvent"/>). Так требует регламент, где
+    /// эстафета — одно событие с одним зачётом (событие 60, loglig doc 2120 §22–24).
+    /// </param>
+    Task<LogligRelayBandReport> RepairAsync(
+        int discoveredId, bool apply, CancellationToken ct = default, bool wholeEventPlaces = false);
 }
 
 /// <summary>Итог прогона: что нашлось у источника, что поменяется и что уже записано.</summary>
