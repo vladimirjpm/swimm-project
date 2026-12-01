@@ -27,8 +27,10 @@ public class SplitAutoAttachServiceTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         db.CompetitionEvents.Add(new CompetitionEvent { Id = 7, Name = "чемпионат" });
         // Событие: два дня compID 500 и третий — другого compID 501 (как окружные e1/e7/e10/e12).
+        // Штамп compID 500 — только на первом дне: OrgCompId уникален (CompetitionIdentity), второй
+        // день многодневки остаётся без него, как на проде (469: штамп у 1912, у 1913–1916 нет, И-74).
         db.Competitions.Add(new Competition { Id = 1, EventId = 7, OrgCompId = 500, Name = "д1", Date = "01/02/2026", PoolType = "50m" });
-        db.Competitions.Add(new Competition { Id = 2, EventId = 7, OrgCompId = 500, Name = "д2", Date = "02/02/2026", PoolType = "50m" });
+        db.Competitions.Add(new Competition { Id = 2, EventId = 7, Name = "д2", Date = "02/02/2026", PoolType = "50m" });
         db.Competitions.Add(new Competition { Id = 4, EventId = 7, OrgCompId = 501, Name = "д3", Date = "03/02/2026", PoolType = "50m" });
         db.Competitions.Add(new Competition { Id = 3, OrgCompId = 600, Name = "другой", Date = "02/02/2026", PoolType = "25m" });
         db.SaveChanges();
