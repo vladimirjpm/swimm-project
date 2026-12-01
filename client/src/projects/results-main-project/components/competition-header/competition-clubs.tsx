@@ -56,6 +56,8 @@ interface Props {
   pointsRules?: ClubPointsRule[];
   /** Объяснение расхождения с официальным зачётом — едет в попап шкалы. */
   mismatchNote?: CompetitionMismatchNote | null;
+  /** Наши очки сверены и расходятся с официальными — бейдж «★ Differs from official». */
+  officialMismatch?: boolean;
 }
 
 function writeClubUrl(club: string | null) {
@@ -82,7 +84,7 @@ function eventOf(r: Result): string {
   return `${r.event_style_len ?? ''} ${r.event_style_name ?? ''}`.trim() || r.event || '—';
 }
 
-export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, unofficial = false, rowFilter, ageBands = [], pointsRules, mismatchNote = null }: Props) {
+export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, unofficial = false, rowFilter, ageBands = [], pointsRules, mismatchNote = null, officialMismatch = false }: Props) {
   const [bandParam, setBandParam] = useState<string | null>(() => readBandParam(window.location.search));
   // Категория, которой у этой выборки нет (другой день, ссылка с чужого соревнования), — это «All».
   const band = effectiveBand(ageBands, bandParam);
@@ -240,7 +242,9 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
             {bandLabel && <span style={{ color: 'var(--theme-mode-text-secondary)' }}> · {bandLabel}</span>}
           </span>
           {unofficial && <UI_ClubPointsUnofficialChip />}
-          <UI_ClubPointsScale rules={pointsRules} mismatchNote={mismatchNote} unofficial={unofficial} />
+          <UI_ClubPointsScale
+            rules={pointsRules} mismatchNote={mismatchNote} unofficial={unofficial} officialMismatch={officialMismatch}
+          />
         </div>
         {clubs.length === 0 ? (
           <div className="py-6 text-center text-[12.5px] font-semibold" style={{ color: 'var(--theme-mode-text-muted)' }}>

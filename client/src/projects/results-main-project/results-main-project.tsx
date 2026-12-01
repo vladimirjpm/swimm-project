@@ -619,6 +619,7 @@ function ResultsMain() {
             ageBands={clubsOverview?.club_age_bands ?? []}
             pointsRules={clubsOverview?.club_points_rules}
             mismatchNote={clubsOverview?.club_points_verified === 'mismatch' ? clubsOverview.club_points_mismatch_note : null}
+            officialMismatch={clubsOverview?.club_points_verified === 'mismatch'}
           />
           </>
         ) :compTab === 'media' ? (

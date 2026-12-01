@@ -13,6 +13,11 @@ import { clubPointsScaleLabel, unofficialScaleNote } from './club-points-scale-m
  * Подпись — из данных правила (`club_points_rules` overview), чисел в коде нет. У
  * неофициального зачёта в подсказке и в попапе — что это наша шкала по умолчанию и откуда она.
  * Правил нет — не рисуется ничего: очки не начисляются.
+ *
+ * Бейдж «★ Differs from official — ours verified» живёт здесь же и открывает ТОТ ЖЕ попап:
+ * бейдж утверждает «официальные очки неверны», а объяснение — в попапе, первым, над шкалой.
+ * Раньше это была надпись с подсказкой «See Points system» — читателю надо было догадаться
+ * нажать соседнюю кнопку, а на табе Clubs бейджа не было вовсе (Влад, 01.12.2026).
  */
 interface Props {
   rules: ClubPointsRule[] | null | undefined;
@@ -20,11 +25,16 @@ interface Props {
   mismatchNote?: CompetitionMismatchNote | null;
   /** Зачёт неофициальный (чип «Unofficial») — шкалу выбрали мы. */
   unofficial?: boolean;
+  /** Наши очки сверены и расходятся с официальными (`club_points_verified == 'mismatch'`) —
+   *  рядом рисуется бейдж-кнопка «★ Differs from official», открывающая этот же попап. */
+  officialMismatch?: boolean;
   /** Класс кнопки по месту (Overview — `ov2-card__link`). Без него — ссылка цветом акцента. */
   buttonClassName?: string;
 }
 
-export default function UI_ClubPointsScale({ rules, mismatchNote = null, unofficial = false, buttonClassName }: Props) {
+export default function UI_ClubPointsScale({
+  rules, mismatchNote = null, unofficial = false, officialMismatch = false, buttonClassName,
+}: Props) {
   const dispatch = useAppDispatch();
   const label = clubPointsScaleLabel(rules);
   if (!rules || rules.length === 0 || !label) return null;
@@ -55,6 +65,21 @@ export default function UI_ClubPointsScale({ rules, mismatchNote = null, unoffic
       >
         {label}
       </span>
+      {officialMismatch && (
+        <button
+          type="button"
+          onClick={open}
+          className="cursor-pointer rounded-full px-2 py-[2px] text-[11px] font-extrabold hover:underline"
+          style={{
+            background: 'color-mix(in srgb, #dc2626 14%, transparent)',
+            color: '#dc2626',
+            border: '1px solid color-mix(in srgb, #dc2626 30%, transparent)',
+          }}
+          title="The official standings contain an error. We checked the results by hand — the points shown here are correct. Click for details."
+        >
+          ★ Differs from official — ours verified
+        </button>
+      )}
     </span>
   );
 }
