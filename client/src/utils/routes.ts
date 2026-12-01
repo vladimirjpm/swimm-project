@@ -56,6 +56,12 @@ export const routes = {
   groupsList: () => '/groups',
   group: (slug: string) => `/groups/${enc(slug)}`,
   groupResults: (slug: string) => `/groups/${enc(slug)}/results`,
+  /**
+   * Таблица времён ОДНОЙ тренировки группы (01.12.2026): хаб результатов, вкладка тренировок,
+   * дата выбрана. `date` — `yyyy-MM-dd`; страница читает её через `trainingDayFromQuery`.
+   */
+  groupTrainingTimes: (slug: string, date: string) =>
+    `/groups/${enc(slug)}/results?tab=trainings&date=${enc(date.slice(0, 10))}`,
 
   swimmer: (id: string | number) => `/swimmers/${enc(String(id))}`,
 
@@ -505,4 +511,13 @@ export function parseRoute(pathname: string = window.location.pathname): RouteId
   }
 
   return id;
+}
+
+/**
+ * `?date=yyyy-MM-dd` страницы тренировок группы → `dd/MM/yyyy` — в этом виде дата лежит в строках
+ * тренировок и в фильтре Date. Параметра нет или он не дата — `null` (показываем все тренировки).
+ */
+export function trainingDayFromQuery(search: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(new URLSearchParams(search).get('date') ?? '');
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : null;
 }

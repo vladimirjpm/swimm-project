@@ -31,6 +31,18 @@ export function viewablePast(
   return list.filter((p) => ok(p.session.id));
 }
 
+/**
+ * День (`yyyy-MM-dd`) занятия, у которого в ленте есть тренировка с временами, — ему положена ссылка
+ * «Sets & times» на таблицу времён; времён в этот день нет или лента ещё не пришла — `null`.
+ * По дню, а не по ключу занятия: времена заливают без времени начала.
+ */
+export function timesDay(
+  date: string, sessions: readonly { date: string; has_results?: boolean }[] | null | undefined,
+): string | null {
+  const day = date.slice(0, 10);
+  return sessions?.some((s) => s.has_results && s.date.slice(0, 10) === day) ? day : null;
+}
+
 /** Ключ занятия `yyyy-MM-dd-HHmm` тренировки ленты; без времени начала — `null`. */
 export function feedSessionKey(s: { date: string; start?: string | null }): string | null {
   const m = /^(\d{1,2}):(\d{2})/.exec(s.start ?? '');

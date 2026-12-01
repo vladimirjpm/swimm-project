@@ -3,13 +3,20 @@ import type { NextTraining } from '../../../types';
 import { timeRangeLabel } from '../next/next-format';
 import { CancelledPill, CancelReason, SessionTag } from '../next/session-tag';
 import { formatSheetDate } from '../sheets/link-helpers';
+import TimesLink from '../times-link';
+import { useTrainingsTab } from '../trainings-context';
+import { timesDay } from './viewable-plans';
 
 /**
  * Шапка рабочего стола ПРОШЕДШЕГО занятия (CF9) — вместо `SessionNav`: стрелки ‹ › ходят по
  * ближайшим, а прошедшее открывают из списка «Past». Отменить / вернуть прошедшее нельзя
  * (сервер держит это в окне правки) — кнопок нет, только пометка.
+ *
+ * Если в этот день записаны времена — ссылка «Sets & times» на их таблицу (01.12.2026).
  */
 function PastSessionHead({ session, desktop }: { session: NextTraining; desktop: boolean }) {
+  const { sessions } = useTrainingsTab();
+  const day = timesDay(session.date, sessions.data?.sessions);
   return (
     <div className="min-w-0">
       <div className="text-[10px] font-extrabold uppercase tracking-[.06em]" style={{ color: 'var(--t-text-3)' }}>
@@ -28,6 +35,7 @@ function PastSessionHead({ session, desktop }: { session: NextTraining; desktop:
           {session.cancelled && <CancelReason reason={session.cancel_reason} />}
         </div>
       )}
+      {day && <div className="mt-2"><TimesLink date={day} /></div>}
     </div>
   );
 }

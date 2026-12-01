@@ -37,7 +37,7 @@ import AppTopbar from '../components/app-topbar/app-topbar';
 import type { HubGroupDetails } from '../hub-groups-project/types';
 import { useAuth } from '../../hooks/useAuth';
 import { useCompetitionMedia } from '../../hooks/useCompetitionMedia';
-import { parseRoute } from '../../utils/routes';
+import { parseRoute, trainingDayFromQuery } from '../../utils/routes';
 import { PAGE_CONTAINER } from '../../utils/layout';
 
 // === Вспомогательная функция ===
@@ -136,6 +136,10 @@ function ResultsMain() {
       if (!r.ok) { setGroupError(`Failed to load trainings (${r.status}).`); return; }
       const data = await r.json();
       setGroupError(null);
+      // ?date= — ссылка «Sets & times» из ленты группы и с экрана прошедшего занятия: сразу одна
+      // тренировка. Такой даты в данных нет (тренировку убрали) — показываем все, а не пустой экран.
+      const asked = trainingDayFromQuery(window.location.search);
+      const day = asked && (data?.results ?? []).some((x: any) => x?.date === asked) ? asked : null;
       dispatch(rootActions.updateState({
         dataSourceSelected: data,
         // Сбрасываем ограничивающие дефолты (date=сегодня, style=freestyle/50), иначе
@@ -143,7 +147,9 @@ function ResultsMain() {
         filterSelected: {
           ...filters,
           activity_type: 'training',
-          date: '',
+          date: day ?? '',
+          date_str: day ? day.replace(/\//g, '-') : '',
+          event_date: day ?? 'all',
           style_name: '',
           style_len: 0,
           pool_type: 'all',
