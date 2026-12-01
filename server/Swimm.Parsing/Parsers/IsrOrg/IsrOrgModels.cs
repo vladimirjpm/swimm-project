@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 using Swimm.Parsing.Models;
 
 namespace Swimm.Parsing.Parsers.IsrOrg;
@@ -43,4 +44,13 @@ public record IsrOrgCompetitionResult(
     string EventStyleAge,
     string PoolType,
     List<IsrOrgResult> Results
-);
+)
+{
+    /// <summary>
+    /// Перепроплыв за место («100 פרפר - Swim off»): отдельный заплыв ПОСЛЕ дисциплины, обычно в
+    /// другой день. Мест и очков не даёт — <c>IsrOrgParser.AssignHeatTypes</c> ставит ему
+    /// <c>HeatTypes.Extra</c>; по порядку сессий этого не вывести, дня-пары у него нет.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsSwimOff { get; init; }
+}

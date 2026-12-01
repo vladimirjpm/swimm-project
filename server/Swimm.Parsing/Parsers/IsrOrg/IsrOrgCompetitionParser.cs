@@ -63,6 +63,22 @@ public static class IsrOrgCompetitionParser
         @"^(?<len>\d+[Kk]?)\s+(?<style>[֐-׿\s]+?)\s*-\s*(?<cat>[֐-׿][֐-׿\s""׳'\-]*)$",
         RegexOptions.Compiled);
 
+    // Перепроплыв: «100 פרפר - Swim off» (469, 24/02/2024 — две пловчихи с равным 01:10.35 в
+    // утренних 100 баттерфляем). Пола и возраста в шапке нет, хвост латиницей. Ни один шаблон
+    // строку не брал, и две строки дописались в стоявшую перед ней мужскую эстафету 4X100
+    // комплексом: дистанция 4X100, пол male, места 1 и 2 (И-73). Матчим по НОРМАЛИЗОВАННОЙ
+    // строке: реверс переставляет латинские слова («off Swim»), поэтому допустимы оба порядка.
+    private static Regex? _headerRxHESwimOff;
+    private static Regex HeaderRxHESwimOff => _headerRxHESwimOff ??= new Regex(
+        @"^(?<len>\d+)\s+(?<style>[֐-׿\s]+?)\s*-\s*" + SwimOffPattern + "$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private const string SwimOffPattern = @"(?:swim[\s-]*off|off\s+swim)";
+
+    // Хвост «Swim off» в заголовке события любого языка (EN: «100m Butterfly - Swim off»).
+    private static readonly Regex SwimOffTailRx = new(
+        @"-\s*" + SwimOffPattern + @"\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     // То же для эстафеты: «4X50 מעורב שליחים מיקס - שומרי שבת מוקדמות צעירים».
     private static Regex? _relayHeaderRxHECategory;
     private static Regex RelayHeaderRxHECategory => _relayHeaderRxHECategory ??= new Regex(
@@ -210,6 +226,7 @@ public static class IsrOrgCompetitionParser
         || RelayHeaderNoCategoryRxHE.IsMatch(line)
         || HeaderRxHE.IsMatch(line) || HeaderRxHECategory.IsMatch(line)
         || HeaderRxHEMastersInline.IsMatch(line)
+        || HeaderRxHESwimOff.IsMatch(line)
         || HeaderRxHESimple.IsMatch(line);
 
     private static string? HeCategoryToken(string cat) =>
@@ -939,7 +956,14 @@ public static class IsrOrgCompetitionParser
             headerRx = isHE ? HeaderRxHE : HeaderRxEN;
         }
 
-        private void Emit(IsrOrgCompetitionResult result) => events.Add(result);
+        // Признак перепроплыва ставится здесь, по тексту заголовка, — одно место для обоих
+        // языков: HE-заголовок создаёт TryHebrewSwimOffHeader, EN «100m Butterfly - Swim off»
+        // берут общие EN-шаблоны с категорией (она разбирается в «open» — её гасим: пол и
+        // возраст у перепроплыва берутся с пловца, как у шабатных).
+        private void Emit(IsrOrgCompetitionResult result) =>
+            events.Add(SwimOffTailRx.IsMatch(result.Event)
+                ? result with { IsSwimOff = true, EventStyleGender = "none", EventStyleAge = string.Empty, AgeGroup = string.Empty }
+                : result);
 
         public List<IsrOrgCompetitionResult> Run(IReadOnlyList<IReadOnlyList<string>> pages)
         {
@@ -1000,6 +1024,7 @@ public static class IsrOrgCompetitionParser
             if (TryEnglishHeaders()) return;
             if (TryHeaderFormat1()) return;
             if (TryHebrewMastersInlineHeader()) return;
+            if (TryHebrewSwimOffHeader()) return;
             if (TryHebrewTextCategoryHeader()) return;
             if (TryMaccabiRelayWithoutCategory()) return;
             if (TryHebrewRelayTeam()) return;
@@ -1891,6 +1916,51 @@ public static class IsrOrgCompetitionParser
                 Results: new List<IsrOrgResult>()
             );
             Log($"  -> NEW EVENT (мастерс в заголовке): {current.Event}");
+            return true;
+        }
+
+        // Перепроплыв «100 פרפר - Swim off» (HeaderRxHESwimOff). Пол «none» — импорт возьмёт его
+        // с пловца; возраста нет. Признак IsSwimOff ставит Emit по тексту заголовка.
+        private bool TryHebrewSwimOffHeader()
+        {
+            if (!isHE) return false;
+
+            var m = HeaderRxHESwimOff.Match(line);
+            if (!m.Success) return false;
+
+            var styleHeRaw = m.Groups["style"].Value.Trim();
+            if (!HebrewTextHelper.StyleMapHE.TryGetValue(styleHeRaw, out var styleMapped))
+            {
+                Log($"  -> SwimOff REJECTED (неизвестный стиль '{styleHeRaw}')");
+                return false;
+            }
+            Log($"  -> MATCH SwimOff: len={m.Groups["len"].Value}, style={styleHeRaw}");
+
+            pendingEventLen = null;
+            pendingEventStyle = null;
+            pendingEventLine = null;
+            currentIsRelay = false;
+            currentRelayLegs = 0;
+            if (current != null) Emit(current);
+
+            // Строка под заголовком — «12:41 24/02/2024» (визуальный порядок): дату ищем по форме.
+            var next = i + 1 < lines.Count ? lines[i + 1].Trim() : string.Empty;
+            var date = next.Split(' ').FirstOrDefault(p => Regex.IsMatch(p, @"^\d{2}/\d{2}/\d{4}$"))
+                       ?? dat_relay;
+
+            current = new IsrOrgCompetitionResult(
+                Competition: HebrewTextHelper.NormalizeHebrewLine(lines[0].Trim()),
+                AgeGroup: string.Empty,
+                Date: date,
+                Event: line,
+                EventStyleName: HebrewTextHelper.NormalizeStyleName(styleMapped),
+                EventStyleLen: NormalizeHeaderLen(m.Groups["len"].Value),
+                EventStyleGender: "none",
+                EventStyleAge: string.Empty,
+                PoolType: "25m",
+                Results: new List<IsrOrgResult>()
+            );
+            Log($"  -> NEW EVENT (перепроплыв): {current.Event}");
             return true;
         }
 
