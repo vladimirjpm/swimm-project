@@ -194,4 +194,19 @@ public class LogligRelayBandMatcherTests
         Assert.True(plan.CanApply);
         Assert.Equal(1, Assert.Single(plan.Changes).PositionAfter);
     }
+    /// <summary>
+    /// Место по всей эстафете (событие 60, 01.12.2026): секции страницы loglig нумеруют с 1
+    /// каждая, а регламент считает эстафету одним событием. Ранжируем всех по времени вместе:
+    /// равное время — равное место со следующим пропуском, без времени — без места.
+    /// </summary>
+    [Fact]
+    public void RankWholeEvent_RanksAcrossSections_TiesShareAndSkip_NoTimeHasNoPlace()
+    {
+        // порядок входа как на странице: «כללי» 1-2, «בנות 14» 1-2, DQ
+        int?[] times = [114780, 115600, 124800, 115600, null];
+
+        var places = LogligRelayBandMatcher.RankWholeEvent(times);
+
+        Assert.Equal(new int?[] { 1, 2, 4, 2, null }, places.ToArray());
+    }
 }

@@ -317,23 +317,26 @@ internal static class LogligCli
     }
 
     // Ремонт зачётных полос эстафет по пособытийному источнику (data-integrity §10):
-    //   dotnet run -- --pull-relays <discoveredId> [--apply]
+    //   dotnet run -- --pull-relays <discoveredId> [--whole-event] [--apply]
     // PDF печатает эстафеты сквозной дисциплиной (пол «none», места через все полосы), а сайт
     // держит их полосными событиями. Прогон правит ТОЛЬКО пол, полосу и место; состав, ноги и
     // RelayId остаются как есть. Без --apply — dry-run. Ходит в чужой прод с паузой 2 с.
+    // --whole-event — место по всей эстафете, а не внутри секции страницы loglig («בנות 14»…):
+    // так, когда регламент считает эстафету одним событием (событие 60, решение 01.12.2026).
     internal static async Task PullRelaysAsync(WebApplication app, string[] args)
     {
         var prIndex = Array.IndexOf(args, "--pull-relays") + 1;
         if (prIndex >= args.Length || !int.TryParse(args[prIndex], out var relayDiscoveredId))
         {
-            Console.Error.WriteLine("Usage: dotnet run -- --pull-relays <discoveredId> [--apply]");
+            Console.Error.WriteLine("Usage: dotnet run -- --pull-relays <discoveredId> [--whole-event] [--apply]");
             Environment.Exit(1);
             return;
         }
 
         using var scope = app.Services.CreateScope();
         var relays = scope.ServiceProvider.GetRequiredService<ILogligRelayBandService>();
-        var relayReport = await relays.RepairAsync(relayDiscoveredId, args.Contains("--apply"));
+        var relayReport = await relays.RepairAsync(
+            relayDiscoveredId, args.Contains("--apply"), wholeEventPlaces: args.Contains("--whole-event"));
 
         Console.WriteLine($"«{relayReport.CompetitionName}»: эстафетных событий {relayReport.RelayEvents}, " +
                           $"строк у источника {relayReport.SourceRows}, у нас {relayReport.DbRows}");
