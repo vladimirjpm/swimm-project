@@ -531,6 +531,14 @@ function GroupLaneEditor({
       setError('Every lane is a race lane — there is nothing to arrange. Use Auto-fill in the races grid.');
       return;
     }
+    // Кто стоит в клетке сетки заплывов, в раскладку не идёт; все в клетках — раскладывать некого
+    // (сервер ответил бы «ни у кого нет уровня», а дело не в уровнях).
+    const people = present().filter((id) => !cells.bySwimmer.has(id));
+    if (withRaces && people.length === 0) {
+      setConfirm(null);
+      setError('Everyone has a heat — there is nobody left to arrange on the regular lanes.');
+      return;
+    }
     setDistributing(true);
     setError(null);
     // Закреплённые на видимых дорожках остаются на месте.
@@ -539,7 +547,7 @@ function GroupLaneEditor({
     const subset = regularLanesRequest(arranged, pinnedOnLanes);
     const response = await lanePlansApi.autoLanes(groupId, {
       lane_count: subset.lane_count, max_per_lane: maxPerLane, reserved_lanes: reservedLanes,
-      swimmer_ids: present().filter((id) => !cells.bySwimmer.has(id)),
+      swimmer_ids: people,
       pinned: subset.pinned,
     });
     setDistributing(false);
