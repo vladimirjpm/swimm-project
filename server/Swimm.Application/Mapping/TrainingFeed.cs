@@ -17,7 +17,7 @@ public static class TrainingFeed
     /// </summary>
     public sealed record Repeat(
         int SessionId, int SetNo, int OrderNo, int SwimmerId, string Name, string NameEn,
-        string Distance, string Style, string Time, int? TimeMs, string? Intensity);
+        string Distance, string Style, string Time, int? TimeMs, string? Intensity, bool Dive = false);
 
     /// <summary>Уровень пловца в группе — цвет и подпись строки «Sets & times».</summary>
     public sealed record Level(int Id, int Rank, string Name, string? Color);
@@ -106,6 +106,7 @@ public static class TrainingFeed
                         Style = r.Style,
                         Time = HasTime(r) ? r.Time : null,
                         Intensity = string.IsNullOrWhiteSpace(r.Intensity) ? null : r.Intensity.Trim(),
+                        Dive = r.Dive,
                         Level = levelBySwimmer.TryGetValue(r.SwimmerId, out var l)
                             ? new LanePlanLevelDto { Id = l.Id, Rank = l.Rank, Name = l.Name, Color = l.Color }
                             : null,

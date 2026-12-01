@@ -4193,6 +4193,9 @@ namespace Swimm.Infrastructure.Migrations
                     b.Property<bool>("IsBuoy")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsDive")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsFins")
                         .HasColumnType("boolean");
 

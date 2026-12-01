@@ -7,6 +7,7 @@ import UI_ExpectedTimeDiff from '../../components/mix/expected-time-diff/expecte
 import UI_PaddlesIcon from '../../components/mix/paddles-icon/paddles-icon';
 import UI_PullBuoyIcon from '../../components/mix/pull-buoy-icon/pull-buoy-icon';
 import UI_FinsIcon from '../../components/mix/fins-icon/fins-icon';
+import UI_DiveBadge from '../../components/mix/dive-badge/dive-badge';
 import UI_NormativeLevelIcon from '../../components/mix/normative-level-icon/normative-level-icon';
 import UI_SwimmStyleIcon from '../../components/mix/swimm-style-icon/swimm-style-icon';
 import TrainingMediaStrip from './training-media-strip';
@@ -199,6 +200,7 @@ function TrainingBySession({ results, selectedSource, filters, updateFilter }: P
                           {r?.training?.isPaddles && <UI_PaddlesIcon className="w-4 h-4" />}
                           {r?.training?.isBuoy && <UI_PullBuoyIcon className="w-4 h-4" />}
                           {r?.training?.isFins && <UI_FinsIcon className="w-4 h-4" />}
+                          {r?.training?.isDive && <UI_DiveBadge />}
                         </span>
                         <span className="tbs-time">
                           <span className="t">{r.time}</span>

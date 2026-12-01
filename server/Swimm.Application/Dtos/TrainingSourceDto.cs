@@ -82,6 +82,9 @@ public sealed class TrainingInfoDto
     [JsonPropertyName("isPaddles")] public bool IsPaddles { get; set; }
     [JsonPropertyName("isBuoy")] public bool IsBuoy { get; set; }
     [JsonPropertyName("isFins")] public bool IsFins { get; set; }
+
+    /// <summary>Старт с прыжка; false — из воды или неизвестно (Р131).</summary>
+    [JsonPropertyName("isDive")] public bool IsDive { get; set; }
     // Остальной инвентарь в данных Дельфина отсутствует — отдаём false для полноты формы TrainingInfo.
     [JsonPropertyName("isSnorkel")] public bool IsSnorkel { get; set; }
     [JsonPropertyName("isBoard")] public bool IsBoard { get; set; }

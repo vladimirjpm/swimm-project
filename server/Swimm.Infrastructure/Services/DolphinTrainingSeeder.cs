@@ -224,6 +224,7 @@ public class DolphinTrainingSeeder : IDolphinTrainingSeeder
                 IsPaddles = Bool(t, "isPaddles"),
                 IsBuoy = Bool(t, "isBuoy"),
                 IsFins = Bool(t, "isFins"),
+                IsDive = Bool(t, "isDive"),
                 ExpectedTimeMs = ParseTimeMs(Str(t, "expected_time")),
             });
             inserted++;

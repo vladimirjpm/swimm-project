@@ -76,18 +76,39 @@ export function shortStyle(style: string): string {
     case 'breaststroke': return 'breast';
     case 'butterfly': return 'fly';
     case 'medley':
+    case 'individual_medley':
     case 'individual medley':
     case 'im': return 'IM';
     default: return s;
   }
 }
 
-/** « · 4×100 free» — если у всех строк сета одна дистанция и стиль; иначе пустая строка. */
+/**
+ * « · 4×100 free» — у всех строк сета одна дистанция и стиль; « · 2×100» — дистанция одна, стили
+ * разные (заплывы на время, 01.12.2026: каждый плывёт своим стилем); дистанции разные — пусто.
+ * Чего нет в заголовке, подписано у строки — `rowEventLabel`.
+ */
 export function setSummary(set: Pick<TrainingSet, 'rows'>): string {
   const rows = set.rows;
   if (rows.length === 0) return '';
   const { distance, style } = rows[0];
-  if (!rows.every((r) => r.distance === distance && r.style === style)) return '';
+  if (!rows.every((r) => r.distance === distance)) return '';
   const reps = new Set(rows.map((r) => r.order_no)).size;
-  return ` · ${reps}×${distance} ${shortStyle(style)}`;
+  const sameStyle = rows.every((r) => r.style === style);
+  return ` · ${reps}×${distance}${sameStyle ? ` ${shortStyle(style)}` : ''}`;
+}
+
+/**
+ * Подпись у строки смешанного сета: «back» — дистанция у сета общая (она в заголовке), «100 back» —
+ * дистанции тоже разные. Сет однородный — null: всё сказано в заголовке.
+ */
+export function rowEventLabel(
+  set: Pick<TrainingSet, 'rows'>, row: { distance: string; style: string },
+): string | null {
+  const first = set.rows[0];
+  if (!first) return null;
+  const sameDistance = set.rows.every((r) => r.distance === first.distance);
+  const sameStyle = set.rows.every((r) => r.style === first.style);
+  if (sameDistance && sameStyle) return null;
+  return sameDistance ? shortStyle(row.style) : `${row.distance} ${shortStyle(row.style)}`;
 }

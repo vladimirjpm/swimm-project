@@ -5,6 +5,7 @@ import UI_SwimmStyleIcon from '../../components/mix/swimm-style-icon/swimm-style
 import UI_PaddlesIcon from '../../components/mix/paddles-icon/paddles-icon';
 import UI_PullBuoyIcon from '../../components/mix/pull-buoy-icon/pull-buoy-icon';
 import UI_FinsIcon from '../../components/mix/fins-icon/fins-icon';
+import UI_DiveBadge from '../../components/mix/dive-badge/dive-badge';
 import Helper from '../../../utils/helpers/data-helper';
 import UI_IntensityIcon from '../../components/mix/intensity-icon/intensity-icon';
 import TrainingSetHeader from '../training-set-header/training-set-header';
@@ -31,6 +32,8 @@ export type PivotRow = {
         isPaddles?: boolean;
         isBuoy?: boolean;
         isFins?: boolean;
+        /** Старт с прыжка (Р131) — всегда у ячейки: в общую колонку строки не выносится. */
+        isDive?: boolean;
         expected_time?: string;
       }
     | undefined
@@ -153,6 +156,7 @@ function buildPivot(results: Result[]): PivotBlock[] {
             isPaddles: found.training?.isPaddles ?? false,
             isBuoy: found.training?.isBuoy ?? false,
             isFins: found.training?.isFins ?? false,
+            isDive: found.training?.isDive ?? false,
             expected_time: found.training?.expected_time,
           };
         } else {
@@ -353,11 +357,12 @@ function TrainingShowFullTable({
                             )}
 
                             {/* Показываем иконки только если они не вынесены в общую колонку */}
-                            {((cell.isPaddles && !row.isPaddles) || (cell.isBuoy && !row.isBuoy) || (cell.isFins && !row.isFins)) && (
+                            {((cell.isPaddles && !row.isPaddles) || (cell.isBuoy && !row.isBuoy) || (cell.isFins && !row.isFins) || cell.isDive) && (
                               <div className="mt-1 flex items-center gap-1">
                                 {cell.isPaddles && !row.isPaddles && <UI_PaddlesIcon className="w-6 h-6" />}
                                 {cell.isBuoy && !row.isBuoy && <UI_PullBuoyIcon className="w-6 h-6" />}
                                 {cell.isFins && !row.isFins && <UI_FinsIcon className="w-6 h-6" />}
+                                {cell.isDive && <UI_DiveBadge />}
                               </div>
                             )}
                           </div>
