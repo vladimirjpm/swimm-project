@@ -14,10 +14,12 @@ import { cellKey, cellLabel, heatLabel, heatRows, type RaceGrid } from './heat-g
  */
 function HeatGridEditor({
   grid, desktop, occupant, renderChip, selected, target, waiting, busy, canAutoFill, dragOver,
-  onCell, onDropCell, onDragOverCell, onAutoFill, children,
+  onCell, onDropCell, onDragOverCell, onAutoFill, modeToggle, children,
 }: {
   grid: RaceGrid;
   desktop: boolean;
+  /** Переключатель «Arrange · Times» (этап 4) — в шапку, перед «Auto-fill». */
+  modeToggle?: React.ReactNode;
   /** Кто стоит в клетке; null — пусто. */
   occupant: (laneNo: number, heatNo: number) => number | null;
   /** Плашка пловца редактора (выбор, перетаскивание, метки). */
@@ -62,12 +64,13 @@ function HeatGridEditor({
             {grid.heats} {grid.heats === 1 ? 'heat' : 'heats'} · {laneRange} · {placed} / {cellsTotal} placed
           </div>
         </div>
+        {modeToggle && <span className="ml-auto flex-none">{modeToggle}</span>}
         <button
           type="button"
           onClick={onAutoFill}
           disabled={busy || !canAutoFill}
           title="Fill the grid by level and sub-level: the fastest in the last heat, middle lanes first. Pinned swimmers stay; swimmers who are not racing are skipped."
-          className={`ml-auto flex-none cursor-pointer rounded-[10px] border bg-transparent px-3 text-[12px] font-extrabold disabled:cursor-not-allowed disabled:opacity-40 ${desktop ? 'h-[36px]' : 'h-[40px]'}`}
+          className={`${modeToggle ? '' : 'ml-auto '}flex-none cursor-pointer rounded-[10px] border bg-transparent px-3 text-[12px] font-extrabold disabled:cursor-not-allowed disabled:opacity-40 ${desktop ? 'h-[36px]' : 'h-[40px]'}`}
           style={{ borderColor: 'var(--deep-ow-border)', color: 'var(--deep-ow)' }}
         >
           {busy ? 'Working…' : 'Auto-fill'}
