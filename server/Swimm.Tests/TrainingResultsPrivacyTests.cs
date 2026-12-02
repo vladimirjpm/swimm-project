@@ -46,6 +46,10 @@ public class TrainingResultsPrivacyTests
             "тренировки как записи (заводит тренер, Е1 group-events-media-plan): сама сессия и только " +
             "«есть ли времена» (Any) и ★ ключевого сета (KeySetNo) — времён не читает: повторы для ленты берёт у " +
             "IHubGroupTrainingRepository; аудиторию проверяет контроллер",
+        ["Swimm.Infrastructure/Services/RaceTimesService.cs"] =
+            "ввод результатов заплывов из сетки (потоки занятия, этап 4) — ЗАПИСЬ строк времён одного пловца и " +
+            "«какая сессия времён у занятия» (id, начало, ключ источника); времена для показа берёт у " +
+            "IHubGroupTrainingRepository; пишет только управляющий, аудиторию чтения проверяет контроллер",
         ["Swimm.Infrastructure/Services/TrainingOccurrenceQuery.cs"] =
             "разовые занятия (Р9): из сессий группы с галкой «Ask who's coming» читает только дату, начало, " +
             "название, тип и бассейн — занятие для Next, ответов (TrainingRsvpService) и плана дорожек " +

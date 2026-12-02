@@ -171,8 +171,22 @@ public class SwimmerMergeService(SwimmDbContext db) : ISwimmerMergeService
             foreach (var m in groupMedia) m.SwimmerId = canonical.Id;
             Note(res, "Sys_HubGroupMedia", groupMedia.Count);
 
+            // Один повтор пловца — одна строка (UQ_TrainingResults_Repeat, этап 4 потоков): у канонического
+            // уже есть время на том же «сессия + сет + порядок» — его строка главнее, строка дубля уходит.
             var trainings = await db.TrainingResults.Where(t => t.SwimmerId == duplicate.Id).ToListAsync(ct);
-            foreach (var t in trainings) t.SwimmerId = canonical.Id;
+            var canonRepeats = (await db.TrainingResults
+                .Where(t => t.SwimmerId == canonical.Id)
+                .Select(t => new { t.SessionId, t.SetNo, t.OrderNo }).ToListAsync(ct))
+                .Select(t => (t.SessionId, t.SetNo, t.OrderNo)).ToHashSet();
+            foreach (var t in trainings)
+            {
+                if (canonRepeats.Contains((t.SessionId, t.SetNo, t.OrderNo)))
+                {
+                    db.TrainingResults.Remove(t);
+                    res.Actions.Add($"Sys_TrainingResults: повтор {t.SetNo}.{t.OrderNo} сессии {t.SessionId} удалён (у canonical свой)");
+                }
+                else t.SwimmerId = canonical.Id;
+            }
             Note(res, "Sys_TrainingResults", trainings.Count);
 
             // Заявки стартового протокола: FK Restrict — без переноса удаление дубля падало

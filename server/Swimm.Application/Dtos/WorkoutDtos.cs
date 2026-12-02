@@ -93,6 +93,15 @@ public sealed class WorkoutSetDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Stream { get; set; }
 
+    /// <summary>
+    /// «Timed» (этап 4 потоков): строки сета — старты заплывов, по ним тренер вводит результаты в сетке
+    /// (<c>RaceStarts</c>). Имеет смысл только у сета потока «заплывы» — у остальных сбрасывается.
+    /// При <c>false</c> в JSON не пишется: документы этапов 1–3 не меняются.
+    /// </summary>
+    [JsonPropertyName("timed")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Timed { get; set; }
+
     [JsonPropertyName("lines")]
     public List<WorkoutLineDto> Lines { get; set; } = [];
 }

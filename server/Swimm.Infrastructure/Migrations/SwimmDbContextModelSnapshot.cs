@@ -4241,6 +4241,10 @@ namespace Swimm.Infrastructure.Migrations
 
                     b.HasIndex("SwimmerId");
 
+                    b.HasIndex("SessionId", "SwimmerId", "SetNo", "OrderNo")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_TrainingResults_Repeat");
+
                     b.ToTable("Sys_TrainingResults", (string)null);
                 });
 
