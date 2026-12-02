@@ -95,7 +95,7 @@ function RaceTimeSheet({
             <div
               key={row.start.no}
               className="grid min-w-0 items-start gap-x-2 gap-y-1"
-              style={{ gridTemplateColumns: 'minmax(64px, auto) minmax(72px, 1fr) auto auto' }}
+              style={{ gridTemplateColumns: '80px minmax(72px, 1fr) auto auto' }}
             >
               <span className="hp-mono flex h-11 items-center text-[12.5px] font-extrabold" style={{ color: 'var(--t-text-2)' }}>
                 {startLabel(row.start)}
