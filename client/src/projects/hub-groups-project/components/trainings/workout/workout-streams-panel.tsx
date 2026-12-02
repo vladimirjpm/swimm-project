@@ -3,7 +3,8 @@ import { SHEET_FIELD_BASE_CLS } from '../../../../components/deep/deep-sheet';
 import ConfirmDialog from '../../../../components/confirm-dialog/confirm-dialog';
 import type { Workout } from '../../../types';
 import {
-  addStream, laneOwner, MAX_STREAMS, removeStream, renameStream, setsInStream, streamLabel, toggleStreamLane,
+  addStream, isRaceStream, laneOwner, MAX_HEATS, MAX_STREAMS, removeStream, renameStream, setsInStream, setStreamHeats,
+  setStreamRace, streamLabel, toggleStreamLane,
 } from './workout-streams';
 
 /**
@@ -14,6 +15,10 @@ import {
  *
  * Удаление потока, в котором есть сеты, — через `ConfirmDialog`: сеты не пропадают, становятся
  * «All streams».
+ *
+ * Этап 3: поток можно пометить «Races» и задать число заплывов (строка под дорожками потока). На
+ * дорожках такого потока в бассейне — сетка «заплыв × дорожка» (`heats/heat-grid-editor.tsx`), людей
+ * в клетки ставят там же.
  */
 function WorkoutStreamsPanel({ workout, laneCount, onChange }: {
   workout: Workout;
@@ -107,6 +112,56 @@ function WorkoutStreamsPanel({ workout, laneCount, onChange }: {
           >
             ×
           </button>
+          {/* Этап 3: вид потока. «Races» — люди на этих дорожках стоят клетками «заплыв × дорожка». */}
+          <div className="order-4 flex min-w-0 basis-full flex-wrap items-center gap-x-2 gap-y-1.5">
+            <button
+              type="button"
+              onClick={() => onChange(setStreamRace(workout, stream.key, !isRaceStream(stream)))}
+              aria-pressed={isRaceStream(stream)}
+              title="Timed races: swimmers are placed in a heat × lane grid instead of a list"
+              className="h-8 flex-none cursor-pointer rounded-[8px] border px-2.5 text-[12px] font-extrabold"
+              style={isRaceStream(stream)
+                ? { borderColor: 'var(--deep-ow)', background: 'var(--deep-ow)', color: 'var(--deep-accent-ink)' }
+                : { borderColor: 'var(--deep-card-border)', background: 'var(--deep-card-bg)', color: 'var(--deep-text)' }}
+            >
+              Races
+            </button>
+            {isRaceStream(stream) ? (
+              <div className="flex items-center gap-1" role="group" aria-label={`Heats of ${streamLabel(streams, stream.key)}`}>
+                <span className="mr-0.5 text-[11px] font-bold" style={{ color: 'var(--t-text-3)' }}>Heats</span>
+                <button
+                  type="button"
+                  onClick={() => onChange(setStreamHeats(workout, stream.key, (stream.heats ?? 1) - 1))}
+                  disabled={(stream.heats ?? 1) <= 1}
+                  aria-label="One heat less"
+                  className="h-8 w-8 flex-none cursor-pointer rounded-[8px] border text-[15px] font-extrabold disabled:cursor-not-allowed disabled:opacity-40"
+                  style={{ borderColor: 'var(--deep-card-border)', background: 'var(--deep-card-bg)', color: 'var(--deep-text)' }}
+                >
+                  −
+                </button>
+                <span className="hp-mono w-7 text-center text-[13px] font-extrabold" style={{ color: 'var(--deep-text)' }} aria-live="polite">
+                  {stream.heats ?? 1}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onChange(setStreamHeats(workout, stream.key, (stream.heats ?? 1) + 1))}
+                  disabled={(stream.heats ?? 1) >= MAX_HEATS}
+                  aria-label="One heat more"
+                  className="h-8 w-8 flex-none cursor-pointer rounded-[8px] border text-[15px] font-extrabold disabled:cursor-not-allowed disabled:opacity-40"
+                  style={{ borderColor: 'var(--deep-card-border)', background: 'var(--deep-card-bg)', color: 'var(--deep-text)' }}
+                >
+                  +
+                </button>
+                <span className="ml-1 min-w-0 text-[11.5px] font-bold" style={{ color: 'var(--t-text-3)' }}>
+                  the fastest swim in the last heat — fill the grid in Pool
+                </span>
+              </div>
+            ) : (
+              <span className="min-w-0 text-[11.5px] font-bold" style={{ color: 'var(--t-text-3)' }}>
+                timed heats — one swimmer per lane in each heat
+              </span>
+            )}
+          </div>
         </div>
       ))}
       {streams.length < MAX_STREAMS && <div>{addButton('+ Add stream')}</div>}

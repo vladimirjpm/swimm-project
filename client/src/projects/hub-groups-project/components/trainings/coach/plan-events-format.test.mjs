@@ -46,3 +46,12 @@ test('время по Израилю; не сегодня — с днём нед
   assert.equal(eventTime('2026-11-17T19:50:00Z', now), '21:50');
   assert.equal(eventTime('2026-11-16T05:40:00Z', now), 'Mon 07:40');
 });
+
+test('заплывы (этап 3 потоков): отказ с переездом на обычную дорожку и возврат в заплывы', () => {
+  assert.equal(line({ kind: 'not_racing', from_lane: 5, to_lane: 1 }), 'עדי is not racing → lane 1');
+  assert.equal(line({ kind: 'not_racing', from_lane: 5, to_lane: 0 }), 'עדי is not racing → Unassigned');
+  assert.equal(line({ kind: 'not_racing', from_lane: 5, to_lane: 2, by_coach: true, by_me: true }), 'You marked עדי not racing → lane 2');
+  assert.equal(line({ kind: 'racing', from_lane: 1, to_lane: 1 }), 'עדי wants to race again — needs a heat');
+  assert.equal(line({ kind: 'racing', from_lane: 1, to_lane: 1, by_coach: true }), 'Dana marked עדי racing again — needs a heat');
+  assert.equal(changesCount([{ ...base, kind: 'published' }, { ...base, kind: 'not_racing' }, { ...base, kind: 'racing' }]), 2);
+});

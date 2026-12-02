@@ -8,6 +8,7 @@ import { BreakLink, BreakRow, useHasBreakLink } from '../next/break-block';
 import { FullPool, MiniPool, NextHeader, PoolFooter, useNextRsvp, YourLane } from '../next/lane-block';
 import { nextSessions } from '../next/next-format';
 import LanePreviewPicker from '../next/lane-preview-picker';
+import RaceBlock from '../heats/race-block';
 
 /**
  * Вид Next УЧАСТНИКА (Т5, docs/tasks/trainings-tab-t5-sonnet.md; хендофф Trainings Tab, 2a / 3a).
@@ -16,6 +17,9 @@ import LanePreviewPicker from '../next/lane-preview-picker';
  * - телефон (2a) — три отдельных блока столбиком: «Your answers», карточка ближайшего занятия
  *   (рамка `--deep-live-border`), строка перерыва;
  * - десктоп (3a) — ОДНА карточка: шапка, ответы сеткой, заметки + «Taking a break?», полный бассейн.
+ *
+ * Занятие с заплывами (потоки занятия, этап 3): под «Your lane» — блок «Races» (`heats/race-block.tsx`):
+ * «Heat 2 · Lane 6», кнопка «Not racing» и сетка заплывов. Сетки нет — блока нет.
  *
  * Управляющему (`manages`) секция не показывается — у него список занятий и рабочий стол (`coach-sessions` / `coach-desk`).
  * В режиме страницы «👁 View» управляющий видит ЭТУ секцию, а над «Your lane» — ряд дорожек
@@ -91,6 +95,7 @@ function PhoneNext() {
             <>
               <LanePreviewPicker r={r} />
               <YourLane r={r} />
+              <RaceBlock r={r} roll={rsvp} />
               <MiniPool r={r} />
               <PoolFooter r={r} />
               {notes}
@@ -139,6 +144,7 @@ function DesktopNext() {
         </div>
 
         {r && <LanePreviewPicker r={r} />}
+        {r && <RaceBlock r={r} roll={rsvp} />}
         {r ? <FullPool r={r} /> : (
           <p
             className="m-0 text-[12.5px] font-bold"

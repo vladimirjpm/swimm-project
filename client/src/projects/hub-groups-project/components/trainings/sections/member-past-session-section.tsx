@@ -4,6 +4,7 @@ import { TrainingsSection } from '../trainings-section';
 import { FullPool, MiniPool } from '../next/lane-block';
 import PastSessionHead from '../past/past-session-head';
 import PastLevelWorkouts from '../past/past-level-workouts';
+import RaceBlock from '../heats/race-block';
 
 /**
  * Прошедшее занятие глазами УЧАСТНИКА — «только смотреть» (решение Влада 26.11.2026; отменяет «участнику
@@ -48,6 +49,8 @@ function MemberPastSessionSection() {
                     No published lane plan for this training.
                   </p>
                 )}
+              {/* Заплывы прошедшего занятия (этап 3 потоков) — только смотреть: свой заплыв и сетка. */}
+              <RaceBlock r={r} />
               <PastLevelWorkouts r={r} />
             </>
           ) : (

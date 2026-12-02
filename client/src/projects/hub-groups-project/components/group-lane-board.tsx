@@ -111,6 +111,12 @@ function YourLaneCard({
                 {mineMe.has(s.swimmer_id) && (
                   <span className="flex-none text-[10.5px]" style={{ color: 'var(--deep-accent)' }}>you</span>
                 )}
+                {/* Дорожка потока «заплывы» (этап 3): у каждого — его заплыв; последний заплыв сверху. */}
+                {s.heat_no != null && (
+                  <span className="hp-mono ml-auto flex-none text-[10.5px] font-extrabold" style={{ color: 'var(--deep-pool-label)' }}>
+                    heat {s.heat_no}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

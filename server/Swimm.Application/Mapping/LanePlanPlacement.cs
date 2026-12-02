@@ -29,16 +29,22 @@ public static class LanePlanPlacement
     /// <summary>Куда встать: <paramref name="LaneNo"/> null — Unassigned; <paramref name="First"/> — в начало дорожки.</summary>
     public sealed record Target(int? LaneNo, bool First);
 
+    /// <param name="allowedLanes">
+    /// Куда вообще можно ставить (потоки занятия, этап 3): у занятия с потоком «заплывы» — только
+    /// дорожки обычных потоков, клетки сетки раздаёт тренер. null — все дорожки плана.
+    /// </param>
     public static Target ForGoing(
         int laneCount, IReadOnlyList<Lane> lanes, IReadOnlyList<Occupant> occupants,
-        IReadOnlyList<LaneAllocation.Level> groupLevels, int swimmerId, int? levelId, int? subLevel, int? maxPerLane)
+        IReadOnlyList<LaneAllocation.Level> groupLevels, int swimmerId, int? levelId, int? subLevel, int? maxPerLane,
+        IReadOnlySet<int>? allowedLanes = null)
     {
         var unassigned = new Target(null, false);
         var level = levelId is int id ? groupLevels.FirstOrDefault(l => l.LevelId == id) : null;
         if (level == null) return unassigned;
 
-        var visible = lanes.Where(l => l.LaneNo >= 1 && l.LaneNo <= laneCount).OrderBy(l => l.LaneNo).ToList();
-        var others = occupants.Where(o => o.SwimmerId != swimmerId && o.LaneNo >= 1 && o.LaneNo <= laneCount).ToList();
+        bool Allowed(int laneNo) => laneNo >= 1 && laneNo <= laneCount && (allowedLanes == null || allowedLanes.Contains(laneNo));
+        var visible = lanes.Where(l => Allowed(l.LaneNo)).OrderBy(l => l.LaneNo).ToList();
+        var others = occupants.Where(o => o.SwimmerId != swimmerId && Allowed(o.LaneNo)).ToList();
         int CountOn(int laneNo) => others.Count(o => o.LaneNo == laneNo);
         bool HasRoom(int laneNo) => maxPerLane is not int max || CountOn(laneNo) < max;
         int? Freest(IEnumerable<int> laneNos) => laneNos
@@ -73,5 +79,51 @@ public static class LanePlanPlacement
         }
 
         return new Target(Freest(own), false);
+    }
+
+    /// <summary>
+    /// «Not racing» (потоки занятия, этап 3; решение Влада 01.12.2026): отказавшийся от заплывов САМ
+    /// встаёт на дорожку ОБЫЧНОГО потока по своему уровню — тренеру ничего делать не нужно. Сперва
+    /// правило «Going» (<see cref="ForGoing"/>) на дорожках <paramref name="regularLanes"/>. Оно не
+    /// нашло дорожки (уровня нет, обычным дорожкам уровень не задан или задан другой) — человек всё
+    /// равно не должен повиснуть в Unassigned:
+    /// <list type="bullet">
+    /// <item>есть обычные дорожки с уровнем — ближайшая по рангу к его уровню (при равенстве — более
+    /// слабая; на более слабой он встаёт первым), из равных — где меньше людей, затем меньший номер;</item>
+    /// <item>уровня у него нет или ни у одной обычной дорожки уровня нет — где меньше людей, затем
+    /// меньший номер;</item>
+    /// <item>обычных дорожек в плане нет — Unassigned (решает тренер).</item>
+    /// </list>
+    /// </summary>
+    public static Target ForNotRacing(
+        int laneCount, IReadOnlyList<Lane> lanes, IReadOnlyList<Occupant> occupants,
+        IReadOnlyList<LaneAllocation.Level> groupLevels, int swimmerId, int? levelId, int? subLevel, int? maxPerLane,
+        IReadOnlySet<int> regularLanes)
+    {
+        var byRule = ForGoing(laneCount, lanes, occupants, groupLevels, swimmerId, levelId, subLevel, maxPerLane, regularLanes);
+        if (byRule.LaneNo != null) return byRule;
+
+        var regular = lanes
+            .Where(l => l.LaneNo >= 1 && l.LaneNo <= laneCount && regularLanes.Contains(l.LaneNo))
+            .OrderBy(l => l.LaneNo)
+            .ToList();
+        if (regular.Count == 0) return new Target(null, false);
+
+        int CountOn(int laneNo) => occupants.Count(o => o.SwimmerId != swimmerId && o.LaneNo == laneNo);
+        var rankOf = groupLevels.ToDictionary(l => l.LevelId, l => l.Rank);
+        var level = levelId is int id && rankOf.ContainsKey(id) ? rankOf[id] : (int?)null;
+        var ranked = regular.Where(l => l.LevelId is int lid && rankOf.ContainsKey(lid)).ToList();
+
+        if (level is int rank && ranked.Count > 0)
+        {
+            var best = ranked
+                .OrderBy(l => Math.Abs(rankOf[l.LevelId!.Value] - rank))
+                .ThenByDescending(l => rankOf[l.LevelId!.Value])
+                .ThenBy(l => CountOn(l.LaneNo)).ThenBy(l => l.LaneNo)
+                .First();
+            return new Target(best.LaneNo, rankOf[best.LevelId!.Value] > rank);
+        }
+
+        return new Target(regular.OrderBy(l => CountOn(l.LaneNo)).ThenBy(l => l.LaneNo).First().LaneNo, false);
     }
 }

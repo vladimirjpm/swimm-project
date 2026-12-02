@@ -117,6 +117,24 @@ public class HubGroupTrainingRsvpController : ControllerBase
     }
 
     /// <summary>
+    /// «Not racing» / «Race after all» на занятии с заплывами (потоки занятия, этап 3): участник — за
+    /// себя, управляющий — и за участника или пловца без аккаунта (<c>user_id</c> / <c>swimmer_id</c>).
+    /// «Not racing» сам переводит человека на дорожку обычного потока (сдвиг — <c>lane_change</c>);
+    /// ответ остаётся «Going». Возвращает ответы занятия целиком, как PUT ответа.
+    /// </summary>
+    [HttpPut("{session}/racing")]
+    public async Task<IActionResult> SetRacing(int id, string session, [FromBody] TrainingRacingInputDto input)
+    {
+        var (userId, isManager, denied) = await ViewerAsync(id);
+        if (denied != null) return denied;
+
+        var result = await _rsvp.SetRacingAsync(id, session, userId, isManager, input);
+        Response.Headers.CacheControl = "private, no-store";
+        if (result.Rsvp != null) return Ok(result.Rsvp);
+        return StatusCode(result.Status, new { error = result.Error });
+    }
+
+    /// <summary>
     /// Отменить занятие (Р9) — только управляющий. Занятие остаётся в Next с пометкой «Cancelled»,
     /// ответить на него нельзя; ответы не удаляются. Повторная отмена обновляет причину.
     /// Возвращает ответы занятия, как GET.

@@ -42,6 +42,17 @@ export function eventText(e: LanePlanEvent): EventText {
         ? { before: `${who(e)} marked `, name, after: ` can't come${from}` }
         : { before: '', name, after: ` can't come${from}` };
     }
+    // Потоки занятия, этап 3: отказ от заплывов (с переездом на обычную дорожку) и возврат в заплывы.
+    case 'not_racing': {
+      const to = ` → ${placeLabel(e.to_lane)}`;
+      return e.by_coach
+        ? { before: `${who(e)} marked `, name, after: ` not racing${to}` }
+        : { before: '', name, after: ` is not racing${to}` };
+    }
+    case 'racing':
+      return e.by_coach
+        ? { before: `${who(e)} marked `, name, after: ' racing again — needs a heat' }
+        : { before: '', name, after: ' wants to race again — needs a heat' };
     case 'moved':
     default:
       if (e.to_lane == null) return { before: `${who(e)} took `, name, after: ' off the plan' };

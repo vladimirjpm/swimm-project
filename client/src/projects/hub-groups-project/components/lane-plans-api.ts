@@ -99,6 +99,17 @@ export const lanePlansApi = {
     request<{ lanes: { lane_no: number; level_id: number | null }[]; swimmers: LanePlanInput['swimmers'] }>(
       'POST', `${base(groupId)}/auto-lanes`, input),
   /**
+   * «Auto-fill» сетки заплывов (потоки занятия, этап 3): участники заплывов по уровню и подуровню в
+   * клетки, быстрые — в последнем заплыве. Поток (дорожки, число заплывов) — из черновика workout
+   * редактора. Ничего не сохраняет. `left_out` — кому клетки не хватило, `opted_out` — отказавшиеся.
+   */
+  autoHeats: (
+    groupId: number, key: string,
+    input: { lanes: number[]; heats: number; swimmer_ids: number[]; pinned: { swimmer_id: number; lane_no: number; heat_no: number }[] },
+  ) =>
+    request<{ cells: { swimmer_id: number; lane_no: number; heat_no: number }[]; left_out: number[]; opted_out: number[] }>(
+      'POST', `${base(groupId)}/${key}/auto-heats`, input),
+  /**
    * Что мешает опубликовать (решение 10 потока тренера): идущие пловцы без уровня не на дорожке.
    * Считает сервер — «идущий» это и ответ аккаунта, привязанного к пловцу.
    */

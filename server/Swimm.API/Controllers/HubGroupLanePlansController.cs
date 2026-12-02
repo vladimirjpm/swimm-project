@@ -181,6 +181,21 @@ public class HubGroupLanePlansController : ControllerBase
     }
 
     /// <summary>
+    /// «Auto-fill» сетки заплывов занятия (потоки занятия, этап 3): участники заплывов по уровню и
+    /// подуровню в клетки «заплыв × дорожка», быстрые — в последнем заплыве; отказавшихся («Not
+    /// racing») и закреплённых не трогает. Ничего не сохраняет — редактор сохранит план сам.
+    /// </summary>
+    [HttpPost("{key}/auto-heats")]
+    public async Task<IActionResult> AutoHeats(int id, string key, [FromBody] LanePlanAutoHeatsInputDto input)
+    {
+        if (!TryWriteKey(key, out var day, out var bad)) return bad!;
+        if (await RequireCanEditAsync(id) is { } denied) return denied;
+
+        var (result, error) = await _plans.AutoHeatsAsync(id, day, input);
+        return result == null ? BadRequest(new { error }) : Ok(result);
+    }
+
+    /// <summary>
     /// Что мешает опубликовать (решение 10 плана trainings-coach-flow): идущие пловцы без уровня не
     /// на дорожке. Диалог публикации показывает их заранее; сам Publish проверяет то же.
     /// </summary>

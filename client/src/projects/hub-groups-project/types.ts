@@ -597,7 +597,11 @@ export interface LanePlanSummary {
 }
 
 /** Что случилось с опубликованным планом (CF8 потока тренера): лента «Since publishing». */
-export type LanePlanEventKind = 'published' | 'going' | 'cant_come' | 'moved';
+export type LanePlanEventKind = 'published' | 'going' | 'cant_come' | 'moved'
+  /** «Not racing» (этап 3 потоков): отказался от заплывов и переехал на обычную дорожку. */
+  | 'not_racing'
+  /** «Race after all»: вернулся в участники заплывов; место то же (откуда = куда). */
+  | 'racing';
 
 /**
  * Строка ленты «Since publishing» (`GET …/lane-plans/{sessionId}/events`, только управляющему).
@@ -646,6 +650,12 @@ export interface LanePlanSwimmer {
   on_break?: boolean;
   /** Закреплён на дорожке (тренер перенёс руками, CF2): Auto-arrange не двигает. Только управляющему. */
   pinned?: boolean;
+  /**
+   * Заплыв на дорожке (потоки занятия, этап 3) — клетка сетки потока «заплывы»; нет — стоит списком.
+   * Управляющему — как сохранён (действует ли клетка при нынешнем workout, решает `heats/heat-grid.ts`),
+   * участнику — только действующий.
+   */
+  heat_no?: number | null;
 }
 
 export interface LanePlanLane {
@@ -736,6 +746,13 @@ export interface WorkoutStream {
   title?: string | null;
   /** Номера дорожек плана; дорожка — не более чем в одном потоке. */
   lanes: number[];
+  /**
+   * Вид потока (этап 3): `race` — «заплывы»: на его дорожках люди стоят клетками сетки «заплыв ×
+   * дорожка», а не списком. Нет — обычный поток.
+   */
+  kind?: 'race' | null;
+  /** Число заплывов потока «заплывы» (1..20); у обычного потока нет. */
+  heats?: number | null;
 }
 
 export interface Workout {
@@ -758,8 +775,8 @@ export interface LanePlanInput {
   reserved_lanes: number;
   note: string | null;
   lanes: { lane_no: number; level_id: number | null; workout: string | null }[];
-  /** Порядок в массиве = порядок внутри дорожки; кого нет — «Not today». */
-  swimmers: { swimmer_id: number; lane_no: number | null; pinned?: boolean }[];
+  /** Порядок в массиве = порядок внутри дорожки; кого нет — «Not today». `heat_no` — клетка сетки заплывов. */
+  swimmers: { swimmer_id: number; lane_no: number | null; pinned?: boolean; heat_no?: number | null }[];
 }
 
 // ── Ответы «иду / не приду» (docs/plans/entity-hero-roles-plan.md, Ш2) ──────────
@@ -785,6 +802,8 @@ export interface TrainingRsvpPerson {
   not_training?: boolean;
   /** Сам вернулся с перерыва недавно — сколько дней был на нём. */
   back_after_days?: number | null;
+  /** «Not racing»: отказался от заплывов занятия (этап 3 потоков); Auto-fill его в клетку не ставит. */
+  race_opt_out?: boolean;
   /**
    * Пловец состава, которым человек стоит в группе (CF4): у аккаунта — метка тренера / привязка /
    * «Me», у пловца без аккаунта — он сам; null — аккаунт ни с кем не связан.
@@ -803,6 +822,8 @@ export interface LanePlace {
   lane_no: number | null;
   order_no: number;
   pinned: boolean;
+  /** Заплыв на дорожке (этап 3 потоков); нет — стоит списком. */
+  heat_no?: number | null;
 }
 
 /** Ответ сдвинул пловца в плане дорожек даты (§5.3 плана trainings-coach-flow) — тост и Undo. */
@@ -861,7 +882,7 @@ export interface TrainingLane {
    */
   level_workout?: Workout | null;
   /** Поток дорожки у workout с потоками — приходит вместе с `level_workout`; нет — потоков нет. */
-  stream?: { key: string; title?: string | null } | null;
+  stream?: { key: string; title?: string | null; kind?: 'race' | null } | null;
   people: TrainingLanePerson[];
 }
 
@@ -872,6 +893,31 @@ export interface TrainingLaneView {
   lanes: TrainingLane[];
   no_lane: TrainingLanePerson[];
   names_hidden: boolean;
+  /**
+   * Сетки заплывов опубликованного плана (этап 3 потоков): потоки «заплывы», где занята хотя бы одна
+   * клетка. Нет — занятие выглядит как без заплывов. Клетки — из плана, не из ответов.
+   */
+  races?: TrainingRace[] | null;
+}
+
+/** Сетка «заплыв × дорожка» одного потока «заплывы»; последний заплыв — самый быстрый. */
+export interface TrainingRace {
+  key: string;
+  title?: string | null;
+  heats: number;
+  /** Дорожки потока по возрастанию — столбцы сетки. */
+  lanes: number[];
+  cells: TrainingRaceCell[];
+}
+
+export interface TrainingRaceCell {
+  heat_no: number;
+  lane_no: number;
+  /** null — имя скрыто («Who's coming: coach»), клетка просто занята. */
+  swimmer_id: number | null;
+  name: string | null;
+  /** Клетка зрителя. */
+  is_me: boolean;
 }
 
 export interface TrainingRsvp {
@@ -891,7 +937,11 @@ export interface TrainingRsvp {
   no: number;
   /** Активные участники-аккаунты и пловцы группы без аккаунта — знаменатель полосы. */
   total: number;
-  mine: { answer: RsvpAnswer; note?: RsvpNote | null; set_by_coach: boolean } | null;
+  mine: {
+    answer: RsvpAnswer; note?: RsvpNote | null; set_by_coach: boolean;
+    /** «Not racing»: идёт, но в заплывах не участвует (этап 3 потоков). */
+    race_opt_out?: boolean;
+  } | null;
   is_member: boolean;
   can_manage: boolean;
   can_answer: boolean;
@@ -909,6 +959,8 @@ export interface TrainingRsvp {
   needs?: TrainingNeeds | null;
   /** Только в ответе PUT: ответ сдвинул пловца в плане дорожек. */
   lane_change?: LaneChange | null;
+  /** У занятия есть поток «заплывы» (этап 3 потоков): управляющему — по любому плану, участнику — по опубликованному. */
+  has_races?: boolean;
 }
 
 // ── «On break» (Ш3.1) — GET/PUT /api/hub-groups/{id}/breaks, личное ──────────────

@@ -39,6 +39,27 @@ public sealed class WorkoutStreamDto
     /// <summary>Номера дорожек плана, которые плывут этот поток. Дорожка — не более чем в одном потоке.</summary>
     [JsonPropertyName("lanes")]
     public List<int> Lanes { get; set; } = [];
+
+    /// <summary>
+    /// Вид потока (этап 3): <see cref="WorkoutStreamKind.Race"/> — «заплывы»: на его дорожках люди стоят
+    /// не списком, а клетками сетки «заплыв × дорожка» (<c>LanePlanSwimmer.HeatNo</c>). null — обычный
+    /// поток (в JSON не пишется, документы этапов 1–2 не меняются).
+    /// </summary>
+    [JsonPropertyName("kind")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Kind { get; set; }
+
+    /// <summary>Число заплывов потока «заплывы» (1..<c>WorkoutRules.MaxHeats</c>); у обычного — null.</summary>
+    [JsonPropertyName("heats")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Heats { get; set; }
+}
+
+/// <summary>Вид потока занятия (<see cref="WorkoutStreamDto.Kind"/>).</summary>
+public static class WorkoutStreamKind
+{
+    /// <summary>Заплывы на время: сетка «заплыв × дорожка».</summary>
+    public const string Race = "race";
 }
 
 /// <summary>Сет: название, сколько раз повторить весь сет и кому он (null — всем уровням).</summary>
