@@ -125,10 +125,11 @@ public sealed record SeoDiscipline(string Style, string Distance, string Gender,
 /// <summary>
 /// Строка рейтинга стран. Имени держателя здесь нет сознательно: года рождения у записи
 /// справочника нет, отличить взрослого держателя от юниора нечем, а имён детей в серверном
-/// HTML быть не должно. <see cref="UnderReview"/> — к записи есть открытая претензия.
+/// HTML быть не должно. <see cref="IssueReason"/> — открытая претензия к записи (инвариант И11:
+/// показал время — покажи и его качество); null — претензий нет.
 /// </summary>
 public sealed record SeoRecordRow(int Rank, string RegionCode, string? CountryName, string Time,
-    string? RecordDate, int? BehindWorldMs, bool UnderReview);
+    string? RecordDate, int? BehindWorldMs, string? IssueReason);
 
 /// <summary>Рейтинг стран в дисциплине. <see cref="WorldTime"/> null — мирового эталона нет.</summary>
 public sealed record SeoRecordRanking(string? WorldTime, bool WorldUnderReview, IReadOnlyList<SeoRecordRow> Rows);

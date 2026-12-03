@@ -166,7 +166,7 @@ public class SeoRepository : ISeoRepository
             ranking.World?.Time,
             ranking.World?.IssueReason != null,
             ranking.Rows.Select(r => new SeoRecordRow(r.Rank, r.RegionCode, names.GetValueOrDefault(r.RegionCode),
-                r.Time, r.RecordDate, r.BehindWorldMs, r.IssueReason != null)).ToList());
+                r.Time, r.RecordDate, r.BehindWorldMs, r.IssueReason)).ToList());
     }
 
     public Task<IReadOnlyList<SeoCompetitionRef>> GetCompetitionsAsync(CancellationToken ct = default) =>

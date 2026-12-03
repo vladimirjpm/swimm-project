@@ -239,10 +239,10 @@ public class SeoPagesTests
 
     private static SeoRecordRanking Ranking() => new("1:42.00", false,
     [
-        new(1, "USA", "United States", "1:42.96", "2008-08-12", 960, false),
-        new(2, "GER", null, "1:42.00", "2009-07-28", 0, true),
-        new(25, "ISR", "Israel", "1:46.50", null, 4500, false),
-        new(26, "XXX", " ", "1:41.50", "", -500, false),
+        new(1, "USA", "United States", "1:42.96", "2008-08-12", 960, null),
+        new(2, "GER", null, "1:42.00", "2009-07-28", 0, "implausible"),
+        new(25, "ISR", "Israel", "1:46.50", null, 4500, null),
+        new(26, "XXX", " ", "1:41.50", "", -500, null),
     ]);
 
     [Fact]
@@ -261,7 +261,7 @@ public class SeoPagesTests
     public void RecordsDiscipline_NoWorldNoIsrael_ShortDescription_RelayName()
     {
         var d = new SeoDiscipline("individual_medley", "4X100m", "mixed", "25m");
-        var head = SeoText.RecordsDiscipline(d, new SeoRecordRanking(null, false, [new(1, "USA", null, "3:30.00", null, null, false)]));
+        var head = SeoText.RecordsDiscipline(d, new SeoRecordRanking(null, false, [new(1, "USA", null, "3:30.00", null, null, null)]));
 
         Assert.StartsWith("4×100m medley relay mixed, 25m pool —", head.Title);
         Assert.Equal("4×100m medley relay mixed, 25m pool: national records of 1 country ranked by time.", head.Description);

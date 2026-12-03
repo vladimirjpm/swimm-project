@@ -317,7 +317,7 @@ public static class SeoText
                 new(r.Rank.ToString(CultureInfo.InvariantCulture)),
                 new(CountryLabel(r)),
                 // Помеченная запись видна как есть, с пометкой — время из справочника мы не прячем.
-                new(r.UnderReview ? $"{r.Time.Trim()} (under review)" : r.Time.Trim()),
+                new(r.IssueReason != null ? $"{r.Time.Trim()} (under review)" : r.Time.Trim()),
                 new((r.RecordDate ?? "").Trim()),
                 new(BehindLabel(r.BehindWorldMs)),
             ])
