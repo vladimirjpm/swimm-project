@@ -156,7 +156,8 @@ public static class SeoPages
                 var head = SeoText.Competition(c);
                 return head.NoIndex ? new Page(head, null, true)
                     : new Page(head, SeoText.CompetitionBody(c, head, await repo.GetCompetitionLinksAsync(c.Id, ct),
-                        await repo.GetCompetitionProgrammeAsync(c.Id, ct)), false);
+                        await repo.GetCompetitionProgrammeAsync(c.Id, ct),
+                        await repo.GetCompetitionStandingsAsync(c.Id, ct)), false);
             }
             default:
                 return NoIndexPage;

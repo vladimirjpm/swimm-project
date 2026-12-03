@@ -395,8 +395,51 @@ public static class SeoText
             Section("Recent competitions", NewestFirst(links.Competitions).Select(CompetitionLink), MaxCompetitionLinks),
         ]);
 
+    /// <summary>
+    /// Клубный зачёт: очки по протокольным местам, порядок — очки, затем медали. Равные очки и
+    /// медали — одно место. Клуб без очков и без медалей в таблицу не идёт (он есть в разделе
+    /// Clubs). Ссылка — только на клуб со своей страницей (<paramref name="linkable"/>).
+    /// Ненаградное соревнование — без колонок медалей; очков нет ни у кого — таблица медалей.
+    /// </summary>
+    public static SeoTable? ClubStandings(SeoStandings? standings, IReadOnlySet<int> linkable)
+    {
+        if (standings is null) return null;
+        var medals = standings.HasAwards;
+        var rows = standings.Rows
+            .Where(r => r.Points > 0 || (medals && r.Gold + r.Silver + r.Bronze > 0))
+            .OrderByDescending(r => r.Points)
+            .ThenByDescending(r => r.Gold).ThenByDescending(r => r.Silver).ThenByDescending(r => r.Bronze)
+            .ThenBy(r => r.Name, StringComparer.Ordinal)
+            .ToList();
+        if (rows.Count == 0) return null;
+        var points = rows.Any(r => r.Points > 0);
+
+        static string N(int n) => n.ToString("N0", CultureInfo.InvariantCulture);
+        (int, int, int, int) Key(SeoClubStanding r) => (r.Points, medals ? r.Gold : 0, medals ? r.Silver : 0, medals ? r.Bronze : 0);
+
+        var table = new List<IReadOnlyList<SeoCell>>(rows.Count);
+        var rank = 0;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var r = rows[i];
+            if (i == 0 || Key(r) != Key(rows[i - 1])) rank = i + 1;
+            var cells = new List<SeoCell> { new(N(rank)), new(r.Name, linkable.Contains(r.ClubId) ? $"/clubs/{r.ClubId}" : null) };
+            if (points) cells.Add(new(N(r.Points)));
+            if (medals) cells.AddRange([new(N(r.Gold)), new(N(r.Silver)), new(N(r.Bronze))]);
+            cells.Add(new(N(r.Swimmers)));
+            table.Add(cells);
+        }
+
+        var headers = new List<string> { "Rank", "Club" };
+        if (points) headers.Add("Points");
+        if (medals) headers.AddRange(["Gold", "Silver", "Bronze"]);
+        headers.Add("Swimmers");
+        var title = !points ? "Medal table" : standings.Unofficial ? "Club standings (unofficial)" : "Club standings";
+        return new SeoTable(title, headers, table);
+    }
+
     public static SeoBody CompetitionBody(SeoCompetitionFacts c, SeoHead head, SeoCompetitionLinks links,
-        SeoProgramme? programme = null)
+        SeoProgramme? programme = null, SeoStandings? standings = null)
     {
         var swimmersByClub = (programme?.Clubs ?? []).ToDictionary(x => x.ClubId, x => x.Swimmers);
         SeoLink Club(SeoClubRef club) => swimmersByClub.TryGetValue(club.Id, out var n) && n > 0
@@ -405,7 +448,7 @@ public static class SeoText
         [
             Section("Clubs", ByText(links.Clubs.Select(Club)), int.MaxValue),
             Section("Swimmers", ByText(links.Swimmers.Select(SwimmerLink)), MaxSwimmerLinks),
-        ], Tables(Programme(programme?.Events ?? [])));
+        ], Tables(ClubStandings(standings, links.Clubs.Select(x => x.Id).ToHashSet()), Programme(programme?.Events ?? [])));
     }
 
     /// <summary><c>/competitions</c> — все соревнования, новые сверху.</summary>

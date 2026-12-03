@@ -173,6 +173,7 @@ clubs и на табе Clubs (Влад, 01.12.2026; раньше — надпи�
 | Таб Swims, фильтр Club (у легенды «⭐ rating…», `size="sm"`) | стор `clubPointsUnofficial` — его пишет `results-main-project` из overview: в full-режиме параметров источника в сторе нет, а панель фильтров overview сама не грузит |
 | Страница клуба → Season → карточка Standings | `standings.unofficial` в `/api/clubs/{id}/overview` |
 | Страница клуба → History, строка старта (`size="sm"`) | `timeline[].unofficial` там же |
+| Серверный HTML `/competitions/{id}` (тело для поиска, 03.12.2026) | заголовок таблицы «Club standings (unofficial)» — `SeoRepository.GetCompetitionStandingsAsync`, то же правило `Competition.IsClubPointsUnofficial` |
 
 У зачётной единицы события (первый день) на странице клуба официальность решают ВСЕ дни
 события — как в overview. Сетка «сезон × группа» чипа не несёт: в ней только чемпионаты, а у
@@ -202,6 +203,11 @@ clubs и на табе Clubs (Влад, 01.12.2026; раньше — надпи�
   победитель возраста получает шкалу, абсолют по времени — шкалу × вес сверху, категория меньше
   порога не платит, остальные дистанции — ноль. Устройство — `docs/admin-pages/pointsrules.md`.
 - Три версии зачёта: общий, мужской, женский (`top_clubs`, `top_clubs_men`, `top_clubs_women`).
+- **Тот же зачёт лежит в серверном HTML страницы соревнования** (таблица «Club standings», для
+  поиска; `SeoText.ClubStandings`). Режим — **протокольные места** (Combine All Results не
+  применяется), расчёт — общий `GetClubSummaryAsync`, второй формулы нет. Все клубы с очками или
+  медалями, не топ-10. Ненаградное соревнование — без колонок медалей; очков нет ни у кого —
+  «Medal table»; нет ни очков, ни медалей — таблицы нет.
 - **Категория заплыва (`EventCategory`) НЕ учитывается** сознательно: зачёт идёт по
   протокольным местам, а они уже корректны внутри своей программы (para-золото — настоящее
   золото своего заплыва). См. [`event-category`](points-rules-per-competition-plan.md).

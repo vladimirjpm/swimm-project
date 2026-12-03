@@ -268,6 +268,28 @@ public class SeoRepository : ISeoRepository
                 clubs.Select(c => new SeoClubCount(c.ClubId, c.Swimmers)).ToList());
         }, CacheTtl);
 
+    /// <summary>
+    /// Зачёт считает сам <see cref="ResultRepository.GetClubSummaryAsync"/> (общий с табом Clubs и
+    /// /api/club-summary, кэш у него свой) — второй формулы очков здесь нет. Режим — протокольные
+    /// места: они официальные (docs/competition-overview-cards.md, «два набора мест»).
+    /// </summary>
+    public async Task<SeoStandings> GetCompetitionStandingsAsync(int competitionId, CancellationToken ct = default)
+    {
+        var flags = await _cache.GetOrCreateAsync($"seo:standings-flags:competition:{competitionId}", async () =>
+            await _db.Competitions.AsNoTracking().Where(c => c.Id == competitionId)
+                .Select(c => new StandingFlags(c.HasOfficialClubStanding, c.ClubPointsDisabled, c.PointRuleClubsId, c.IsAward))
+                .FirstOrDefaultAsync(ct), CacheTtl);
+        if (flags is null) return new SeoStandings([], false, false);
+        var summary = await new ResultRepository(_db, _cache)
+            .GetClubSummaryAsync(new ResultFilter { CompetitionId = competitionId });
+        return new SeoStandings(
+            summary.Select(c => new SeoClubStanding(c.ClubId, c.Club, c.Points, c.Gold, c.Silver, c.Bronze, c.SwimmerCount)).ToList(),
+            Competition.IsClubPointsUnofficial(flags.HasOfficial, flags.Disabled, flags.RuleId),
+            flags.IsAward);
+    }
+
+    private sealed record StandingFlags(bool? HasOfficial, bool Disabled, int? RuleId, bool IsAward);
+
     /// <summary>Клубы с собственной страницей в выдаче: не псевдо и не склеенные.</summary>
     private IQueryable<Club> LiveClubs() =>
         _db.Clubs.AsNoTracking().Where(x => !x.IsPseudo && x.MergedIntoId == null);

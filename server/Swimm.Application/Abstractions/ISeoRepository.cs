@@ -47,6 +47,9 @@ public interface ISeoRepository
     /// <summary>Программа соревнования (дисциплина × пол) и число пловцов по клубам. Без имён.</summary>
     Task<SeoProgramme> GetCompetitionProgrammeAsync(int competitionId, CancellationToken ct = default);
 
+    /// <summary>Клубный зачёт соревнования по протокольным местам — тот же расчёт, что у таба Clubs.</summary>
+    Task<SeoStandings> GetCompetitionStandingsAsync(int competitionId, CancellationToken ct = default);
+
     // Страницы дисциплин рекордов: /records?stroke=…&distance=…&gender=…&pool=…
 
     /// <summary>Дисциплины, по которым в справочнике есть национальные рекорды (категория open).</summary>

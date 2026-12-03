@@ -105,6 +105,16 @@ public sealed record SeoClubCount(int ClubId, int Swimmers);
 
 public sealed record SeoProgramme(IReadOnlyList<SeoEventRow> Events, IReadOnlyList<SeoClubCount> Clubs);
 
+/// <summary>Строка клубного зачёта: название — как напечатано в протоколе (Р97).</summary>
+public sealed record SeoClubStanding(int ClubId, string Name, int Points, int Gold, int Silver, int Bronze, int Swimmers);
+
+/// <summary>
+/// Клубный зачёт соревнования по ПРОТОКОЛЬНЫМ местам (не Combine All Results) — те же числа,
+/// что у таба Clubs без тоггла. <paramref name="Unofficial"/> — шкалу выбрали мы (Р80);
+/// <paramref name="HasAwards"/> false — ненаградное соревнование, медали не показываются.
+/// </summary>
+public sealed record SeoStandings(IReadOnlyList<SeoClubStanding> Rows, bool Unofficial, bool HasAwards);
+
 /// <summary>Ячейка таблицы тела. <see cref="Path"/> — ячейка-ссылка.</summary>
 public sealed record SeoCell(string Text, string? Path = null);
 
