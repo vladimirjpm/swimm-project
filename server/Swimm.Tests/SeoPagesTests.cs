@@ -141,16 +141,69 @@ public class SeoPagesTests
     }
 
     [Theory]
-    [InlineData("/records")]
     [InlineData("/results")]
     [InlineData("/swimmers")]
     [InlineData("/swimmers/abc")]
     [InlineData("/swimmers/0")]
-    [InlineData("/help/groups")]
-    [InlineData("/records/compare")]
+    [InlineData("/help/unknown")]
+    [InlineData("/my-media")]
     public void Match_OtherPages_Null(string path)
     {
         Assert.Null(SeoPages.Match(path));
+    }
+
+    // ── Статичные страницы и старые .html-адреса (Search Console 03.12.2026) ──
+
+    [Theory]
+    [InlineData("/records", "/records")]
+    [InlineData("/records/", "/records")]
+    [InlineData("/season-best", "/season-best")]
+    [InlineData("/privacy", "/privacy")]
+    [InlineData("/help/groups", "/help/groups")]
+    [InlineData("/records/compare", "/records")] // переадресация на /records?tab=h2h — та же страница
+    public void Match_StaticPages_CanonicalPathWithoutSlash(string path, string canonical)
+    {
+        Assert.Equal(new SeoPages.Target(SeoPages.Kind.Static, Path: canonical), SeoPages.Match(path));
+    }
+
+    [Fact]
+    public void StaticHead_EverySitemapPage_HasOwnTitleDescriptionAndCanonical()
+    {
+        var heads = SeoPages.StaticSitemapPaths.Select(p => (Path: p, Head: SeoText.StaticHead(p))).ToList();
+
+        Assert.All(heads, h =>
+        {
+            Assert.NotNull(h.Head);
+            Assert.Equal(h.Path, h.Head!.CanonicalPath);
+            Assert.False(h.Head.NoIndex);
+            Assert.Contains(SeoText.SiteName, h.Head.Title);
+            Assert.InRange(h.Head.Description.Length, 20, SeoText.MaxDescriptionLength);
+        });
+        Assert.Equal(heads.Count, heads.Select(h => h.Head!.Title).Distinct().Count());
+        Assert.Null(SeoText.StaticHead("/my-media"));
+    }
+
+    [Fact]
+    public async Task BuildPage_Static_HeadNoBodyIndexable()
+    {
+        var page = await SeoPages.BuildPageAsync(SeoPages.Match("/records")!, repo: null!, CancellationToken.None);
+
+        Assert.Equal("/records", page.Head!.CanonicalPath);
+        Assert.Null(page.Body);
+        Assert.False(page.NoIndex);
+    }
+
+    [Theory]
+    [InlineData("/swimmer.html", true)]
+    [InlineData("/results_main.html", true)]
+    [InlineData("/HOME.HTML", true)]
+    [InlineData("/swimmers/5", false)]
+    [InlineData("/", false)]
+    [InlineData("/assets/app.js", false)]
+    [InlineData("/admin/x.html", false)]
+    public void IsLegacyHtmlRequest_OnlyDirectHtmlFiles(string path, bool legacy)
+    {
+        Assert.Equal(legacy, SeoPages.IsLegacyHtmlRequest(path));
     }
 
     // ── SeoPages.Inject ──────────────────────────────────────────────────────
@@ -528,6 +581,137 @@ public class SeoPagesTests
         var swimmerLinks = await repo.GetSwimmerLinksAsync(adult.Id);
         Assert.Equal(live.Id, swimmerLinks.Club?.Id);
         Assert.Equal(2, swimmerLinks.Competitions.Count);
+    }
+
+    // ── Содержимое страницы: личные рекорды и программа (Search Console 03.12.2026) ──
+
+    private static SeoSwim Swim(string style, string distance, string pool, int ms, int day, int compId = 1) =>
+        new(style, distance, pool, ms, new DateOnly(2026, 10, day), new SeoCompetitionRef(compId, $"ליגה {compId}", null, ""));
+
+    [Fact]
+    public void PersonalBests_BestPerEventAndPool_EarlierWinsTie_OrderedLikeProgramme()
+    {
+        var table = SeoText.PersonalBests(
+        [
+            Swim("butterfly", "50", "25m", 30000, 1),
+            Swim("freestyle", "100", "25m", 61000, 1),
+            Swim("freestyle", "100", "25m", 60000, 5, compId: 2),
+            Swim("freestyle", "100", "25m", 60000, 3, compId: 3), // то же время раньше — рекорд этот
+            Swim("freestyle", "100", "50m", 62340, 2),            // длинная вода — свой рекорд
+            Swim("freestyle", "50", "25m", 27500, 2),
+            Swim("individual_medley", "200", "25m", 150120, 2),
+        ])!;
+
+        Assert.Equal(["Event", "Pool", "Time", "Date", "Competition"], table.Headers);
+        Assert.Equal(
+            ["50m freestyle|25m", "100m freestyle|25m", "100m freestyle|50m", "50m butterfly|25m", "200m individual medley|25m"],
+            table.Rows.Select(r => $"{r[0].Text}|{r[1].Text}"));
+        var free100 = table.Rows[1];
+        Assert.Equal("1:00.00", free100[2].Text);
+        Assert.Equal("03/10/2026", free100[3].Text);
+        Assert.Equal("/competitions/3", free100[4].Path);
+        Assert.Equal("2:30.12", table.Rows[4][2].Text);
+    }
+
+    [Fact]
+    public void PersonalBests_NoSwims_NoTable()
+    {
+        Assert.Null(SeoText.PersonalBests([]));
+        var body = SeoText.SwimmerBody(Swimmer(), SeoText.Swimmer(Swimmer(), 2026), new SeoSwimmerLinks(null, []));
+        Assert.Null(body.Tables);
+    }
+
+    [Theory]
+    [InlineData("freestyle", "100", "100m freestyle")]
+    [InlineData("free_relay", "4X200", "4×200m freestyle relay")]
+    [InlineData("medley_relay", "4x50", "4×50m medley relay")]
+    [InlineData("freestyle", "4X100", "4×100m freestyle relay")] // эстафета со стилем плавания
+    [InlineData("individual_medley", "400", "400m individual medley")]
+    public void EventName_ReadableEnglish(string style, string distance, string expected)
+    {
+        Assert.Equal(expected, SeoText.EventName(style, distance));
+    }
+
+    [Fact]
+    public void Programme_ByStyleDistanceGender_FastestOrEmpty_ClubNotes()
+    {
+        var programme = new SeoProgramme(
+        [
+            new("free_relay", "4X50", "mixed", 6, 110000),
+            new("freestyle", "100", "male", 1234, 52100),
+            new("freestyle", "100", "female", 20, null), // все дисквалифицированы — времени нет
+            new("freestyle", "50", "none", 3, 31000),
+        ],
+        [new SeoClubCount(7, 12), new SeoClubCount(8, 1)]);
+        var facts = new SeoCompetitionFacts(1, "ליגה", null, "09/10/2026", "25m", 1263, 300);
+        var links = new SeoCompetitionLinks([new(7, "מכבי", ""), new(8, "הפועל", ""), new(9, "אחר", "")], []);
+
+        var body = SeoText.CompetitionBody(facts, SeoText.Competition(facts), links, programme);
+
+        var table = Assert.Single(body.Tables!);
+        Assert.Equal(
+            ["50m freestyle||3|31.00", "100m freestyle|Women|20|", "100m freestyle|Men|1,234|52.10", "4×50m freestyle relay|Mixed|6|1:50.00"],
+            table.Rows.Select(r => string.Join('|', r.Select(c => c.Text))));
+        var notes = body.Sections[0].Links.ToDictionary(l => l.Path, l => l.Note);
+        Assert.Equal("12 swimmers", notes["/clubs/7"]);
+        Assert.Equal("1 swimmer", notes["/clubs/8"]);
+        Assert.Null(notes["/clubs/9"]);
+    }
+
+    [Fact]
+    public void RenderBody_Table_BeforeLinks_CellsEncoded_LinkCell()
+    {
+        var body = new SeoBody("A", null, [new("Clubs", [new("/clubs/1", "מכבי")])],
+            [new SeoTable("Personal bests", ["Event", "Competition"],
+                [[new("100m <b>"), new("גביע \"ארנה\"", "/competitions/5")]])]);
+
+        var html = SeoPages.RenderBody(body);
+
+        Assert.Contains("<h2>Personal bests</h2>\n<table>\n<tr><th>Event</th><th>Competition</th></tr>", html);
+        Assert.Contains("<td>100m &lt;b&gt;</td>", html);
+        Assert.Contains("<td><a href=\"/competitions/5\" dir=\"auto\">גביע &quot;ארנה&quot;</a></td>", html);
+        Assert.True(html.IndexOf("<table>", StringComparison.Ordinal) < html.IndexOf("<h2>Clubs</h2>", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task SwimmerSwims_OnlyCleanIndividualTimes_Programme_CountsEverythingButFastestIsClean()
+    {
+        await using var db = CreateDb(nameof(SwimmerSwims_OnlyCleanIndividualTimes_Programme_CountsEverythingButFastestIsClean));
+        var style = new Style { Name = "freestyle" };
+        var club = new Club { Name = "מכבי", NameEn = "Maccabi" };
+        var comp = new Competition { Name = "ליגה", Date = "09/10/2026", PoolType = "25m" };
+        var a = NewSwimmer("a");
+        var b = NewSwimmer("b");
+        db.AddRange(style, club, comp, a, b);
+        await db.SaveChangesAsync();
+        ResultRecord R(Swimmer s, int? ms, Action<ResultRecord>? tweak = null)
+        {
+            var r = Result(comp.Id, s.Id, style.Id);
+            r.ClubId = club.Id;
+            r.TimeMillisecond = ms;
+            tweak?.Invoke(r);
+            return r;
+        }
+        db.Results.AddRange(
+            R(a, 60000),
+            R(a, 50000, r => r.SuspectReason = "too_fast"), // помечен: в протоколе есть, рекордом не считаем (Р76)
+            R(a, 40000, r => r.TimeFail = true),            // дисквалификация
+            R(a, 30000, r => r.RelayId = 5),                // этап эстафеты — не личный заплыв
+            R(a, null),
+            R(b, 58000));
+        await db.SaveChangesAsync();
+        var repo = new SeoRepository(db, new NullCacheService());
+
+        var swims = await repo.GetSwimmerSwimsAsync(a.Id);
+        var swim = Assert.Single(swims);
+        Assert.Equal((60000, "freestyle", "100", "25m", comp.Id), (swim.TimeMs, swim.Style, swim.Distance, swim.PoolType, swim.Competition.Id));
+        Assert.Equal(new DateOnly(2026, 10, 9), swim.Date);
+
+        var programme = await repo.GetCompetitionProgrammeAsync(comp.Id);
+        var row = Assert.Single(programme.Events);
+        Assert.Equal(("freestyle", "100", "male", 6), (row.Style, row.Distance, row.Gender, row.Swims));
+        Assert.Equal(30000, row.FastestMs); // эстафетный этап — чистое время; помеченное и дисквалификация — нет
+        Assert.Equal([new SeoClubCount(club.Id, 2)], programme.Clubs);
     }
 
     [Fact]

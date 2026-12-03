@@ -500,6 +500,10 @@ app.Use(async (context, next) =>
 {
     var path = context.Request.Path.Value ?? string.Empty;
 
+    // Прямой заход на html-файл — старый адрес: отдаём, но с noindex (ставит OnPrepareResponse ниже).
+    if (SeoPages.IsLegacyHtmlRequest(path))
+        context.Items[SeoPages.LegacyHtmlItemKey] = true;
+
     // Пропускаем API/служебные ветки и любые запросы к реальным файлам (есть расширение).
     var lastSeg = path.AsSpan(path.LastIndexOf('/') + 1);
     var hasExtension = lastSeg.Contains('.');
@@ -594,6 +598,8 @@ app.UseStaticFiles(new StaticFileOptions
         // (docs/plans/web-push-reminders-plan.md §8): починка должна доехать до телефонов сразу.
         if (StaticFileCaching.CacheControlFor(ctx.Context.Request.Path.Value) is { } cacheControl)
             ctx.Context.Response.Headers.CacheControl = cacheControl;
+        if (ctx.Context.Items.ContainsKey(SeoPages.LegacyHtmlItemKey))
+            ctx.Context.Response.Headers["X-Robots-Tag"] = "noindex";
         if (ctx.Context.Request.Path.Equals("/sw.js", StringComparison.OrdinalIgnoreCase))
             ctx.Context.Response.ContentType = "text/javascript; charset=utf-8";
     }

@@ -177,6 +177,48 @@ public class SeoRepository : ISeoRepository
             return new SeoCompetitionLinks(clubs, swimmers);
         }, CacheTtl);
 
+    public Task<IReadOnlyList<SeoSwim>> GetSwimmerSwimsAsync(int swimmerId, CancellationToken ct = default) =>
+        _cache.GetOrCreateAsync<IReadOnlyList<SeoSwim>>($"seo:swims:swimmer:{swimmerId}", async () =>
+        {
+            var rows = await _db.Results.AsNoTracking()
+                .Where(r => r.SwimmerId == swimmerId && r.RelayId == null && !r.TimeFail
+                            && r.TimeMillisecond > 0 && r.SuspectReason == null)
+                .Select(r => new
+                {
+                    Style = r.Style.Name, r.Distance, r.TimeMillisecond, r.CompetitionDate,
+                    r.CompetitionId, r.Competition.Name, r.Competition.SubName, r.Competition.Date, r.Competition.PoolType,
+                })
+                .ToListAsync(ct);
+            return rows
+                .Select(r => new SeoSwim(r.Style, r.Distance, r.PoolType, r.TimeMillisecond!.Value,
+                    DateOnly.FromDateTime(r.CompetitionDate),
+                    new SeoCompetitionRef(r.CompetitionId, r.Name, r.SubName, r.Date)))
+                .ToList();
+        }, CacheTtl);
+
+    public Task<SeoProgramme> GetCompetitionProgrammeAsync(int competitionId, CancellationToken ct = default) =>
+        _cache.GetOrCreateAsync($"seo:programme:competition:{competitionId}", async () =>
+        {
+            var results = _db.Results.AsNoTracking().Where(r => r.CompetitionId == competitionId);
+            var events = await results
+                .GroupBy(r => new { Style = r.Style.Name, r.Distance, r.Gender })
+                .Select(g => new
+                {
+                    g.Key.Style, g.Key.Distance, g.Key.Gender,
+                    Swims = g.Count(),
+                    Fastest = g.Min(r => !r.TimeFail && r.SuspectReason == null && r.TimeMillisecond > 0
+                        ? r.TimeMillisecond : null),
+                })
+                .ToListAsync(ct);
+            var clubs = await results
+                .GroupBy(r => r.ClubId)
+                .Select(g => new { ClubId = g.Key, Swimmers = g.Select(r => r.SwimmerId).Distinct().Count() })
+                .ToListAsync(ct);
+            return new SeoProgramme(
+                events.Select(e => new SeoEventRow(e.Style, e.Distance, e.Gender, e.Swims, e.Fastest)).ToList(),
+                clubs.Select(c => new SeoClubCount(c.ClubId, c.Swimmers)).ToList());
+        }, CacheTtl);
+
     /// <summary>Клубы с собственной страницей в выдаче: не псевдо и не склеенные.</summary>
     private IQueryable<Club> LiveClubs() =>
         _db.Clubs.AsNoTracking().Where(x => !x.IsPseudo && x.MergedIntoId == null);

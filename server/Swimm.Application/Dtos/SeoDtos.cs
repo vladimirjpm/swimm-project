@@ -74,8 +74,41 @@ public sealed record SeoLink(string Path, string Text, string? Note = null);
 /// <summary>Раздел тела. <see cref="More"/> — сколько ссылок не показано из-за предела.</summary>
 public sealed record SeoSection(string Title, IReadOnlyList<SeoLink> Links, int More = 0);
 
-/// <summary>Тело страницы для голого HTML: заголовок, вводная строка, разделы ссылок.</summary>
-public sealed record SeoBody(string Heading, string? Lead, IReadOnlyList<SeoSection> Sections);
+/// <summary>
+/// Тело страницы для голого HTML: заголовок, вводная строка, таблицы с содержимым страницы
+/// (<see cref="Tables"/>), затем разделы ссылок.
+/// </summary>
+public sealed record SeoBody(string Heading, string? Lead, IReadOnlyList<SeoSection> Sections,
+    IReadOnlyList<SeoTable>? Tables = null);
+
+// ── Содержимое страницы в голом HTML (Search Console 03.12.2026) ────────────────────────
+// 78 адресов «просканированы, но не проиндексированы»: тело из одних ссылок у всех пловцов
+// одинаковое, ни одного результата в нём не было. Сервер кладёт туда то, чем страница
+// отличается от соседних: пловцу — личные рекорды, соревнованию — программу.
+
+/// <summary>
+/// Зачётный личный заплыв пловца — сырьё для таблицы личных рекордов (<c>SeoText.PersonalBests</c>):
+/// не эстафета, время есть, не дисквалификация и не помечен <c>SuspectReason</c> (Р76: «личный
+/// рекорд» — наш вывод, помеченной строке его не даём).
+/// </summary>
+public sealed record SeoSwim(string Style, string Distance, string PoolType, int TimeMs, DateOnly Date,
+    SeoCompetitionRef Competition);
+
+/// <summary>
+/// Строка программы соревнования: дисциплина и пол. Имён нет — годится и для детских стартов.
+/// <see cref="FastestMs"/> — лучшее время без дисквалификаций и помеченных строк; null — таких нет.
+/// </summary>
+public sealed record SeoEventRow(string Style, string Distance, string Gender, int Swims, int? FastestMs);
+
+/// <summary>Сколько пловцов клуба стартовало в соревновании.</summary>
+public sealed record SeoClubCount(int ClubId, int Swimmers);
+
+public sealed record SeoProgramme(IReadOnlyList<SeoEventRow> Events, IReadOnlyList<SeoClubCount> Clubs);
+
+/// <summary>Ячейка таблицы тела. <see cref="Path"/> — ячейка-ссылка.</summary>
+public sealed record SeoCell(string Text, string? Path = null);
+
+public sealed record SeoTable(string Title, IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<SeoCell>> Rows);
 
 /// <summary>
 /// Адрес sitemap.xml. <see cref="LastModified"/> — дата последнего старта, который есть на

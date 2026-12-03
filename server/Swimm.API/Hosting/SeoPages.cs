@@ -34,16 +34,26 @@ public static class SeoPages
     public const string BaseUrlKey = "Seo:BaseUrl";
     public const string DefaultBaseUrl = "https://swimhub.co.il";
 
-    public enum Kind { Swimmer, Club, Competition, NoIndexOnly, Home, CompetitionsIndex }
+    public enum Kind { Swimmer, Club, Competition, NoIndexOnly, Home, CompetitionsIndex, Static }
 
-    /// <summary>Какая страница открыта по чистому пути. null — подставлять нечего.</summary>
-    public sealed record Target(Kind Kind, int Id = 0);
+    /// <summary>
+    /// Какая страница открыта по чистому пути. null — подставлять нечего. <see cref="Path"/> —
+    /// только у <see cref="Kind.Static"/>: канонический путь страницы (ключ <see cref="SeoText.StaticHead"/>).
+    /// </summary>
+    public sealed record Target(Kind Kind, int Id = 0, string? Path = null);
 
     public static Target? Match(string path)
     {
         var seg = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (seg.Length == 0) return new Target(Kind.Home);
-        if (seg.Length == 1) return seg[0] == "competitions" ? new Target(Kind.CompetitionsIndex) : null;
+        if (seg.Length == 1 && seg[0] == "competitions") return new Target(Kind.CompetitionsIndex);
+
+        // Статичные страницы (/records, /about, /help/groups…): своя голова и canonical без query.
+        var clean = "/" + string.Join('/', seg);
+        if (SeoText.StaticHead(clean) is not null) return new Target(Kind.Static, Path: clean);
+        // /records/compare — только переадресация на /records?tab=h2h (routes.ts): та же страница.
+        if (seg is ["records", "compare"]) return new Target(Kind.Static, Path: "/records");
+        if (seg.Length == 1) return null;
 
         return seg[0] switch
         {
@@ -82,14 +92,17 @@ public static class SeoPages
         switch (target.Kind)
         {
             case Kind.Home:
-                return new Page(null, SeoText.HomeBody(await repo.GetCompetitionsAsync(ct)), false);
+                return new Page(SeoText.StaticHead("/"), SeoText.HomeBody(await repo.GetCompetitionsAsync(ct)), false);
             case Kind.CompetitionsIndex:
-                return new Page(null, SeoText.CompetitionsBody(await repo.GetCompetitionsAsync(ct)), false);
+                return new Page(SeoText.StaticHead("/competitions"), SeoText.CompetitionsBody(await repo.GetCompetitionsAsync(ct)), false);
+            case Kind.Static when target.Path is { } path && SeoText.StaticHead(path) is { } staticHead:
+                return new Page(staticHead, null, false);
             case Kind.Swimmer when await repo.GetSwimmerAsync(target.Id, ct) is { } s:
             {
                 var head = SeoText.Swimmer(s, IsraelTime.ToLocal(DateTime.UtcNow).Year);
                 return head.NoIndex ? new Page(head, null, true)
-                    : new Page(head, SeoText.SwimmerBody(s, head, await repo.GetSwimmerLinksAsync(s.Id, ct)), false);
+                    : new Page(head, SeoText.SwimmerBody(s, head, await repo.GetSwimmerLinksAsync(s.Id, ct),
+                        await repo.GetSwimmerSwimsAsync(s.Id, ct)), false);
             }
             case Kind.Club when await repo.GetClubAsync(target.Id, ct) is { } c:
             {
@@ -101,7 +114,8 @@ public static class SeoPages
             {
                 var head = SeoText.Competition(c);
                 return head.NoIndex ? new Page(head, null, true)
-                    : new Page(head, SeoText.CompetitionBody(c, head, await repo.GetCompetitionLinksAsync(c.Id, ct)), false);
+                    : new Page(head, SeoText.CompetitionBody(c, head, await repo.GetCompetitionLinksAsync(c.Id, ct),
+                        await repo.GetCompetitionProgrammeAsync(c.Id, ct)), false);
             }
             default:
                 return NoIndexPage;
@@ -177,6 +191,22 @@ public static class SeoPages
         sb.Append($"\n<h1 dir=\"auto\">{enc(body.Heading)}</h1>");
         if (!string.IsNullOrWhiteSpace(body.Lead))
             sb.Append($"\n<p dir=\"auto\">{enc(body.Lead)}</p>");
+        foreach (var table in body.Tables ?? [])
+        {
+            sb.Append($"\n<h2>{enc(table.Title)}</h2>\n<table>\n<tr>");
+            foreach (var header in table.Headers) sb.Append($"<th>{enc(header)}</th>");
+            sb.Append("</tr>");
+            foreach (var row in table.Rows)
+            {
+                sb.Append("\n<tr>");
+                foreach (var cell in row)
+                    sb.Append(cell.Path is { } path
+                        ? $"<td><a href=\"{enc(path)}\" dir=\"auto\">{enc(cell.Text)}</a></td>"
+                        : $"<td>{enc(cell.Text)}</td>");
+                sb.Append("</tr>");
+            }
+            sb.Append("\n</table>");
+        }
         foreach (var section in body.Sections)
         {
             if (section.Links.Count == 0) continue;
@@ -278,7 +308,22 @@ public static class SeoPages
             : null;
     }
 
-    /// <summary>Публичные страницы без сущности — в sitemap.xml целиком. Группы, my-*, h2h — нет.</summary>
+    public const string LegacyHtmlItemKey = "Seo:LegacyHtml";
+
+    /// <summary>
+    /// Прямой запрос html-файла (<c>/results_main.html?competitionId=last</c>) — старый вид адресов.
+    /// Файл отдаём (старые закладки живы, страница сама разберёт query), но с
+    /// <c>X-Robots-Tag: noindex</c>: в выдаче у страницы один адрес — чистый. Спрашивать надо ДО
+    /// переписывания пути прослойкой чистых URL: после неё любой запрос выглядит как «.html».
+    /// </summary>
+    public static bool IsLegacyHtmlRequest(string path) =>
+        path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
+        && !path.StartsWith("/admin", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Публичные страницы без сущности. У каждой должна быть голова в <see cref="SeoText.StaticHead"/>
+    /// (сторожит тест) — в sitemap.xml целиком. Группы, my-*, h2h — нет.
+    /// </summary>
     public static readonly IReadOnlyList<string> StaticSitemapPaths =
     [
         "/", "/competitions", "/season-best", "/records", "/about", "/privacy", "/terms", "/help/groups",
