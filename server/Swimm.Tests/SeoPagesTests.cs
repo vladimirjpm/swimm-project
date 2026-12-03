@@ -186,11 +186,191 @@ public class SeoPagesTests
     [Fact]
     public async Task BuildPage_Static_HeadNoBodyIndexable()
     {
-        var page = await SeoPages.BuildPageAsync(SeoPages.Match("/records")!, repo: null!, CancellationToken.None);
+        var page = await SeoPages.BuildPageAsync(SeoPages.Match("/season-best")!, repo: null!, CancellationToken.None);
 
-        Assert.Equal("/records", page.Head!.CanonicalPath);
+        Assert.Equal("/season-best", page.Head!.CanonicalPath);
         Assert.Null(page.Body);
         Assert.False(page.NoIndex);
+    }
+
+    // ── Страницы дисциплин рекордов ──────────────────────────────────────────
+
+    private static Func<string, string?> Query(string query) =>
+        key => Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(query).TryGetValue(key, out var v) ? v.ToString() : null;
+
+    private static readonly SeoDiscipline Free200 = new("freestyle", "200m", "male", "50m");
+
+    [Theory]
+    [InlineData("?stroke=freestyle&distance=200m&gender=male&pool=50m")]
+    [InlineData("?stroke=Freestyle&distance=200M&gender=MALE&pool=50M&country=ISR")] // страна только подсвечивает
+    [InlineData("?tab=countries&stroke=freestyle&distance=200m&gender=male&pool=50m")]
+    public void Match_RecordsWithDiscipline_IsItsOwnPage(string query)
+    {
+        Assert.Equal(new SeoPages.Target(SeoPages.Kind.RecordsDiscipline, Discipline: Free200),
+            SeoPages.Match("/records", Query(query)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("?stroke=freestyle&distance=200m&gender=male")]                    // бассейна нет
+    [InlineData("?stroke=freestyle&distance=200m&gender=male&pool=33m")]
+    [InlineData("?stroke=freestyle&distance=200m&gender=kids&pool=50m")]
+    [InlineData("?tab=world&stroke=freestyle&distance=200m&gender=male&pool=50m")]  // другой таб — другая страница
+    [InlineData("?tab=h2h&a=ISR&b=USA")]
+    public void Match_RecordsWithoutFullDiscipline_StaysRecords(string query)
+    {
+        Assert.Equal(new SeoPages.Target(SeoPages.Kind.Static, Path: "/records"), SeoPages.Match("/records", Query(query)));
+    }
+
+    [Fact]
+    public void Match_QueryOnOtherPages_Ignored()
+    {
+        var query = Query("?stroke=freestyle&distance=200m&gender=male&pool=50m");
+        Assert.Equal(new SeoPages.Target(SeoPages.Kind.Static, Path: "/season-best"), SeoPages.Match("/season-best", query));
+        Assert.Equal(new SeoPages.Target(SeoPages.Kind.Swimmer, 5), SeoPages.Match("/swimmers/5", query));
+    }
+
+    [Fact]
+    public void ParseDiscipline_RelayDistance_InDatabaseForm()
+    {
+        Assert.Equal(new SeoDiscipline("individual_medley", "4X100m", "mixed", "25m"),
+            SeoPages.ParseDiscipline("individual_medley", "4x100M", "mixed", "25m", null));
+    }
+
+    private static SeoRecordRanking Ranking() => new("1:42.00", false,
+    [
+        new(1, "USA", "United States", "1:42.96", "2008-08-12", 960, null, "Michael Phelps"),
+        new(2, "GER", null, "1:42.00", "2009-07-28", 0, "implausible", "Paul Biedermann"),
+        new(25, "ISR", "Israel", "1:46.50", null, 4500, null, "דניס לוקטב"),
+        new(26, "XXX", " ", "1:41.50", "", -500, null),
+    ], WorldHolder: "Paul Biedermann");
+
+    [Fact]
+    public void RecordsDiscipline_Head_OwnTitleCanonicalAndFactsInDescription()
+    {
+        var head = SeoText.RecordsDiscipline(Free200, Ranking());
+
+        Assert.Equal("200m freestyle men, 50m pool — national records ranking · SwimHub", head.Title);
+        Assert.Equal("/records?stroke=freestyle&distance=200m&gender=male&pool=50m", head.CanonicalPath);
+        Assert.Equal("200m freestyle men, 50m pool: national records of 4 countries. " +
+                     "World record 1:42.00 (Paul Biedermann). Israel: 1:46.50 (דניס לוקטב), rank 25.", head.Description);
+
+        // Длинные имена не выталкивают место Израиля за 160 знаков: сначала уходит мировой держатель.
+        var longNames = Ranking() with
+        {
+            WorldHolder = "Alexander Maximilian Longname",
+            Rows = [new(25, "ISR", "Israel", "1:46.50", null, 4500, null, "Bartholomew Longersurname Jr")],
+        };
+        var tight = SeoText.RecordsDiscipline(new("individual_medley", "400m", "female", "25m"), longNames).Description;
+        Assert.EndsWith("World record 1:42.00. Israel: 1:46.50 (Bartholomew Longersurname Jr), rank 25.", tight);
+        Assert.True(tight.Length <= SeoText.MaxDescriptionLength);
+        Assert.False(head.NoIndex);
+    }
+
+    [Fact]
+    public void RecordsDiscipline_NoWorldNoIsrael_ShortDescription_RelayName()
+    {
+        var d = new SeoDiscipline("individual_medley", "4X100m", "mixed", "25m");
+        var head = SeoText.RecordsDiscipline(d, new SeoRecordRanking(null, false, [new(1, "USA", null, "3:30.00", null, null, null)]));
+
+        Assert.StartsWith("4×100m medley relay mixed, 25m pool —", head.Title);
+        // Состав эстафеты в описание не идёт — только в таблицу.
+        var relay = SeoText.RecordsDiscipline(d, new SeoRecordRanking("3:19.00", false,
+            [new(1, "ISR", "Israel", "3:30.00", null, null, null, "Swimmer One, Swimmer Two, Swimmer Three, Swimmer Four")],
+            WorldHolder: "A. One, B. Two, C. Three, D. Four of Team"));
+        Assert.Equal("4×100m medley relay mixed, 25m pool: national records of 1 country. " +
+                     "World record 3:19.00. Israel: 3:30.00, rank 1.", relay.Description);
+        Assert.Equal("4×100m medley relay mixed, 25m pool: national records of 1 country.", head.Description);
+        Assert.Equal("/records?stroke=individual_medley&distance=4X100m&gender=mixed&pool=25m", head.CanonicalPath);
+    }
+
+    [Fact]
+    public void RecordsDisciplineBody_RankingTable_WithHolders_LinksToSiblings()
+    {
+        SeoDiscipline[] all =
+        [
+            Free200, new("freestyle", "200m", "female", "50m"), new("freestyle", "200m", "male", "25m"),
+            new("freestyle", "50m", "male", "50m"), new("butterfly", "100m", "male", "50m"),
+            new("butterfly", "100m", "female", "25m"),
+        ];
+        var ranking = Ranking();
+
+        var body = SeoText.RecordsDisciplineBody(Free200, SeoText.RecordsDiscipline(Free200, ranking), ranking, all);
+
+        var table = Assert.Single(body.Tables!);
+        Assert.Equal(["Rank", "Country", "Holder", "Time", "Date", "Behind world record"], table.Headers);
+        Assert.Equal(
+        [
+            "1|United States (USA)|Michael Phelps|1:42.96|2008-08-12|+0.96",
+            "2|GER|Paul Biedermann|1:42.00 (under review)|2009-07-28|0.00",
+            "25|Israel (ISR)|דניס לוקטב|1:46.50||+4.50",
+            "26|XXX||1:41.50||−0.50",
+        ], table.Rows.Select(r => string.Join('|', r.Select(c => c.Text))));
+        Assert.Equal(
+            ["/records?stroke=freestyle&distance=200m&gender=female&pool=50m", "/records?stroke=freestyle&distance=200m&gender=male&pool=25m"],
+            body.Sections[0].Links.Select(l => l.Path));
+        Assert.Equal("More events: men, 50m pool", body.Sections[1].Title);
+        Assert.Equal(["50m freestyle", "100m butterfly"], body.Sections[1].Links.Select(l => l.Text));
+    }
+
+    [Fact]
+    public void RecordsBody_AllDisciplines_ByPoolAndGender_LongCourseFirst()
+    {
+        var body = SeoText.RecordsBody(
+        [
+            new("butterfly", "100m", "female", "25m"), Free200, new("freestyle", "50m", "male", "50m"),
+            new("freestyle", "4X100m", "mixed", "50m"),
+        ]);
+
+        Assert.Equal(["Men, 50m pool", "Mixed, 50m pool", "Women, 25m pool"], body.Sections.Select(s => s.Title));
+        Assert.Equal(["50m freestyle", "200m freestyle"], body.Sections[0].Links.Select(l => l.Text));
+        Assert.Equal("4×100m freestyle relay", body.Sections[1].Links[0].Text);
+    }
+
+    [Fact]
+    public void BuildSitemap_DisciplineAddress_AmpersandEscaped()
+    {
+        var xml = SeoPages.BuildSitemap([new(SeoText.DisciplinePath(Free200), null)], "https://swimhub.co.il", Today);
+        Assert.Contains("<loc>https://swimhub.co.il/records?stroke=freestyle&amp;distance=200m&amp;gender=male&amp;pool=50m</loc>", xml);
+    }
+
+    [Fact]
+    public void Inject_DisciplineCanonical_AmpersandEncodedInAttribute()
+    {
+        var html = SeoPages.Inject(Html, SeoText.RecordsDiscipline(Free200, Ranking()), noIndex: false, "https://swimhub.co.il");
+        Assert.Contains("<link rel=\"canonical\" href=\"https://swimhub.co.il/records?stroke=freestyle&amp;distance=200m&amp;gender=male&amp;pool=50m\" />", html);
+    }
+
+    [Fact]
+    public async Task BuildPage_RecordsDiscipline_FromDatabase_UnknownDisciplineIsPlainRecords()
+    {
+        await using var db = CreateDb(nameof(BuildPage_RecordsDiscipline_FromDatabase_UnknownDisciplineIsPlainRecords));
+        Swimm.Domain.Entities.Record Rec(string region, string type, string time) => new()
+        {
+            RegionType = type, RegionCode = region, Category = "open", AgeKey = "open", Gender = "male",
+            PoolType = "50m", Style = "freestyle", Distance = "200m", Time = time, HolderName = "Holder Name",
+        };
+        db.AddRange(Rec("ISR", "country", "1:46.50"), Rec("USA", "country", "1:42.96"), Rec("WORLD", "world", "1:42.00"),
+            new Country { CountryCode = "ISR", CountryName = "Israel" });
+        await db.SaveChangesAsync();
+        var repo = new SeoRepository(db, new NullCacheService());
+
+        Assert.Equal([Free200], await repo.GetRecordDisciplinesAsync());
+        Assert.Contains(await repo.GetSitemapAsync(), e => e.Path == SeoText.DisciplinePath(Free200) && e.LastModified == null);
+
+        var known = await SeoPages.BuildPageAsync(new(SeoPages.Kind.RecordsDiscipline, Discipline: Free200), repo, default);
+        Assert.Equal(SeoText.DisciplinePath(Free200), known.Head!.CanonicalPath);
+        // Строк рейтинга здесь нет: TimeMs — вычисляемая колонка Postgres, в памяти она пуста.
+        // Таблицу с держателями проверяет RecordsDisciplineBody_RankingTable_WithHolders_LinksToSiblings.
+
+        var unknown = await SeoPages.BuildPageAsync(
+            new(SeoPages.Kind.RecordsDiscipline, Discipline: new("breaststroke", "800m", "male", "50m")), repo, default);
+        Assert.Equal("/records", unknown.Head!.CanonicalPath);
+        Assert.Contains(unknown.Body!.Sections, s => s.Links.Any(l => l.Path == SeoText.DisciplinePath(Free200)));
+
+        var plain = await SeoPages.BuildPageAsync(SeoPages.Match("/records")!, repo, default);
+        Assert.Equal("/records", plain.Head!.CanonicalPath);
+        Assert.NotNull(plain.Body);
     }
 
     [Theory]

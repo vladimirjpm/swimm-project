@@ -34,13 +34,42 @@ public static class SeoPages
     public const string BaseUrlKey = "Seo:BaseUrl";
     public const string DefaultBaseUrl = "https://swimhub.co.il";
 
-    public enum Kind { Swimmer, Club, Competition, NoIndexOnly, Home, CompetitionsIndex, Static }
+    public enum Kind { Swimmer, Club, Competition, NoIndexOnly, Home, CompetitionsIndex, Static, RecordsDiscipline }
 
     /// <summary>
     /// Какая страница открыта по чистому пути. null — подставлять нечего. <see cref="Path"/> —
     /// только у <see cref="Kind.Static"/>: канонический путь страницы (ключ <see cref="SeoText.StaticHead"/>).
     /// </summary>
-    public sealed record Target(Kind Kind, int Id = 0, string? Path = null);
+    public sealed record Target(Kind Kind, int Id = 0, string? Path = null, SeoDiscipline? Discipline = null);
+
+    /// <summary>
+    /// То же, что <see cref="Match(string)"/>, но с адресной строкой: `/records` с дисциплиной в
+    /// query — отдельная страница (<see cref="Kind.RecordsDiscipline"/>), а не статичная `/records`.
+    /// </summary>
+    public static Target? Match(string path, Func<string, string?> query)
+    {
+        var target = Match(path);
+        return target is { Kind: Kind.Static, Path: "/records" }
+               && ParseDiscipline(query("stroke"), query("distance"), query("gender"), query("pool"), query("tab")) is { } d
+            ? new Target(Kind.RecordsDiscipline, Discipline: d)
+            : target;
+    }
+
+    /// <summary>
+    /// Дисциплина из query страницы `/records` — в форме базы (как `RecordRankingQuery.Create`).
+    /// null — заданы не все четыре оси, значение не из словаря или открыт другой таб (world,
+    /// masters, junior, h2h): там дисциплина значит другое, и страница остаётся `/records`.
+    /// Есть ли такая дисциплина в справочнике, решает <see cref="BuildPageAsync"/>.
+    /// </summary>
+    public static SeoDiscipline? ParseDiscipline(string? stroke, string? distance, string? gender, string? pool, string? tab)
+    {
+        static string Key(string? s) => (s ?? "").Trim().ToLowerInvariant();
+        if (Key(tab) is not ("" or "countries")) return null;
+        var d = new SeoDiscipline(Key(stroke), RecordRankingQuery.NormalizeDistance(distance), Key(gender), Key(pool));
+        return d.Style.Length > 0 && d.Distance.Length > 0
+               && d.Gender is "male" or "female" or "mixed" && d.PoolType is "25m" or "50m"
+            ? d : null;
+    }
 
     public static Target? Match(string path)
     {
@@ -95,6 +124,18 @@ public static class SeoPages
                 return new Page(SeoText.StaticHead("/"), SeoText.HomeBody(await repo.GetCompetitionsAsync(ct)), false);
             case Kind.CompetitionsIndex:
                 return new Page(SeoText.StaticHead("/competitions"), SeoText.CompetitionsBody(await repo.GetCompetitionsAsync(ct)), false);
+            case Kind.RecordsDiscipline when target.Discipline is { } discipline:
+            {
+                var all = await repo.GetRecordDisciplinesAsync(ct);
+                // Дисциплины нет в справочнике (опечатка в адресе, 800 м брассом) — это просто /records.
+                if (!all.Contains(discipline))
+                    return new Page(SeoText.StaticHead("/records"), SeoText.RecordsBody(all), false);
+                var ranking = await repo.GetRecordRankingAsync(discipline, ct);
+                var head = SeoText.RecordsDiscipline(discipline, ranking);
+                return new Page(head, SeoText.RecordsDisciplineBody(discipline, head, ranking, all), false);
+            }
+            case Kind.Static when target.Path == "/records":
+                return new Page(SeoText.StaticHead("/records"), SeoText.RecordsBody(await repo.GetRecordDisciplinesAsync(ct)), false);
             case Kind.Static when target.Path is { } path && SeoText.StaticHead(path) is { } staticHead:
                 return new Page(staticHead, null, false);
             case Kind.Swimmer when await repo.GetSwimmerAsync(target.Id, ct) is { } s:
@@ -247,7 +288,7 @@ public static class SeoPages
     public static async Task<bool> TryServeAsync(HttpContext context, string cleanPath, string htmlFile)
     {
         if (!HttpMethods.IsGet(context.Request.Method)) return false;
-        var target = Match(cleanPath);
+        var target = Match(cleanPath, key => context.Request.Query[key].FirstOrDefault());
         if (target is null) return false;
 
         var env = context.RequestServices.GetRequiredService<IWebHostEnvironment>();

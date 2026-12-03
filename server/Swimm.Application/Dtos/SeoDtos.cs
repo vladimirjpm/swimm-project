@@ -110,6 +110,31 @@ public sealed record SeoCell(string Text, string? Path = null);
 
 public sealed record SeoTable(string Title, IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<SeoCell>> Rows);
 
+// ── Страницы дисциплин рекордов (Search Console 03.12.2026) ─────────────────────────────
+// «/records?stroke=…&distance=…&gender=…&pool=…» Google счёл копиями одной страницы: голова и
+// тело у всех были одинаковые. Теперь дисциплина — отдельная страница: свой заголовок,
+// canonical на себя и рейтинг стран в теле.
+
+/// <summary>
+/// Дисциплина справочника рекордов в форме БАЗЫ: стиль «freestyle», дистанция «200m» / «4X100m»,
+/// пол male / female / mixed, бассейн «25m» / «50m». Она же — адрес страницы (страна в адресе
+/// только подсвечивает строку и дисциплиной не является).
+/// </summary>
+public sealed record SeoDiscipline(string Style, string Distance, string Gender, string PoolType);
+
+/// <summary>
+/// Строка рейтинга стран. <see cref="HolderName"/> — как в справочнике и на странице `/records`
+/// (решение Влада 03.12.2026: национальный рекорд — официальная публичная запись, имя держателя
+/// в серверном HTML есть); пусто, если источник отдал время без имени. <see cref="IssueReason"/> —
+/// открытая претензия к записи (инвариант И11: показал время — покажи и его качество).
+/// </summary>
+public sealed record SeoRecordRow(int Rank, string RegionCode, string? CountryName, string Time,
+    string? RecordDate, int? BehindWorldMs, string? IssueReason, string? HolderName = null);
+
+/// <summary>Рейтинг стран в дисциплине. <see cref="WorldTime"/> null — мирового эталона нет.</summary>
+public sealed record SeoRecordRanking(string? WorldTime, bool WorldUnderReview, IReadOnlyList<SeoRecordRow> Rows,
+    string? WorldHolder = null);
+
 /// <summary>
 /// Адрес sitemap.xml. <see cref="LastModified"/> — дата последнего старта, который есть на
 /// странице (null — не пишем <c>&lt;lastmod&gt;</c>).
