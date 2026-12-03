@@ -1,0 +1,209 @@
+{
+  "note": null,
+  "sets": [
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 8,
+          "distance": 50,
+          "text": "25 חת + 25 גב",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "1:10",
+              "reps": null
+            },
+            "37": {
+              "send_off": "1:05",
+              "reps": null
+            },
+            "38": {
+              "send_off": "1:05",
+              "reps": null
+            },
+            "39": {
+              "send_off": "1:10",
+              "reps": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 6,
+          "distance": 100,
+          "text": "1-1V, 1-2V (כל שתיים מורידים מצב פולי: 2 ירכים, 2 ברכיים, 2 קרסוליים)",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :20",
+              "reps": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "על הגב (זומרס)",
+      "repeat": 1,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 8,
+          "distance": 75,
+          "text": "1) 25 רג' פר על הגב ידיים צמודות לרגליים + 25 רגליים פרפר על הגב ידיים חץ + 25 פרפר על הגב. 2) אותו הדבר רק הרגליים חתירה (הידיים ב-25 אחרון עובדות ביחד לאחור!)",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :20",
+              "reps": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": null,
+      "main": true,
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "חתירה שנורקל",
+          "intensity": "1V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :15",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "חתירה שנורקל",
+          "intensity": "2V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :15",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "גב",
+          "intensity": "1V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :15",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "גב, זומרס כפול",
+          "intensity": "2V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :15",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "רגליים עם זומרס שחרור (סושיאל)",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    }
+  ]
+}
