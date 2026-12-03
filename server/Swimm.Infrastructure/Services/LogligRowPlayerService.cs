@@ -15,7 +15,8 @@ public sealed class LogligRowPlayerService(
     SwimmDbContext db,
     ICompetitionDiscoveryProvider provider,
     IAdminAuditService audit,
-    ILogger<LogligRowPlayerService> logger) : ILogligRowPlayerService
+    ILogger<LogligRowPlayerService> logger,
+    ILogligLinkService? links = null) : ILogligRowPlayerService
 {
     public Task<LogligRowPlayerReport> StampAsync(
         int orgCompId, string trigger, CancellationToken ct = default, TimeSpan? readBudget = null) =>
@@ -119,6 +120,23 @@ public sealed class LogligRowPlayerService(
         await db.SaveChangesAsync(ct);
         await SavePlayerNamesAsync(read.Players, ct);
 
+        // Р132: карточкам без loglig-id — id игрока их строк, если имя и год игрока совпали.
+        // Следом в той же очереди идёт пол с карточек loglig (Р125) — он увидит эти привязки.
+        // Сбой привязки шаг не роняет: id строк уже записаны, привязку доберёт CLI --link-row-players.
+        LogligRowPlayerLinkReport? link = null;
+        if (links is not null)
+        {
+            try
+            {
+                link = await links.LinkFromRowPlayersAsync(rows.Select(r => r.SwimmerId).Distinct().ToList(), apply: true, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                db.ChangeTracker.Clear();
+                logger.LogWarning(ex, "Игроки loglig: автопривязка карточек сорвалась — id строк записаны");
+            }
+        }
+
         var twoPlayerCards = rows
             .GroupBy(r => r.SwimmerId)
             .Count(g => g.Select(r => plan.Matches.TryGetValue(r.Id, out var p) ? p : r.LogligPlayerId)
@@ -134,11 +152,12 @@ public sealed class LogligRowPlayerService(
             (read.NotReached > 0 ? $", не дошли до {read.NotReached} дисциплин (истекло время чтения)" : "") +
             (complete ? "" : " — строки без времени не сопоставлялись, повторите: " + retryHint) +
             $"; {read.Requests} запросов за {read.Elapsed.TotalSeconds:0} с" +
+            (link is { Linked: > 0 } ? $"; карточек привязано к loglig по игроку {link.Linked}" : "") +
             (twoPlayerCards > 0 ? $". ⚠ Карточек с двумя игроками loglig: {twoPlayerCards} — см. /Admin/Health" : "");
 
         return (new LogligRowPlayerReport(true, message, read.Events, read.Requests, read.SourceRows, read.NoLink,
             rows.Count, plan.Matches.Count, toWrite.Count, plan.Ambiguous, plan.SourceUnmatched, twoPlayerCards,
-            read.Unreadable, read.NotReached), headDay);
+            read.Unreadable, read.NotReached, link?.Linked ?? 0), headDay);
     }
 
     private sealed record PagesRead(
@@ -256,6 +275,6 @@ public sealed class LogligRowPlayerService(
             new
             {
                 OrgCompId = orgCompId, Trigger = trigger, r.Ok, r.Incomplete, r.Events, r.Requests, r.SourceRows, r.NoLink,
-                r.OurRows, r.Matched, r.Written, r.Ambiguous, r.SourceUnmatched, r.TwoPlayerCards, r.Unreadable, r.NotReached,
+                r.OurRows, r.Matched, r.Written, r.Ambiguous, r.SourceUnmatched, r.TwoPlayerCards, r.Unreadable, r.NotReached, r.LinkedCards,
             }, CancellationToken.None);
 }

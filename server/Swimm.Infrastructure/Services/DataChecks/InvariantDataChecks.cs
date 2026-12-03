@@ -274,7 +274,7 @@ public sealed class SwimmerTwoClubsInCompetitionCheck(SwimmDbContext db) : IData
                 "Swimmer", b.SwimmerId,
                 $"{b.First.SwimmerName} ({b.First.BirthYear}): {b.Clubs}",
                 $"{b.First.CompetitionName} · {b.First.CompetitionDate}",
-                $"/Admin/Swimmers/Edit?id={b.SwimmerId}",
+                $"/Admin/Swimmers?club={b.SwimmerId}",
                 PublicRoutes.Swimmer(b.SwimmerId)))
             .ToList());
     }

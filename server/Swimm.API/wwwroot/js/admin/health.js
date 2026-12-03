@@ -60,7 +60,7 @@
         return `<tr class="${accepted ? 'opacity-60' : ''}">
             <td class="align-top">${f.link ? `<a href="${esc(f.link)}" class="text-admin-accent hover:underline">${esc(f.message)}</a>` : esc(f.message)}
                 ${findingDetails(f.details)}
-                ${f.subjectName ? `<div class="mt-1 flex items-center gap-1.5">
+                ${f.subjectName ? `<div class="mt-1 flex flex-wrap items-center gap-1.5">
                     <code class="rounded bg-white/[.06] px-1.5 py-0.5 text-[12px]" dir="auto">${esc(f.subjectName)}</code>
                     <button class="admin-btn admin-btn-ghost py-0.5 px-1.5 text-[11px] finding-copy"
                             data-name="${esc(f.subjectName)}" title="Скопировать имя — искать в интернете">копировать</button>
@@ -140,7 +140,11 @@
                 : `<input type="number" class="admin-input py-0.5 px-1.5 w-[7.5rem] text-[12px] finding-loglig-input"
                           data-swimmer="${f.fixEntityId}" placeholder="id с loglig" />
                    <button class="admin-btn admin-btn-ghost py-0.5 px-1.5 text-[11px] finding-loglig"
-                           data-swimmer="${f.fixEntityId}" title="Привязать пловца к карточке loglig">привязать</button>`}`;
+                           data-swimmer="${f.fixEntityId}" title="Привязать пловца к карточке loglig">привязать</button>
+                   <button class="admin-btn admin-btn-ghost py-0.5 px-1.5 text-[11px] finding-loglig-find"
+                           data-swimmer="${f.fixEntityId}"
+                           title="Поиск по имени (serper.dev, платный запрос) → карточки → сверка заплывов, как «Find loglig ID» на /Admin/Swimmers/Loglig. Одно уверенное совпадение — привязка сразу, иначе кандидаты">найти</button>
+                   <span class="finding-loglig-found basis-full text-[11px] empty:hidden"></span>`}`;
     }
 
     // Пол пловца часто уже известен — приехал из другого протокола, где заплыв не был
@@ -352,6 +356,8 @@
             sel.addEventListener('change', () => fixClubRule(sel)));
         document.querySelectorAll('.finding-loglig').forEach(b =>
             b.addEventListener('click', () => setLoglig(b)));
+        document.querySelectorAll('.finding-loglig-find').forEach(b =>
+            b.addEventListener('click', () => findLoglig(b)));
         const bulk = document.getElementById('btn-gender-all');
         if (bulk) bulk.addEventListener('click', () => fixGenderAll(bulk));
         document.querySelectorAll('.finding-gender-confirm').forEach(b =>
@@ -442,6 +448,36 @@
             toast(`Привязан loglig #${logligId}`);
             await load();
         } catch (e) { btn.disabled = false; toast('Ошибка: ' + e.message, 6000); }
+    }
+
+    // «найти» — тот же поиск, что «Find loglig ID» на /Admin/Swimmers/Loglig (POST /api/admin/loglig/find):
+    // одно уверенное совпадение сервер привязывает сам; иначе кандидаты — клик подставляет id в поле,
+    // привязывает человек кнопкой «привязать».
+    async function findLoglig(btn) {
+        const out = btn.parentElement.querySelector('.finding-loglig-found');
+        const input = btn.parentElement.querySelector('.finding-loglig-input');
+        adminBusy(btn, true);
+        adminWait(out, 'ищу на loglig…');
+        try {
+            const res = await api('/api/admin/loglig/find', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ swimmerId: Number(btn.dataset.swimmer) })
+            });
+            if (res.linked) { toast('Привязан к loglig — совпадение однозначное'); await load(); return; }
+            if (res.error) { out.innerHTML = `<span class="text-admin-warning">${esc(res.error)}</span>`; return; }
+            if (!res.searchConfigured) { out.innerHTML = '<span class="text-admin-warning">поиск не настроен (нет ключа serper.dev)</span>'; return; }
+            if (!res.candidates.length) { out.innerHTML = '<span class="text-admin-text-muted">на loglig не нашлось</span>'; return; }
+            out.innerHTML = res.candidates.map(c => `
+                <button class="finding-loglig-pick cursor-pointer text-admin-accent hover:underline" data-id="${c.logligId}"
+                        title="${c.birthYearMatch ? 'год совпал' : 'год НЕ совпал'}; совпавших заплывов ${c.matchedResultCount}">
+                    #${c.logligId} <span dir="auto">${esc(c.fullName)}</span> ${c.birthYear ?? '—'}${c.clubName ? ` · <span dir="auto">${esc(c.clubName)}</span>` : ''}${c.matchedResultCount ? ` · заплывов ${c.matchedResultCount}` : ''}</button>`).join(' ');
+            out.querySelectorAll('.finding-loglig-pick').forEach(p =>
+                p.addEventListener('click', () => { input.value = p.dataset.id; input.focus(); }));
+        } catch (e) {
+            out.innerHTML = `<span class="text-admin-danger">${esc(e.message)}</span>`;
+        } finally {
+            adminBusy(btn, false);
+        }
     }
 
     function renderHistory(history) {

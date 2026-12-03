@@ -98,7 +98,7 @@ public sealed record SwimmerClubAdminDto(
     IReadOnlyList<SwimmerClubChangeDto> History,
     SwimmerClubCandidateDto? Candidate = null,
     int? LogligId = null,
-    bool? ClubFromMasters = null, bool RuleFromMasters = false);
+    bool? ClubFromMasters = null, bool RuleFromMasters = false, string? Gender = null);
 
 /// <summary>Итог ручной правки клуба: что было и что стало (и флаг «клуб по мастерс-стартам», Р109).</summary>
 public sealed record SwimmerClubSetResult(

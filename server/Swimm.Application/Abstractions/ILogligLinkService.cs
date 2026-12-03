@@ -43,6 +43,34 @@ public interface ILogligLinkService
     /// AutoVerify, остаются непривязанными — их смотрит админ кнопкой.
     /// </summary>
     Task<LogligBatchReport> RunBatchAsync(int take, CancellationToken ct);
+
+    /// <summary>
+    /// Р132: привязать карточки по игроку loglig у их строк протокола (<c>Results.LogligPlayerId</c>) —
+    /// без сети, по базе и <c>Sys_LogligPlayers</c>. Решает <see cref="Mapping.LogligRowPlayerLinkRule"/>;
+    /// id, занятый другой карточкой (не Rejected), не перехватывается. Источник — <c>row-player</c>,
+    /// на каждую привязку строка аудита.
+    /// </summary>
+    /// <param name="swimmerIds">Кого смотреть; null — всех без loglig-id, у чьих строк есть игрок (догон CLI).</param>
+    /// <param name="apply">false — только посчитать (сухой прогон CLI), ничего не пишет.</param>
+    Task<LogligRowPlayerLinkReport> LinkFromRowPlayersAsync(
+        IReadOnlyCollection<int>? swimmerIds, bool apply, CancellationToken ct);
+}
+
+/// <summary>Итог автопривязки по игроку у строк (Р132).</summary>
+/// <param name="Candidates">Карточек без loglig-id, у чьих строк есть игрок.</param>
+/// <param name="Linked">Привязано (в сухом прогоне — привязалось бы).</param>
+/// <param name="Taken">Id игрока уже у другой карточки — дубль пловца, решает человек.</param>
+/// <param name="Notes">Кого смотреть руками: «#id имя → игрок: причина».</param>
+public sealed record LogligRowPlayerLinkReport(
+    int Candidates, int Linked, int TwoPlayers, int Mismatch, int PlayerUnknown, int Taken,
+    IReadOnlyList<int> LinkedSwimmerIds, IReadOnlyList<string> Notes)
+{
+    public string Message =>
+        $"карточек без loglig-id с игроком у строк {Candidates}: привязано {Linked}" +
+        (TwoPlayers > 0 ? $", два игрока у строк {TwoPlayers}" : "") +
+        (Mismatch > 0 ? $", имя или год не сошлись {Mismatch}" : "") +
+        (PlayerUnknown > 0 ? $", имени игрока нет {PlayerUnknown}" : "") +
+        (Taken > 0 ? $", id уже у другой карточки {Taken}" : "");
 }
 
 /// <summary>Итог батч-прогона (шаг 7) для лога/мониторинга.</summary>
