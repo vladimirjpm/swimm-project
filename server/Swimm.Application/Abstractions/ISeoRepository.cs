@@ -52,7 +52,7 @@ public interface ISeoRepository
     /// <summary>Дисциплины, по которым в справочнике есть национальные рекорды (категория open).</summary>
     Task<IReadOnlyList<SeoDiscipline>> GetRecordDisciplinesAsync(CancellationToken ct = default);
 
-    /// <summary>Рейтинг стран в дисциплине — тот же, что отдаёт <c>/api/records/ranking</c>, без имён.</summary>
+    /// <summary>Рейтинг стран в дисциплине — тот же, что отдаёт <c>/api/records/ranking</c>.</summary>
     Task<SeoRecordRanking> GetRecordRankingAsync(SeoDiscipline discipline, CancellationToken ct = default);
 }
 

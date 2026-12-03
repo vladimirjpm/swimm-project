@@ -289,14 +289,30 @@ public static class SeoText
         _ => "−" + SwimTime.FormatMs(-ms.Value),
     };
 
+    /// <summary>
+    /// « (Имя)» для описания страницы. Состав эстафеты и прочие длинные строки в описание не идут —
+    /// оно режется на 160 знаках, и хвост съел бы место Израиля; в таблице имя есть целиком.
+    /// </summary>
+    private static string HolderNote(string? holder) =>
+        holder?.Trim() is { Length: > 0 and <= 30 } name ? $" ({name})" : "";
+
     public static SeoHead RecordsDiscipline(SeoDiscipline d, SeoRecordRanking ranking)
     {
         var name = DisciplineName(d);
         var countries = ranking.Rows.Count == 1 ? "1 country" : $"{ranking.Rows.Count} countries";
-        var description = $"{name}: national records of {countries} ranked by time.";
-        if (!string.IsNullOrWhiteSpace(ranking.WorldTime)) description += $" World record {ranking.WorldTime.Trim()}.";
-        if (ranking.Rows.FirstOrDefault(r => r.RegionCode == HomeRegion) is { } home)
-            description += $" Israel: {home.Time.Trim()}, rank {home.Rank}.";
+        var home = ranking.Rows.FirstOrDefault(r => r.RegionCode == HomeRegion);
+        string Describe(bool worldHolder, bool homeHolder)
+        {
+            var text = $"{name}: national records of {countries}.";
+            if (!string.IsNullOrWhiteSpace(ranking.WorldTime))
+                text += $" World record {ranking.WorldTime.Trim()}{(worldHolder ? HolderNote(ranking.WorldHolder) : "")}.";
+            if (home is not null)
+                text += $" Israel: {home.Time.Trim()}{(homeHolder ? HolderNote(home.HolderName) : "")}, rank {home.Rank}.";
+            return text;
+        }
+        // Не влезло в сниппет — жертвуем именами (сначала мировым), а не местом Израиля в хвосте.
+        var description = new[] { Describe(true, true), Describe(false, true), Describe(false, false) }
+            .FirstOrDefault(t => t.Length <= MaxDescriptionLength) ?? Describe(false, false);
         return new SeoHead(
             Title: $"{name} — national records ranking · {SiteName}",
             Description: Clip(description),
@@ -305,7 +321,7 @@ public static class SeoText
     }
 
     /// <summary>
-    /// Тело страницы дисциплины: рейтинг стран (без имён держателей — см. <see cref="SeoRecordRow"/>),
+    /// Тело страницы дисциплины: рейтинг стран с держателями рекордов,
     /// та же дисциплина в другом бассейне и у другого пола, остальные дисциплины того же разреза.
     /// </summary>
     public static SeoBody RecordsDisciplineBody(SeoDiscipline d, SeoHead head, SeoRecordRanking ranking,
@@ -316,6 +332,7 @@ public static class SeoText
             [
                 new(r.Rank.ToString(CultureInfo.InvariantCulture)),
                 new(CountryLabel(r)),
+                new((r.HolderName ?? "").Trim()),
                 // Помеченная запись видна как есть, с пометкой — время из справочника мы не прячем.
                 new(r.IssueReason != null ? $"{r.Time.Trim()} (under review)" : r.Time.Trim()),
                 new((r.RecordDate ?? "").Trim()),
@@ -323,7 +340,7 @@ public static class SeoText
             ])
             .ToList();
         var table = rows.Count == 0 ? null
-            : new SeoTable("National records", ["Rank", "Country", "Time", "Date", "Behind world record"], rows);
+            : new SeoTable("National records", ["Rank", "Country", "Holder", "Time", "Date", "Behind world record"], rows);
 
         var sameEvent = OrderDisciplines(all.Where(x => x != d && x.Style == d.Style && x.Distance == d.Distance))
             .Select(x => new SeoLink(DisciplinePath(x), DisciplineName(x))).ToList();

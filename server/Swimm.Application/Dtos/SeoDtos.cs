@@ -123,16 +123,17 @@ public sealed record SeoTable(string Title, IReadOnlyList<string> Headers, IRead
 public sealed record SeoDiscipline(string Style, string Distance, string Gender, string PoolType);
 
 /// <summary>
-/// Строка рейтинга стран. Имени держателя здесь нет сознательно: года рождения у записи
-/// справочника нет, отличить взрослого держателя от юниора нечем, а имён детей в серверном
-/// HTML быть не должно. <see cref="IssueReason"/> — открытая претензия к записи (инвариант И11:
-/// показал время — покажи и его качество); null — претензий нет.
+/// Строка рейтинга стран. <see cref="HolderName"/> — как в справочнике и на странице `/records`
+/// (решение Влада 03.12.2026: национальный рекорд — официальная публичная запись, имя держателя
+/// в серверном HTML есть); пусто, если источник отдал время без имени. <see cref="IssueReason"/> —
+/// открытая претензия к записи (инвариант И11: показал время — покажи и его качество).
 /// </summary>
 public sealed record SeoRecordRow(int Rank, string RegionCode, string? CountryName, string Time,
-    string? RecordDate, int? BehindWorldMs, string? IssueReason);
+    string? RecordDate, int? BehindWorldMs, string? IssueReason, string? HolderName = null);
 
 /// <summary>Рейтинг стран в дисциплине. <see cref="WorldTime"/> null — мирового эталона нет.</summary>
-public sealed record SeoRecordRanking(string? WorldTime, bool WorldUnderReview, IReadOnlyList<SeoRecordRow> Rows);
+public sealed record SeoRecordRanking(string? WorldTime, bool WorldUnderReview, IReadOnlyList<SeoRecordRow> Rows,
+    string? WorldHolder = null);
 
 /// <summary>
 /// Адрес sitemap.xml. <see cref="LastModified"/> — дата последнего старта, который есть на

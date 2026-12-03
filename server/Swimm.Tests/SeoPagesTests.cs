@@ -239,11 +239,11 @@ public class SeoPagesTests
 
     private static SeoRecordRanking Ranking() => new("1:42.00", false,
     [
-        new(1, "USA", "United States", "1:42.96", "2008-08-12", 960, null),
-        new(2, "GER", null, "1:42.00", "2009-07-28", 0, "implausible"),
-        new(25, "ISR", "Israel", "1:46.50", null, 4500, null),
+        new(1, "USA", "United States", "1:42.96", "2008-08-12", 960, null, "Michael Phelps"),
+        new(2, "GER", null, "1:42.00", "2009-07-28", 0, "implausible", "Paul Biedermann"),
+        new(25, "ISR", "Israel", "1:46.50", null, 4500, null, "דניס לוקטב"),
         new(26, "XXX", " ", "1:41.50", "", -500, null),
-    ]);
+    ], WorldHolder: "Paul Biedermann");
 
     [Fact]
     public void RecordsDiscipline_Head_OwnTitleCanonicalAndFactsInDescription()
@@ -252,8 +252,18 @@ public class SeoPagesTests
 
         Assert.Equal("200m freestyle men, 50m pool — national records ranking · SwimHub", head.Title);
         Assert.Equal("/records?stroke=freestyle&distance=200m&gender=male&pool=50m", head.CanonicalPath);
-        Assert.Equal("200m freestyle men, 50m pool: national records of 4 countries ranked by time. " +
-                     "World record 1:42.00. Israel: 1:46.50, rank 25.", head.Description);
+        Assert.Equal("200m freestyle men, 50m pool: national records of 4 countries. " +
+                     "World record 1:42.00 (Paul Biedermann). Israel: 1:46.50 (דניס לוקטב), rank 25.", head.Description);
+
+        // Длинные имена не выталкивают место Израиля за 160 знаков: сначала уходит мировой держатель.
+        var longNames = Ranking() with
+        {
+            WorldHolder = "Alexander Maximilian Longname",
+            Rows = [new(25, "ISR", "Israel", "1:46.50", null, 4500, null, "Bartholomew Longersurname Jr")],
+        };
+        var tight = SeoText.RecordsDiscipline(new("individual_medley", "400m", "female", "25m"), longNames).Description;
+        Assert.EndsWith("World record 1:42.00. Israel: 1:46.50 (Bartholomew Longersurname Jr), rank 25.", tight);
+        Assert.True(tight.Length <= SeoText.MaxDescriptionLength);
         Assert.False(head.NoIndex);
     }
 
@@ -264,12 +274,18 @@ public class SeoPagesTests
         var head = SeoText.RecordsDiscipline(d, new SeoRecordRanking(null, false, [new(1, "USA", null, "3:30.00", null, null, null)]));
 
         Assert.StartsWith("4×100m medley relay mixed, 25m pool —", head.Title);
-        Assert.Equal("4×100m medley relay mixed, 25m pool: national records of 1 country ranked by time.", head.Description);
+        // Состав эстафеты в описание не идёт — только в таблицу.
+        var relay = SeoText.RecordsDiscipline(d, new SeoRecordRanking("3:19.00", false,
+            [new(1, "ISR", "Israel", "3:30.00", null, null, null, "Swimmer One, Swimmer Two, Swimmer Three, Swimmer Four")],
+            WorldHolder: "A. One, B. Two, C. Three, D. Four of Team"));
+        Assert.Equal("4×100m medley relay mixed, 25m pool: national records of 1 country. " +
+                     "World record 3:19.00. Israel: 3:30.00, rank 1.", relay.Description);
+        Assert.Equal("4×100m medley relay mixed, 25m pool: national records of 1 country.", head.Description);
         Assert.Equal("/records?stroke=individual_medley&distance=4X100m&gender=mixed&pool=25m", head.CanonicalPath);
     }
 
     [Fact]
-    public void RecordsDisciplineBody_RankingTable_NoHolderNames_LinksToSiblings()
+    public void RecordsDisciplineBody_RankingTable_WithHolders_LinksToSiblings()
     {
         SeoDiscipline[] all =
         [
@@ -282,13 +298,13 @@ public class SeoPagesTests
         var body = SeoText.RecordsDisciplineBody(Free200, SeoText.RecordsDiscipline(Free200, ranking), ranking, all);
 
         var table = Assert.Single(body.Tables!);
-        Assert.Equal(["Rank", "Country", "Time", "Date", "Behind world record"], table.Headers);
+        Assert.Equal(["Rank", "Country", "Holder", "Time", "Date", "Behind world record"], table.Headers);
         Assert.Equal(
         [
-            "1|United States (USA)|1:42.96|2008-08-12|+0.96",
-            "2|GER|1:42.00 (under review)|2009-07-28|0.00",
-            "25|Israel (ISR)|1:46.50||+4.50",
-            "26|XXX|1:41.50||−0.50",
+            "1|United States (USA)|Michael Phelps|1:42.96|2008-08-12|+0.96",
+            "2|GER|Paul Biedermann|1:42.00 (under review)|2009-07-28|0.00",
+            "25|Israel (ISR)|דניס לוקטב|1:46.50||+4.50",
+            "26|XXX||1:41.50||−0.50",
         ], table.Rows.Select(r => string.Join('|', r.Select(c => c.Text))));
         Assert.Equal(
             ["/records?stroke=freestyle&distance=200m&gender=female&pool=50m", "/records?stroke=freestyle&distance=200m&gender=male&pool=25m"],
@@ -344,8 +360,8 @@ public class SeoPagesTests
 
         var known = await SeoPages.BuildPageAsync(new(SeoPages.Kind.RecordsDiscipline, Discipline: Free200), repo, default);
         Assert.Equal(SeoText.DisciplinePath(Free200), known.Head!.CanonicalPath);
-        var html = SeoPages.RenderBody(known.Body!);
-        Assert.DoesNotContain("Holder Name", html);
+        // Строк рейтинга здесь нет: TimeMs — вычисляемая колонка Postgres, в памяти она пуста.
+        // Таблицу с держателями проверяет RecordsDisciplineBody_RankingTable_WithHolders_LinksToSiblings.
 
         var unknown = await SeoPages.BuildPageAsync(
             new(SeoPages.Kind.RecordsDiscipline, Discipline: new("breaststroke", "800m", "male", "50m")), repo, default);
