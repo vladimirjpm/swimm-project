@@ -314,6 +314,18 @@
             : `<a href="/clubs/${id}" target="_blank" rel="noopener" dir="auto" class="text-admin-text hover:underline">${esc(name ?? '')}</a> <span class="text-[#546e7a]">#${id}</span>`;
         const dt = s => s ? new Date(s).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }) : '';
 
+        // Пол карточки + ♂/♀. Сюда ведёт «чинить» находок реестра про пловца (пол, имя, loglig):
+        // отдельной страницы правки пловца нет. POST /{id}/gender — та же запись, что кнопки
+        // в Health: пол уходит в карточку и в строки БЕЗ пола, напечатанный в протоколе не трогает.
+        const GENDER = { male: '♂ male', female: '♀ female' };
+        const renderGender = d => `
+            <div class="mb-2 flex flex-wrap items-center gap-2">
+                <span>Пол: ${d.gender ? `<span class="text-admin-text">${GENDER[d.gender] ?? esc(d.gender)}</span>` : '<span class="text-admin-warning">не задан</span>'}</span>
+                ${['male', 'female'].filter(g => g !== d.gender).map(g => `
+                    <button class="gender-set admin-btn admin-btn-ghost cursor-pointer rounded-md px-2 py-0.5 text-[12px]" data-gender="${g}"
+                            title="Пол в карточку и в строки результатов без пола; напечатанный в протоколе не меняется">поставить ${GENDER[g]}</button>`).join('')}
+            </div>`;
+
         async function loadSwimmer(id) {
             try {
                 const d = await apiJson(`${API}/${id}/club`);
@@ -322,6 +334,7 @@
                 card.innerHTML = `
                     <div class="mb-2"><a href="/swimmers/${d.swimmerId}" target="_blank" rel="noopener" dir="rtl" class="text-admin-text font-semibold hover:underline">${esc(d.swimmerName)}</a>
                         <span class="text-[#546e7a]">#${d.swimmerId}</span></div>
+                    ${renderGender(d)}
                     <div class="mb-1">В карточке: ${club(d.clubId, d.clubName)} ${d.clubLocked ? '<span class="ml-1 rounded bg-admin-accent/15 px-1.5 py-0.5 text-[11px] text-admin-accent">🔒 закреплён</span>' : ''} ${d.ruleFromMasters ? '<span class="ml-1 rounded bg-admin-accent/15 px-1.5 py-0.5 text-[11px] text-admin-accent">Ⓜ клуб по мастерс-стартам</span>' : ''}</div>
                     <div class="mb-3 text-admin-text-muted">По правилу (последнее ${d.ruleFromMasters ? 'МАСТЕРС-' : ''}соревнование): ${d.ruleClubId == null ? 'не определить — ничья или нет строк с настоящим клубом' : club(d.ruleClubId, d.ruleClubName)}
                         ${differs ? '<span class="ml-1 text-admin-warning">≠ карточке</span>' : ''}</div>
@@ -345,6 +358,17 @@
 
                 card.querySelectorAll('.club-pick').forEach(b =>
                     b.addEventListener('click', () => { document.getElementById('club-new-id').value = b.dataset.club; }));
+                card.querySelectorAll('.gender-set').forEach(b => b.addEventListener('click', async () => {
+                    adminBusy(b, true);
+                    try {
+                        const r = await apiJson(`${API}/${d.swimmerId}/gender`, {
+                            method: 'POST', headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ gender: b.dataset.gender })
+                        });
+                        toast(`Пол сохранён; строк без пола поправлено — ${r.rows}`, 4000);
+                        await loadSwimmer(d.swimmerId);
+                    } catch (e) { toast('Ошибка: ' + e.message, 5000); adminBusy(b, false); }
+                }));
                 document.getElementById('btn-club-check')?.addEventListener('click', async ev => {
                     const btn = ev.currentTarget;
                     btn.disabled = true;

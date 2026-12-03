@@ -28,7 +28,7 @@ public sealed class SwimmerClubRefreshService(SwimmDbContext db, ISwimmerClubChe
     : ISwimmerClubRefreshService
 {
     private sealed record Card(int Id, int? ClubId, bool ClubLocked, bool? ClubFromMasters,
-        string FirstName, string LastName, string FirstNameEn, string LastNameEn);
+        string FirstName, string LastName, string FirstNameEn, string LastNameEn, string? Gender = null);
     internal sealed record ClubInfo(int Id, string Name, string NameEn, bool IsPseudo, int? MergedIntoId);
 
     public async Task<SwimmerClubRefreshReport> RefreshAsync(
@@ -152,7 +152,7 @@ public sealed class SwimmerClubRefreshService(SwimmDbContext db, ISwimmerClubChe
     public async Task<SwimmerClubAdminDto?> GetForAdminAsync(int swimmerId, CancellationToken ct = default)
     {
         var card = await db.Swimmers.AsNoTracking().Where(s => s.Id == swimmerId)
-            .Select(s => new Card(s.Id, s.ClubId, s.ClubLocked, s.ClubFromMasters, s.FirstName, s.LastName, s.FirstNameEn, s.LastNameEn))
+            .Select(s => new Card(s.Id, s.ClubId, s.ClubLocked, s.ClubFromMasters, s.FirstName, s.LastName, s.FirstNameEn, s.LastNameEn, s.Gender))
             .FirstOrDefaultAsync(ct);
         if (card is null) return null;
 
@@ -181,7 +181,7 @@ public sealed class SwimmerClubRefreshService(SwimmDbContext db, ISwimmerClubChe
             rule, rule is int r ? ClubName(clubs, r) : null,
             periods, history,
             candidate is null ? null : ToDto(candidate, name, clubs, fromMasters),
-            logligId, card.ClubFromMasters, fromMasters);
+            logligId, card.ClubFromMasters, fromMasters, card.Gender);
     }
 
     public async Task<(SwimmerClubSetResult? Result, SwimmerClubSetError Error)> SetByAdminAsync(

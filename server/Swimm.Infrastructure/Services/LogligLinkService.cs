@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Dtos;
+using Swimm.Application.Mapping;
 using Swimm.Infrastructure.Data;
 
 namespace Swimm.Infrastructure.Services;
@@ -17,7 +18,8 @@ public class LogligLinkService(
     ICandidateSearchProvider searchProvider,
     ILogligClient logligClient,
     ILogligMatchService matchService,
-    ILogger<LogligLinkService> logger) : ILogligLinkService
+    ILogger<LogligLinkService> logger,
+    IAdminAuditService? audit = null) : ILogligLinkService
 {
     public async Task<IReadOnlyList<LogligSwimmerRow>> ListAsync(string? query, string? status, int take, CancellationToken ct)
     {
@@ -167,6 +169,111 @@ public class LogligLinkService(
         return new LogligBatchReport(targets.Count, linked, withCandidates, nothingFound);
     }
 
+    public async Task<LogligRowPlayerLinkReport> LinkFromRowPlayersAsync(
+        IReadOnlyCollection<int>? swimmerIds, bool apply, CancellationToken ct)
+    {
+        var scope = db.Swimmers.AsNoTracking().Where(s => s.LogligId == null);
+        if (swimmerIds is not null)
+        {
+            var ids = swimmerIds.Distinct().ToList();
+            scope = scope.Where(s => ids.Contains(s.Id));
+        }
+
+        var swimmers = await scope
+            .Where(s => db.Results.Any(r => r.SwimmerId == s.Id && r.RelayId == null && r.LogligPlayerId != null))
+            .Select(s => new { s.Id, s.FirstName, s.LastName, s.BirthYear })
+            .ToListAsync(ct);
+        if (swimmers.Count == 0) return new(0, 0, 0, 0, 0, 0, [], []);
+
+        var found = swimmers.Select(s => s.Id).ToList();
+        var players = new Dictionary<int, List<int>>();
+        foreach (var chunk in found.Chunk(1000))
+        {
+            var pairs = await db.Results.AsNoTracking()
+                .Where(r => chunk.Contains(r.SwimmerId) && r.RelayId == null && r.LogligPlayerId != null)
+                .Select(r => new { r.SwimmerId, Player = r.LogligPlayerId!.Value })
+                .Distinct()
+                .ToListAsync(ct);
+            foreach (var p in pairs)
+                (players.TryGetValue(p.SwimmerId, out var l) ? l : players[p.SwimmerId] = []).Add(p.Player);
+        }
+
+        var playerIds = players.Values.Where(l => l.Count == 1).Select(l => l[0]).Distinct().ToList();
+        var names = new Dictionary<int, RowPlayerLinkPlayer>();
+        foreach (var chunk in playerIds.Chunk(1000))
+            foreach (var p in await db.LogligPlayers.AsNoTracking().Where(p => chunk.Contains(p.LogligId))
+                         .Select(p => new { p.LogligId, p.FullName, p.BirthYear }).ToListAsync(ct))
+                names[p.LogligId] = new(LogligClient.NameTokens(p.FullName ?? ""), p.BirthYear);
+
+        int linked = 0, two = 0, mismatch = 0, unknown = 0, taken = 0;
+        var linkedIds = new List<int>();
+        var notes = new List<string>();
+        foreach (var s in swimmers)
+        {
+            ct.ThrowIfCancellationRequested();
+            var subject = new RowPlayerLinkSwimmer(s.Id, null, LogligClient.NameTokens($"{s.FirstName} {s.LastName}"),
+                s.BirthYear, players.TryGetValue(s.Id, out var l) ? l : []);
+            var (verdict, logligId) = LogligRowPlayerLinkRule.Decide(subject, id => names.GetValueOrDefault(id));
+            var who = $"#{s.Id} {s.FirstName} {s.LastName} ({s.BirthYear})";
+            switch (verdict)
+            {
+                case RowPlayerLinkVerdict.TwoPlayers:
+                    two++;
+                    notes.Add($"{who}: у строк игроки {string.Join(", ", subject.RowPlayerIds.Order())} — дубль игрока на loglig или слитая карточка");
+                    continue;
+                case RowPlayerLinkVerdict.PlayerUnknown:
+                    unknown++;
+                    continue;
+                case RowPlayerLinkVerdict.YearMismatch or RowPlayerLinkVerdict.NameMismatch:
+                    mismatch++;
+                    var p = names.GetValueOrDefault(subject.RowPlayerIds.First());
+                    notes.Add($"{who} → игрок {subject.RowPlayerIds.First()}: {(verdict == RowPlayerLinkVerdict.YearMismatch ? "год" : "имя")} не сошлись" +
+                              (p is null ? "" : $" (на loglig: {string.Join(' ', p.NameTokens)}, {p.BirthYear?.ToString() ?? "год не напечатан"})"));
+                    continue;
+                case not RowPlayerLinkVerdict.Link:
+                    continue;
+            }
+
+            var id = logligId!.Value;
+            var holder = await db.Swimmers.AsNoTracking()
+                .Where(x => x.LogligId == id && x.Id != s.Id)
+                .Select(x => new { x.Id, x.FirstName, x.LastName, x.LogligIdStatus })
+                .FirstOrDefaultAsync(ct);
+            if (holder is not null && holder.LogligIdStatus != "Rejected")
+            {
+                taken++;
+                notes.Add($"{who} → игрок {id}: уже у карточки #{holder.Id} {holder.FirstName} {holder.LastName} — похоже на дубль пловца");
+                continue;
+            }
+
+            if (!apply)
+            {
+                linked++;
+                linkedIds.Add(s.Id);
+                continue;
+            }
+
+            var swimmer = await db.Swimmers.FirstAsync(x => x.Id == s.Id, ct);
+            // Между выборкой и записью карточку мог привязать человек — его решение не перебиваем.
+            if (swimmer.LogligId is not null) continue;
+            var (ok, error) = await TryLinkAsync(swimmer, id, LogligRowPlayerLinkRule.Source, ct);
+            if (!ok)
+            {
+                taken++;
+                notes.Add($"{who} → игрок {id}: {error}");
+                continue;
+            }
+
+            linked++;
+            linkedIds.Add(s.Id);
+            if (audit is not null)
+                await audit.LogAsync(LogligRowPlayerLinkRule.AuditAction, "Swimmer", s.Id.ToString(),
+                    $"loglig-id {id} привязан по игроку у строк протокола: имя и год совпали",
+                    new { SwimmerId = s.Id, LogligId = id, Source = LogligRowPlayerLinkRule.Source }, ct);
+        }
+
+        return new(swimmers.Count, linked, two, mismatch, unknown, taken, linkedIds, notes);
+    }
 
     /// <summary>Сохраняет привязку с проверкой занятости LogligId (AnyAsync + перехват гонки на SaveChanges).</summary>
     private async Task<(bool Linked, string? Error)> TryLinkAsync(

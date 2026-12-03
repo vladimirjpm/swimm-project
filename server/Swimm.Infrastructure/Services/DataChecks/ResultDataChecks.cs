@@ -93,7 +93,7 @@ public sealed class NoGenderCheck(IDataQualityService quality) : IDataCheck
                 "Result", (int)r.ResultId,
                 $"{r.SwimmerName} · {r.Distance} {r.StyleName}",
                 $"{r.CompetitionName} (#{r.CompetitionId})",
-                $"/Admin/Swimmers/Edit?id={r.SwimmerId}",
+                $"/Admin/Swimmers?club={r.SwimmerId}",
                 PublicRoutes.Competition(r.CompetitionId),
                 // Имя отдельно — его копируют, чтобы найти пловца в интернете; плюс якорь
                 // для кнопки «поставить пол» прямо из списка находок.
@@ -170,7 +170,7 @@ public sealed class GenderVsCardCheck(SwimmDbContext db) : IDataCheck
                     ? $"{x.SwimmerName} ({x.BirthYear}): в карточке {x.Card}, а все {x.Total} заплывов — {(x.Card == "male" ? "женские" : "мужские")}"
                     : $"{x.SwimmerName} ({x.BirthYear}): в карточке {x.Card}, но {x.Bad} из {x.Total} заплывов — {(x.Card == "male" ? "женские" : "мужские")}",
                 $"мужских строк {x.Male}, женских {x.Female}",
-                $"/Admin/Swimmers/Edit?id={x.SwimmerId}",
+                $"/Admin/Swimmers?club={x.SwimmerId}",
                 PublicRoutes.Swimmer(x.SwimmerId),
                 SubjectName: x.SwimmerName,
                 FixKind: DataCheckFixKinds.SwimmerGenderAlign,
@@ -237,7 +237,7 @@ public sealed class GenderVsLogligCheck(SwimmDbContext db) : IDataCheck
                 "Swimmer", p.Id,
                 $"{(p.LastName + " " + p.FirstName).Trim()} ({p.BirthYear}): у нас {p.Gender}, на loglig {p.CardGender}",
                 $"карточка loglig #{p.LogligId} «{p.CardName}» — https://loglig.com:2053/Players/Details/{p.LogligId}",
-                $"/Admin/Swimmers/Edit?id={p.Id}",
+                $"/Admin/Swimmers?club={p.Id}",
                 PublicRoutes.Swimmer(p.Id),
                 SubjectName: (p.LastName + " " + p.FirstName).Trim()))
             .ToList());
@@ -272,7 +272,7 @@ public sealed class GenderFromLogligReviewCheck(LogligGenderReviewFinder genders
                 "Swimmer", r.SwimmerId,
                 GenderImpactRules.ReviewMessage(r.SwimmerName, r.BirthYear, r.Gender, r.Reasons.Count),
                 GenderImpactRules.ReviewDetails(r.LogligId, r.Reasons),
-                $"/Admin/Swimmers/Edit?id={r.SwimmerId}",
+                $"/Admin/Swimmers?club={r.SwimmerId}",
                 PublicRoutes.Swimmer(r.SwimmerId),
                 SubjectName: r.SwimmerName,
                 FixKind: DataCheckFixKinds.SwimmerGenderLogligReview,
