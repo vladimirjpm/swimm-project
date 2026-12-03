@@ -15,7 +15,7 @@
         if (loaded) return;
         loaded = true;
         const body = document.getElementById('anomalies-body');
-        body.textContent = 'Загружаю…';
+        adminWait(body, 'Загружаю…');
         try {
             const r = await fetch(API, { credentials: 'same-origin' });
             const data = await r.json();
@@ -51,7 +51,7 @@
                         <tbody>${data.exactDuplicates.items.map(x => `
                             <tr><td><a href="/Admin/Results/Edit?id=${x.resultId}" class="text-admin-accent hover:underline">${x.resultId}</a></td>
                                 <td>${x.copies}</td>
-                                <td dir="rtl" style="text-align:left"><a href="/Admin/Swimmers/Edit?id=${x.swimmerId}" class="text-admin-accent hover:underline">${esc(x.swimmerName)}</a></td>
+                                <td dir="rtl" style="text-align:left"><a href="/Admin/Swimmers?club=${x.swimmerId}" class="text-admin-accent hover:underline">${esc(x.swimmerName)}</a></td>
                                 <td dir="rtl" style="text-align:left">${esc(x.competitionName)}</td>
                                 <td>${esc(x.distance)} ${esc(x.styleName)}</td>
                                 <td>${x.heat}/${x.lane}</td>
@@ -67,7 +67,7 @@
                         <thead><tr><th>Result Id</th><th>Пловец</th><th>Соревнование</th><th>Дисциплина</th></tr></thead>
                         <tbody>${data.noGender.items.map(x => `
                             <tr><td><a href="/Admin/Results/Edit?id=${x.resultId}" class="text-admin-accent hover:underline">${x.resultId}</a></td>
-                                <td dir="rtl" style="text-align:left"><a href="/Admin/Swimmers/Edit?id=${x.swimmerId}" class="text-admin-accent hover:underline">${esc(x.swimmerName)}</a></td>
+                                <td dir="rtl" style="text-align:left"><a href="/Admin/Swimmers?club=${x.swimmerId}" class="text-admin-accent hover:underline">${esc(x.swimmerName)}</a></td>
                                 <td dir="rtl" style="text-align:left">${esc(x.competitionName)}</td>
                                 <td>${esc(x.distance)} ${esc(x.styleName)}</td></tr>`).join('')}</tbody>
                     </table></div>`}

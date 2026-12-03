@@ -21,7 +21,7 @@ public sealed class SwimmerOrphanCheck(ISwimmerDedupService dedup) : IDataCheck
         return new DataCheckOutcome(report.Orphans.Count, report.Orphans
             .Take(50)
             .Select(o => new DataCheckItem(
-                "Swimmer", o.Id, $"{o.Name} ({o.BirthYear})", o.Club, $"/Admin/Swimmers/Edit?id={o.Id}",
+                "Swimmer", o.Id, $"{o.Name} ({o.BirthYear})", o.Club, $"/Admin/Swimmers?club={o.Id}",
                 PublicRoutes.Swimmer(o.Id)))
             .ToList());
     }

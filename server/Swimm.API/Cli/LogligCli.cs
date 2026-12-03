@@ -89,6 +89,75 @@ internal static class LogligCli
             Console.WriteLine("Раскладка «строка → игрок» — /Admin/Health, проверка «Два игрока loglig на одной карточке» (после --check-data).");
     }
 
+    // Р132: привязка карточек по игроку loglig у их строк — догон стартов, затянутых до 03.12.2026:
+    //   dotnet run -- --link-row-players [--competition <id>] [--apply]
+    // Без сети: Results.LogligPlayerId (Р122) + имена Sys_LogligPlayers. Без --apply — сухой прогон.
+    // --competition — только пловцы этого соревнования (все дни его события).
+    // С --apply следом идёт «пол с карточек loglig»: с --competition — по дням этого соревнования
+    // (как шаг после импорта), без него — по открытым находкам results.no-gender (как кнопка в Health).
+    // На импорте привязка идёт сама, в шаге игроков.
+    internal static async Task LinkRowPlayersAsync(WebApplication app, string[] args)
+    {
+        var apply = args.Contains("--apply");
+        var ci = Array.IndexOf(args, "--competition") + 1;
+        int? competitionId = ci > 0 && ci < args.Length && int.TryParse(args[ci], out var c) ? c : null;
+        if (ci > 0 && competitionId is null)
+        {
+            Console.Error.WriteLine("Usage: dotnet run -- --link-row-players [--competition <id>] [--apply]");
+            Environment.Exit(1);
+            return;
+        }
+
+        using var scope = app.Services.CreateScope();
+        List<int>? days = null, swimmerIds = null;
+        if (competitionId is int id)
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Swimm.Infrastructure.Data.SwimmDbContext>();
+            var eventId = await db.Competitions.AsNoTracking().Where(x => x.Id == id).Select(x => (int?)x.EventId ?? -1).FirstOrDefaultAsync();
+            if (eventId == 0)
+            {
+                Console.Error.WriteLine($"Соревнования #{id} нет.");
+                Environment.Exit(1);
+                return;
+            }
+            days = await db.Competitions.AsNoTracking()
+                .Where(x => x.Id == id || (eventId > 0 && x.EventId == eventId)).Select(x => x.Id).ToListAsync();
+            swimmerIds = await db.Results.AsNoTracking()
+                .Where(r => days.Contains(r.CompetitionId) && r.RelayId == null).Select(r => r.SwimmerId).Distinct().ToListAsync();
+            Console.WriteLine($"Соревнование #{id}: дней {days.Count} ({string.Join(", ", days)}), пловцов {swimmerIds.Count}");
+        }
+
+        var links = scope.ServiceProvider.GetRequiredService<ILogligLinkService>();
+        var report = await links.LinkFromRowPlayersAsync(swimmerIds, apply, CancellationToken.None);
+
+        foreach (var note in report.Notes) Console.WriteLine("  " + note);
+        Console.WriteLine($"\n{(apply ? "" : "СУХОЙ ПРОГОН — ")}{report.Message}");
+        if (!apply)
+        {
+            Console.WriteLine("Записать: добавить --apply.");
+            return;
+        }
+
+        var gender = scope.ServiceProvider.GetRequiredService<ILogligCardGenderService>();
+        if (days is not null)
+        {
+            foreach (var day in days)
+            {
+                var g = await gender.FillDayAfterImportAsync(day);
+                Console.WriteLine($"Пол с карточек loglig, день #{day}: {g.Message}");
+                foreach (var note in g.Notes) Console.WriteLine("  " + note);
+            }
+        }
+        else if (report.Linked > 0)
+        {
+            var g = await gender.FillFromFindingsAsync();
+            Console.WriteLine(g is null
+                ? "Пол с карточек loglig: прогон уже идёт (кнопка или импорт) — повторите позже кнопкой в /Admin/Health."
+                : $"Пол с карточек loglig: {g.Message}");
+        }
+        Console.WriteLine("Находки обновит --check-data.");
+    }
+
     // Доклейка промежуточных БЕЗ переимпорта — основной путь получать промежуточные
     // (решение Влада 20.09.2026, docs/plans/splits-attach-without-repull-plan.md):
     //   dotnet run -- --attach-splits <competitionId> [--loglig <id>] [--dry-run]

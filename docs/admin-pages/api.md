@@ -4,3 +4,7 @@
 
 Справочник эндпоинтов приложения + интерактивный браузер Results/Competitions
 (живые запросы к `/api/results`, `/api/admin/competitions`, filter-hints).
+
+## Ожидание — колесико (03.12.2026)
+
+«Загрузка…» статуса таблицы — с колесиком. Общий компонент — [uipreview.md](uipreview.md).

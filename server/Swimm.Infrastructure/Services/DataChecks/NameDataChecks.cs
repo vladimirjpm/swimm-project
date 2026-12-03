@@ -57,7 +57,7 @@ public sealed class SwimmerEnglishNameCheck(SwimmDbContext db) : IDataCheck
                     ? "иврит в латинском поле"
                     : $"«{x.A.Word}» не похоже ни на одно ивритское слово ({x.A.Score:0.00})"
                       + (x.S.LogligId is null ? "; loglig-id нет — только руками" : ""),
-                $"/Admin/Swimmers/Edit?id={x.S.Id}",
+                $"/Admin/Swimmers?club={x.S.Id}",
                 PublicRoutes.Swimmer(x.S.Id)))
             .ToList());
     }

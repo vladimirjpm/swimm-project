@@ -125,7 +125,7 @@
             ${M.statusIcon(j.status, false)}
             <span class="min-w-0 truncate font-semibold text-white sm:shrink-0 sm:max-w-[60%]">${esc(j.title)}</span><span data-note-mark="job.${esc(j.key)}"></span>
             <span class="hidden min-w-0 flex-1 truncate text-xs text-admin-text-muted sm:block" dir="auto">${M.bidi(j.status === "off" ? M.offReason(j) : sum)}</span>
-            <span class="ml-auto whitespace-nowrap font-mono text-[11px] ${m.text}">${esc(j.status === 'off' ? 'выключена' : M.mainLine(j, nowMs))}</span>
+            <span class="ml-auto whitespace-nowrap font-mono text-[11px] ${m.text}">${j.status === 'off' ? 'выключена' : j.status === 'running' ? adminWaitHtml(M.mainLine(j, nowMs)) : esc(M.mainLine(j, nowMs))}</span>
         </button>`;
     }
 

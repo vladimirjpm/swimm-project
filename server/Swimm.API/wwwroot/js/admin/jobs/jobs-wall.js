@@ -30,7 +30,7 @@
                 <span class="min-w-0 flex-1 truncate font-semibold text-white">${esc(j.title)}</span><span data-note-mark="job.${esc(j.key)}"></span>
                 ${!compact && interval ? `<span class="hidden whitespace-nowrap font-mono 2xl:inline text-[11px] text-admin-text-muted">${esc(interval)}</span>` : ''}
             </span>
-            <span class="mt-1.5 block truncate font-bold leading-tight ${m.text} ${compact ? 'text-base' : 'text-lg 2xl:text-[22px]'}" title="${esc(M.mainLine(j, nowMs))}">${esc(M.mainLine(j, nowMs))}</span>
+            <span class="mt-1.5 block truncate font-bold leading-tight ${m.text} ${compact ? 'text-base' : 'text-lg 2xl:text-[22px]'}" title="${esc(M.mainLine(j, nowMs))}">${j.status === 'running' ? adminWaitHtml(M.mainLine(j, nowMs)) : esc(M.mainLine(j, nowMs))}</span>
             <span class="mt-1 block truncate text-xs text-admin-text" dir="auto" title="${esc(sum)}">${M.bidi(sum) || "&nbsp;"}</span>
             ${compact ? '' : `${strip(j)}
             <span class="mt-2 flex justify-between gap-2 font-mono text-[11px] text-admin-text-muted">

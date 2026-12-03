@@ -116,7 +116,7 @@ public sealed class SwimmerTwoLogligPlayersCheck(SwimmDbContext db) : IDataCheck
 
             items.Add(new DataCheckItem(
                 "Swimmer", g.SwimmerId, message, details,
-                $"/Admin/Swimmers/Edit?id={g.SwimmerId}",
+                $"/Admin/Swimmers?club={g.SwimmerId}",
                 PublicRoutes.Swimmer(g.SwimmerId),
                 SubjectName: name,
                 // Ключ находки — пловец + соревнование (первый день события).

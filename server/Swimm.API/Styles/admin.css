@@ -81,15 +81,31 @@
     @apply inline-block size-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent;
   }
 
+  /* «Идёт в фоне»: колесико цвета акцента перед текстом, текст — своего цвета. Вешается на
+     элемент с подписью процесса (строка хода импорта, подпись шага, статус прогона) и
+     снимается, когда пришёл итог: класс — adminWaitOn(el, on), подпись целиком —
+     adminWait(el, 'Проверяю…') / adminWaitHtml('…') из _Layout (их сменит следующий
+     textContent/innerHTML). Колесико в потоке строки (не flex): перенос и truncate
+     подписи не ломаются. Не путать с .admin-btn[aria-busy] — это кнопка (adminBusy). */
+  .admin-wait::before {
+    content: "";
+    @apply mr-1.5 inline-block size-3 shrink-0 animate-spin rounded-full border-2 border-admin-accent border-t-transparent align-[-0.125em];
+  }
+
   /* Кнопка «занята»: aria-busy="true" — колесико перед текстом и курсор ожидания. Ставит и
      снимает его adminBusy(btn, on) из _Layout. Объявлено ПОСЛЕ .admin-btn: у disabled та же
-     специфичность, и занятая кнопка не должна бледнеть до 50%, как просто недоступная. */
-  .admin-btn[aria-busy="true"] {
+     специфичность, и занятая кнопка не должна бледнеть до 50%, как просто недоступная.
+     Любая <button>, не только .admin-btn: на страницах немало кнопок на голых утилитах. */
+  :is(.admin-btn, button)[aria-busy="true"] {
     @apply cursor-wait opacity-80;
   }
-  .admin-btn[aria-busy="true"]::before {
+  :is(.admin-btn, button)[aria-busy="true"]::before {
     content: "";
     @apply inline-block size-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent;
+  }
+  /* У .admin-btn отступ даёт gap (inline-flex); у прочих кнопок колесико в строке текста. */
+  button:not(.admin-btn)[aria-busy="true"]::before {
+    @apply mr-1.5 align-[-0.125em];
   }
 
   .admin-input {
@@ -303,6 +319,19 @@
 
 @media (prefers-reduced-motion: reduce) {
   .jobs-stripes { animation: none; }
+}
+
+/* Колесики ожидания при «уменьшить движение»: не крутятся, а медленно мерцают — признак
+   «процесс идёт» остаётся, движения нет. Вне @layer — перебивает animate-spin утилит. */
+@keyframes admin-wait-fade {
+  50% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-spinner,
+  .admin-wait::before,
+  :is(.admin-btn, button)[aria-busy="true"]::before {
+    animation: admin-wait-fade 2s ease-in-out infinite;
+  }
 }
 
 /* ── Legacy-классы страниц (JS-рендер) ──────────────────────────────────────

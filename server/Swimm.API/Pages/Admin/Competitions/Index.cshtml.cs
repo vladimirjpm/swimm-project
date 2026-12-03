@@ -304,6 +304,12 @@ public class IndexModel : PageModel
     /// <summary>compID, чья доклейка после импорта ещё идёт (очередь импорта в памяти этого процесса).</summary>
     public IReadOnlySet<int> SplitsPendingOrgCompIds { get; private set; } = new HashSet<int>();
 
+    /// <summary>
+    /// Job импорта, за которым идёт доклейка, по compID — подпись шага 9 с колесиком опрашивает его
+    /// (<c>/api/admin/import/status/{jobId}</c>) и меняется на итог без перезагрузки.
+    /// </summary>
+    public IReadOnlyDictionary<int, Guid> SplitsPendingJobs { get; private set; } = new Dictionary<int, Guid>();
+
     /// <summary>Проверки Health со срезом находок — строка над списком при «С ошибками».</summary>
     public IReadOnlyList<TruncatedCheckDto> TruncatedChecks { get; private set; } = [];
 
@@ -315,11 +321,14 @@ public class IndexModel : PageModel
     /// </summary>
     private void LoadSplitsPending()
     {
-        if (_jobs != null)
-            SplitsPendingOrgCompIds = _jobs.Snapshot()
-                .Where(j => j.OrgCompId != null && j.Splits is { State: "queued" or "running" })
-                .Select(j => j.OrgCompId!.Value)
-                .ToHashSet();
+        if (_jobs == null) return;
+        var pending = _jobs.Snapshot()
+            .Where(j => j.OrgCompId != null && j.Splits is { State: "queued" or "running" })
+            .OrderBy(j => j.QueuedAt)
+            .ToList();
+        SplitsPendingOrgCompIds = pending.Select(j => j.OrgCompId!.Value).ToHashSet();
+        // Два job'а на один compID (перезатянули, пока шла доклейка) — опрашиваем последний.
+        SplitsPendingJobs = pending.GroupBy(j => j.OrgCompId!.Value).ToDictionary(g => g.Key, g => g.Last().JobId);
     }
 
     /// <summary>

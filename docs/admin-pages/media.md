@@ -60,3 +60,7 @@ GetUncheckedAsync`, топ-200 + total), **moderation-pending** (`UserMediaPubli
 Status == "pending"`, `IDataQualityService.GetModerationPendingAsync`, join
 Media/HubGroup/владелец, топ-200 + total). Все read-only; решения по публикациям
 принимают админы конкретных групп на странице группы — здесь approve/reject нет.
+
+## Ожидание — колесико (03.12.2026)
+
+«Check links» на время проверки — занятая кнопка (`adminBusy`, «Checking…» с колесиком). Общий компонент — [uipreview.md](uipreview.md).
