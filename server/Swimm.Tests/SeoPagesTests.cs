@@ -141,7 +141,6 @@ public class SeoPagesTests
     }
 
     [Theory]
-    [InlineData("/results")]
     [InlineData("/swimmers")]
     [InlineData("/swimmers/abc")]
     [InlineData("/swimmers/0")]
@@ -164,6 +163,21 @@ public class SeoPagesTests
     public void Match_StaticPages_CanonicalPathWithoutSlash(string path, string canonical)
     {
         Assert.Equal(new SeoPages.Target(SeoPages.Kind.Static, Path: canonical), SeoPages.Match(path));
+    }
+
+    [Theory]
+    [InlineData("/results")]
+    [InlineData("/results/")]
+    public void Results_AnyQuery_CanonicalWithoutQuery_NotInSitemap(string path)
+    {
+        // Диплинки /results?eventId=…&tab=swims&swimmerId=… — одна страница для поиска.
+        var target = SeoPages.Match(path, key => key == "eventId" ? "64" : key == "tab" ? "swims" : null);
+        Assert.Equal(SeoPages.Kind.Static, target!.Kind);
+        Assert.Equal("/results", target.Path);
+        var head = SeoText.StaticHead("/results")!;
+        Assert.Equal("/results", head.CanonicalPath);
+        Assert.False(head.NoIndex);
+        Assert.DoesNotContain("/results", SeoPages.StaticSitemapPaths);
     }
 
     [Fact]

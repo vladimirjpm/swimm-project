@@ -118,6 +118,11 @@ public static class SeoText
             "Swimming competition results in Israel: times, places, medals, personal bests, records and season bests."),
         ["/competitions"] = ($"Swimming competitions — results · {SiteName}",
             "Results of swimming competitions in Israel: times, places, medals and club points."),
+        // /results — «результаты по умолчанию» и адрес диплинков (?eventId=…&tab=swims&swimmerId=…):
+        // query бесконечен, а содержимое то же, что у /competitions/{id}. Canonical без query
+        // схлопывает все варианты в один адрес; в sitemap страницы нет — искать должны соревнование.
+        ["/results"] = ($"Latest swimming results · {SiteName}",
+            "Latest swimming competition results in Israel: times, places, medals and personal bests."),
         ["/records"] = ($"Swimming records by country · {SiteName}",
             "National, world and world junior swimming records: compare countries event by event."),
         ["/season-best"] = ($"Season bests — fastest swims of the season · {SiteName}",
