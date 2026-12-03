@@ -864,6 +864,64 @@ public class SeoPagesTests
         Assert.Null(notes["/clubs/9"]);
     }
 
+    private static string[] Lines(SeoTable t) => t.Rows.Select(r => string.Join('|', r.Select(c => c.Text))).ToArray();
+
+    [Fact]
+    public void ClubStandings_ByPointsThenMedals_TiesShareRank_LinkOnlyLiveClub()
+    {
+        var standings = new SeoStandings(
+        [
+            new(3, "ג", 100, 1, 0, 0, 5),
+            new(1, "א", 250, 2, 1, 0, 12),
+            new(2, "ב", 100, 1, 0, 0, 7),
+            new(4, "ד", 100, 0, 3, 0, 1234),
+            new(5, "ה", 0, 0, 0, 0, 2), // ни очков, ни медалей — в таблицу не идёт
+        ], Unofficial: false, HasAwards: true);
+
+        var table = SeoText.ClubStandings(standings, new HashSet<int> { 1, 2 })!;
+
+        Assert.Equal("Club standings", table.Title);
+        Assert.Equal(["Rank", "Club", "Points", "Gold", "Silver", "Bronze", "Swimmers"], table.Headers);
+        Assert.Equal(["1|א|250|2|1|0|12", "2|ב|100|1|0|0|7", "2|ג|100|1|0|0|5", "4|ד|100|0|3|0|1,234"], Lines(table));
+        Assert.Equal(["/clubs/1", "/clubs/2", null, null], table.Rows.Select(r => r[1].Path));
+    }
+
+    [Fact]
+    public void ClubStandings_Unofficial_NoAwards_NoPoints_Empty()
+    {
+        SeoClubStanding[] rows = [new(1, "א", 50, 1, 0, 0, 3), new(2, "ב", 0, 2, 0, 0, 4)];
+        var none = new HashSet<int>();
+
+        Assert.Equal("Club standings (unofficial)", SeoText.ClubStandings(new(rows, true, true), none)!.Title);
+
+        // Ненаградное соревнование (лига): медалей нет ни в колонках, ни в порядке.
+        var league = SeoText.ClubStandings(new(rows, false, false), none)!;
+        Assert.Equal(["Rank", "Club", "Points", "Swimmers"], league.Headers);
+        Assert.Equal(["1|א|50|3"], Lines(league));
+
+        // Очков нет ни у кого (правило не начислило) — остаётся таблица медалей.
+        var medalsOnly = SeoText.ClubStandings(new([new(2, "ב", 0, 2, 0, 0, 4), new(1, "א", 0, 0, 1, 0, 3)], false, true), none)!;
+        Assert.Equal("Medal table", medalsOnly.Title);
+        Assert.Equal(["Rank", "Club", "Gold", "Silver", "Bronze", "Swimmers"], medalsOnly.Headers);
+        Assert.Equal(["1|ב|2|0|0|4", "2|א|0|1|0|3"], Lines(medalsOnly));
+
+        Assert.Null(SeoText.ClubStandings(new([new(1, "א", 0, 0, 0, 0, 3)], false, true), none));
+        Assert.Null(SeoText.ClubStandings(new(rows.Where(r => r.Points == 0).ToList(), false, false), none));
+        Assert.Null(SeoText.ClubStandings(null, none));
+    }
+
+    [Fact]
+    public void CompetitionBody_StandingsTable_BeforeEvents()
+    {
+        var facts = new SeoCompetitionFacts(1, "ליגה", null, "09/10/2026", "25m", 10, 5);
+        var links = new SeoCompetitionLinks([new(7, "מכבי", "")], []);
+        var body = SeoText.CompetitionBody(facts, SeoText.Competition(facts), links,
+            new SeoProgramme([new("freestyle", "100", "male", 4, 52100)], []),
+            new SeoStandings([new(7, "מכבי", 30, 1, 0, 0, 4)], false, true));
+
+        Assert.Equal(["Club standings", "Events"], body.Tables!.Select(t => t.Title));
+    }
+
     [Fact]
     public void RenderBody_Table_BeforeLinks_CellsEncoded_LinkCell()
     {
@@ -918,6 +976,12 @@ public class SeoPagesTests
         Assert.Equal(("freestyle", "100", "male", 6), (row.Style, row.Distance, row.Gender, row.Swims));
         Assert.Equal(30000, row.FastestMs); // эстафетный этап — чистое время; помеченное и дисквалификация — нет
         Assert.Equal([new SeoClubCount(club.Id, 2)], programme.Clubs);
+
+        // Зачёт идёт через общий расчёт таба Clubs: клуб соревнования в нём есть, пловцов двое.
+        var standings = await repo.GetCompetitionStandingsAsync(comp.Id);
+        var standing = Assert.Single(standings.Rows);
+        Assert.Equal((club.Id, 2), (standing.ClubId, standing.Swimmers));
+        Assert.Empty((await repo.GetCompetitionStandingsAsync(comp.Id + 999)).Rows);
     }
 
     [Fact]
