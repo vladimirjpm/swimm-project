@@ -38,6 +38,14 @@ public interface ISeoRepository
 
     /// <summary>Живые клубы и индексируемые пловцы с результатами в соревновании.</summary>
     Task<SeoCompetitionLinks> GetCompetitionLinksAsync(int competitionId, CancellationToken ct = default);
+
+    // Содержимое для тела страницы (Search Console 03.12.2026): то, чем страница отличается от соседних.
+
+    /// <summary>Зачётные личные заплывы пловца (без эстафет, дисквалификаций и помеченных строк).</summary>
+    Task<IReadOnlyList<SeoSwim>> GetSwimmerSwimsAsync(int swimmerId, CancellationToken ct = default);
+
+    /// <summary>Программа соревнования (дисциплина × пол) и число пловцов по клубам. Без имён.</summary>
+    Task<SeoProgramme> GetCompetitionProgrammeAsync(int competitionId, CancellationToken ct = default);
 }
 
 /// <summary>Флаг «скрыть пловца из поиска» (A10 шаг 1) — правка из админки.</summary>

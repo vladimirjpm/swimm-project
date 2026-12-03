@@ -13,6 +13,14 @@ import {
   nextPositionValue,
 } from '../../../utils/constants/position-filter';
 
+/**
+ * Подпись клуба в ячейке Club: не шире колонки, длинное название переносится на вторую строку
+ * (обрезанное «הפועל דולפין…» хуже двух строк). Умолчание UI_ClubIcon (`text-2xl` + `w-fit`)
+ * вылезало из ячейки под соседнюю Date. Кегль добавляет вызов: полоса и её компактный вид разные.
+ */
+const CLUB_LABEL =
+  'max-w-full text-center font-bold leading-tight break-words line-clamp-2 text-[var(--theme-mode-text)]';
+
 interface ResultsFilteredInfoProps {
   firstResult: Result | undefined;
   showDate: boolean;
@@ -100,10 +108,10 @@ function ResultsFilteredInfo({
       label: 'Club',
       active: !showClub && !!firstResult?.club,
       value: firstResult?.club && (
-        <UI_ClubIcon clubName={firstResult.club} clubId={firstResult.club_id} className="text-xs" iconWidth="10" styleType="icon-text-bottom" />
+        <UI_ClubIcon clubName={firstResult.club} clubId={firstResult.club_id} className="text-xs max-w-full" iconWidth="10" styleType="icon-text-bottom" labelClassName={`${CLUB_LABEL} text-sm`} />
       ),
       valueCompact: firstResult?.club && (
-        <UI_ClubIcon clubName={firstResult.club} clubId={firstResult.club_id} className="text-[10px]" iconWidth="8" styleType="icon-text-bottom" />
+        <UI_ClubIcon clubName={firstResult.club} clubId={firstResult.club_id} className="text-[10px] max-w-full" iconWidth="8" styleType="icon-text-bottom" labelClassName={`${CLUB_LABEL} text-[11px]`} />
       ),
     },
     {

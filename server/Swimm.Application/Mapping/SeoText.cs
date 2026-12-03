@@ -106,6 +106,34 @@ public static class SeoText
             NoIndex: false);
     }
 
+    // ── Страницы без сущности (Search Console 03.12.2026) ────────────────────────────────
+    // 13 адресов «копия, канонический вариант не выбран»: у статичных страниц не было canonical,
+    // и адрес с параметрами (`/records?tab=…`, `/season-best?…`) Google считал отдельной
+    // страницей без указания на основную. Заголовки в html были рабочими («Records», «Help»).
+    // Ключ — чистый путь без завершающего слэша; canonical — он же, без query.
+
+    private static readonly Dictionary<string, (string Title, string Description)> StaticPages = new(StringComparer.Ordinal)
+    {
+        ["/"] = ($"{SiteName} — swimming results, records and personal bests",
+            "Swimming competition results in Israel: times, places, medals, personal bests, records and season bests."),
+        ["/competitions"] = ($"Swimming competitions — results · {SiteName}",
+            "Results of swimming competitions in Israel: times, places, medals and club points."),
+        ["/records"] = ($"Swimming records by country · {SiteName}",
+            "National, world and world junior swimming records: compare countries event by event."),
+        ["/season-best"] = ($"Season bests — fastest swims of the season · {SiteName}",
+            "Fastest swims of the season by event, age group and pool."),
+        ["/about"] = ($"About · {SiteName}",
+            $"What {SiteName} is: swimming results, personal bests, records and season bests in one place."),
+        ["/privacy"] = ($"Privacy policy · {SiteName}",
+            $"How {SiteName} collects, uses and protects personal data."),
+        ["/terms"] = ($"Terms of use · {SiteName}", $"Terms of using {SiteName}."),
+        ["/help/groups"] = ($"Groups — help · {SiteName}", $"How groups work on {SiteName}."),
+    };
+
+    /// <summary>Голова статичной страницы; null — такой страницы в списке нет.</summary>
+    public static SeoHead? StaticHead(string path) =>
+        StaticPages.TryGetValue(path, out var p) ? new SeoHead(p.Title, Clip(p.Description), path, false) : null;
+
     // ── Тело страницы в голом HTML (Search Console 01.11.2026) ───────────────────────────
     // Зачем: ссылки между страницами были только в скрипте, краулер знал адреса лишь по
     // sitemap и откладывал их («обнаружена, не проиндексирована»). Тело собирается только для
@@ -117,14 +145,109 @@ public static class SeoText
     public const int MaxCompetitionLinks = 100;
     public const int HomeLatestCompetitions = 12;
 
-    public static SeoBody SwimmerBody(SeoSwimmerFacts s, SeoHead head, SeoSwimmerLinks links)
+    public static SeoBody SwimmerBody(SeoSwimmerFacts s, SeoHead head, SeoSwimmerLinks links,
+        IReadOnlyList<SeoSwim>? swims = null)
     {
         var sections = new List<SeoSection>();
         if (links.Club is { } club)
             sections.Add(new SeoSection("Club", [ClubLink(club)]));
         sections.Add(Section("Competitions", NewestFirst(links.Competitions).Select(CompetitionLink), MaxCompetitionLinks));
-        return new SeoBody(SwimmerName(s), head.Description, sections);
+        return new SeoBody(SwimmerName(s), head.Description, sections, Tables(PersonalBests(swims ?? [])));
     }
+
+    // ── Содержимое страницы (Search Console 03.12.2026) ──────────────────────────────────
+    // «Просканирована, но не проиндексирована»: тело из одних ссылок у всех пловцов одинаковое.
+    // Таблицы — то, чем страница отличается от соседних, и то, что на ней ищут.
+
+    private static readonly string[] StyleOrder =
+        ["freestyle", "backstroke", "breaststroke", "butterfly", "individual_medley", "free_relay", "medley_relay"];
+
+    private static string StyleLabel(string style) => style switch
+    {
+        "individual_medley" => "individual medley",
+        "free_relay" => "freestyle relay",
+        "medley_relay" => "medley relay",
+        _ => style.Replace('_', ' ').Trim(),
+    };
+
+    /// <summary>«100» → «100m», «4X200» → «4×200m»; нечисловое («כללי») — как есть.</summary>
+    private static string DistanceLabel(string distance)
+    {
+        var d = distance.Trim().Replace('X', '×').Replace('x', '×');
+        return d.Length > 0 && char.IsDigit(d[^1]) ? d + "m" : d;
+    }
+
+    /// <summary>
+    /// «100m freestyle», «4×200m freestyle relay». Эстафета в базе бывает и со стилем самого
+    /// плавания (freestyle + «4X100») — тогда слово relay дописывается по дистанции.
+    /// </summary>
+    public static string EventName(string style, string distance)
+    {
+        var name = $"{DistanceLabel(distance)} {StyleLabel(style)}".Trim();
+        return name.Contains('×') && !name.EndsWith("relay", StringComparison.Ordinal) ? name + " relay" : name;
+    }
+
+    /// <summary>Порядок дисциплин: стиль как в программе, внутри — по метрам (эстафета — по общей длине).</summary>
+    private static (int Style, int Meters, string Distance) EventOrder(string style, string distance)
+    {
+        var at = Array.IndexOf(StyleOrder, style);
+        var meters = distance.Split('X', 'x', '×')
+            .Select(p => int.TryParse(p.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0)
+            .Aggregate(1, (a, b) => a * b);
+        return (at < 0 ? StyleOrder.Length : at, meters, distance);
+    }
+
+    /// <summary>
+    /// Личные рекорды: лучшее время в каждой дисциплине и бассейне (25 и 50 м — разные рекорды).
+    /// При равном времени — более ранний старт: рекорд установлен тогда. null — заплывов нет.
+    /// </summary>
+    public static SeoTable? PersonalBests(IReadOnlyList<SeoSwim> swims)
+    {
+        var rows = swims
+            .GroupBy(s => (s.Style, s.Distance, s.PoolType))
+            .Select(g => g.OrderBy(s => s.TimeMs).ThenBy(s => s.Date).ThenBy(s => s.Competition.Id).First())
+            .OrderBy(s => EventOrder(s.Style, s.Distance)).ThenBy(s => s.PoolType, StringComparer.Ordinal)
+            .Select(s => (IReadOnlyList<SeoCell>)
+            [
+                new(EventName(s.Style, s.Distance)),
+                new(s.PoolType),
+                new(SwimTime.FormatMs(s.TimeMs)),
+                new(s.Date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)),
+                new(CompetitionName(s.Competition.Name, s.Competition.SubName), $"/competitions/{s.Competition.Id}"),
+            ])
+            .ToList();
+        return rows.Count == 0 ? null
+            : new SeoTable("Personal bests", ["Event", "Pool", "Time", "Date", "Competition"], rows);
+    }
+
+    private static string GenderLabel(string gender) => gender switch
+    {
+        "female" => "Women", "male" => "Men", "mixed" => "Mixed", _ => "",
+    };
+
+    private static int GenderOrder(string gender) => gender switch { "female" => 0, "male" => 1, "mixed" => 2, _ => 3 };
+
+    /// <summary>
+    /// Программа соревнования: дисциплина, пол, число заплывов и лучшее время. Имён нет — таблица
+    /// одинаково годится взрослому и детскому старту. null — результатов нет.
+    /// </summary>
+    public static SeoTable? Programme(IReadOnlyList<SeoEventRow> events)
+    {
+        var rows = events
+            .OrderBy(e => EventOrder(e.Style, e.Distance)).ThenBy(e => GenderOrder(e.Gender))
+            .Select(e => (IReadOnlyList<SeoCell>)
+            [
+                new(EventName(e.Style, e.Distance)),
+                new(GenderLabel(e.Gender)),
+                new(e.Swims.ToString("N0", CultureInfo.InvariantCulture)),
+                new(SwimTime.FormatMs(e.FastestMs)),
+            ])
+            .ToList();
+        return rows.Count == 0 ? null : new SeoTable("Events", ["Event", "Gender", "Swims", "Fastest time"], rows);
+    }
+
+    private static IReadOnlyList<SeoTable>? Tables(params SeoTable?[] tables) =>
+        tables.OfType<SeoTable>().ToList() is { Count: > 0 } list ? list : null;
 
     public static SeoBody ClubBody(SeoClubFacts c, SeoHead head, SeoClubLinks links) =>
         new(ClubName(c.Name, c.NameEn), head.Description,
@@ -133,12 +256,18 @@ public static class SeoText
             Section("Recent competitions", NewestFirst(links.Competitions).Select(CompetitionLink), MaxCompetitionLinks),
         ]);
 
-    public static SeoBody CompetitionBody(SeoCompetitionFacts c, SeoHead head, SeoCompetitionLinks links) =>
-        new(CompetitionName(c.Name, c.SubName), head.Description,
+    public static SeoBody CompetitionBody(SeoCompetitionFacts c, SeoHead head, SeoCompetitionLinks links,
+        SeoProgramme? programme = null)
+    {
+        var swimmersByClub = (programme?.Clubs ?? []).ToDictionary(x => x.ClubId, x => x.Swimmers);
+        SeoLink Club(SeoClubRef club) => swimmersByClub.TryGetValue(club.Id, out var n) && n > 0
+            ? ClubLink(club) with { Note = Count(n, "swimmer") } : ClubLink(club);
+        return new(CompetitionName(c.Name, c.SubName), head.Description,
         [
-            Section("Clubs", ByText(links.Clubs.Select(ClubLink)), int.MaxValue),
+            Section("Clubs", ByText(links.Clubs.Select(Club)), int.MaxValue),
             Section("Swimmers", ByText(links.Swimmers.Select(SwimmerLink)), MaxSwimmerLinks),
-        ]);
+        ], Tables(Programme(programme?.Events ?? [])));
+    }
 
     /// <summary><c>/competitions</c> — все соревнования, новые сверху.</summary>
     public static SeoBody CompetitionsBody(IReadOnlyList<SeoCompetitionRef> competitions) =>
