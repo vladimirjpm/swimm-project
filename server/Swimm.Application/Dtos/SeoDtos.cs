@@ -129,7 +129,10 @@ public sealed record SeoDiscipline(string Style, string Distance, string Gender,
 /// открытая претензия к записи (инвариант И11: показал время — покажи и его качество).
 /// </summary>
 public sealed record SeoRecordRow(int Rank, string RegionCode, string? CountryName, string Time,
-    string? RecordDate, int? BehindWorldMs, string? IssueReason, string? HolderName = null);
+    string? RecordDate, int? BehindWorldMs, string? IssueReason, string? HolderName = null,
+    // Имя как в справочнике, когда оно на иврите: рейтинг витрины (международный экран) приводит
+    // держателей к латинице, а в серверном HTML израильский держатель идёт ивритом (правило имён).
+    string? HolderNameLocal = null);
 
 /// <summary>Рейтинг стран в дисциплине. <see cref="WorldTime"/> null — мирового эталона нет.</summary>
 public sealed record SeoRecordRanking(string? WorldTime, bool WorldUnderReview, IReadOnlyList<SeoRecordRow> Rows,
