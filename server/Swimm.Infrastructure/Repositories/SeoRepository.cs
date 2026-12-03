@@ -162,11 +162,27 @@ public class SeoRepository : ISeoRepository
             regions: null, limit: 250, offset: 0));
         var names = await _cache.GetOrCreateAsync("seo:countries", async () =>
             await _db.Countries.AsNoTracking().ToDictionaryAsync(c => c.CountryCode, c => c.CountryName, ct), CacheTtl);
+        // Рейтинг отдаёт держателей латиницей (HolderLatinName — исключение для международного
+        // экрана). Ивритское имя берём из справочника сами: в серверном HTML оно идёт первым.
+        var local = await _cache.GetOrCreateAsync(
+            $"seo:records:local:{discipline.Style}:{discipline.Distance}:{discipline.Gender}:{discipline.PoolType}",
+            async () => (await _db.Records.AsNoTracking()
+                    .Where(r => r.RegionType == "country" && r.Category == "open"
+                                && r.Style == discipline.Style && r.Distance == discipline.Distance
+                                && r.Gender == discipline.Gender && r.PoolType == discipline.PoolType
+                                && r.HolderName != null)
+                    .Select(r => new { r.RegionCode, r.HolderName })
+                    .ToListAsync(ct))
+                .Where(r => HolderLatinName.HasHebrew(r.HolderName))
+                .GroupBy(r => r.RegionCode)
+                .ToDictionary(g => g.Key, g => g.First().HolderName!),
+            CacheTtl);
         return new SeoRecordRanking(
             ranking.World?.Time,
             ranking.World?.IssueReason != null,
             ranking.Rows.Select(r => new SeoRecordRow(r.Rank, r.RegionCode, names.GetValueOrDefault(r.RegionCode),
-                r.Time, r.RecordDate, r.BehindWorldMs, r.IssueReason, r.HolderName)).ToList(),
+                r.Time, r.RecordDate, r.BehindWorldMs, r.IssueReason, r.HolderName,
+                local.GetValueOrDefault(r.RegionCode))).ToList(),
             ranking.World?.HolderName);
     }
 

@@ -293,6 +293,24 @@ public static class SeoText
     /// « (Имя)» для описания страницы. Состав эстафеты и прочие длинные строки в описание не идут —
     /// оно режется на 160 знаках, и хвост съел бы место Израиля; в таблице имя есть целиком.
     /// </summary>
+    /// <summary>
+    /// Держатель для таблицы: ивритское имя первым (правило имён), латинское — в скобках, по нему
+    /// тоже ищут, и так же имя написано на самой странице. У состава эстафеты латиница не
+    /// дублируется: восемь имён в ячейке не читаются. Иврита нет — имя как в рейтинге.
+    /// </summary>
+    public static string HolderLabel(SeoRecordRow r)
+    {
+        var latin = (r.HolderName ?? "").Trim();
+        var local = (r.HolderNameLocal ?? "").Trim();
+        if (local.Length == 0) return latin;
+        return latin.Length == 0 || latin == local || local.Contains(',') || HolderLatinName.HasHebrew(latin)
+            ? local : $"{local} ({latin})";
+    }
+
+    /// <summary>Держатель для описания: одно имя, ивритское если есть.</summary>
+    private static string? HolderShort(SeoRecordRow r) =>
+        string.IsNullOrWhiteSpace(r.HolderNameLocal) ? r.HolderName : r.HolderNameLocal;
+
     private static string HolderNote(string? holder) =>
         holder?.Trim() is { Length: > 0 and <= 30 } name ? $" ({name})" : "";
 
@@ -307,7 +325,7 @@ public static class SeoText
             if (!string.IsNullOrWhiteSpace(ranking.WorldTime))
                 text += $" World record {ranking.WorldTime.Trim()}{(worldHolder ? HolderNote(ranking.WorldHolder) : "")}.";
             if (home is not null)
-                text += $" Israel: {home.Time.Trim()}{(homeHolder ? HolderNote(home.HolderName) : "")}, rank {home.Rank}.";
+                text += $" Israel: {home.Time.Trim()}{(homeHolder ? HolderNote(HolderShort(home)) : "")}, rank {home.Rank}.";
             return text;
         }
         // Не влезло в сниппет — жертвуем именами (сначала мировым), а не местом Израиля в хвосте.
@@ -332,7 +350,7 @@ public static class SeoText
             [
                 new(r.Rank.ToString(CultureInfo.InvariantCulture)),
                 new(CountryLabel(r)),
-                new((r.HolderName ?? "").Trim()),
+                new(HolderLabel(r)),
                 // Помеченная запись видна как есть, с пометкой — время из справочника мы не прячем.
                 new(r.IssueReason != null ? $"{r.Time.Trim()} (under review)" : r.Time.Trim()),
                 new((r.RecordDate ?? "").Trim()),

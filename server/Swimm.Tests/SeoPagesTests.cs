@@ -241,7 +241,7 @@ public class SeoPagesTests
     [
         new(1, "USA", "United States", "1:42.96", "2008-08-12", 960, null, "Michael Phelps"),
         new(2, "GER", null, "1:42.00", "2009-07-28", 0, "implausible", "Paul Biedermann"),
-        new(25, "ISR", "Israel", "1:46.50", null, 4500, null, "דניס לוקטב"),
+        new(25, "ISR", "Israel", "1:46.50", null, 4500, null, "Denis Loktev", "דניס לוקטב"),
         new(26, "XXX", " ", "1:41.50", "", -500, null),
     ], WorldHolder: "Paul Biedermann");
 
@@ -303,7 +303,7 @@ public class SeoPagesTests
         [
             "1|United States (USA)|Michael Phelps|1:42.96|2008-08-12|+0.96",
             "2|GER|Paul Biedermann|1:42.00 (under review)|2009-07-28|0.00",
-            "25|Israel (ISR)|דניס לוקטב|1:46.50||+4.50",
+            "25|Israel (ISR)|דניס לוקטב (Denis Loktev)|1:46.50||+4.50",
             "26|XXX||1:41.50||−0.50",
         ], table.Rows.Select(r => string.Join('|', r.Select(c => c.Text))));
         Assert.Equal(
@@ -311,6 +311,18 @@ public class SeoPagesTests
             body.Sections[0].Links.Select(l => l.Path));
         Assert.Equal("More events: men, 50m pool", body.Sections[1].Title);
         Assert.Equal(["50m freestyle", "100m butterfly"], body.Sections[1].Links.Select(l => l.Text));
+    }
+
+    [Theory]
+    [InlineData("Denis Loktev", "דניס לוקטב", "דניס לוקטב (Denis Loktev)")]
+    [InlineData("אניה גוסטומלסקי", "אניה גוסטומלסקי", "אניה גוסטומלסקי")]          // латинского имени не нашлось
+    [InlineData("A One, B Two", "דריה גולובטי, יובל סגל", "דריה גולובטי, יובל סגל")]   // состав эстафеты — без дубля
+    [InlineData("Michael Phelps", null, "Michael Phelps")]
+    [InlineData(null, "דניס לוקטב", "דניס לוקטב")]
+    [InlineData(null, null, "")]
+    public void HolderLabel_HebrewFirst_LatinInBrackets(string? latin, string? local, string expected)
+    {
+        Assert.Equal(expected, SeoText.HolderLabel(new SeoRecordRow(1, "ISR", "Israel", "1:00.00", null, null, null, latin, local)));
     }
 
     [Fact]
