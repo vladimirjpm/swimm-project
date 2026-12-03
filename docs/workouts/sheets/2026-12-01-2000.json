@@ -10,7 +10,9 @@
         5,
         6,
         7
-      ]
+      ],
+      "kind": "race",
+      "heats": 3
     },
     {
       "key": "regular",
@@ -93,7 +95,8 @@
           "intensity": null,
           "per_level": null
         }
-      ]
+      ],
+      "timed": true
     },
     {
       "title": "אימון רגיל",
