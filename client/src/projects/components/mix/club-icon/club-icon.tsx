@@ -36,6 +36,13 @@ interface UI_ClubIconProps {
   className?: string;
   iconWidth: string;
   styleType?: 'icon-notext' | 'icon-text-bottom' | 'icon-text-right';
+  /**
+   * Классы подписи с названием (варианты icon-text-*). Задан — ЗАМЕНЯЕТ умолчание целиком:
+   * умолчание прибивает кегль `text-2xl` и `w-fit`, с которым обрезка не срабатывает, и в
+   * узкой ячейке длинное название вылезает наружу (полоса фильтров, 03.12.2026). `className`
+   * до подписи не доходит — он оформляет только обёртку.
+   */
+  labelClassName?: string;
 }
 
 const UI_ClubIcon: React.FC<UI_ClubIconProps> = ({
@@ -44,7 +51,9 @@ const UI_ClubIcon: React.FC<UI_ClubIconProps> = ({
   className = '',
   iconWidth,
   styleType = 'icon-notext',
+  labelClassName,
 }) => {
+  const labelClass = labelClassName ?? 'w-fit text-2xl truncate overflow-hidden';
   const dispatch = useAppDispatch();
 
   const base = import.meta.env.BASE_URL;
@@ -147,7 +156,7 @@ const UI_ClubIcon: React.FC<UI_ClubIconProps> = ({
     return (
       <div className={`dv-club-icon flex flex-col items-center space-y-1 text-[var(--theme-mode-text)] text-base  ${className}`}>
         {imgNode}
-        <span className="w-fit text-2xl truncate overflow-hidden">{clubName}</span>
+        <span className={labelClass} dir="auto">{clubName}</span>
       </div>
     );
   }
@@ -156,7 +165,7 @@ const UI_ClubIcon: React.FC<UI_ClubIconProps> = ({
     return (
       <div className={`dv-club-icon flex flex-row items-center gap-2 text-[var(--theme-mode-text)] text-base w-${iconWidth} h-${iconWidth} ${className}`}>
         {imgNode}
-        <span className="w-fit text-2xl truncate overflow-hidden">{clubName}</span>
+        <span className={labelClass} dir="auto">{clubName}</span>
       </div>
     );
   }
