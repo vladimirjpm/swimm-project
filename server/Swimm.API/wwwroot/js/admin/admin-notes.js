@@ -137,7 +137,7 @@
         const body = p.querySelector('[data-note-body]');
         // HTML собран сервером из MD с выключенным сырым HTML (DocsRenderer) — вставляем как есть.
         if (view) body.innerHTML = view.html;
-        else body.innerHTML = `<p class="${error ? 'text-admin-warning' : 'text-admin-text-muted'}">${escHtml(error || 'Загрузка…')}</p>`;
+        else body.innerHTML = `<p class="${error ? 'text-admin-warning' : 'text-admin-text-muted'}">${error ? escHtml(error) : '<span class="admin-wait">Загрузка…</span>'}</p>`;
         p.querySelector('[data-note-docs]').href = `/Admin/Docs/notes?file=${encodeURIComponent(info.path)}`;
         p.querySelector('[data-note-path]').textContent = info.path;
     }

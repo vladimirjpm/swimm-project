@@ -173,12 +173,16 @@
     // Подписи кнопок — на месте, без перерисовки таблицы (опрос раз в 1,5 с).
     function updateLogligButtons() {
         const rows = allRows();
+        // Колесико — у кнопки пары, которую прогон проверяет сейчас, и у «все пары» (adminBusy
+        // ставит aria-busy; подпись с ходом прогона пишем после него).
         document.querySelectorAll('.pair-loglig-check').forEach(btn => {
-            btn.textContent = pairButtonText(rows[+btn.dataset.i]);
+            const text = pairButtonText(rows[+btn.dataset.i]);
+            adminBusy(btn, logligRunActive() && text !== 'Проверить в loglig');
+            btn.textContent = text;
             btn.disabled = logligRunActive();
         });
         const all = document.getElementById('btn-loglig-all');
-        all.disabled = logligRunActive();
+        adminBusy(all, logligRunActive());
         all.textContent = logligRunActive()
             ? `loglig: ${runProgress(logligRun)}${logligRun.allPairs ? ` · пар ${logligRun.pairsDone} / ${logligRun.pairsTotal || '…'}` : ''}`
             : 'Проверить в loglig все пары';
@@ -390,7 +394,7 @@
 
     // keepStatus — не прятать строку статуса (после apply отчёт должен остаться на экране).
     async function load(keepStatus) {
-        document.getElementById('info').textContent = 'Ищу кандидатов…';
+        adminWait(document.getElementById('info'), 'Ищу кандидатов…');
         try {
             data = await apiJson(`${API}/dedup-candidates`);
             dryRunOkPairs = null;
@@ -398,7 +402,7 @@
             if (!keepStatus) document.getElementById('status-line').classList.add('hidden');
             render();
             await loadIgnored();
-        } catch (e) { toast('Ошибка: ' + e.message, 5000); }
+        } catch (e) { document.getElementById('info').textContent = ''; toast('Ошибка: ' + e.message, 5000); }
     }
 
     function selectedPairs() {
@@ -538,7 +542,7 @@
         const delAllBtn = document.getElementById('btn-del-empty');
 
         async function loadQuality(filter) {
-            body.textContent = 'Загружаю…';
+            adminWait(body, 'Загружаю…');
             try {
                 const r = await fetch(`${QAPI}?filter=${encodeURIComponent(filter)}`, { credentials: 'same-origin' });
                 const data = await r.json();

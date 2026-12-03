@@ -84,7 +84,7 @@
     }
 
     async function load() {
-        document.getElementById('info').textContent = 'Ищу кандидатов…';
+        adminWait(document.getElementById('info'), 'Ищу кандидатов…');
         try {
             data = await apiJson(`${API}/dedup-candidates`);
             dryRunOkPairs = null;
@@ -99,7 +99,7 @@
                 el.style.outlineOffset = '4px';
                 setTimeout(() => { el.style.outline = ''; el.style.outlineOffset = ''; }, 1500);
             }
-        } catch (e) { toast('Ошибка: ' + e.message, 5000); }
+        } catch (e) { document.getElementById('info').textContent = ''; toast('Ошибка: ' + e.message, 5000); }
     }
 
     async function loadIgnored() {
@@ -213,7 +213,7 @@
 
         async function loadQuality(filter) {
             qLoaded = filter;
-            body.textContent = 'Загружаю…';
+            adminWait(body, 'Загружаю…');
             try {
                 const r = await fetch(`${QAPI}?filter=${encodeURIComponent(filter)}`, { credentials: 'same-origin' });
                 const data = await r.json();

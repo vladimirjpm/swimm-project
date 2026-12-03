@@ -15,7 +15,7 @@
         if (loaded) return;
         loaded = true;
         const body = document.getElementById('anomalies-body');
-        body.textContent = 'Загружаю…';
+        adminWait(body, 'Загружаю…');
         try {
             const r = await fetch(API, { credentials: 'same-origin' });
             const data = await r.json();

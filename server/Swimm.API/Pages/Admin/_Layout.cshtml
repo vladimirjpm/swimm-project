@@ -90,6 +90,16 @@ function adminBusy(btn, on, text) {
     }
 }
 
+// «Идёт в фоне» — колесико перед подписью процесса (CSS .admin-wait), одно на всю админку.
+// Показывать только пока процесс реально идёт (по статусу из API/опроса), итог его убирает:
+//   adminWait(el, 'Гоняю проверки…')  — подпись с колесиком (следующий textContent её сменит);
+//   adminWaitHtml('импорт…')          — то же строкой, для разметки из шаблонов (текст экранируется);
+//   adminWaitOn(el, on)               — колесико у элемента, чью подпись меняют отдельно.
+// Кнопка на время своего запроса — adminBusy (ниже), не это.
+function adminWaitHtml(text) { return `<span class="admin-wait">${esc(String(text ?? ''))}</span>`; }
+function adminWait(el, text) { if (el) el.innerHTML = adminWaitHtml(text); return el; }
+function adminWaitOn(el, on) { el?.classList.toggle('admin-wait', !!on); return el; }
+
 function esc(s) {
     if (!s) return '';
     return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
