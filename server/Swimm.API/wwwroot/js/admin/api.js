@@ -195,7 +195,7 @@ async function runApi(btn, method, urlTemplate, paramMap, defaultMode) {
         if (gender) params.set('gender', gender);
         if (pool) params.set('poolType', pool);
 
-        statusEl.textContent = 'Загрузка...';
+        adminWait(statusEl, 'Загрузка…');
         statusEl.classList.remove('hidden');
         body.innerHTML = '';
 
@@ -290,7 +290,7 @@ async function runApi(btn, method, urlTemplate, paramMap, defaultMode) {
     }
 
     async function loadCompetitions() {
-        statusEl.textContent = 'Загрузка...';
+        adminWait(statusEl, 'Загрузка…');
         try {
             await ensureCategories();
             const data = await api('/api/admin/competitions');

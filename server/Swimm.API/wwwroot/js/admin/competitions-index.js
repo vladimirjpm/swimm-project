@@ -17,7 +17,7 @@
         // Файл не выбран — тянем регламент сами: он лежит на loglig (ссылка «תקנון» на
         // странице соревнования). Загрузка файла остаётся запасным путём: ссылку ставят
         // не всем, а у соревнований вне «входящих» (PDF-импорт) loglig-id вообще нет.
-        out.textContent = file ? 'Читаю регламент…' : 'Ищу регламент на loglig…';
+        adminWait(out, file ? 'Читаю регламент…' : 'Ищу регламент на loglig…');
         try {
             let data;
             if (file) {
@@ -200,7 +200,8 @@
             };
 
             const ICON = {
-                run: '<span class="text-admin-accent">●</span>',
+                // Строка «в работе» — общее колесико админки: крутится, пока ход не закрыл её итогом.
+                run: '<span class="admin-spinner size-3 align-[-0.125em] text-admin-accent"></span>',
                 ok: '<span class="text-admin-success">✓</span>',
                 fail: '<span class="text-admin-danger">✕</span>',
                 wait: '<span class="text-admin-text-muted">○</span>',
@@ -276,7 +277,7 @@
             function linesHtml(lines) {
                 return lines.map(l => `
                     <li class="flex gap-2 ${l.state === 'fail' ? 'text-admin-danger' : l.state === 'wait' ? 'text-admin-text-muted' : l.good ? 'text-admin-success font-semibold' : 'text-admin-text'}"${l.splits ? ' data-splits-line' : ''}>
-                        <span class="w-3.5 shrink-0">${ICON[l.state] ?? ''}</span>
+                        <span class="w-3.5 shrink-0">${l.splits ? ICON.run : ICON[l.state] ?? ''}</span>
                         <span class="min-w-0">${l.text}</span>
                     </li>`).join('');
             }
@@ -331,9 +332,11 @@
 
                 const mark = MARK[flow.phase];
                 const row = rowOf(flow.discId);
+                // Разбор и импорт идут сами — у пометки колесико (превью ждёт человека — без него).
+                const busy = ['parsing', 'importing'].includes(flow.phase);
                 if (row && mark) {
                     row.querySelector('.row-marks')?.insertAdjacentHTML('afterbegin',
-                        `<span class="flow-mark inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-bold ${mark[1]}" title="Затягивание этой строки: ${esc(PHASE_TEXT[flow.phase])}">${mark[0]}</span>`);
+                        `<span class="flow-mark inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-bold ${mark[1]}${busy ? ' admin-wait' : ''}" title="Затягивание этой строки: ${esc(PHASE_TEXT[flow.phase])}">${mark[0]}</span>`);
                 }
 
                 const panel = panelOf(flow.discId);
@@ -342,7 +345,7 @@
                     box?.classList.add('hidden');
                     if (elsewhere) {
                         const href = flow.org ? `/Admin/Competitions?q=${encodeURIComponent(flow.org)}&sel=s${flow.discId}` : null;
-                        elsewhere.innerHTML = `Затягивание «<bdi>${esc(flow.name)}</bdi>»: ${esc(PHASE_TEXT[flow.phase] ?? '')}. `
+                        elsewhere.innerHTML = `Затягивание «<bdi>${esc(flow.name)}</bdi>»: ${busy ? adminWaitHtml(PHASE_TEXT[flow.phase]) : esc(PHASE_TEXT[flow.phase] ?? '')}. `
                             + 'Строки нет в этом списке'
                             + (href ? ` — <a class="text-admin-accent hover:underline" href="${href}">открыть её</a>` : '') + '.';
                         elsewhere.classList.remove('hidden');
@@ -591,39 +594,70 @@
             // Автодоклейка промежуточных за импортом: опрос того же job'а, пока splits не done; итог —
             // подписью шага 9 (у события — у всех дней: доклейка идёт по всему событию) и строкой
             // «Итога затягивания». После следующего F5 тот же итог рисует сервер — из аудита.
-            async function watchSplits(d) {
-                if (!d.jobId || !d.splits) return;
-                const deadline = Date.now() + 25 * 60 * 1000;
-                while (Date.now() < deadline) {
-                    await new Promise(r => setTimeout(r, 4000));
-                    let s;
-                    try {
-                        s = await fetch(`/api/admin/import/status/${d.jobId}`, { credentials: 'same-origin' })
-                            .then(r => r.ok ? r.json() : null);
-                    } catch { continue; }
-                    const sp = s?.splits;
-                    if (!sp) return; // процесс перезапущен или доклейка снята — итог покажет сервер
-                    if (sp.state !== 'done') continue;
+            // Опрос доклейки по job'у импорта: итог splits (state 'done') или null — job'а больше нет
+            // (процесс перезапущен, доклейка снята) или ждали дольше 25 минут. Один опрос на job:
+            // его ждут и «Итог затягивания», и подпись шага 9, нарисованная сервером.
+            const splitPolls = new Map();
+            function pollSplits(jobId) {
+                if (!splitPolls.has(jobId)) splitPolls.set(jobId, (async () => {
+                    const deadline = Date.now() + 25 * 60 * 1000;
+                    while (Date.now() < deadline) {
+                        await new Promise(r => setTimeout(r, 4000));
+                        let s;
+                        try {
+                            s = await fetch(`/api/admin/import/status/${jobId}`, { credentials: 'same-origin' })
+                                .then(r => r.ok ? r.json() : null);
+                        } catch { continue; }
+                        const sp = s?.splits;
+                        if (!sp) return null;
+                        if (sp.state === 'done') return sp;
+                    }
+                    return null;
+                })());
+                return splitPolls.get(jobId);
+            }
 
+            // Итог доклейки — в подписи шага 9. Колесико (.admin-wait) снимается и без итога:
+            // доклейку больше не видно — «идёт» было бы неправдой; итог тогда нарисует сервер после F5.
+            function paintSplitCaptions(captions, sp) {
+                captions.forEach(c => {
+                    adminWaitOn(c, false);
+                    if (!sp) return;
                     const failed = sp.kind === 'failed' || sp.kind === 'partial';
                     // «Доклеено» — зелёным с ✓ и жирнее (Влад, 24.11.2026); то же рисует сервер после F5.
                     const attached = sp.kind === 'attached';
-                    const text = `${attached ? '✓ Промежуточные' : 'промежуточные'}: ${sp.text ?? ''} · само после импорта`;
-                    const panel = panelOf(d.discId);
-                    panel?.querySelectorAll('.ck-step[data-step="9"] .ck-caption').forEach(c => {
-                        c.textContent = text;
-                        c.title = sp.message ?? '';
-                        c.classList.toggle('text-admin-danger', failed);
-                        c.classList.toggle('text-admin-success', attached);
-                        c.classList.toggle('font-semibold', attached);
-                        c.classList.toggle('text-admin-text-muted', !failed && !attached);
-                    });
-                    if (failed) panel?.querySelectorAll('.ck-step[data-step="9"]').forEach(li => { li.dataset.status = 'attention'; });
-                    document.querySelectorAll('[data-splits-line]').forEach(li => {
-                        li.outerHTML = linesHtml([{ step: 9, text: esc('Промежуточные: ' + (sp.text ?? '')), state: failed ? 'fail' : 'ok', good: attached }]);
-                    });
-                    return;
-                }
+                    c.textContent = c.dataset.default = `${attached ? '✓ Промежуточные' : 'промежуточные'}: ${sp.text ?? ''} · само после импорта`;
+                    c.title = sp.message ?? '';
+                    c.classList.toggle('text-admin-danger', failed);
+                    c.classList.toggle('text-admin-success', attached);
+                    c.classList.toggle('font-semibold', attached);
+                    c.classList.toggle('text-admin-text-muted', !failed && !attached);
+                    if (failed) c.closest('.ck-step')?.setAttribute('data-status', 'attention');
+                });
+            }
+
+            // Подпись шага 9 «промежуточные доклеиваются…» сервер рисует с колесиком и job'ом доклейки
+            // (data-splits-job): страница открыта, пока доклейка идёт, — ждём её итог тут же, без F5.
+            function watchServerSplits() {
+                const byJob = new Map();
+                document.querySelectorAll('.ck-caption[data-splits-job]:not([data-splits-job=""])').forEach(c => {
+                    const list = byJob.get(c.dataset.splitsJob) ?? [];
+                    list.push(c);
+                    byJob.set(c.dataset.splitsJob, list);
+                });
+                byJob.forEach((captions, jobId) => pollSplits(jobId).then(sp => paintSplitCaptions(captions, sp)));
+            }
+
+            async function watchSplits(d) {
+                if (!d.jobId || !d.splits) return;
+                const sp = await pollSplits(d.jobId);
+                const panel = panelOf(d.discId);
+                paintSplitCaptions([...(panel?.querySelectorAll('.ck-step[data-step="9"] .ck-caption') ?? [])], sp);
+                document.querySelectorAll('[data-splits-line]').forEach(li => {
+                    li.outerHTML = linesHtml([sp
+                        ? { step: 9, text: esc('Промежуточные: ' + (sp.text ?? '')), state: sp.kind === 'failed' || sp.kind === 'partial' ? 'fail' : 'ok', good: sp.kind === 'attached' }
+                        : { step: 9, text: 'Промежуточные: ход доклейки больше не виден — итог у шага 9 после перезагрузки страницы', state: 'wait' }]);
+                });
             }
 
             function showDone(d) {
@@ -721,7 +755,7 @@
             }
 
             return { start, isActive, previewReady, parseFailed, cancel, setCaption, saveForm, current,
-                beginImport, importNotStarted, importQueued, restore, render, step, finish, commit };
+                beginImport, importNotStarted, importQueued, restore, watchServerSplits, render, step, finish, commit };
         })();
 
         // ── Пачки «за день» / «за месяц» (вариант E, этап 5; docs/plans/bulk-pull-plan.md) ──
@@ -984,12 +1018,13 @@
                     const row = document.querySelector(`.comp-row[data-disc-id="${id}"]`);
                     if (!row) return;
                     const r = pulled.get(id);
-                    let text, cls = 'bg-admin-accent/15 text-admin-accent';
+                    let text, cls = 'bg-admin-accent/15 text-admin-accent', busy = false;
                     if (!r) {
                         if (last.finished) return;
-                        text = i === (last.done ?? 0) ? 'пачка: тяну…' : 'в пачке';
+                        busy = i === (last.done ?? 0);
+                        text = busy ? 'пачка: тяну…' : 'в пачке';
                     } else if (r.queued) {
-                        if (r.importState === 'queued' || r.importState === 'running') text = 'импорт…';
+                        if (r.importState === 'queued' || r.importState === 'running') { text = 'импорт…'; busy = true; }
                         else if (r.importState === 'failed') { text = 'импорт упал'; cls = 'bg-admin-danger/15 text-admin-danger'; }
                         else { text = '✓ импорт'; cls = 'bg-admin-success/15 text-admin-success'; }
                     } else if (expired(r)) {
@@ -999,7 +1034,7 @@
                         text = `${v.icon} в пачке`;
                     }
                     row.querySelector('.row-marks')?.insertAdjacentHTML('afterbegin',
-                        `<span class="bulk-mark inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-bold ${cls}" title="Строка в пакетном затягивании">${esc(text)}</span>`);
+                        `<span class="bulk-mark inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-bold ${cls}${busy ? ' admin-wait' : ''}" title="Строка в пакетном затягивании">${esc(text)}</span>`);
                 });
             }
 
@@ -1018,7 +1053,7 @@
             function paintStrip() {
                 if (restoring && !last && !isShown()) {
                     strip.classList.remove('hidden'); strip.classList.add('flex');
-                    stripText.textContent = 'Пачка: проверяю состояние на сервере…';
+                    adminWait(stripText, 'Пачка: проверяю состояние на сервере…');
                     return;
                 }
                 const visible = !!last && !isShown();
@@ -1030,6 +1065,7 @@
                 stripText.textContent = running(last) ? `Идёт пачка: ${last.done} из ${last.total}`
                     : last.importsPending ? `Пачка: импорт ${done.length} из ${sent.length}`
                     : `Пачка готова: ${last.total}` + (done.length ? ` · импортировано ${done.length}` : '');
+                adminWaitOn(stripText, running(last) || !!last.importsPending);
             }
             strip.addEventListener('click', showBulk);
             // Выбор строки списка спрятал пачку — показать строку возврата.
@@ -1169,7 +1205,7 @@
                 rowsBox.innerHTML = '';
                 skippedBox.classList.add('hidden');
                 scopeBox.textContent = `${meta.label} · на кнопке ${meta.n}`;
-                progress.textContent = 'Ставлю пачку…';
+                adminWait(progress, 'Ставлю пачку…');
                 last = null;
                 showBulk();
                 try {
@@ -1379,7 +1415,7 @@
             async function runSync(btn, year) {
                 btn.closest('details')?.removeAttribute('open');
                 btn.disabled = true;
-                info.textContent = year ? `Проверяю сезон ${year} на сайте…` : 'Проверяю сайт…';
+                adminWait(info, year ? `Проверяю сезон ${year} на сайте…` : 'Проверяю сайт…');
                 try {
                     const r = await apiJson(`${API}/sync${year ? `?year=${encodeURIComponent(year)}` : ''}`, { method: 'POST' });
                     // Перенос/пропажа будущих стартов (В4) — только если что-то нашлось.
@@ -1444,7 +1480,8 @@
                 const id = box.dataset.discId;
                 const q = (sel) => box.querySelector(sel);
                 const li = box.closest('li');
-                btn.disabled = true; btn.textContent = 'Проверяю программу loglig…';
+                adminBusy(btn, true, 'Проверяю программу loglig…');
+                let label = 'Проверить, чего не хватает';
                 try {
                     const v = await apiJson(`${PROGRAMME_API}/${id}/check`, { method: 'POST' });
                     box.dataset.plan = (v.lines ?? []).join('\n');
@@ -1487,19 +1524,19 @@
                     li?.querySelector('.ck-accept-note')?.classList.toggle('hidden', v.kind !== 'Collapsed');
                     li?.querySelector('.ck-accept-row')?.classList.toggle('hidden', !!v.acceptPrimary);
                     q('.ck-days-out').classList.remove('hidden');
-                    btn.textContent = 'Проверить ещё раз';
+                    label = 'Проверить ещё раз';
                 } catch (e) {
-                    btn.textContent = 'Проверить, чего не хватает';
                     toast('Ошибка проверки: ' + e.message, 5000);
                 }
-                btn.disabled = false;
+                adminBusy(btn, false);
+                btn.textContent = label;
             };
 
             window.daysSplit = async function (btn) {
                 const box = btn.closest('.ck-days-check');
                 const plan = box.dataset.plan ?? '';
                 if (!confirm(`Разделить по дням?\n\n${plan}\n\nСтроки переедут в свои дни (Id те же), заведётся событие, дни пересчитаются. Одна транзакция: всё или ничего.`)) return;
-                btn.disabled = true; btn.textContent = 'Делю…';
+                adminBusy(btn, true, 'Делю…');
                 try {
                     // Отпечаток плана, который видел админ: сервер сверит с новым dry-run (изменился — 409).
                     const r = await apiJson(`${PROGRAMME_API}/${box.dataset.discId}/split`, {
@@ -1513,15 +1550,15 @@
                     if (r.eventId) u.searchParams.set('sel', 'e' + r.eventId);
                     setTimeout(() => { location.href = u.toString(); }, r.recalcError ? 6000 : 1500); // дать прочитать итог
                 } catch (e) {
-                    btn.disabled = false; btn.textContent = 'Разделить по дням';
+                    adminBusy(btn, false); btn.textContent = 'Разделить по дням';
                     toast(e.message, 6000);
                 }
             };
 
             window.discSyncLangs = async function (id, btn) {
                 const name = discName(id);
-                if (btn) { btn.disabled = true; btn.textContent = 'Синхронизирую…'; }
-                info.textContent = `Синхр. языки «${name}»: скачиваю HE+EN пару, склеиваю, обновляю имена… (может занять минуту)`;
+                adminBusy(btn, true, 'Синхронизирую…');
+                adminWait(info, `Синхр. языки «${name}»: скачиваю HE+EN пару, склеиваю, обновляю имена… (может занять минуту)`);
                 try {
                     const s = await apiJson(`${API}/${id}/sync-languages`, { method: 'POST' });
                     info.textContent = s.monolingual
@@ -1923,7 +1960,7 @@
                 if (!previewId || !rp || !(rp.rows || []).length) return;
 
                 document.querySelectorAll('#preview-records .record-check')
-                    .forEach(el => { el.textContent = 'Проверяю по loglig…'; el.className = 'record-check mt-0.5 text-[11.5px] text-admin-text-muted'; });
+                    .forEach(el => { adminWait(el, 'Проверяю по loglig…'); el.className = 'record-check mt-0.5 text-[11.5px] text-admin-text-muted'; });
 
                 let rows;
                 try {
@@ -1935,6 +1972,9 @@
                 }
 
                 (rows || []).forEach(renderRecordCheckRow);
+                // Строка без ответа — колесико не оставляем: проверка кончилась.
+                document.querySelectorAll('#preview-records .record-check > .admin-wait')
+                    .forEach(w => { w.parentElement.textContent = 'loglig не ответил по этой строке'; });
             }
 
             function renderRecordCheckRow(r) {
@@ -2188,8 +2228,8 @@
             // Штамповка loglig-id по протоколу уже импортированного соревнования. Идёт по
             // страницам заплывов, поэтому долгая — кнопку гасим и пишем в общий info.
             window.discStampLoglig = async (orgCompId, btn) => {
-                btn.disabled = true;
-                info.textContent = `Loglig-id (compID ${orgCompId}): читаю протокол на loglig… (может занять минуту)`;
+                adminBusy(btn, true);
+                adminWait(info, `Loglig-id (compID ${orgCompId}): читаю протокол на loglig… (может занять минуту)`);
                 try {
                     const r = await apiJson(`${API}/stamp-loglig`, {
                         method: 'POST',
@@ -2200,7 +2240,7 @@
                 } catch (e) {
                     info.textContent = `Loglig-id (compID ${orgCompId}): ОШИБКА — ${e.message}`;
                 } finally {
-                    btn.disabled = false;
+                    adminBusy(btn, false);
                 }
             };
 
@@ -2344,7 +2384,7 @@
             window.discMeetInfo = async (id) => {
                 miId = id;
                 miHint.textContent = '';
-                miBody.textContent = 'Загружаю…';
+                adminWait(miBody, 'Загружаю…');
                 document.getElementById('meetinfo-title').textContent = discName(id);
                 if (!miDlg.open) miDlg.showModal();
                 try {
@@ -2361,7 +2401,7 @@
                 const days = [...miBody.querySelectorAll('input[data-date]')]
                     .map(i => ({ date: i.dataset.date, warmUpLocal: i.value || null }));
                 btn.disabled = true;
-                miHint.textContent = 'Сохраняю…';
+                adminWait(miHint, 'Сохраняю…');
                 try {
                     const info = await apiJson(`${API}/${miId}/meet-info`, {
                         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -2618,7 +2658,7 @@
             async function runSearch() {
                 const q = searchInput.value.trim();
                 if (q.length < 2) { searchHint.textContent = 'Минимум 2 символа'; return; }
-                searchHint.textContent = 'Ищу…';
+                adminWait(searchHint, 'Ищу…');
                 try {
                     const rows = await api(`${API}/search?${qs()}&q=${encodeURIComponent(q)}`);
                     searchHint.textContent = `найдено ${rows.length}`;
@@ -2662,16 +2702,14 @@
             });
 
             scanBtn.addEventListener('click', async () => {
-                scanBtn.disabled = true;
-                const prev = scanBtn.textContent;
-                scanBtn.textContent = 'Проверяю…';
+                adminBusy(scanBtn, true, 'Проверяю…');
                 try {
                     const r = await api(`${API}/scan?${qs()}`, { method: 'POST' });
                     statsEl.textContent = `просмотрено ${r.scanned}, помечено ${r.flagged}, `
                         + `снято ${r.cleared}, ручных решений сохранено ${r.manualKept}`;
                     render(r.rows);
                 } catch (err) { toast('Ошибка проверки: ' + err.message, 6000); }
-                finally { scanBtn.disabled = false; scanBtn.textContent = prev; }
+                finally { adminBusy(scanBtn, false); }
             });
 
             document.querySelectorAll('.quality-btn').forEach(btn => {
@@ -2684,7 +2722,7 @@
                     searchInput.value = '';
                     searchHint.textContent = '';
                     foundEl.innerHTML = '';
-                    body.innerHTML = '<div class="text-sm text-admin-text-muted py-6 text-center">Загружаю…</div>';
+                    body.innerHTML = `<div class="text-sm text-admin-text-muted py-6 text-center">${adminWaitHtml('Загружаю…')}</div>`;
                     dlg.showModal();
                     try { render(await api(`${API}?${qs()}`)); }
                     catch (err) { body.innerHTML = `<div class="text-sm text-admin-danger py-6 text-center">${esc(err.message)}</div>`; }
@@ -2709,9 +2747,10 @@
             const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
                 ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-            const setStatus = (text, cls) => {
+            // busy — запрос ещё идёт: колесико перед подписью (следующий setStatus его снимет).
+            const setStatus = (text, cls, busy) => {
                 statusEl.textContent = text;
-                statusEl.className = 'mt-3 text-[13px] ' + (cls || 'text-admin-text-muted');
+                statusEl.className = 'mt-3 text-[13px] ' + (cls || 'text-admin-text-muted') + (busy ? ' admin-wait' : '');
             };
 
             async function api(url, opts = {}) {
@@ -2780,7 +2819,7 @@
             }
 
             async function load(id) {
-                setStatus('Загружаю…');
+                setStatus('Загружаю…', null, true);
                 try {
                     render(await api(`${API}/${id}`));
                     setStatus('');
@@ -2815,7 +2854,7 @@
                 const url = `${API}/${link ? 'link' : 'unlink'}`;
 
                 (link ?? unlink).disabled = true;
-                setStatus(link ? `Привязываю ${orgCompId}…` : `Отвязываю ${orgCompId}…`);
+                setStatus(link ? `Привязываю ${orgCompId}…` : `Отвязываю ${orgCompId}…`, null, true);
                 try {
                     const view = await api(url, {
                         method: 'POST',
@@ -2835,3 +2874,4 @@
 
         // Ход одиночного затягивания после F5 — когда все обработчики выше уже объявлены.
         pullFlow.restore();
+        pullFlow.watchServerSplits();

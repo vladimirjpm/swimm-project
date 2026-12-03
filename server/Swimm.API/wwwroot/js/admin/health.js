@@ -230,21 +230,19 @@
             confirmText: 'Проставить',
         });
         if (!ok) return;
-        btn.disabled = true;
+        adminBusy(btn, true); // запись + пересчёт + прогон всех проверок — секунды
         try {
             const res = await api(`${API}/${btn.dataset.id}/confirm-gender-from-loglig`, { method: 'POST' });
             const data = await api(`${API}/run`, { method: 'POST' });
             render(data);
             toast(`Пол проставлен, строк дописано: ${res.rows}; соревнований пересчитано: ${res.recalculated}`, 8000);
-        } catch (e) { btn.disabled = false; toast('Ошибка: ' + e.message, 6000); }
+        } catch (e) { adminBusy(btn, false); toast('Ошибка: ' + e.message, 6000); }
     }
 
     // Пол неизвестен и у пловца, но рядом подтверждённый loglig-id — на его карточке пол
     // напечатан (Р125). Сервер идёт по карточкам по одной, поэтому нажатие длится: ~1–2 с на пловца.
     async function fixGenderFromLoglig(btn) {
-        btn.disabled = true;
-        const prev = btn.textContent;
-        btn.textContent = 'иду по карточкам loglig…';
+        adminBusy(btn, true, 'иду по карточкам loglig…');
         try {
             const res = await api(`${API}/fix-gender-from-loglig`, { method: 'POST' });
             genderLogligRun = {
@@ -259,25 +257,24 @@
                 render(data);
                 toast(`${res.message} Закрыто находок: ${data.run.fixedCount}`, 12000);
             } else {
-                btn.disabled = false;
-                btn.textContent = prev;
+                adminBusy(btn, false);
                 toast(res.message + (res.alreadyKnown ? ` У ${res.alreadyKnown} пол уже известен — «проставить всем по полу пловца».` : ''), 12000);
             }
             if (res.notes?.length) console.info('Пол с карточек loglig — причина по каждому пловцу:\n' + res.notes.join('\n'));
         } catch (e) {
-            btn.disabled = false; btn.textContent = prev; toast('Ошибка: ' + e.message, 6000);
+            adminBusy(btn, false); toast('Ошибка: ' + e.message, 6000);
             genderLogligRun = { at: new Date().toISOString(), message: 'Ошибка: ' + e.message, notes: [] };
             showGenderLogligRun();
         }
     }
 
     async function fixGenderAll(btn) {
-        btn.disabled = true;
+        adminBusy(btn, true); // проставить + прогнать все проверки
         try {
             const res = await api(`${API}/fix-gender-all`, { method: 'POST' });
             if (!res.rows) {
                 toast('Нечего проставлять: пол неизвестен и у пловцов — эти находки только руками');
-                btn.disabled = false;
+                adminBusy(btn, false);
                 return;
             }
             // Сразу гоним проверки: иначе поправленные находки висели бы до ручного прогона,
@@ -285,7 +282,7 @@
             const data = await api(`${API}/run`, { method: 'POST' });
             render(data);
             toast(`Проставлено по ${res.findings} пловцам, строк — ${res.rows}; закрыто находок: ${data.run.fixedCount}`, 6000);
-        } catch (e) { btn.disabled = false; toast('Ошибка: ' + e.message, 6000); }
+        } catch (e) { adminBusy(btn, false); toast('Ошибка: ' + e.message, 6000); }
     }
 
     // Проверки без открытых находок (чистые и «только принятые») — одним свёрнутым блоком внизу
@@ -392,7 +389,7 @@
         if (!ruleId) return;
         const info = sel.parentElement.querySelector('.finding-club-rule-info');
         sel.disabled = true;
-        info.textContent = 'сохраняю…';
+        adminWait(info, 'сохраняю…');
         try {
             await api(`${API}/${sel.dataset.id}/fix-club-rule`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -509,16 +506,19 @@
 
     document.getElementById('btn-run').addEventListener('click', async () => {
         const btn = document.getElementById('btn-run');
-        btn.disabled = true;
-        document.getElementById('run-info').textContent = 'Гоняю проверки…';
+        adminBusy(btn, true);
+        const info = document.getElementById('run-info');
+        const was = info.textContent;
+        adminWait(info, 'Гоняю проверки…');
         try {
             const data = await api(`${API}/run`, { method: 'POST' });
             render(data);
             const r = data.run;
             toast(`Прогон завершён — открыто: ошибок ${r.errorCount}, предупреждений ${r.warningCount}; закрыто ${r.fixedCount}`, 5000);
         } catch (e) {
+            info.textContent = was; // итога нет — колесико не оставляем
             toast('Ошибка прогона: ' + e.message, 6000);
-        } finally { btn.disabled = false; }
+        } finally { adminBusy(btn, false); }
     });
 
     load();

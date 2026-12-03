@@ -769,6 +769,7 @@
             // из аудита, флаг HasSplits — SplitAutoAttachRules.Caption.
             var splitNote = comp != null && Model.SplitNotes.TryGetValue(comp.Id, out var sn) ? sn : null;
             var splitPending = db != null && (comp?.OrgCompId ?? s?.OrgCompId) is int spOc && Model.SplitsPendingOrgCompIds.Contains(spOc);
+            Guid? splitJob = splitPending && Model.SplitsPendingJobs.TryGetValue((comp?.OrgCompId ?? s?.OrgCompId)!.Value, out var sj) ? sj : null;
             var splitCaption = db == null ? null
                 : Swimm.Application.Mapping.SplitAutoAttachRules.Caption(splitNote, comp?.HasSplits == true, splitPending);
             var splitsRetry = Swimm.Application.Mapping.SplitAutoAttachRules.DayNeedsRetry(splitNote, splitPending);
@@ -815,7 +816,7 @@
                 new(7, "Импорт", db != null ? "в базе" : "1–5 минут, в фоне", none[6]),
                 new(8, "Проверка качества", s8, none[7]),
                 splitCaption is { } sc9
-                    ? new(9, "После импорта", sc9.Text, none[8], sc9.Title, sc9.Danger, sc9.Success)
+                    ? new(9, "После импорта", sc9.Text, none[8], sc9.Title, sc9.Danger, sc9.Success, splitJob)
                     : new(9, "После импорта", "Синхр. языки · Loglig-id · Промежуточные", none[8]),
             };
             return new(day, label, steps, Phases(input), incomplete, results, scanned, suspects);

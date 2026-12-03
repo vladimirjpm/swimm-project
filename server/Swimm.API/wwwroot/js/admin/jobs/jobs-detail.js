@@ -128,7 +128,7 @@
         // Статус и пояснение.
         html += `<section class="px-5 py-4">
             <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span class="text-xl font-bold ${m.text}">${esc(M.mainLine(j, nowMs))}</span>
+                <span class="text-xl font-bold ${m.text}">${j.status === 'running' ? adminWaitHtml(M.mainLine(j, nowMs)) : esc(M.mainLine(j, nowMs))}</span>
                 <span class="admin-badge border-admin-border text-admin-text-muted">${esc(j.badge.text)}</span>
             </div>
             <p class="m-0 mt-1.5 text-[13px] leading-snug text-admin-text" dir="auto">${M.bidi(j.statusText)}</p>
@@ -252,7 +252,7 @@
         const dlg = document.getElementById('run-changes');
         const title = document.getElementById('run-changes-title');
         const content = document.getElementById('run-changes-body');
-        title.innerHTML = 'Загрузка…';
+        title.innerHTML = adminWaitHtml('Загрузка…');
         content.innerHTML = '';
         dlg.showModal();
         dlg.querySelector('[data-close-run]').focus();

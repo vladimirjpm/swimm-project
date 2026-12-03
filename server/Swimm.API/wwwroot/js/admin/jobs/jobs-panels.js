@@ -102,7 +102,7 @@
         const title = d.journal === 'prod' ? 'Журнал прод-базы · общий для обеих зон' : 'Журнал локальной базы';
         const body = top.map(r => {
             const h = r.h;
-            const what = r.running ? '<span class="text-admin-accent">в работе</span>'
+            const what = r.running ? `<span class="text-admin-accent">${adminWaitHtml('в работе')}</span>`
                 : h.success ? `<span dir="auto">${M.bidi(h.summary || "—")}</span>`
                 : `<span class="text-admin-danger" dir="auto">ошибка: ${M.bidi((h.error || '').split(/\r?\n/)[0])}</span>`;
             return `<tr>

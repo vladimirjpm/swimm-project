@@ -592,7 +592,7 @@
 
     confirmOk.addEventListener('click', async () => {
         confirmModal.style.display = 'none'; confirmModal.classList.add('hidden');
-        btnClearData.disabled = true; btnClearData.textContent = '⏳ Очистка...';
+        adminBusy(btnClearData, true, 'Очистка…');
         try {
             const res = await fetch('/api/admin/import/clear', { method: 'DELETE', credentials: 'same-origin', headers: { 'X-XSRF-TOKEN': _csrfToken } });
             const data = await res.json();
@@ -617,7 +617,7 @@
             clearResultDiv.classList.remove('hidden');
             toast('Clear failed');
         } finally {
-            btnClearData.disabled = false; btnClearData.textContent = '🗑️ Очистить все данные';
+            adminBusy(btnClearData, false); btnClearData.textContent = '🗑️ Очистить все данные';
         }
     });
 
@@ -769,8 +769,8 @@
     document.getElementById('rs-check-all-btn').addEventListener('click', async (e) => {
         const btn = e.currentTarget;
         const status = document.getElementById('rs-check-all-status');
-        btn.disabled = true;
-        status.textContent = 'Проверяю источники по очереди…';
+        adminBusy(btn, true);
+        adminWait(status, 'Проверяю источники по очереди…');
         try {
             const res = await fetch('/api/admin/records/check-all', {
                 method: 'POST', credentials: 'same-origin', headers: { 'X-XSRF-TOKEN': _csrfToken }
@@ -784,7 +784,7 @@
         } catch (err) {
             status.textContent = `Ошибка: ${err.message}`;
         } finally {
-            btn.disabled = false;
+            adminBusy(btn, false);
             loadRecordSourceFreshness();
         }
     });
@@ -830,6 +830,7 @@
     async function runRecordsFetch(source, primaryFile, secondaryFile, poolType, triggerBtn) {
         const card = document.querySelector(`.records-source-card[data-source="${source}"]`);
         card.querySelectorAll('button').forEach(b => b.disabled = true);
+        adminBusy(triggerBtn, true); // скачать источник и построить дифф — до минуты
         recordsDiff.classList.add('hidden');
 
         try {
@@ -850,6 +851,7 @@
         } catch (e) {
             toast(e.message, 5000);
         } finally {
+            adminBusy(triggerBtn, false);
             card.querySelectorAll('button').forEach(b => b.disabled = false);
             // Fetch — это проверка: журнал сдвинулся даже при ошибке (строка failed).
             loadRecordSourceFreshness();
@@ -986,7 +988,7 @@
                 body: JSON.stringify({ codes: codes && codes.length ? codes : null }),
             });
             crProgress.classList.remove('hidden');
-            crState.textContent = 'в очереди…';
+            adminWait(crState, 'в очереди…');
             pollCountryRun(data.runId);
         } catch (e) {
             crBusy(false);
@@ -999,6 +1001,7 @@
     // из 214», будто прогон идёт (И-68).
     function crLost(text) {
         crState.textContent = text;
+        adminWaitOn(crState, false); // хода не видно — «идёт» было бы неправдой
         crState.classList.replace('text-admin-accent', 'text-admin-danger');
     }
 
@@ -1055,6 +1058,7 @@
             : s.state === 'Failed'
                 ? 'прогон упал'
                 : `страна ${s.done} из ${s.total}${s.currentCode ? ' · ' + s.currentCode : ''}`;
+        adminWaitOn(crState, s.state === 'Running' || s.state === 'Queued');
         // Сколько стран взято из сохранённого оборванным прогоном, а не скачано заново (И-68).
         if (s.resumed > 0) {
             const from = s.resumedFrom ? new Date(s.resumedFrom).toLocaleString('ru-RU',
@@ -1114,7 +1118,7 @@
 
     recordsApplyBtn.addEventListener('click', async () => {
         if (!currentDiffId) return;
-        recordsApplyBtn.disabled = true;
+        adminBusy(recordsApplyBtn, true);
         try {
             const body = { diffId: currentDiffId, applyAdded: recordsAddedCb.checked, applyChanged: recordsChangedCb.checked };
             const res = await fetch('/api/admin/records/apply', {
@@ -1133,7 +1137,7 @@
         } catch (e) {
             toast(e.message, 5000);
         } finally {
-            recordsApplyBtn.disabled = false;
+            adminBusy(recordsApplyBtn, false);
         }
     });
 })();

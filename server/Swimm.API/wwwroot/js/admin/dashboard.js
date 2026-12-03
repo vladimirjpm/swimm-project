@@ -497,8 +497,8 @@
                 : `<span class="text-admin-success text-[12px]">Изменений нет — рекорды актуальны.</span>`)
             : '';
         return `<div class="mt-3">
-            <button id="btn-check-records" ${running ? 'disabled' : ''}
-                class="admin-btn admin-btn-primary text-sm ${running ? 'opacity-50 cursor-not-allowed' : ''}">${running ? 'Проверяю…' : 'Проверить апдейты'}</button>
+            <button id="btn-check-records" ${running ? 'disabled aria-busy="true"' : ''}
+                class="admin-btn admin-btn-primary text-sm">${running ? 'Проверяю…' : 'Проверить апдейты'}</button>
             ${recCheck.status !== 'idle' || recFresh ? `<div class="mt-2">${rows}</div>` : ''}
             ${summary ? `<div class="mt-1.5">${summary}</div>` : ''}</div>`;
     }
@@ -530,8 +530,8 @@
                 Последняя сверка: ${q.lastCheckedAt ? esc(fmtDT(q.lastCheckedAt)) : 'не запускалась'}.
                 «Не найдено» — это не ошибка справочника: у нас загружены не все годы.
             </div>
-            <button id="btn-verify-records" ${running ? 'disabled' : ''}
-                class="admin-btn text-sm ${running ? 'opacity-50 cursor-not-allowed' : ''}">${running ? 'Сверяю…' : 'Сверить с протоколами'}</button>
+            <button id="btn-verify-records" ${running ? 'disabled aria-busy="true"' : ''}
+                class="admin-btn text-sm">${running ? 'Сверяю…' : 'Сверить с протоколами'}</button>
             ${recVerify.text ? `<div class="mt-1.5 text-[12px] text-admin-text-muted">${esc(recVerify.text)}</div>` : ''}
             ${renderAgeAxis(q)}
             ${candidates ? `<div class="mt-3"><div class="text-[12px] font-semibold text-admin-text mb-1">Кандидаты сторожа импорта (candidate) — разобрать в <a href="/Admin/Records?tab=issues&status=candidate" class="text-admin-warning no-underline hover:underline">реестре</a></div>${candidates}</div>` : ''}
@@ -981,7 +981,7 @@
 
         const panel = document.getElementById('user-detail-panel');
         panel.classList.remove('hidden');
-        panel.innerHTML = `<div class="bg-white/[.05] rounded-lg p-6 text-center text-[#90a4ae] text-sm">Загрузка…</div>`;
+        panel.innerHTML = `<div class="bg-white/[.05] rounded-lg p-6 text-center text-[#90a4ae] text-sm">${adminWaitHtml('Загрузка…')}</div>`;
 
         try {
             // «My profile» — отдельной ручкой и необязательно: не загрузился — карточка без блока.

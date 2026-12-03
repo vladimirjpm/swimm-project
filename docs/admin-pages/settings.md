@@ -234,3 +234,7 @@ API: `GET /api/admin/debug-options`, `PUT /api/admin/debug-options/{key}` (те�
 хотя она надёжнее: публичный read-путь ходит под ролью `swimm_ro`, у которой нет прав на
 `Sys_*` (`server/db/setup-roles.sql`). Открывать ей системные таблицы ради отладочной подписи
 не стоит.
+
+## Ожидание — колесико (03.12.2026)
+
+Список «Debug details» до ответа — «Загружаю…» с колесиком. Общий компонент — [uipreview.md](uipreview.md).

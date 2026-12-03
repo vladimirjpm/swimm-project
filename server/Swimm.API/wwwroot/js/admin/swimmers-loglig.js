@@ -176,14 +176,14 @@
     }
 
     async function load() {
-        document.getElementById('info').textContent = 'Загрузка…';
+        adminWait(document.getElementById('info'), 'Загрузка…');
         try {
             await probeSearchConfigured();
             const query = document.getElementById('q').value.trim();
             const status = document.getElementById('status').value;
             rows = await apiJson(`${API}/list?query=${encodeURIComponent(query)}&status=${encodeURIComponent(status)}&take=200`);
             render();
-        } catch (e) { toast('Ошибка: ' + e.message, 5000); }
+        } catch (e) { document.getElementById('info').textContent = ''; toast('Ошибка: ' + e.message, 5000); }
     }
 
     document.getElementById('btn-search').addEventListener('click', load);
@@ -193,8 +193,8 @@
         if (!searchConfigured) { toast('Поиск не сконфигурирован (CandidateSearch:ApiKey)', 5000); return; }
         if (!confirm('Прогнать батч по 20 непривязанным пловцам? Это платные запросы к Serper (копейки, но осознанно).')) return;
         const btn = document.getElementById('btn-batch');
-        btn.disabled = true;
-        document.getElementById('info').textContent = 'Батч идёт (до пары минут)…';
+        adminBusy(btn, true);
+        adminWait(document.getElementById('info'), 'Батч идёт (до пары минут)…');
         try {
             const r = await apiJson(`${API}/batch`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -202,8 +202,8 @@
             });
             toast(`Батч: обработано ${r.processed}, привязано ${r.linked}, с кандидатами ${r.withCandidates}, впустую ${r.nothingFound}`, 8000);
             await load();
-        } catch (e) { toast('Ошибка батча: ' + e.message, 6000); }
-        finally { btn.disabled = false; }
+        } catch (e) { document.getElementById('info').textContent = ''; toast('Ошибка батча: ' + e.message, 6000); }
+        finally { adminBusy(btn, false); }
     });
     document.getElementById('q').addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
     document.getElementById('status').addEventListener('change', load);

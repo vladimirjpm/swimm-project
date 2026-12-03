@@ -163,9 +163,7 @@ else
 <script>
 async function checkLinks() {
     const btn = document.getElementById('btn-check-links');
-    btn.disabled = true;
-    const originalText = btn.textContent;
-    btn.textContent = 'Checking…';
+    adminBusy(btn, true, 'Checking…');
     try {
         const report = await api('/api/admin/media/check-links', { method: 'POST' });
         toast(`Checked ${report.checked}, broken ${report.broken}`, 3000);
@@ -173,8 +171,7 @@ async function checkLinks() {
     } catch (e) {
         toast('Check failed: ' + e.message, 4000);
     } finally {
-        btn.disabled = false;
-        btn.textContent = originalText;
+        adminBusy(btn, false);
     }
 }
 </script>

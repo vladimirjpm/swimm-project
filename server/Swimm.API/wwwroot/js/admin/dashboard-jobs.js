@@ -163,7 +163,7 @@
             class="grid grid-cols-[16px_minmax(0,1fr)_auto_132px] gap-x-2 items-center h-[26px] shrink-0 px-2 rounded-md text-[13px] text-admin-text no-underline hover:bg-admin-surface-hover${sel}">
             <span class="flex ${TEXT_CLS[j.status] || TEXT_CLS.off}">${stIcon(j.status, 'w-3.5 h-3.5 shrink-0', 2.2)}</span>
             <span class="truncate text-white" dir="auto">${esc(j.title)}</span>
-            <span class="text-xs whitespace-nowrap ${problem ? TEXT_CLS[j.status] : 'text-admin-text-muted'}">${esc(state)}</span>
+            <span class="text-xs whitespace-nowrap ${problem ? TEXT_CLS[j.status] : 'text-admin-text-muted'}">${j.status === 'running' ? adminWaitHtml(state) : esc(state)}</span>
             <span class="font-mono text-[11px] text-admin-text-muted truncate text-right">${esc(nextText(j, now))}</span>
         </a>`;
     }
