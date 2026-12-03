@@ -5,7 +5,7 @@ import { setAudience, setSummary } from './workout-format';
 import { LevelTag, levelCellStyle, type WorkoutLevel } from './workout-level-tag';
 import WorkoutLineLabel from './workout-line-label';
 import WorkoutLineRow, { lineGrid } from './workout-line-row';
-import { setStream, streamLabel } from './workout-streams';
+import { isRaceStream, setStream, streamLabel } from './workout-streams';
 import { metersRange, setMeters } from './workout-totals';
 
 /**
@@ -18,6 +18,9 @@ import { metersRange, setMeters } from './workout-totals';
  *
  * Поток сета (§5.5 «Потоки занятия», этап 2) — список «Stream», только когда у тренировки есть
  * потоки: «All streams» или один из них. Сет потока получают только его дорожки.
+ *
+ * «Timed» (этап 4) — галочка только у сета потока «заплывы»: его строки — старты, по которым тренер
+ * вводит результаты в сетке заплывов (Lanes → Times). Сменили поток сета на обычный — галочка снята.
  */
 
 function WorkoutSetCard({
@@ -41,6 +44,8 @@ function WorkoutSetCard({
   const hasStreams = !!streams && streams.length > 0;
   // Поток сета убрали из списка (чужая вкладка) — подпись по ключу, в списке он остаётся выбранным.
   const streamTitle = set.stream ? streamLabel(streams, set.stream) : null;
+  const inRaceStream = isRaceStream(streams?.find((s) => s.key === set.stream));
+  const timed = !!set.timed && inRaceStream;
 
   if (!open) {
     return (
@@ -62,7 +67,7 @@ function WorkoutSetCard({
           </span>
         )}
         <span className={`truncate text-[11.5px] font-bold ${desktop ? 'flex-none' : 'min-w-0 flex-1 text-right'}`} style={{ color: 'var(--t-text-3)' }}>
-          {streamTitle && <><bdi style={{ color: 'var(--deep-ow)' }}>{streamTitle}</bdi>{' · '}</>}{setAudience(set, levels)}
+          {streamTitle && <><bdi style={{ color: 'var(--deep-ow)' }}>{streamTitle}</bdi>{' · '}</>}{timed && 'Timed · '}{setAudience(set, levels)}
         </span>
         <span className="hp-mono flex-none text-[12.5px] font-extrabold" style={{ color: 'var(--deep-text)' }}>{metersText}</span>
         <span aria-hidden="true" className="flex-none text-[14px]" style={{ color: 'var(--t-text-3)' }}>›</span>
@@ -148,7 +153,12 @@ function WorkoutSetCard({
             Stream
             <select
               value={set.stream ?? ''}
-              onChange={(e) => onChange(setStream(set, e.target.value || null))}
+              onChange={(e) => {
+                const next = setStream(set, e.target.value || null);
+                // «Timed» живёт только в потоке «заплывы».
+                if (!isRaceStream(streams!.find((s) => s.key === next.stream))) delete next.timed;
+                onChange(next);
+              }}
               aria-label="Stream of the set"
               className={`${SHEET_FIELD_BASE_CLS} h-9 cursor-pointer font-extrabold`}
               style={{ width: 'auto', maxWidth: 170, paddingInline: 8, color: set.stream ? 'var(--deep-ow)' : undefined }}
@@ -157,6 +167,23 @@ function WorkoutSetCard({
               {streams!.map((s) => <option key={s.key} value={s.key}>{streamLabel(streams, s.key)}</option>)}
               {set.stream && !streams!.some((s) => s.key === set.stream) && <option value={set.stream}>{set.stream}</option>}
             </select>
+          </label>
+        )}
+        {inRaceStream && (
+          <label
+            className="flex flex-none cursor-pointer items-center gap-1 text-[11.5px] font-bold"
+            style={{ color: timed ? 'var(--deep-ow)' : 'var(--t-text-3)' }}
+            title="Each line of this set is a timed start: 2 × 50 is two starts. Enter the results in the races grid — Lanes, Times."
+          >
+            <input
+              type="checkbox"
+              checked={timed}
+              // false не храним: снятая галочка = поля нет, как у документов до этапа 4.
+              onChange={(e) => onChange({ ...set, timed: e.target.checked || undefined })}
+              className="h-3.5 w-3.5 flex-none cursor-pointer"
+              style={{ accentColor: 'var(--deep-ow)' }}
+            />
+            Timed
           </label>
         )}
         <span className="hp-mono flex-none text-[12.5px] font-extrabold" style={{ color: 'var(--deep-text)' }}>{metersText}</span>

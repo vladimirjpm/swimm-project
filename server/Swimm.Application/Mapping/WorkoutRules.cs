@@ -68,6 +68,10 @@ public static class WorkoutRules
             };
             if (clean.Stream != null && streams?.Any(s => s.Key == clean.Stream) != true)
                 return (null, $"{label}: unknown stream \"{clean.Stream}\".");
+            // «Timed» (этап 4) — только у сета потока «заплывы»: старты вводятся в его сетке. У сета
+            // другого потока галочка молча снимается (тренер сменил поток сета или вид потока).
+            clean.Timed = set.Timed
+                          && streams?.Any(s => s.Key == clean.Stream && s.Kind == WorkoutStreamKind.Race) == true;
             foreach (var line in lines)
             {
                 var (cleanLine, error) = NormalizeLine(line, label);

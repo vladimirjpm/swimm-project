@@ -15,7 +15,9 @@ import { useLaneAutosave } from './use-lane-autosave';
 import { hasWorkout } from './trainings/workout/workout-for-level';
 import WorkoutLaneSummary from './trainings/workout/workout-lane-summary';
 import { regularLanesRequest, regularLanesResult } from './trainings/heats/arrange-regular-lanes';
+import GridModeToggle, { type GridMode } from './trainings/heats/grid-mode-toggle';
 import HeatGridEditor from './trainings/heats/heat-grid-editor';
+import RaceTimesPanel from './trainings/heats/race-times-panel';
 import {
   applyAutoFill, autoFillRequest, buildCells, cellLabel, heatsForSave, placeInCell, presentIds, raceGrids, raceLaneNos,
   waitingRacers, withoutHeat, type HeatMap, type LaneBuckets, type RaceGrid,
@@ -325,6 +327,8 @@ function GroupLaneEditor({
   /** Сетка, которую сейчас заполняет Auto-fill, и сетка, чьё повторное заполнение ждёт подтверждения. */
   const [filling, setFilling] = useState<string | null>(null);
   const [confirmFill, setConfirmFill] = useState<RaceGrid | null>(null);
+  /** Сетки заплывов: рассадка или ввод результатов (этап 4) — один режим на все сетки занятия. */
+  const [gridMode, setGridMode] = useState<GridMode>('arrange');
   const { openSheet, setPoolListener, selectedRoll, deskSession } = useTrainingsTab();
   // Человек переклички этого занятия по пловцу — для кнопки «Card» строки «Move … to» (CF4).
   const deskRoll = deskSession ? selectedRoll?.rsvp ?? null : null;
@@ -789,12 +793,38 @@ function GroupLaneEditor({
   /** Сетка заплывов потока: клетки, «No heat yet» и строка «Move … to» выбранного на её дорожках. */
   const raceCard = (grid: RaceGrid) => {
     const at = selected != null ? where(selected) : null;
+    const occupant = (laneNo: number, heatNo: number) => cells.byCell.get(`${laneNo}:${heatNo}`) ?? null;
+    const modeToggle = (
+      <GridModeToggle
+        mode={gridMode}
+        desktop={desktop}
+        onChange={(mode) => { setGridMode(mode); setSelected(null); setTargetCell(null); }}
+      />
+    );
+    // «Times» (этап 4): плашки не двигаются, в клетках — времена, тап открывает ввод.
+    if (gridMode === 'times') {
+      return (
+        <RaceTimesPanel
+          key={grid.key}
+          groupId={groupId}
+          planKey={planKey}
+          grid={grid}
+          desktop={desktop}
+          occupant={occupant}
+          nameOf={(id) => shortName.get(id) || info.get(id)?.name || info.get(id)?.name_en || ''}
+          fullNameOf={(id) => info.get(id)?.name || info.get(id)?.name_en || ''}
+          modeToggle={modeToggle}
+          reloadKey={`${plan?.updated_at ?? ''}|${autosave.status === 'error' ? 'error' : ''}`}
+        />
+      );
+    }
     return (
       <HeatGridEditor
         key={grid.key}
         grid={grid}
         desktop={desktop}
-        occupant={(laneNo, heatNo) => cells.byCell.get(`${laneNo}:${heatNo}`) ?? null}
+        modeToggle={modeToggle}
+        occupant={occupant}
         renderChip={chip}
         selected={selected}
         target={targetCell && grid.lanes.includes(targetCell.laneNo) ? targetCell : null}

@@ -733,6 +733,11 @@ export interface WorkoutSet {
   main?: boolean;
   /** Ключ потока (`Workout.streams`), которому принадлежит сет; нет — сет плывут все потоки. */
   stream?: string | null;
+  /**
+   * «Timed» (этап 4 потоков): строки сета — старты заплывов, по ним тренер вводит результаты в сетке.
+   * Только у сета потока «заплывы» — у остальных сервер галочку снимает. false не хранится.
+   */
+  timed?: boolean;
   lines: WorkoutLine[];
 }
 
@@ -908,6 +913,50 @@ export interface TrainingRace {
   /** Дорожки потока по возрастанию — столбцы сетки. */
   lanes: number[];
   cells: TrainingRaceCell[];
+}
+
+/** Старт заплывов (этап 4 потоков): строка сета «Timed» потока «заплывы». */
+export interface RaceStart {
+  /** Ключ потока — у каждой сетки свои старты. */
+  stream: string;
+  /** Номер старта в потоке (1..) — им же старт называют при записи. */
+  no: number;
+  distance: number;
+  /** Место во временах тренировки: «Sets & times» покажет старт как «set.order». */
+  set: number;
+  order: number;
+}
+
+/** Время пловца на старте (старт — пара `set` + `order`). Клетку ответ не называет: время — пловца. */
+export interface RaceTime {
+  swimmer_id: number;
+  set: number;
+  order: number;
+  /** Как записано: «1:29», «0:32.3». */
+  time: string;
+  time_ms: number | null;
+  /** Имя стиля: freestyle, backstroke, breaststroke, butterfly, individual_medley. */
+  style: string;
+  /** Старт с прыжка (Р131); false — из воды или неизвестно. */
+  dive: boolean;
+}
+
+/** Ответ `GET …/lane-plans/{key}/race-times`: старты и времена заплывов занятия. */
+export interface RaceTimes {
+  starts: RaceStart[];
+  times: RaceTime[];
+  /** Зритель может вводить: управляющий и занятие не в будущем. */
+  can_enter: boolean;
+  /** Почему управляющему вводить нельзя (занятие ещё впереди). */
+  blocked?: string | null;
+}
+
+/** Одно время в записи `PUT …/race-times/{swimmerId}`: `time: null` — стереть результат старта. */
+export interface RaceTimeEntry {
+  no: number;
+  time: string | null;
+  style?: string;
+  dive?: boolean;
 }
 
 export interface TrainingRaceCell {

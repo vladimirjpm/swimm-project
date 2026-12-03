@@ -263,6 +263,16 @@
       ],
       "port": 5078,
       "autoPort": false
+    },
+    {
+      "name": "stack-5187-api5086-utest",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set ASPNETCORE_ENVIRONMENT=Development&& set DevAdminBypass=true&& start /b dotnet run --project server/Swimm.API --no-build --no-launch-profile -- --urls http://localhost:5086 & set SWIMM_API_TARGET=http://localhost:5086&& npm --prefix client run dev -- --port 5187 --strictPort"
+      ],
+      "port": 5187,
+      "autoPort": false
     }
   ]
 }

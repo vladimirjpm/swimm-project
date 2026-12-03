@@ -1,10 +1,14 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { TrainingRsvp } from '../../../types';
 import type { TrainingRsvpState } from '../../../use-training-rsvp';
+import { todayInIsrael } from '../../lane-plans-api';
 import { useTrainingsTab } from '../trainings-context';
 import { cellLabel } from './heat-grid';
 import HeatGridView from './heat-grid-view';
+import RaceStartTabs from './race-start-tabs';
+import { indexTimes, startsOfStream, timeOf } from './race-times';
 import { canToggleRacing, myCell, raceStatus } from './race-view';
+import { useRaceTimes } from './use-race-times';
 
 /**
  * Блок «Races» участника (потоки занятия, этап 3; образец поведения — приложение тренера): метка
@@ -16,6 +20,10 @@ import { canToggleRacing, myCell, raceStatus } from './race-view';
  * в участники заплывов; клетку ему даёт тренер или «Auto-fill». Всё двигает сервер — здесь только
  * кнопка и то, что пришло в ответе.
  *
+ * Времена (этап 4; решение Влада 02.12.2026 — показывать участнику прямо в сетке): у занятия не в
+ * будущем, которому тренер ввёл результаты, над сеткой — выбор старта, в клетках — времена. Те же
+ * данные группа видит в «Sets & times»; имена скрыты у группы — видно только время своей клетки.
+ *
  * Занятие без сетки (поток «заплывы» без единой клетки или плана без заплывов) блока не рисует —
  * экран как до этапа 3.
  */
@@ -24,12 +32,17 @@ function RaceBlock({ r, roll = null }: {
   /** Ответы занятия с действиями; нет — блок только для чтения (прошедшее занятие). */
   roll?: TrainingRsvpState | null;
 }) {
-  const { isDesktop } = useTrainingsTab();
+  const { isDesktop, group } = useTrainingsTab();
   const [busy, setBusy] = useState(false);
+  /** Выбранный старт по сеткам (ключ потока → номер старта). */
+  const [startNos, setStartNos] = useState<Record<string, number>>({});
   const status = raceStatus(r);
+  const races = r.lane_view?.races ?? [];
+  // У будущего занятия времён нет — не спрашиваем (и сервер ввод туда не принимает).
+  const times = useRaceTimes(group.id, r.session_id, races.length > 0 && r.date <= todayInIsrael());
+  const index = useMemo(() => indexTimes(times.data), [times.data]);
   if (status === 'hidden') return null;
 
-  const races = r.lane_view?.races ?? [];
   const mine = myCell(races);
   const title = (mine?.race ?? races[0])?.title?.trim() || 'Races';
   const canToggle = roll != null && canToggleRacing(r);
@@ -91,7 +104,28 @@ function RaceBlock({ r, roll = null }: {
               <bdi>{race.title?.trim() || 'Races'}</bdi>
             </div>
           )}
-          <HeatGridView race={race} desktop={isDesktop} />
+          {(() => {
+            // Времена показываем, только когда тренер их ввёл: до того сетка как на этапе 3.
+            const starts = (times.data?.times.length ?? 0) > 0 ? startsOfStream(times.data, race.key) : [];
+            const start = starts.find((s) => s.no === startNos[race.key]) ?? starts[0] ?? null;
+            return (
+              <>
+                {start && (
+                  <RaceStartTabs
+                    starts={starts}
+                    selected={start.no}
+                    onSelect={(no) => setStartNos((cur) => ({ ...cur, [race.key]: no }))}
+                    desktop={isDesktop}
+                  />
+                )}
+                <HeatGridView
+                  race={race}
+                  desktop={isDesktop}
+                  timeOf={start ? (cell) => timeOf(index, cell.swimmer_id, start) : undefined}
+                />
+              </>
+            );
+          })()}
         </div>
       ))}
       {races.length > 0 && (

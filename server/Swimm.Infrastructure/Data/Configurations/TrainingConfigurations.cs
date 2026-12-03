@@ -36,6 +36,13 @@ internal sealed class TrainingResultConfiguration : IEntityTypeConfiguration<Tra
     {
         entity.ToTable("Sys_TrainingResults");
 
+        // Один повтор пловца — одна строка (потоки занятия, этап 4): ввод времён из сетки заплывов и
+        // ручная заливка попадают в одну и ту же строку «сессия + пловец + сет + порядок», а не
+        // задваивают её. На проде 02.12.2026 повторов по этому ключу не было.
+        entity.HasIndex(e => new { e.SessionId, e.SwimmerId, e.SetNo, e.OrderNo })
+            .IsUnique()
+            .HasDatabaseName("UQ_TrainingResults_Repeat");
+
         entity.HasOne(e => e.Session)
             .WithMany(s => s.Results)
             .HasForeignKey(e => e.SessionId)
