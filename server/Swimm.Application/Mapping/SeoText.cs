@@ -183,7 +183,9 @@ public static class SeoText
     /// </summary>
     public static string EventName(string style, string distance)
     {
-        var name = $"{DistanceLabel(distance)} {StyleLabel(style)}".Trim();
+        var label = DistanceLabel(distance);
+        // Комбинированная эстафета в справочнике рекордов записана стилем individual_medley.
+        var name = $"{label} {(label.Contains('×') && style == "individual_medley" ? "medley" : StyleLabel(style))}".Trim();
         return name.Contains('×') && !name.EndsWith("relay", StringComparison.Ordinal) ? name + " relay" : name;
     }
 
@@ -192,7 +194,7 @@ public static class SeoText
     {
         var at = Array.IndexOf(StyleOrder, style);
         var meters = distance.Split('X', 'x', '×')
-            .Select(p => int.TryParse(p.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0)
+            .Select(p => int.TryParse(p.Trim().TrimEnd('m'), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0)
             .Aggregate(1, (a, b) => a * b);
         return (at < 0 ? StyleOrder.Length : at, meters, distance);
     }
@@ -245,6 +247,103 @@ public static class SeoText
             .ToList();
         return rows.Count == 0 ? null : new SeoTable("Events", ["Event", "Gender", "Swims", "Fastest time"], rows);
     }
+
+    // ── Страницы дисциплин рекордов (Search Console 03.12.2026) ──────────────────────────
+    // 13 «копий без канонического варианта» — это /records?stroke=…: одна голова и пустое тело
+    // на все дисциплины. Дисциплина — отдельная страница под запрос «рекорд страны на 200 м
+    // вольным»: свой заголовок, canonical на себя, рейтинг стран в теле, адрес в sitemap.
+
+    /// <summary>Страна, чей рекорд выносится в описание страницы (на витрине её строка подсвечена).</summary>
+    public const string HomeRegion = "ISR";
+
+    /// <summary>
+    /// Адрес страницы дисциплины — он же canonical. Порядок параметров как у клиентского
+    /// `routes.records`; страны (`country`) в нём нет: она только подсвечивает строку.
+    /// </summary>
+    public static string DisciplinePath(SeoDiscipline d) =>
+        $"/records?stroke={Uri.EscapeDataString(d.Style)}&distance={Uri.EscapeDataString(d.Distance)}" +
+        $"&gender={Uri.EscapeDataString(d.Gender)}&pool={Uri.EscapeDataString(d.PoolType)}";
+
+    private static string GenderWord(string gender) => gender switch
+    {
+        "female" => "women", "male" => "men", "mixed" => "mixed", _ => gender,
+    };
+
+    /// <summary>«200m freestyle men, 50m pool».</summary>
+    public static string DisciplineName(SeoDiscipline d) =>
+        $"{EventName(d.Style, d.Distance)} {GenderWord(d.Gender)}, {d.PoolType} pool";
+
+    public static IEnumerable<SeoDiscipline> OrderDisciplines(IEnumerable<SeoDiscipline> disciplines) =>
+        disciplines.OrderBy(d => d.PoolType == "50m" ? 0 : 1).ThenBy(d => GenderOrder(d.Gender))
+            .ThenBy(d => EventOrder(d.Style, d.Distance));
+
+    private static string CountryLabel(SeoRecordRow r) =>
+        string.IsNullOrWhiteSpace(r.CountryName) ? r.RegionCode : $"{r.CountryName.Trim()} ({r.RegionCode})";
+
+    /// <summary>Отставание от мирового: «+1.23», «−0.65» (быстрее мирового — находка сторожа), «0.00».</summary>
+    private static string BehindLabel(int? ms) => ms switch
+    {
+        null => "",
+        0 => "0.00",
+        > 0 => "+" + SwimTime.FormatMs(ms),
+        _ => "−" + SwimTime.FormatMs(-ms.Value),
+    };
+
+    public static SeoHead RecordsDiscipline(SeoDiscipline d, SeoRecordRanking ranking)
+    {
+        var name = DisciplineName(d);
+        var countries = ranking.Rows.Count == 1 ? "1 country" : $"{ranking.Rows.Count} countries";
+        var description = $"{name}: national records of {countries} ranked by time.";
+        if (!string.IsNullOrWhiteSpace(ranking.WorldTime)) description += $" World record {ranking.WorldTime.Trim()}.";
+        if (ranking.Rows.FirstOrDefault(r => r.RegionCode == HomeRegion) is { } home)
+            description += $" Israel: {home.Time.Trim()}, rank {home.Rank}.";
+        return new SeoHead(
+            Title: $"{name} — national records ranking · {SiteName}",
+            Description: Clip(description),
+            CanonicalPath: DisciplinePath(d),
+            NoIndex: false);
+    }
+
+    /// <summary>
+    /// Тело страницы дисциплины: рейтинг стран (без имён держателей — см. <see cref="SeoRecordRow"/>),
+    /// та же дисциплина в другом бассейне и у другого пола, остальные дисциплины того же разреза.
+    /// </summary>
+    public static SeoBody RecordsDisciplineBody(SeoDiscipline d, SeoHead head, SeoRecordRanking ranking,
+        IReadOnlyList<SeoDiscipline> all)
+    {
+        var rows = ranking.Rows
+            .Select(r => (IReadOnlyList<SeoCell>)
+            [
+                new(r.Rank.ToString(CultureInfo.InvariantCulture)),
+                new(CountryLabel(r)),
+                // Помеченная запись видна как есть, с пометкой — время из справочника мы не прячем.
+                new(r.UnderReview ? $"{r.Time.Trim()} (under review)" : r.Time.Trim()),
+                new((r.RecordDate ?? "").Trim()),
+                new(BehindLabel(r.BehindWorldMs)),
+            ])
+            .ToList();
+        var table = rows.Count == 0 ? null
+            : new SeoTable("National records", ["Rank", "Country", "Time", "Date", "Behind world record"], rows);
+
+        var sameEvent = OrderDisciplines(all.Where(x => x != d && x.Style == d.Style && x.Distance == d.Distance))
+            .Select(x => new SeoLink(DisciplinePath(x), DisciplineName(x))).ToList();
+        var sameCut = OrderDisciplines(all.Where(x => x != d && x.Gender == d.Gender && x.PoolType == d.PoolType))
+            .Select(x => new SeoLink(DisciplinePath(x), EventName(x.Style, x.Distance))).ToList();
+        return new SeoBody(DisciplineName(d), head.Description,
+        [
+            new SeoSection("Same event", sameEvent),
+            new SeoSection($"More events: {GenderWord(d.Gender)}, {d.PoolType} pool", sameCut),
+        ], Tables(table));
+    }
+
+    /// <summary>`/records` — все дисциплины ссылками, по бассейну и полу: отсюда краулер доходит до каждой.</summary>
+    public static SeoBody RecordsBody(IReadOnlyList<SeoDiscipline> all) =>
+        new("Swimming records by country", StaticHead("/records")!.Description,
+            OrderDisciplines(all)
+                .GroupBy(d => (d.PoolType, d.Gender))
+                .Select(g => new SeoSection($"{char.ToUpperInvariant(GenderWord(g.Key.Gender)[0])}{GenderWord(g.Key.Gender)[1..]}, {g.Key.PoolType} pool",
+                    g.Select(d => new SeoLink(DisciplinePath(d), EventName(d.Style, d.Distance))).ToList()))
+                .ToList());
 
     private static IReadOnlyList<SeoTable>? Tables(params SeoTable?[] tables) =>
         tables.OfType<SeoTable>().ToList() is { Count: > 0 } list ? list : null;

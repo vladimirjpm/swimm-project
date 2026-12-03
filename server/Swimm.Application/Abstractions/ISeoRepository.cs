@@ -46,6 +46,14 @@ public interface ISeoRepository
 
     /// <summary>Программа соревнования (дисциплина × пол) и число пловцов по клубам. Без имён.</summary>
     Task<SeoProgramme> GetCompetitionProgrammeAsync(int competitionId, CancellationToken ct = default);
+
+    // Страницы дисциплин рекордов: /records?stroke=…&distance=…&gender=…&pool=…
+
+    /// <summary>Дисциплины, по которым в справочнике есть национальные рекорды (категория open).</summary>
+    Task<IReadOnlyList<SeoDiscipline>> GetRecordDisciplinesAsync(CancellationToken ct = default);
+
+    /// <summary>Рейтинг стран в дисциплине — тот же, что отдаёт <c>/api/records/ranking</c>, без имён.</summary>
+    Task<SeoRecordRanking> GetRecordRankingAsync(SeoDiscipline discipline, CancellationToken ct = default);
 }
 
 /// <summary>Флаг «скрыть пловца из поиска» (A10 шаг 1) — правка из админки.</summary>

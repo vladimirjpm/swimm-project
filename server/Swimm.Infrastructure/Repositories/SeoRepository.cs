@@ -134,8 +134,40 @@ public class SeoRepository : ISeoRepository
             entries.AddRange(competitions.Select(x => new SeoSitemapEntry($"/competitions/{x.Id}", Day(x.Last))));
             entries.AddRange(clubs.Select(x => new SeoSitemapEntry($"/clubs/{x.Id}", Day(x.Last))));
             entries.AddRange(swimmers.Select(x => new SeoSitemapEntry($"/swimmers/{x.Id}", Day(x.Last))));
+            // Дисциплины рекордов — без lastmod: дата записи справочника двигается при каждой
+            // сверке с источником, а не когда рекорд побит, и врала бы краулеру.
+            entries.AddRange(SeoText.OrderDisciplines(await LoadRecordDisciplinesAsync(ct))
+                .Select(d => new SeoSitemapEntry(SeoText.DisciplinePath(d), null)));
             return entries;
         }, CacheTtl);
+
+    public Task<IReadOnlyList<SeoDiscipline>> GetRecordDisciplinesAsync(CancellationToken ct = default) =>
+        _cache.GetOrCreateAsync("seo:records:disciplines", () => LoadRecordDisciplinesAsync(ct), CacheTtl);
+
+    private async Task<IReadOnlyList<SeoDiscipline>> LoadRecordDisciplinesAsync(CancellationToken ct) =>
+        await _db.Records.AsNoTracking()
+            .Where(r => r.RegionType == "country" && r.Category == "open")
+            .Select(r => new { r.Style, r.Distance, r.Gender, r.PoolType })
+            .Distinct()
+            .Select(r => new SeoDiscipline(r.Style, r.Distance, r.Gender, r.PoolType))
+            .ToListAsync(ct);
+
+    public async Task<SeoRecordRanking> GetRecordRankingAsync(SeoDiscipline discipline, CancellationToken ct = default)
+    {
+        // Рейтинг считает RecordRepository — тот же запрос и тот же ключ кэша, что у
+        // /api/records/ranking витрины (лимит 250 = её умолчание): второй копии правил мест,
+        // отставания от мирового и претензий к записям здесь нет.
+        var ranking = await new RecordRepository(_db, _cache).GetRankingAsync(RecordRankingQuery.Create(
+            discipline.Style, discipline.Distance, discipline.Gender, discipline.PoolType,
+            regions: null, limit: 250, offset: 0));
+        var names = await _cache.GetOrCreateAsync("seo:countries", async () =>
+            await _db.Countries.AsNoTracking().ToDictionaryAsync(c => c.CountryCode, c => c.CountryName, ct), CacheTtl);
+        return new SeoRecordRanking(
+            ranking.World?.Time,
+            ranking.World?.IssueReason != null,
+            ranking.Rows.Select(r => new SeoRecordRow(r.Rank, r.RegionCode, names.GetValueOrDefault(r.RegionCode),
+                r.Time, r.RecordDate, r.BehindWorldMs, r.IssueReason != null)).ToList());
+    }
 
     public Task<IReadOnlyList<SeoCompetitionRef>> GetCompetitionsAsync(CancellationToken ct = default) =>
         _cache.GetOrCreateAsync<IReadOnlyList<SeoCompetitionRef>>("seo:competitions", async () =>
