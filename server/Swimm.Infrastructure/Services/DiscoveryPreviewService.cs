@@ -229,11 +229,10 @@ public class DiscoveryPreviewService : IDiscoveryPreviewService
 
         var outcome = await _relaySplits.EnrichAsync(logligId, parsed.ResultsJson, ct);
         _logger.LogInformation("Discovery {Id}: {Message}", discoveredId, outcome.Message);
-        return parsed with
-        {
-            ResultsJson = outcome.ResultsJson,
-            Warnings = parsed.Warnings.Append(outcome.Message).ToList(),
-        };
+        var enriched = parsed with { ResultsJson = outcome.ResultsJson };
+        return outcome.IsNote
+            ? enriched with { Notes = parsed.Notes.Append(outcome.Message).ToList() }
+            : enriched with { Warnings = parsed.Warnings.Append(outcome.Message).ToList() };
     }
 
     /// <summary>

@@ -43,6 +43,14 @@ public record ParsedCompetition
     /// <summary>Строки debug-лога парсера, похожие на предупреждения (для превью).</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
 
+    /// <summary>
+    /// Справка «что разбор сделал сам» — шаг прошёл УСПЕШНО и решения не требует: состав эстафет
+    /// уточнён по loglig, даты дисциплин разложены по дням из сетки. В превью — нейтральный блок, а
+    /// не красный блок предупреждений (Влад, 04.12.2026: справка красным читалась как ошибка).
+    /// Пачке и results-auto это по-прежнему повод «посмотреть глазами» (<c>BulkPullClassifier</c>).
+    /// </summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
+
     /// <summary>Полный debug-лог парсера (разворачивается в UI по требованию).</summary>
     public string? DebugLog { get; init; }
 }

@@ -85,7 +85,7 @@ public sealed class LogligRelaySplitProvider : IRelaySplitProvider
             if (RelayMastersBuilder.Build(resultsJson, events) is { } built)
                 return new RelaySplitOutcome(built.Json, built.Relays,
                     $"эстафеты мастерс собраны из loglig: {built.Relays} команд в {events.Count} дисциплинах "
-                    + $"(вместо {built.Replaced} из основного протокола){fallbackNote}");
+                    + $"(вместо {built.Replaced} из основного протокола){fallbackNote}", IsNote: true);
 
             // Команды со страницы результатов ног не несут — доклейке состава их отдавать нельзя
             // (она переписывает состав и владельца строки). Как и раньше без PDF: ничего не трогаем.
@@ -103,7 +103,7 @@ public sealed class LogligRelaySplitProvider : IRelaySplitProvider
                 writeSplitTimes: false);
             return new RelaySplitOutcome(json, report.Enriched,
                 $"состав эстафет из loglig: команд {report.Teams}, уточнено {report.Enriched}; "
-                + "времена этапов — отдельной операцией --attach-splits");
+                + "времена этапов — отдельной операцией --attach-splits", IsNote: true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -19,9 +19,11 @@ public sealed class LogligCollapsedDaysFixer(
             var outcome = CollapsedDaysRewriter.Rewrite(parsed, await dates.FetchAsync(logligId, ct));
             logger.LogInformation("loglig {LogligId}: {Message}", logligId, outcome.Message);
             // Молчим, если делить нечего (обычный однодневный старт) — иначе предупреждение у каждого.
-            return outcome.Warn
-                ? outcome.Parsed with { Warnings = outcome.Parsed.Warnings.Append(outcome.Message).ToList() }
-                : outcome.Parsed;
+            if (!outcome.Warn) return outcome.Parsed;
+            // Переписали — справка (что сделано); не смогли — предупреждение (смотреть глазами).
+            return outcome.Rewritten
+                ? outcome.Parsed with { Notes = outcome.Parsed.Notes.Append(outcome.Message).ToList() }
+                : outcome.Parsed with { Warnings = outcome.Parsed.Warnings.Append(outcome.Message).ToList() };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

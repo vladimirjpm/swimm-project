@@ -2135,6 +2135,11 @@
                 const warn = document.getElementById('preview-warnings');
                 warn.classList.toggle('hidden', !(p.warnings?.length));
                 warn.innerHTML = (p.warnings ?? []).map(esc).join('<br>');
+                // Справка «что разбор сделал сам» (состав эстафет, даты из сетки) — нейтральный блок:
+                // красным она читалась как ошибка (Влад, 04.12.2026).
+                const notes = document.getElementById('preview-notes');
+                notes.classList.toggle('hidden', !(p.notes?.length));
+                notes.innerHTML = (p.notes ?? []).map(n => 'ⓘ ' + esc(n)).join('<br>');
 
                 // Р119: протокол свёрнут в одну дату, а эти результаты уже затянуты днями события —
                 // импорт дал бы дубль. «Импортировать» гаснет; сервер такой импорт тоже откатит.

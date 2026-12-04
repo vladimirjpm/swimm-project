@@ -19,7 +19,11 @@ public class BulkPullClassifierTests
         int records = 0,
         int? existingCompetitionId = null,
         OfficialClubStandingProbe? standing = null,
-        params string[] warnings)
+        params string[] warnings) => Preview(resultCount, days, records, existingCompetitionId, standing, [], warnings);
+
+    private static DiscoveryPreviewResult Preview(
+        int resultCount, int days, int records, int? existingCompetitionId, OfficialClubStandingProbe? standing,
+        string[] notes, string[] warnings)
     {
         var parsed = new ParsedCompetition
         {
@@ -29,7 +33,8 @@ public class BulkPullClassifierTests
             Competitions = Enumerable.Range(1, days)
                 .Select(i => new ParsedCompetitionSummary($"День {i}", $"0{i}/11/2025", resultCount / days))
                 .ToList(),
-            Warnings = warnings
+            Warnings = warnings,
+            Notes = notes
         };
 
         return new DiscoveryPreviewResult(
@@ -145,6 +150,19 @@ public class BulkPullClassifierTests
             Preview(standing: probe), Regulation(), isChampionshipByName: false);
 
         Assert.Equal(BulkPullVerdict.Clean, verdict);
+    }
+
+    // Справка разбора (ParsedCompetition.Notes) в превью нейтральная, но пачке и results-auto —
+    // тот же повод показать старт человеку, что был у неё как у предупреждения (04.12.2026).
+    [Fact]
+    public void NeedsReview_WhenParseLeftANote()
+    {
+        var (verdict, reasons) = BulkPullClassifier.Classify(
+            Preview(100, 1, 0, null, null, ["даты дисциплин из сетки loglig: 14/03/2024 — 67 строк"], []),
+            Regulation(), isChampionshipByName: false);
+
+        Assert.Equal(BulkPullVerdict.NeedsReview, verdict);
+        Assert.Contains(reasons, r => r.Contains("разбор сделал сам") && r.Contains("из сетки loglig"));
     }
 
     [Fact]
