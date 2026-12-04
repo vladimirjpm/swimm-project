@@ -76,6 +76,9 @@ const UI_SwimmerTimeCell: React.FC<UI_SwimmerTimeCellProps> = ({
     : '';
 
   const handleToggle = (e: React.MouseEvent) => {
+    // Строка целиком бывает ссылкой (`SwimRow` с `href`): stopPropagation останавливает
+    // обработчики React, но НЕ переход по ссылке-предку — его отменяет только preventDefault.
+    e.preventDefault();
     e.stopPropagation();
     setSplitOpen((prev) => !prev);
   };
