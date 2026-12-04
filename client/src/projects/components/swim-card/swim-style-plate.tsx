@@ -13,7 +13,7 @@ export default function UI_SwimStylePlate({ swim }: { swim: SwimCardSwim }) {
       lenPlacement="below"
       iconSize={46}
       lenSize={11}
-      className="src-swim-list mmc-plate"
+      className="src-swim-style-plate mmc-plate"
     />
   );
 }

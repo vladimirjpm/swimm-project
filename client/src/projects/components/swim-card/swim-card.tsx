@@ -4,8 +4,7 @@ import UI_CompetitionName from '../mix/competition-name/competition-name';
 import { SWIM_CARD_LINK_CLS } from './swim-link-cls';
 import './swim-card.css';
 
-/** Поверхность карточки (то же, что `hpCardCls` в My media): общий блок не берёт её из фичи. */
-const SWIM_CARD_SURFACE = 'rounded-[16px] border border-[var(--t-border)] bg-[var(--t-card)] shadow-[var(--t-shadow)]';
+import { SWIM_CARD_SURFACE } from './swim-card-surface';
 
 type TileProps = React.ComponentProps<typeof CompetitionTile>;
 

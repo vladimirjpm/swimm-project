@@ -5,7 +5,7 @@ import {
   canShareWithEveryone, EVERYONE_TRUSTED_ONLY, parseTargetKey, targetKey, type PublishTargetRef,
 } from '../../../hooks/useUserMedia';
 import { MySwimDto, SwimMediaDto } from '../use-my-swims';
-import { STATUS_COLORS, CardStatus, derivedCardStatus, visibilityLabel, hpCardCls } from './status-styles';
+import { STATUS_COLORS, CardStatus, derivedCardStatus, visibilityLabel } from './status-styles';
 import UI_PrelimLabel from '../../components/mix/prelim-label/prelim-label';
 import { courseShortLabel } from '../../../utils/helpers/course';
 import HelperSwimmer from '../../../utils/helpers/helper-swimmer';
@@ -483,7 +483,7 @@ function SwimmerLink({ id, children }: { id: number | null; children: React.Reac
  * который сразу зовёт Add video: добавить ролик к свежему заплыву — главный сценарий
  * страницы, и лишний шаг через пустую панель ему ни к чему.
  *
- * Сетка — в `my-media.css` (`.mmc-row`), от ШИРИНЫ КАРТОЧКИ (container query): на
+ * Сетка — общая `.mmc-row` в `components/swim-card/swim-card.css` + `.mmc-row--ctl` (пять колонок) в `my-media.css`, от ШИРИНЫ КАРТОЧКИ (container query): на
  * телефонной счётчики встают столбиком, цели касания 44px.
  */
 function MySwimRow({ swim, first, showSwimmerName, showDate, swimmerName, swimmerId, selected, sheet, onOpen, cb }: {
@@ -584,7 +584,7 @@ function CompMediaRow({ media, selected, sheet, onOpen }: {
 }) {
   const videos = media.filter((m) => m.media_type === 'video').length;
   return (
-    <div className={`mmc-row mmc-row--first${selected ? ' mmc-row--on' : ''}`}>
+    <div className={`mmc-row mmc-row--ctl mmc-row--first${selected ? ' mmc-row--on' : ''}`}>
       <span className="mmc-row__place text-[17px] leading-none" aria-hidden="true">📎</span>
       <span className="col-span-2 min-w-0">
         <span className="block text-[13px] font-black leading-tight text-[var(--t-text)]">Competition media</span>
