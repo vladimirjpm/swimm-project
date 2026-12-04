@@ -17,6 +17,7 @@ interface UI_NormativeLevelIconProps {
   progressPercent?: number | null;//gauge fill: % to next level
   nextTime?: string | null;//gauge tooltip: target time of next level
   showProgress?: boolean;//gauge: show/hide progress arc (label always shown)
+  colorOverride?: string;//gauge: свой цвет вместо цвета категории (золотая плитка шапки пловца)
 }
 
 // Категория уровня → цвет дуги/метки (youth/adult/pro). Статус-цвета, фиксированы
@@ -69,6 +70,7 @@ const UI_NormativeLevelIcon: React.FC<UI_NormativeLevelIconProps> = ({
   progressPercent,
   nextTime,
   showProgress = true,
+  colorOverride,
 }) => {
   const dispatch = useAppDispatch();
   const handleNormativeClick = () => {
@@ -84,7 +86,7 @@ const UI_NormativeLevelIcon: React.FC<UI_NormativeLevelIconProps> = ({
 
   if (styleType === 'gauge') {
     const { label } = getMedalClassAndLabel(levelName);
-    const color = getLevelCategoryColor(levelName);
+    const color = colorOverride ?? getLevelCategoryColor(levelName);
     const ARC = 87.96; // длина полудуги r=28 (как в прототипе)
     const pct =
       typeof progressPercent === 'number' && Number.isFinite(progressPercent)
