@@ -36,9 +36,10 @@ public class SeasonBestRepositoryTests
         {
             Name = "Meet " + date + poolType + (standingKindOverride ?? ""),
             Date = date,
-            PoolType = poolType,
+            // Море — это площадка (WaterKind), длины бассейна у него нет (инвариант WK1).
+            PoolType = standingKindOverride == "openwater" ? "" : poolType,
+            WaterKind = standingKindOverride == "openwater" ? "openwater" : "pool",
             IsMasters = isMasters,
-            StandingKindOverride = standingKindOverride,
         };
 
     private static Swimmer MakeSwimmer(Club club, string lastNameEn, int birthYear) => new()

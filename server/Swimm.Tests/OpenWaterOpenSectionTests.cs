@@ -96,14 +96,15 @@ public class OpenWaterOpenSectionTests
         public Task InvalidateAllAsync() => Task.CompletedTask;
     }
 
-    private const string Competition = "Eilat open water";
+    private const string SeaName = "Eilat open water";
+    private const string PoolName = "Eilat mixed gala";
     private const string Date = "27/04/2026";
 
     /// <summary>Строка общей секции — как её отдаёт парсер: пол «none», программа «mix-0».</summary>
-    private static object OpenSectionItem(string lastName, int birthYear, int position, string time) => new
+    private static object OpenSectionItem(string competition, string lastName, int birthYear, int position, string time) => new
     {
         country = "ISR",
-        competition = Competition,
+        competition,
         date = Date,
         event_style_name = "Freestyle",
         event_style_len = "1600",
@@ -120,16 +121,19 @@ public class OpenWaterOpenSectionTests
         time
     };
 
-    private static Stream Payload() => new MemoryStream(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new[]
+    private static Stream Payload(string competition) => new MemoryStream(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new[]
     {
-        OpenSectionItem("Turgeman", 2003, 1, "0:25:19.14"),
-        OpenSectionItem("Schwartz", 2006, 2, "0:27:40.93"),
+        OpenSectionItem(competition, "Turgeman", 2003, 1, "0:25:19.14"),
+        OpenSectionItem(competition, "Schwartz", 2006, 2, "0:27:40.93"),
     })));
 
-    private static async Task<SwimmDbContext> SeedAsync(string name, string? standingKind)
+    /// <summary>Море — площадка соревнования (WaterKind), а не роль зачёта: бассейна у него нет.</summary>
+    private static async Task<SwimmDbContext> SeedAsync(string name, bool openWater)
     {
         var db = CreateDb(name);
-        db.Competitions.Add(new Competition { Name = Competition, Date = Date, PoolType = "25m", StandingKindOverride = standingKind });
+        db.Competitions.Add(openWater
+            ? new Competition { Name = SeaName, Date = Date, PoolType = "", WaterKind = WaterKinds.OpenWater }
+            : new Competition { Name = PoolName, Date = Date, PoolType = "25m" });
         db.Swimmers.Add(new Swimmer { LastName = "Turgeman", FirstName = "A", BirthYear = 2003, Gender = "male" });
         db.Swimmers.Add(new Swimmer { LastName = "Schwartz", FirstName = "A", BirthYear = 2006, Gender = "female" });
         await db.SaveChangesAsync();
@@ -139,9 +143,11 @@ public class OpenWaterOpenSectionTests
     [Fact]
     public async Task Import_OpenWater_OpenSectionRankedWithinGender()
     {
-        await using var db = await SeedAsync(nameof(Import_OpenWater_OpenSectionRankedWithinGender), StandingKinds.OpenWater);
+        await using var db = await SeedAsync(nameof(Import_OpenWater_OpenSectionRankedWithinGender), openWater: true);
 
-        var result = await new JsonImportService(db, new NullCache()).ImportAsync(Payload());
+        // В файле у строк условный «25m» парсера — площадку импорт берёт из названия и находит
+        // лежащее морское соревнование, а не заводит рядом бассейновое.
+        var result = await new JsonImportService(db, new NullCache()).ImportAsync(Payload(SeaName));
 
         Assert.Empty(result.ErrorMessages);
         var places = await db.Results.Include(r => r.Swimmer)
@@ -155,9 +161,9 @@ public class OpenWaterOpenSectionTests
     public async Task Import_Pool_MixedSectionKeepsPrintedPlaces()
     {
         // Смешанный блок бассейна может быть настоящим общим зачётом — напечатанное остаётся (Р76).
-        await using var db = await SeedAsync(nameof(Import_Pool_MixedSectionKeepsPrintedPlaces), null);
+        await using var db = await SeedAsync(nameof(Import_Pool_MixedSectionKeepsPrintedPlaces), openWater: false);
 
-        await new JsonImportService(db, new NullCache()).ImportAsync(Payload());
+        await new JsonImportService(db, new NullCache()).ImportAsync(Payload(PoolName));
 
         var schwartz = await db.Results.Include(r => r.Swimmer).SingleAsync(r => r.Swimmer.LastName == "Schwartz");
         Assert.Equal(("female", (int?)2), (schwartz.Gender, schwartz.Position));

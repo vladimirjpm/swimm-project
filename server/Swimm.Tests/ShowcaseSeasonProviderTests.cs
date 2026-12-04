@@ -125,6 +125,10 @@ public class ShowcaseSeasonProviderTests
             Comp("League", "10/12/2025"),                                     // не чемпионат
             Comp("Open water champs", "27/04/2026", championship: true,
                 overrideKind: StandingKinds.OpenWater));                       // роль переопределена
+        // Море с полем WaterKind и БЕЗ старого маркера: бассейна нет, зимним оно не станет.
+        var sea = Comp("Open water champs 2", "10/02/2026", pool: "", championship: true);
+        sea.WaterKind = WaterKinds.OpenWater;
+        db.Add(sea);
         await db.SaveChangesAsync();
 
         var provider = new ShowcaseSeasonProvider(db, new NullCache());
