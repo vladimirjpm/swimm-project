@@ -26,7 +26,7 @@ public class ImportModel : PageModel
     public IReadOnlyList<PointRuleRowDto> SwimmerRules { get; private set; } = [];
 
     /// <summary>Канонические типы бассейна для select-а (парсер может определить сам — «—» остаётся).</summary>
-    public IReadOnlyList<string> PoolTypeOptions => PoolTypes.All;
+    public IReadOnlyList<string> PoolTypeOptions => WaterKinds.Courses;
 
     /// <summary>Опция DDL языка: код + подпись. Страны — общий каталог <see cref="Shared.CountryCatalog"/>.</summary>
     public record SelectOption(string Code, string Label);

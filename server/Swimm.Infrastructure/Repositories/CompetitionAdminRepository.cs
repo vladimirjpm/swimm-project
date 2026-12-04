@@ -917,7 +917,7 @@ public class CompetitionAdminRepository : ICompetitionAdminRepository
         Name = c.Name,
         SubName = c.SubName,
         Date = c.Date,
-        PoolType = c.PoolType,
+        PoolType = (c.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : c.PoolType),
         Country = c.Country != null ? c.Country.CountryCode : "",
         OrgCompId = c.OrgCompId,
         IsMasters = c.IsMasters,
@@ -966,7 +966,7 @@ public class CompetitionAdminRepository : ICompetitionAdminRepository
             Name = c.Name,
             SubName = c.SubName,
             Date = c.Date,
-            PoolType = c.PoolType,
+            PoolType = (c.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : c.PoolType),
             Country = c.Country != null ? c.Country.CountryCode : "",
             OrgCompId = c.OrgCompId,
             IsMasters = c.IsMasters,
@@ -1151,7 +1151,8 @@ public class CompetitionAdminRepository : ICompetitionAdminRepository
         comp.Name = input.Name.Trim();
         comp.SubName = string.IsNullOrWhiteSpace(input.SubName) ? null : input.SubName.Trim();
         comp.Date = (input.Date ?? "").Trim();
-        comp.PoolType = (input.PoolType ?? "").Trim();
+        // Форма возит КУРС одним токеном (25m | 50m | openwater) — раскладываем в два поля сущности.
+        (comp.WaterKind, comp.PoolType) = WaterKinds.Split(input.PoolType);
         comp.OrgCompId = input.OrgCompId;
         // IsMasters — производный от членства в категории Masters (галочки в форме нет).
         comp.IsMasters = input.CategoryKeys.Contains(Category.MastersKey);
@@ -1241,17 +1242,20 @@ public class CompetitionAdminRepository : ICompetitionAdminRepository
         // Пустое текстовое поле формы биндится в null (не ""), поэтому Date/PoolType/Country
         // (не обязательные, без required-проверки) нормализуем через ?? "" перед Trim().
         var date = (input.Date ?? "").Trim();
-        var pool = (input.PoolType ?? "").Trim();
+        // input.PoolType — КУРС: длина бассейна или «openwater». Пустая длина у бассейна не
+        // проходит (её же отбил бы CHECK WK1, но текстом СУБД, а не человеческим).
+        var course = (input.PoolType ?? "").Trim();
 
-        if (!PoolTypes.IsValid(pool))
-            return $"Тип бассейна должен быть одним из: {string.Join(" / ", PoolTypes.All)}";
+        if (!WaterKinds.IsValidCourse(course))
+            return $"Выберите бассейн ({string.Join(" / ", PoolTypes.All)}) или площадку «Открытая вода»";
+        var (_, pool) = WaterKinds.Split(course);
 
         // UNIQUE (Name, Date, PoolType)
         var dupKey = await _db.Competitions.AnyAsync(c =>
             c.Id != excludeId &&
             c.Name == name && c.Date == date && c.PoolType == pool);
         if (dupKey)
-            return $"Соревнование с таким названием, датой и бассейном уже есть ({name} / {date} / {pool})";
+            return $"Соревнование с таким названием, датой и бассейном уже есть ({name} / {date} / {WaterKinds.AdminLabel(course)})";
 
         // UNIQUE OrgCompId (nullable — null не конфликтует)
         if (input.OrgCompId is int org)
@@ -1405,7 +1409,11 @@ public class CompetitionAdminRepository : ICompetitionAdminRepository
                 CategoryKeys = input.CategoryKeys,
                 PointRuleClubsId = input.PointRuleClubsId,
                 PointRuleSwimmersId = input.PointRuleSwimmersId,
-                ClubPointsDisabled = input.ClubPointsDisabled
+                ClubPointsDisabled = input.ClubPointsDisabled,
+                // Быстрая правка этого поля не показывает — значит обязана его СОХРАНИТЬ: раньше
+                // ручная роль зачёта (в т.ч. единственный тогда признак моря) молча обнулялась
+                // первой же правкой из списка.
+                StandingKindOverride = current.StandingKindOverride
             });
             // Первая же ошибка — наружу: молча применить «половину дней» хуже, чем сказать.
             if (!result.Success) return result;

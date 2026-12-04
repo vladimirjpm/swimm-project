@@ -927,7 +927,8 @@
                         r.isChampionship ? '🏆' : null,
                         r.pointRuleClubsId ? `правило #${r.pointRuleClubsId}` : null,
                         // Длина и откуда она (П4): справочник бассейнов / умолчание лиг; из регламента — без пометки
-                        r.poolType ? r.poolType + (POOL_SOURCE[r.poolTypeSource] ?? '') : 'бассейн: вручную'
+                        r.poolType ? r.poolType + (POOL_SOURCE[r.poolTypeSource] ?? '')
+                            : r.poolTypeSource === 'name' ? '🌊 открытая вода: по одной' : 'бассейн: вручную'
                     ].filter(Boolean).map(esc).join(' · ');
                     return `<tr data-verdict="${esc(r.verdict)}">
                         <td class="align-top"><input type="checkbox" class="bulk-row cursor-pointer" value="${r.discoveredId}"
@@ -1671,7 +1672,7 @@
                 const pool = document.getElementById('flag-pool').value;
                 const name = s.eventId ? (s.eventName ?? '') : document.getElementById('sibling-event-name').value.trim();
                 box.textContent = s.summaryTemplate
-                    .replace('{pool}', () => (pool ? pool.replace('m', '') + ' м' : 'не выбран'))
+                    .replace('{pool}', () => (pool === 'openwater' ? 'открытая вода' : pool ? pool.replace('m', '') + ' м' : 'не выбран'))
                     .replace('{name}', () => name || '…'); // функцией — «$&» в имени не подставится
             }
             document.getElementById('flag-pool').addEventListener('change', renderSiblingSummary);
@@ -1787,8 +1788,8 @@
                 // в день с датой файла (у e62 — новый день), и бассейн снова обязателен.
                 poolHint.classList.toggle('hidden', !!pool || !needsPool(f.p) || collapsedBlocked());
                 poolHint.textContent = f.p.existingCompetitionId
-                    ? 'в файле есть новый день — выбери бассейн (существующим дням он не меняется)'
-                    : 'выбери — без бассейна импорт не начнётся';
+                    ? 'в файле есть новый день — выбери бассейн или «Открытая вода» (существующим дням он не меняется)'
+                    : 'выбери — без бассейна или площадки импорт не начнётся';
                 // Помеченные «сомнительным» заплывы из «осталось» уходят: решение по ним принято.
                 // Раньше подпись не менялась от галочки, и казалось, что галочка не сработала
                 // (26.11.2026). Сама пометка ничего не шлёт — ляжет при «Импортировать».
@@ -1833,7 +1834,15 @@
             function renderRecordPreview(rp) {
                 const box = document.getElementById('preview-records');
                 if (!box) return;
-                if (!rp || (rp.count === 0 && !rp.error)) { box.classList.add('hidden'); return; }
+                if (!rp || (rp.count === 0 && !rp.error && !rp.note)) { box.classList.add('hidden'); return; }
+
+                // Сверку пропустили намеренно (открытая вода) — говорим это, а не молчим «0 рекордов».
+                if (rp.note && rp.count === 0 && !rp.error) {
+                    box.className = 'mt-3 rounded border border-admin-border bg-admin-surface px-3 py-2 text-[12px] text-admin-text-muted';
+                    box.textContent = `Рекорды: ${rp.note}`;
+                    box.classList.remove('hidden');
+                    return;
+                }
 
                 if (rp.error) {
                     box.className = 'mt-3 rounded border border-admin-border bg-admin-surface px-3 py-2 text-[12px] text-admin-text-muted';
@@ -1919,7 +1928,7 @@
                 isChampionship: '🏆 Чемпионат Израиля',
                 isMasters: 'Masters',
                 clubPointsDisabled: 'клубный зачёт не ведётся',
-                poolType: 'бассейн',
+                poolType: 'бассейн / площадка',
                 categories: 'категории'
             };
 
@@ -2473,7 +2482,7 @@
                 // импортируем (Р118: новый день события иначе молча получит умолчание парсера);
                 // существующим дням бассейн не меняется — пустое поле им ничего не делает.
                 if (preview.needsPool && !document.getElementById('flag-pool').value) {
-                    alert('Выбери длину бассейна (25 / 50 м): протокол её не указывает, регламент тоже.');
+                    alert('Выбери длину бассейна (25 / 50 м) или «Открытая вода»: протокол её не указывает, регламент тоже.');
                     document.getElementById('flag-pool').focus();
                     return;
                 }

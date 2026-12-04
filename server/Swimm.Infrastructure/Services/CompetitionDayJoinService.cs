@@ -1,3 +1,4 @@
+using Swimm.Application.Constants;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Swimm.Application.Abstractions;
@@ -41,9 +42,9 @@ public sealed class CompetitionDayJoinService(
         if (eventName == null && comps.Select(c => c.Name.Trim()).Distinct().Count() > 1)
             return CompetitionDayJoinReport.Refused(name, "у соревнований разные имена: " +
                 string.Join(" / ", comps.Select(c => $"#{c.Id} «{c.Name}»")));
-        if (comps.Select(c => c.PoolType).Distinct().Count() > 1)
-            return CompetitionDayJoinReport.Refused(name, "у соревнований разный бассейн: " +
-                string.Join(", ", comps.Select(c => $"#{c.Id} {c.PoolType}")));
+        if (comps.Select(c => WaterKinds.Course(c.WaterKind, c.PoolType)).Distinct().Count() > 1)
+            return CompetitionDayJoinReport.Refused(name, "у соревнований разный бассейн (или площадка): " +
+                string.Join(", ", comps.Select(c => $"#{c.Id} {WaterKinds.AdminLabel(WaterKinds.Course(c.WaterKind, c.PoolType))}")));
 
         var dated = comps.Select(c => (Comp: c, Date: ParseDate(c.Date))).ToList();
         if (dated.FirstOrDefault(d => d.Date == null) is { Comp: { } undated })

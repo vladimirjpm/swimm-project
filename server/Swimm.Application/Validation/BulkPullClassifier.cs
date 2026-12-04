@@ -61,7 +61,12 @@ public static class BulkPullClassifier
         var isChampionship = isChampionshipByName || regulation?.Analysis?.IsChampionship == true;
         var venue = preview.Flags?.VenuePool;
         var poolKnown = regulation?.Analysis?.PoolType is not null || venue is { IsFound: true };
-        if (!poolKnown && venue?.Status == VenuePoolLookupStatus.Ambiguous)
+        // Открытая вода в пачку не идёт НИКОГДА (решение 04.12.2026): площадку превью предложило
+        // по названию, это догадка, и подтверждает её человек в одиночном превью. Длину бассейна у
+        // такой строки не спрашиваем и умолчание «лиги — 25 м» к ней не применяем.
+        if (Swimm.Application.Constants.WaterKinds.IsOpenWaterCourse(preview.Flags?.PoolType))
+            reasons.Add(OpenWaterReason);
+        else if (!poolKnown && venue?.Status == VenuePoolLookupStatus.Ambiguous)
             reasons.Add(venue.Describe());
         else if (isChampionship && !poolKnown)
             reasons.Add("чемпионат, а длины бассейна нет ни в регламенте, ни в справочнике бассейнов — выбери 25/50 вручную");
@@ -91,6 +96,10 @@ public static class BulkPullClassifier
     /// « в 1 заплыве» — только когда заплывов МЕНЬШЕ, чем рекордов: один заплыв бьёт open и
     /// возрастной сразу, и без уточнения «рекордов: 2» читается как две проблемы (16917, 20.11.2026).
     /// </summary>
+    /// <summary>Причина «нужен просмотр» у открытой воды — общая для пачки и results-auto.</summary>
+    public const string OpenWaterReason =
+        "открытая вода (по названию) — площадку подтверждает человек, импортируй по одной";
+
     private static string InSwims(int swims)
         => swims <= 0 ? "" : $" в {swims} {(swims % 10 == 1 && swims % 100 != 11 ? "заплыве" : "заплывах")}";
 

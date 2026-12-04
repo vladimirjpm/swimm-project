@@ -367,9 +367,11 @@ public class AdminController : ControllerBase
         }
 
         var previewId = Guid.NewGuid();
-        _cache.Set(PreviewCacheKey(previewId), new PdfPreviewEntry(parsed, file.FileName), TimeSpan.FromMinutes(15));
+        _cache.Set(PreviewCacheKey(previewId), new PdfPreviewEntry(parsed, file.FileName, poolType), TimeSpan.FromMinutes(15));
 
-        var existingMatches = await _import.FindExistingCompetitionsAsync(parsed.Competitions);
+        // Явный выбор «Бассейн / площадка» в форме главнее догадки по названию — и в поиске
+        // существующего соревнования, и в самом импорте (едет опцией, см. ImportParsed).
+        var existingMatches = await _import.FindExistingCompetitionsAsync(parsed.Competitions, chosenCourse: poolType);
         var existingCompetitionId = existingMatches.FirstOrDefault(m => m.ExistingCompetitionId != null)?.ExistingCompetitionId;
 
         return Ok(new
@@ -394,12 +396,16 @@ public class AdminController : ControllerBase
 
         _cache.Remove(key);
 
+        // Курс, выбранный в форме при разборе: без него импорт решал бы площадку догадкой по
+        // названию и перебил бы явное «25m» у старта, в имени которого есть «מים פתוחים».
+        var chosenCourse = string.IsNullOrWhiteSpace(entry.PoolType) ? null : entry.PoolType.Trim();
+
         ImportEventOptions? eventOptions = null;
         if (request.EventId.HasValue || !string.IsNullOrWhiteSpace(request.NewEventName) || request.OverwriteExisting
-            || request.PointRuleClubsId.HasValue || request.PointRuleSwimmersId.HasValue)
+            || request.PointRuleClubsId.HasValue || request.PointRuleSwimmersId.HasValue || chosenCourse != null)
             eventOptions = new ImportEventOptions(
                 request.EventId, request.NewEventName, request.OverwriteExisting, request.DeleteMissing,
-                request.PointRuleClubsId, request.PointRuleSwimmersId);
+                request.PointRuleClubsId, request.PointRuleSwimmersId, PoolType: chosenCourse);
 
         var jobId = _jobs.Enqueue(
             Encoding.UTF8.GetBytes(entry.Parsed.ResultsJson),
@@ -416,7 +422,7 @@ public class AdminController : ControllerBase
 
     private static string PreviewCacheKey(Guid previewId) => $"pdf-preview:{previewId}";
 
-    private sealed record PdfPreviewEntry(ParsedCompetition Parsed, string FileName);
+    private sealed record PdfPreviewEntry(ParsedCompetition Parsed, string FileName, string? PoolType = null);
 
     private static bool IsJsonContent(byte[] data)
     {

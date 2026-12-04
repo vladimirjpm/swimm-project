@@ -148,9 +148,13 @@ public class SwimmersPublicController : ControllerBase
         dto.RecordsHeld = dto.Records.Count;
         dto.UnderReviewCount = rows.Count(SwimmerPageBuilder.IsUnderReview);
 
-        // Открытая вода появится, когда заведут Competition.WaterKind
-        // (docs/plans/open-water-course-plan.md): третьего PoolType не будет.
-        dto.Programs = rows.Count > 0 ? ["pool"] : [];
+        // Программы пловца по площадке его заплывов (Competition.WaterKind, едет курсом в
+        // PoolType строки): «pool» и/или «open». Чип «open water» в шапке ждал этого поля.
+        dto.Programs = rows
+            .Select(r => SwimmerPageBuilder.WaterKindOf(r.PoolType))
+            .Distinct()
+            .OrderBy(k => k == SwimmerPageBuilder.PoolWaterKind ? 0 : 1)
+            .ToList();
 
         return dto;
     }

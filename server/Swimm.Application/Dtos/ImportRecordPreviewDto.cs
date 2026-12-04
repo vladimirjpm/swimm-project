@@ -33,6 +33,12 @@ public sealed class ImportRecordPreviewDto
     /// Отличается от Count = 0: «не смотрели» это не «чисто».
     /// </summary>
     public string? Error { get; set; }
+
+    /// <summary>
+    /// Пояснение при <see cref="Count"/> = 0, когда сверку пропустили НАМЕРЕННО: файл открытой
+    /// воды с бассейновым справочником рекордов не сверяется. Не ошибка и не «чисто».
+    /// </summary>
+    public string? Note { get; set; }
 }
 
 /// <summary>Один побиваемый рекорд в превью импорта.</summary>

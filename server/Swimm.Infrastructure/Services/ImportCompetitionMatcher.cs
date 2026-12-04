@@ -21,7 +21,11 @@ namespace Swimm.Infrastructure.Services;
 /// </remarks>
 internal static class ImportCompetitionMatcher
 {
-    /// <summary>Ключ словаря матчинга: имя (или альтернативное имя) + дата + тип бассейна.</summary>
+    /// <summary>
+    /// Ключ словаря матчинга: имя (или альтернативное имя) + дата + КУРС
+    /// (<c>WaterKinds.Course</c>: 25m | 50m | openwater). Третий аргумент исторически зовётся
+    /// <paramref name="poolType"/>, но это курс: площадка входит в идентичность соревнования.
+    /// </summary>
     public static string Key(string name, string date, string poolType) => $"{name}|{date}|{poolType}";
 
     /// <summary>

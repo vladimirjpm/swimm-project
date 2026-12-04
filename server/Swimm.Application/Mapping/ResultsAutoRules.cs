@@ -114,7 +114,8 @@ public sealed record ResultsAutoGateInput(
     int DaysInFile,
     CompetitionProgressSummary? Progress,
     string? RegulationPoolType,
-    VenuePoolLookup Venue);
+    VenuePoolLookup Venue,
+    bool IsOpenWater = false);
 
 /// <summary>Решение по строке: вердикт, причины (для «ждёт тебя») и длина бассейна у «взяла бы».</summary>
 public sealed record ResultsAutoDecision(
@@ -267,8 +268,15 @@ public static class ResultsAutoRules
             blocked.Add($"дней в файле: {input.DaysInFile} — нужно решение по событию");
 
         // Бассейн: регламент → справочник (тот же выбор, что в превью «Затянуть», PoolTypeChooser).
+        // Открытая вода (превью узнало её по названию): длину не спрашиваем — такую строку уже
+        // остановил классификатор своей причиной, задача без человека её не берёт никогда.
         var pool = PoolTypeChooser.Choose(input.RegulationPoolType, null, input.Venue);
-        if (pool.PoolType is null)
+        if (input.IsOpenWater)
+        {
+            if (!blocked.Contains(Validation.BulkPullClassifier.OpenWaterReason))
+                blocked.Add(Validation.BulkPullClassifier.OpenWaterReason);
+        }
+        else if (pool.PoolType is null)
             blocked.Add("бассейн не задан: " + input.Venue.Describe());
 
         var distinct = blocked.Distinct().ToList();

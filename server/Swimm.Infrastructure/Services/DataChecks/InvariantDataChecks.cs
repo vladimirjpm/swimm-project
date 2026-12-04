@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Swimm.Application.Abstractions;
+using Swimm.Application.Constants;
 using Swimm.Application.Dtos;
 using Swimm.Infrastructure.Data;
 
@@ -201,6 +202,87 @@ public sealed class EmptyCompetitionCheck(SwimmDbContext db) : IDataCheck
             .Select(c => new DataCheckItem(
                 "Competition", c.Id, $"{c.Name} · {c.Date}", null, $"/Admin/Competitions/Edit?id={c.Id}",
                 PublicRoutes.Competition(c.Id)))
+            .ToList());
+    }
+}
+
+/// <summary>
+/// Бассейн соревнования вне справочника длин. CHECK WK1 держит только «у бассейна длина не
+/// пуста», белого списка в СУБД нет — мусор вроде <c>openm</c> (старая нормализация дописывала
+/// «m» к чему угодно) или опечатка проходят. Такое соревнование не получает ни роли зачёта, ни
+/// уровней, ни рекордов и при переимпорте промахивается мимо ключа идентичности.
+/// </summary>
+public sealed class CompetitionPoolTypeUnknownCheck(SwimmDbContext db) : IDataCheck
+{
+    public string Id => "competitions.pool-type-unknown";
+    public string Title => "Бассейн соревнования вне справочника";
+    public string Description =>
+        "У соревнования-бассейна длина не 25m и не 50m (или у открытой воды длина не пуста). " +
+        "Уровни, рекорды и роль зачёта такому старту не посчитать, а переимпорт заведёт дубль. " +
+        "Исправить на странице соревнования: «Бассейн / площадка».";
+    public DataCheckSeverity Severity => DataCheckSeverity.Error;
+
+    public async Task<DataCheckOutcome> RunAsync(CancellationToken ct = default)
+    {
+        var pools = PoolTypes.All.ToList();
+        var bad = await db.Competitions.AsNoTracking()
+            .Where(c => (c.WaterKind == WaterKinds.Pool && !pools.Contains(c.PoolType))
+                        || (c.WaterKind == WaterKinds.OpenWater && c.PoolType != "")
+                        || (c.WaterKind != WaterKinds.Pool && c.WaterKind != WaterKinds.OpenWater))
+            .OrderBy(c => c.Id)
+            .Select(c => new { c.Id, c.Name, c.Date, c.PoolType, c.WaterKind })
+            .Take(50)
+            .ToListAsync(ct);
+
+        return new DataCheckOutcome(bad.Count, bad
+            .Select(c => new DataCheckItem(
+                "Competition", c.Id, $"{c.Name} · {c.Date}", $"площадка «{c.WaterKind}», бассейн «{c.PoolType}»",
+                $"/Admin/Competitions/Edit?id={c.Id}", PublicRoutes.Competition(c.Id)))
+            .ToList());
+    }
+}
+
+/// <summary>
+/// Площадка спорит с названием — в обе стороны (<see cref="WaterKinds.IsOpenWaterName"/>):
+/// (а) в названии «מים פתוחים» / «open water», а соревнование записано бассейном — у морских
+/// заплывов появятся бассейновые уровни и рекорды; (б) соревнование — открытая вода, а название
+/// об этом не говорит. Вторая половина важнее: курс входит в ключ идентичности, и переимпорт
+/// без явного выбора площадки решит по названию «бассейн» и промахнётся мимо ключа.
+/// Info: помеченное руками вопреки названию может быть верным — тогда «принять как есть».
+/// </summary>
+public sealed class CompetitionWaterKindNameMismatchCheck(SwimmDbContext db) : IDataCheck
+{
+    public string Id => "competitions.water-kind-name-mismatch";
+    public string Title => "Площадка соревнования спорит с названием";
+    public string Description =>
+        "Название говорит «открытая вода», а площадка — бассейн, или наоборот. Площадка входит в " +
+        "ключ соревнования: при переимпорте такой старт может не узнать сам себя. Проверить " +
+        "«Бассейн / площадка» на странице соревнования; если всё верно — принять как есть.";
+    public DataCheckSeverity Severity => DataCheckSeverity.Info;
+
+    public async Task<DataCheckOutcome> RunAsync(CancellationToken ct = default)
+    {
+        // Соревнований сотни — сверяем в памяти тем же правилом, что импорт и превью.
+        var all = await db.Competitions.AsNoTracking()
+            .OrderBy(c => c.Id)
+            .Select(c => new { c.Id, c.Name, c.SubName, c.Date, c.WaterKind })
+            .ToListAsync(ct);
+
+        var bad = all
+            .Select(c => new
+            {
+                c.Id, c.Name, c.Date,
+                IsOpenWater = WaterKinds.IsOpenWater(c.WaterKind),
+                NameSaysOpenWater = WaterKinds.IsOpenWaterName(c.Name) || WaterKinds.IsOpenWaterName(c.SubName),
+            })
+            .Where(c => c.IsOpenWater != c.NameSaysOpenWater)
+            .ToList();
+
+        return new DataCheckOutcome(bad.Count, bad.Take(50)
+            .Select(c => new DataCheckItem(
+                "Competition", c.Id, $"{c.Name} · {c.Date}",
+                c.IsOpenWater ? "площадка — открытая вода, а в названии этого нет" : "в названии открытая вода, а площадка — бассейн",
+                $"/Admin/Competitions/Edit?id={c.Id}", PublicRoutes.Competition(c.Id)))
             .ToList());
     }
 }

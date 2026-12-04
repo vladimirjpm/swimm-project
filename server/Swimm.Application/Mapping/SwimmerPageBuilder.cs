@@ -14,11 +14,16 @@ namespace Swimm.Application.Mapping;
 public static class SwimmerPageBuilder
 {
     /// <summary>
-    /// Площадка заплыва. Приедет из <c>Competition.WaterKind</c>, когда его заведут
-    /// (docs/plans/open-water-course-plan.md, Ф0). Поле в контракте с самого начала, чтобы
-    /// клиент не переучивался: открытая вода будет ОТДЕЛЬНЫМ полем, а не третьим PoolType.
+    /// Площадка заплыва в контракте страницы пловца: <c>pool</c> | <c>open</c>. Выводится из
+    /// курса строки (<c>WaterKinds.Course</c> соревнования, едет в <c>PoolType</c>): у открытой
+    /// воды курс <c>openwater</c>. Значения <c>pool</c>/<c>open</c> — исторический контракт этой
+    /// страницы (клиент ждал их до появления поля), поэтому не токен курса.
     /// </summary>
-    private const string PoolWaterKind = "pool";
+    public const string PoolWaterKind = "pool";
+    public const string OpenWaterKind = "open";
+
+    public static string WaterKindOf(string? course) =>
+        Constants.WaterKinds.IsOpenWaterCourse(course) ? OpenWaterKind : PoolWaterKind;
 
     /// <summary>Заплывы выбранного сезона; <paramref name="season"/> = null — вся карьера.</summary>
     public static List<SeasonSwimRow> InSeason(IEnumerable<SeasonSwimRow> rows, int? season) =>
@@ -119,7 +124,7 @@ public static class SwimmerPageBuilder
                     IsChampionship = first.IsChampionship,
                     Kind = standingKinds.TryGetValue(first.CompetitionId, out var kind) ? kind : null,
                     PoolType = first.PoolType,
-                    WaterKind = PoolWaterKind,
+                    WaterKind = WaterKindOf(first.PoolType),
                     Swims = g.Count(r => !r.IsNoStart),
                     Entered = g.Count(),
                     Points = g.Sum(r => r.InternationalPoints),
@@ -217,7 +222,7 @@ public static class SwimmerPageBuilder
             Stroke = r.StyleName,
             Distance = r.Distance,
             PoolType = r.PoolType,
-            WaterKind = PoolWaterKind,
+            WaterKind = WaterKindOf(r.PoolType),
             Time = r.TimeOriginal,
             TimeMs = r.TimeMilliseconds,
             Quality = quality,

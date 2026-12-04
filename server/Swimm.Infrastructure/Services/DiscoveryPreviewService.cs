@@ -334,10 +334,13 @@ public class DiscoveryPreviewService : IDiscoveryPreviewService
         {
             _logger.LogWarning(ex, "Discovery: справочник бассейнов для строки {Id} не прочитался", discoveredId);
         }
-        var pool = PoolTypeChooser.Choose(
-            analysis?.PoolType,
-            analysis?.PoolType != null ? Quote(analysis, "pool", "из регламента") : null,
-            venuePool);
+        // Площадка раньше длины: название говорит «открытая вода» → курс openwater, бассейн не нужен.
+        var pool = PoolTypeChooser.OpenWaterByName(
+                       new[] { row?.Name }.Concat(parsed.Competitions.Select(c => (string?)c.Competition)))
+                   ?? PoolTypeChooser.Choose(
+                       analysis?.PoolType,
+                       analysis?.PoolType != null ? Quote(analysis, "pool", "из регламента") : null,
+                       venuePool);
         var poolType = pool.PoolType;
         reasons["poolType"] = pool.Reason;
 

@@ -218,7 +218,7 @@ public class ClubOverviewRepository : IClubOverviewRepository
                 s.Competition.ClubPointsDisabled,
                 s.Competition.PointRuleClubsId,
                 s.Competition.IsChampionship,
-                s.Competition.PoolType,
+                PoolType = (s.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : s.Competition.PoolType),
                 s.Competition.StandingKindOverride,
                 s.Rank,
                 s.Points,

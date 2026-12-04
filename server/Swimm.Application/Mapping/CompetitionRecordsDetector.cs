@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using Swimm.Application.Constants;
 using Swimm.Application.Dtos;
 using Swimm.Domain;
 using Swimm.Domain.Entities;
@@ -131,6 +132,12 @@ public static class CompetitionRecordsDetector
         var best = new Dictionary<string, (RecordCandidateRow Row, Record Rec)>();
         foreach (var row in rows)
         {
+            // Ранний выход, а не «ключ не совпал»: справочник рекордов бассейновый, и заплыв
+            // открытой воды (курс openwater) или с неизвестным курсом с ним не сверяется вовсе.
+            // Сегодня в море плывут 1600/3000/5000/10000 и ключа и так нет, но 1500 в справочнике
+            // ЕСТЬ — один морской заплыв на 1500 стал бы «рекордом» (план open-water, §6).
+            if (!PoolTypes.IsValid(row.PoolType)) continue;
+
             foreach (var (category, ageKey) in CandidateKeys(row, axis))
             {
                 var key = Key(row.Gender, row.PoolType, row.StyleName, row.Distance, category, ageKey);

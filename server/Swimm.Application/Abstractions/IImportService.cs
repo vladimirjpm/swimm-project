@@ -29,7 +29,9 @@ public interface IImportService
     /// тем же правилом, что ImportAsync (Р118): ключ (Name|SubName)|Date|PoolType, при промахе — дни compID
     /// <paramref name="orgCompId"/> по дате. Не требует парсинга — принимает готовую сводку
     /// по дням из ParsedCompetition.Competitions. Без compID (файл на /Admin/Import) — только ключ.
+    /// В ключе — КУРС дня: <paramref name="chosenCourse"/> (явный выбор человека в форме), иначе
+    /// догадка по названию дня («открытая вода»), иначе бассейн из файла.
     /// </summary>
     Task<List<ExistingCompetitionMatch>> FindExistingCompetitionsAsync(
-        IReadOnlyList<ParsedCompetitionSummary> competitions, int? orgCompId = null);
+        IReadOnlyList<ParsedCompetitionSummary> competitions, int? orgCompId = null, string? chosenCourse = null);
 }

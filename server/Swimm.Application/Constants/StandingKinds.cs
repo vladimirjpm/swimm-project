@@ -5,7 +5,7 @@ namespace Swimm.Application.Constants;
 /// зимний в бассейне 25м и летний в 50м (плюс, в будущем, открытая вода).
 ///
 /// Роль не вводится руками, а выводится из того, что уже есть у соревнования:
-/// <c>IsChampionship</c> + <c>PoolType</c>. Правило проверено на всех 23 чемпионатах в БД
+/// площадка (<c>WaterKind</c>) + <c>IsChampionship</c> + <c>PoolType</c>. Правило проверено на всех 23 чемпионатах в БД
 /// (2026-08-01): 12 в 25м — январь/февраль, 11 в 50м — июль/август, исключений ноль.
 /// Ручное переопределение — <c>Competition.StandingKindOverride</c>.
 ///
@@ -19,12 +19,12 @@ public static class StandingKinds
     public const string Winter = "winter";
     public const string Summer = "summer";
     /// <summary>
-    /// Открытая вода. ⚠ До появления поля площадки (<c>Competition.WaterKind</c>,
-    /// docs/plans/open-water-course-plan.md) это же значение в
-    /// <c>Competition.StandingKindOverride</c> служит ЕДИНСТВЕННЫМ признаком морского
-    /// старта — по нему витрины отличают море от бассейна (решение Р20,
-    /// docs/data-integrity.md §9). Значит, защита ровно настолько надёжна, насколько
-    /// аккуратно проставлен override: непомеченный морской старт снова смешается с бассейном.
+    /// Открытая вода. Роль выводится из площадки соревнования (<c>Competition.WaterKind</c>,
+    /// docs/plans/open-water-course-plan.md) — у любого морского старта, не только чемпионата.
+    /// Признак МОРЯ для витрин — само поле <c>WaterKind</c> (а не эта роль и не override):
+    /// <c>StandingKindOverride</c> остался механизмом исключений. До 04.12.2026 override
+    /// <c>openwater</c> был единственным признаком моря (Р20) и у шести старых дней стоит до сих
+    /// пор — он избыточен, но безвреден: совпадает с выводом.
     /// </summary>
     public const string OpenWater = "openwater";
 
@@ -43,14 +43,19 @@ public static class StandingKinds
     /// Роль соревнования в зачёте: <c>null</c> — обычный старт (в зачёт не идёт, но в истории
     /// клуба виден). Переопределение важнее вывода по данным.
     /// </summary>
-    public static string? Resolve(bool isChampionship, string? poolType, string? overrideKind)
+    /// <param name="course">Курс соревнования — <c>WaterKinds.Course(WaterKind, PoolType)</c>:
+    /// <c>25m</c> | <c>50m</c> | <c>openwater</c>. Открытая вода даёт свою роль независимо от
+    /// <paramref name="isChampionship"/> — так же, как раньше вёл себя override.</param>
+    public static string? Resolve(bool isChampionship, string? course, string? overrideKind)
     {
         if (overrideKind is not null)
             return overrideKind == None ? null : IsValid(overrideKind) ? overrideKind : null;
 
+        if (WaterKinds.IsOpenWaterCourse(course)) return OpenWater;
+
         if (!isChampionship) return null;
 
-        return poolType switch
+        return course switch
         {
             PoolTypes.Short => Winter,
             PoolTypes.Long => Summer,

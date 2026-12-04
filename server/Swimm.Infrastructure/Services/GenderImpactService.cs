@@ -49,8 +49,8 @@ public sealed class GenderImpactService(
             .Where(r => r.SwimmerId == swimmerId && r.RelayId == null)
             .Select(r => new Swim(r.Id, r.CompetitionId, r.Gender, r.EventCategory, r.StyleId, r.Style.Name,
                 r.Distance, r.TimeMillisecond, r.TimeFail, r.SuspectReason, r.CompetitionDate,
-                r.Competition!.EventId, r.Competition.Name, r.Competition.PoolType, r.Competition.IsMasters,
-                r.Competition.StandingKindOverride, r.Competition.PointRuleClubsId, r.Competition.Date,
+                r.Competition!.EventId, r.Competition.Name, (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType), r.Competition.IsMasters,
+                r.Competition.WaterKind == WaterKinds.OpenWater ? StandingKinds.OpenWater : r.Competition.StandingKindOverride, r.Competition.PointRuleClubsId, r.Competition.Date,
                 r.Competition.ShowCombineAllResults))
             .ToListAsync(ct);
 
@@ -146,7 +146,7 @@ public sealed class GenderImpactService(
             .Select(r => new
             {
                 r.Id, r.CompetitionId, r.SwimmerId, r.StyleId, r.Distance, r.Gender, r.EventStyleAge, r.EventCategory,
-                PoolType = r.Competition!.PoolType, r.TimeMillisecond, r.TimeFail, r.InternationalPoints,
+                PoolType = (r.Competition!.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition!.PoolType), r.TimeMillisecond, r.TimeFail, r.InternationalPoints,
                 IsRelay = r.RelayId != null, Combined = r.Competition.ShowCombineAllResults,
             })
             .ToListAsync(ct);
@@ -217,9 +217,9 @@ public sealed class GenderImpactService(
             var faster = await db.Results.AsNoTracking()
                 .Where(r => r.TimeMillisecond != null && !r.TimeFail && r.RelayId == null && r.SuspectReason == null
                             && !r.Competition!.IsMasters
-                            && r.Competition.StandingKindOverride != StandingKinds.OpenWater
+                            && r.Competition.WaterKind != WaterKinds.OpenWater
                             && r.Swimmer.BirthYear > 0
-                            && r.Competition.PoolType == s.PoolType
+                            && (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType) == s.PoolType
                             && r.CompetitionDate >= start && r.CompetitionDate < endExclusive
                             && r.StyleId == s.StyleId && r.Distance == s.Distance
                             && r.SwimmerId != swimmerId

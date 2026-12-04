@@ -94,7 +94,8 @@ public static class SeoText
     {
         var name = CompetitionName(c.Name, c.SubName);
         var when = string.IsNullOrWhiteSpace(c.Date) ? "" : $", {c.Date.Trim()}";
-        var pool = string.IsNullOrWhiteSpace(c.PoolType) ? "" : $" ({c.PoolType.Trim()} pool)";
+        // Курс одной подписью: «(25m pool)» / «(open water)» — у открытой воды бассейна нет.
+        var pool = string.IsNullOrWhiteSpace(c.PoolType) ? "" : $" ({Constants.WaterKinds.Label(c.PoolType).ToLowerInvariant()})";
         var description = c.Swims > 0
             ? $"Results of {name}{when}{pool}: {Count(c.Swimmers, "swimmer")}, {Count(c.Swims, "swim")}. " +
               "Times, places, medals and club points."
@@ -217,7 +218,7 @@ public static class SeoText
             .Select(s => (IReadOnlyList<SeoCell>)
             [
                 new(EventName(s.Style, s.Distance)),
-                new(s.PoolType),
+                new(Constants.WaterKinds.IsOpenWaterCourse(s.PoolType) ? "Open water" : s.PoolType),
                 new(SwimTime.FormatMs(s.TimeMs)),
                 new(s.Date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)),
                 new(CompetitionName(s.Competition.Name, s.Competition.SubName), $"/competitions/{s.Competition.Id}"),

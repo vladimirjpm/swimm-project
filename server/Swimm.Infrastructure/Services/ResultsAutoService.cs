@@ -1,3 +1,4 @@
+using Swimm.Application.Constants;
 using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -143,7 +144,8 @@ public sealed class ResultsAutoService(
                 preview.Parsed?.Competitions.Count ?? 0,
                 progress,
                 analysis?.PoolType,
-                directory.Resolve(row.Venue));
+                directory.Resolve(row.Venue),
+                IsOpenWater: WaterKinds.IsOpenWaterCourse(preview.Flags?.PoolType));
 
             return Outcome(row, ResultsAutoRules.Decide(input), pull, progress, watch);
         }

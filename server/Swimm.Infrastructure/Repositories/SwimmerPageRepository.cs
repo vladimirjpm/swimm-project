@@ -87,7 +87,7 @@ public class SwimmerPageRepository : ISwimmerPageRepository
 
         var raw = await _read.Competitions.AsNoTracking()
             .Where(c => ids.Contains(c.Id))
-            .Select(c => new { c.Id, c.IsChampionship, c.PoolType, c.StandingKindOverride })
+            .Select(c => new { c.Id, c.IsChampionship, PoolType = (c.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : c.PoolType), c.StandingKindOverride })
             .ToListAsync();
 
         return raw.ToDictionary(
@@ -194,7 +194,7 @@ public class SwimmerPageRepository : ISwimmerPageRepository
         var leadOffs = await _read.RelayMembers.AsNoTracking()
             .Where(m => m.SwimmerId == swimmerId && m.LegOrder == 1 && m.SplitTime != null)
             .Join(_read.Results.AsNoTracking(), m => m.RelayId, r => r.RelayId,
-                (m, r) => new RelayLeadOffLeg(m.SplitTime!, r.CompetitionDate, r.Distance, r.Style.Name, r.Competition.PoolType,
+                (m, r) => new RelayLeadOffLeg(m.SplitTime!, r.CompetitionDate, r.Distance, r.Style.Name, (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType),
                     new RecordMeet(r.CompetitionId, r.Competition.EventId, r.Competition.Name, r.Competition.IsChampionship, r.Id)))
             .ToListAsync();
 
@@ -208,7 +208,7 @@ public class SwimmerPageRepository : ISwimmerPageRepository
                 .Where(x => x.SwimmerId == swimmerId && x.RelayId == null
                             && x.TimeMillisecond != null && recordMs.Contains(x.TimeMillisecond.Value))
                 .Select(x => new RecordMeetSwim(x.TimeMillisecond!.Value, x.CompetitionDate, x.Distance, x.Style.Name,
-                    x.Competition.PoolType,
+                    (x.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : x.Competition.PoolType),
                     new RecordMeet(x.CompetitionId, x.Competition.EventId, x.Competition.Name, x.Competition.IsChampionship, x.Id)))
                 .ToListAsync();
         // Эстафеты, где пловец в составе (RelayMembers, индекс по SwimmerId), — «где проплыт»
@@ -219,7 +219,7 @@ public class SwimmerPageRepository : ISwimmerPageRepository
                 .Join(_read.Results.AsNoTracking(), m => m.RelayId, x => x.RelayId, (m, x) => x)
                 .Where(x => x.TimeMillisecond != null && recordMs.Contains(x.TimeMillisecond.Value))
                 .Select(x => new RecordMeetSwim(x.TimeMillisecond!.Value, x.CompetitionDate, x.Distance, x.Style.Name,
-                    x.Competition.PoolType,
+                    (x.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : x.Competition.PoolType),
                     new RecordMeet(x.CompetitionId, x.Competition.EventId, x.Competition.Name, x.Competition.IsChampionship, x.Id)))
                 .ToListAsync());
 
@@ -389,7 +389,7 @@ public class SwimmerPageRepository : ISwimmerPageRepository
                                         ? r.CompetitionDate.Year
                                         : r.CompetitionDate.Year - 1)
                                     + 1 - r.Swimmer.BirthYear == step))
-                .GroupBy(r => new { r.StyleId, r.Distance, r.Competition.PoolType, r.Gender })
+                .GroupBy(r => new { r.StyleId, r.Distance, PoolType = (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType), r.Gender })
                 .Select(g => new
                 {
                     g.Key.StyleId,
@@ -523,7 +523,7 @@ public class SwimmerPageRepository : ISwimmerPageRepository
                             && !r.TimeFail
                             && r.SuspectReason == null
                             && r.TimeMillisecond > 0)
-                .GroupBy(r => new { r.SwimmerId, r.StyleId, r.Distance, r.Competition.PoolType, r.Gender })
+                .GroupBy(r => new { r.SwimmerId, r.StyleId, r.Distance, PoolType = (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType), r.Gender })
                 .Select(g => new
                 {
                     g.Key.SwimmerId,
@@ -572,7 +572,7 @@ public class SwimmerPageRepository : ISwimmerPageRepository
                             && r.TimeMillisecond > 0)
                 .GroupBy(r => new
                 {
-                    r.SwimmerId, r.StyleId, r.Distance, r.Competition.PoolType, r.Gender, r.AgeGroup,
+                    r.SwimmerId, r.StyleId, r.Distance, PoolType = (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType), r.Gender, r.AgeGroup,
                 })
                 .Select(g => new
                 {
@@ -741,7 +741,7 @@ public class SwimmerPageRepository : ISwimmerPageRepository
                 r.StyleId,
                 r.Distance,
                 r.Gender,
-                r.Competition.PoolType,
+                (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType),
                 r.EventCategory,
                 r.TimeMillisecond,
                 r.TimeFail,

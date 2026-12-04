@@ -709,6 +709,9 @@ public partial class ResultRepository
         string pool, string style, string distance, string ageGroup, bool isMasters, int? timeMs)
     {
         if (recordIndex.Count == 0 || timeMs is null or <= 0) return RecordStatus.None;
+        // Открытая вода / неизвестный курс: бонус High Point за возрастной рекорд не положен —
+        // справочник рекордов бассейновый (ранний выход, а не надежда на несовпавший ключ).
+        if (!PoolTypes.IsValid(pool)) return RecordStatus.None;
         var category = isMasters ? "masters" : "age";
         var ageKey = isMasters ? ageGroup : age.ToString();
         if (!recordIndex.TryGetValue($"{gender}|{pool}|{style}|{distance}|{category}|{ageKey}", out var recMs))

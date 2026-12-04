@@ -41,16 +41,18 @@
         </label>
     </div>
 
-    @* Бассейн протокол не пишет, а у парсера умолчание 25 м (И-30) — без выбора импорт нового не начнётся. *@
+    @* Бассейн протокол не пишет, а у парсера умолчание 25 м (И-30) — без выбора импорт нового не начнётся.
+       «Открытая вода» — тоже выбор: площадка без бассейна (превью предлагает её по названию). *@
     <div class="mb-3">
-        <div class="@label">Бассейн</div>
+        <div class="@label">Бассейн / площадка</div>
         <div class="flex flex-wrap items-center gap-3">
             <select id="flag-pool" class="admin-input w-auto py-1 px-2 text-[13px]">
                 <option value="">— не задан —</option>
                 <option value="25m">25 м</option>
                 <option value="50m">50 м</option>
+                <option value="openwater">🌊 Открытая вода</option>
             </select>
-            <span id="pool-hint" class="text-[12px] text-admin-warning">выбери — без бассейна импорт не начнётся</span>
+            <span id="pool-hint" class="text-[12px] text-admin-warning">выбери — без бассейна или площадки импорт не начнётся</span>
         </div>
     </div>
 

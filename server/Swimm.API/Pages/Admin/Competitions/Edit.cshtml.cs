@@ -134,8 +134,8 @@ public class EditModel : PageModel
     [BindProperty]
     public CompetitionForm Input { get; set; } = new();
 
-    /// <summary>Канонические типы бассейна для select-а формы.</summary>
-    public IReadOnlyList<string> PoolTypeOptions => PoolTypes.All;
+    /// <summary>Курсы для select-а формы: длины бассейна + открытая вода (один токен на оба поля).</summary>
+    public IReadOnlyList<string> PoolTypeOptions => WaterKinds.Courses;
 
     /// <summary>Роль соревнования в клубном зачёте, выведенная из текущих флагов, — для подсказки.</summary>
     public string DerivedStandingKindLabel =>
