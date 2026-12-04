@@ -5,11 +5,15 @@ import UI_SwimmerIdentityHero from '../../components/mix/swimmer-identity/swimme
 import type { SwimmerProfile } from '../use-swimmer-profile';
 import type { SwimmerSummary } from '../use-swimmer-page';
 import type { NormativeLevelInfo } from '../../../utils/interfaces/normative-level-info';
+import { seasonLabel } from '../../../utils/helpers/season-helper';
 
 /** Разряд плитки + заплыв, по которому он считан (попапу норматива нужна дисциплина). */
 export type HeroLevel = NormativeLevelInfo & {
   swim: { stroke: string; distance: string; poolType?: string };
 };
+
+/** Какую плитку нажали — страница открывает по этому попап (этап К3). */
+export type HeroKpiKind = 'activity' | 'medals' | 'level';
 
 /**
  * Шапка страницы спортсмена (BLOCKS.md §1–2, вариант 2a «Card DNA»).
@@ -21,6 +25,10 @@ export type HeroLevel = NormativeLevelInfo & {
  * `UI_SwimmerIdentityHero` — том же семействе, что карточка-попап и будущий мини-вариант.
  * Здесь остались ЦИФРЫ страницы: KPI-плитки, медали, разряд, достижения — они приезжают
  * в шапку слотом `aside`.
+ *
+ * Плитки — настоящие кнопки, все три следуют за каруселью сезонов. У каждой сверху чип
+ * периода; когда выбран сезон и карьера от него отличается — снизу золотая строка «∞ за всё
+ * время». Хендофф: `!design_handoff/design_handoff_swimmer_hero_kpi/README.md` §1.
  */
 
 /**
@@ -40,19 +48,83 @@ export interface HeroAchievements {
 
 interface Props {
   profile: SwimmerProfile;
+  /** Сводка выбранного периода (сезон карусели или карьера). */
   summary: SwimmerSummary | null;
-  /** Лучший достигнутый уровень — считает страница из лучших времён (нормативы клиентские). */
+  /** Сводка за карьеру — для золотой строки; null, пока не доехала. */
+  careerSummary: SwimmerSummary | null;
+  /** Сезон карусели; null — выбрано ∞. */
+  season: number | null;
+  /** Лучший разряд выбранного периода (нормативы клиентские). */
   level: HeroLevel | null;
+  /** Лучший разряд за карьеру — для золотой строки. */
+  careerLevel: HeroLevel | null;
   achievements: HeroAchievements;
+  onOpen: (kind: HeroKpiKind) => void;
+}
+
+// '—' — хелпер так помечает «норматива не выполнено»; для плитки это тот же прочерк, что и пустой сезон.
+const hasLevel = (l: HeroLevel | null): l is HeroLevel =>
+  !!l && l.currentLevel !== 'none' && l.currentLevel !== '—';
+
+/** Чип периода: сезон — вид `.deep-season-chip` («2026/27», на узком «26/27»); ∞ — золотой. */
+function PeriodChip({ season }: { season: number | null }) {
+  if (season == null) return <span className="deep-kpi-chip deep-kpi-chip--all">∞ All time</span>;
+  const full = seasonLabel(season);
+  return (
+    <span className="deep-season-chip deep-kpi-chip" title={`Season ${full}`}>
+      <span className="deep-kpi-chip__full">{full}</span>
+      <span className="deep-kpi-chip__short">{full.slice(2)}</span>
+    </span>
+  );
+}
+
+/** Золотая строка «за всё время» под подписью плитки. */
+function CareerRow({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="deep-kpi-career">
+      <span className="deep-kpi-career__tag">
+        ∞<span className="deep-kpi-career__tag-text"> ALL TIME</span>
+      </span>
+      {children}
+    </span>
+  );
+}
+
+/** Одна плитка-кнопка: чип · центр · подпись · (золотая строка). */
+function Tile({ kind, season, label, career, onOpen, children }: {
+  kind: HeroKpiKind;
+  season: number | null;
+  label: string;
+  career: React.ReactNode;
+  onOpen: (kind: HeroKpiKind) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={`deep-kpi-tile${season == null ? ' deep-kpi-tile--all' : ''}`}
+      onClick={() => onOpen(kind)}
+      aria-label={`${label}, ${season == null ? 'all time' : `season ${seasonLabel(season)}`}`}
+    >
+      <PeriodChip season={season} />
+      <span className="deep-kpi-body">{children}</span>
+      <span className="deep-kpi-label">{label}</span>
+      {career != null && <CareerRow>{career}</CareerRow>}
+    </button>
+  );
 }
 
 /** Одна цифра плитки достижений: значение сверху, подпись под ним. */
-function Stat({ value, caption, gold = false, title }: {
-  value: React.ReactNode; caption: string; gold?: boolean; title?: string;
+function Stat({ value, caption, gold = false, title, empty = false }: {
+  value: React.ReactNode; caption: string; gold?: boolean; title?: string; empty?: boolean;
 }) {
   return (
     <span className="deep-achv__stat" title={title}>
-      <span className={`deep-achv__num${gold ? ' deep-achv__num--gold' : ''}`}>{value}</span>
+      <span
+        className={`deep-achv__num${gold ? ' deep-achv__num--gold' : ''}${empty ? ' deep-achv__num--empty' : ''}`}
+      >
+        {value}
+      </span>
       <span className="deep-achv__cap">{caption}</span>
     </span>
   );
@@ -63,19 +135,46 @@ function Stat({ value, caption, gold = false, title }: {
  * Коротко: есть рекорды и/или season bests — показываем их; нет ни того ни другого —
  * старты и очки, чтобы плитка не пустовала.
  */
-function AchievementsTile({ a, summary }: { a: HeroAchievements; summary: SwimmerSummary | null }) {
+function AchievementsTile({ a, summary, careerSummary, season, onOpen }: {
+  a: HeroAchievements;
+  summary: SwimmerSummary | null;
+  careerSummary: SwimmerSummary | null;
+  season: number | null;
+  onOpen: (kind: HeroKpiKind) => void;
+}) {
   const hasAny = a.records > 0 || a.seasonBests > 0;
+  const noSwims = !!summary && summary.competitionCount === 0 && summary.points === 0;
+
+  // Золотая строка первой плитки — ВСЕГДА старты и очки за карьеру, и в режиме Achievements
+  // тоже (Р6): «season bests за всё время» не существует. Только если карьера ≠ сезону.
+  const showCareer = season != null && !!summary && !!careerSummary
+    && (careerSummary.competitionCount !== summary.competitionCount
+      || careerSummary.points !== summary.points);
+  const career = showCareer && careerSummary ? (
+    <span className="deep-kpi-career__val">
+      {careerSummary.competitionCount}
+      <span className="deep-kpi-career__word"> meets</span>
+      {' · '}
+      {careerSummary.points.toLocaleString('en-US')}
+      <span className="deep-kpi-career__word"> pts</span>
+    </span>
+  ) : null;
 
   return (
-    <div className="deep-kpi-tile">
-      <div className="deep-kpi-scope">{a.scopeLabel}</div>
-      <div className="deep-achv">
+    <Tile
+      kind="activity"
+      season={season}
+      label={hasAny ? 'Achievements' : 'Activity'}
+      career={career}
+      onOpen={onOpen}
+    >
+      <span className="deep-achv">
         {hasAny ? (
           <>
             {a.records > 0 && (
               <Stat
                 value={<>🏆 {a.records}</>}
-                caption={a.records === 1 ? 'record' : 'records'}
+                caption={a.records === 1 ? 'record ∞' : 'records ∞'}
                 gold
                 title="Official records held — all time: the federation register has no season"
               />
@@ -91,53 +190,100 @@ function AchievementsTile({ a, summary }: { a: HeroAchievements; summary: Swimme
           </>
         ) : (
           <>
-            <Stat value={summary ? summary.competitionCount : '—'} caption="meets" />
+            <Stat value={summary ? summary.competitionCount : '—'} caption="meets" empty={noSwims} />
             <Stat
               value={summary ? summary.points.toLocaleString('en-US') : '—'}
               caption="points"
+              empty={noSwims}
             />
           </>
         )}
-      </div>
-      <div className="deep-kpi-label">{hasAny ? 'Achievements' : 'Activity'}</div>
-    </div>
+      </span>
+    </Tile>
   );
 }
 
-function Kpi({ summary, level, achievements }: {
+function MedalsRow({ summary, size }: { summary: SwimmerSummary | null; size: 'medal-16' | 'medal-24' }) {
+  return (
+    <span className={size === 'medal-16' ? 'deep-kpi-medals deep-kpi-medals--mini' : 'deep-kpi-medals'}>
+      {/* Нулевые номиналы приглушены, а не спрятаны: пустая полка это тоже факт (§2). */}
+      {(['1', '2', '3'] as const).map((place, i) => {
+        const count = summary
+          ? [summary.medals.gold, summary.medals.silver, summary.medals.bronze][i]
+          : 0;
+        return (
+          <span key={place} className={count > 0 ? '' : 'deep-medal--empty'}>
+            <UI_MedalIcon
+              place={place}
+              styleType="icon-place"
+              styleSize={size}
+              placeReplace={String(count)}
+            />
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+function sameMedals(a: SwimmerSummary, b: SwimmerSummary): boolean {
+  return a.medals.gold === b.medals.gold && a.medals.silver === b.medals.silver
+    && a.medals.bronze === b.medals.bronze;
+}
+
+function sameLevel(a: HeroLevel | null, b: HeroLevel | null): boolean {
+  if (!hasLevel(a) || !hasLevel(b)) return !hasLevel(a) && !hasLevel(b);
+  return a.currentLevel === b.currentLevel && (a.normativeAgeGroup ?? '') === (b.normativeAgeGroup ?? '');
+}
+
+function Kpi({ summary, careerSummary, season, level, careerLevel, achievements, onOpen }: {
   summary: SwimmerSummary | null;
+  careerSummary: SwimmerSummary | null;
+  season: number | null;
   level: HeroLevel | null;
+  careerLevel: HeroLevel | null;
   achievements: HeroAchievements;
+  onOpen: (kind: HeroKpiKind) => void;
 }) {
+  const medalsCareer = season != null && summary && careerSummary && !sameMedals(summary, careerSummary)
+    ? <MedalsRow summary={careerSummary} size="medal-16" />
+    : null;
+
+  const levelCareer = season != null && hasLevel(careerLevel) && !sameLevel(level, careerLevel)
+    ? (
+      <span className="deep-kpi-career__gauge">
+        <UI_NormativeLevelIcon
+          levelName={careerLevel.currentLevel}
+          styleType="gauge"
+          styleSize="size-2"
+          isMasters={!!careerLevel.normativeAgeGroup}
+          normativeAgeGroup={careerLevel.normativeAgeGroup}
+          progressPercent={careerLevel.progressToNextLevel}
+          showProgress
+          disableClick
+          colorOverride="var(--deep-gold)"
+        />
+      </span>
+    )
+    : null;
+
   return (
     <div className="deep-kpi-row">
-      <AchievementsTile a={achievements} summary={summary} />
+      <AchievementsTile
+        a={achievements}
+        summary={summary}
+        careerSummary={careerSummary}
+        season={season}
+        onOpen={onOpen}
+      />
 
-      <div className="deep-kpi-tile">
-        {/* Нулевые номиналы приглушены, а не спрятаны: пустая полка это тоже факт (§2). */}
-        <div className="deep-kpi-medals">
-          {(['1', '2', '3'] as const).map((place, i) => {
-            const count = summary
-              ? [summary.medals.gold, summary.medals.silver, summary.medals.bronze][i]
-              : 0;
-            return (
-              <span key={place} className={count > 0 ? '' : 'deep-medal--empty'}>
-                <UI_MedalIcon
-                  place={place}
-                  styleType="icon-place"
-                  styleSize="medal-24"
-                  placeReplace={String(count)}
-                />
-              </span>
-            );
-          })}
-        </div>
-        <div className="deep-kpi-label">Medals</div>
-      </div>
+      <Tile kind="medals" season={season} label="Medals" career={medalsCareer} onOpen={onOpen}>
+        <MedalsRow summary={summary} size="medal-24" />
+      </Tile>
 
-      <div className="deep-kpi-tile">
-        <div className="deep-kpi-level">
-          {level && level.currentLevel !== 'none' ? (
+      <Tile kind="level" season={season} label="Level" career={levelCareer} onOpen={onOpen}>
+        <span className="deep-kpi-level">
+          {hasLevel(level) ? (
             <UI_NormativeLevelIcon
               levelName={level.currentLevel}
               styleType="gauge"
@@ -151,18 +297,22 @@ function Kpi({ summary, level, achievements }: {
               styleName={level.swim.stroke}
               styleLen={level.swim.distance}
               poolType={level.swim.poolType}
+              // Клик по плитке — её собственный (попап К3), старый попап норматива не нужен.
+              disableClick
+              colorOverride={season == null ? 'var(--deep-gold)' : undefined}
             />
           ) : (
-            <span className="deep-kpi-value">—</span>
+            <span className="deep-kpi-value deep-kpi-value--empty">—</span>
           )}
-        </div>
-        <div className="deep-kpi-label">Level</div>
-      </div>
+        </span>
+      </Tile>
     </div>
   );
 }
 
-function SwimmerHero({ profile, summary, level, achievements }: Props) {
+function SwimmerHero({
+  profile, summary, careerSummary, season, level, careerLevel, achievements, onOpen,
+}: Props) {
   return (
     <UI_SwimmerIdentityHero
       identity={{
@@ -190,7 +340,17 @@ function SwimmerHero({ profile, summary, level, achievements }: Props) {
           {profile.origin === 'local' && <span className="deep-chip">local</span>}
         </>
       )}
-      aside={<Kpi summary={summary} level={level} achievements={achievements} />}
+      aside={(
+        <Kpi
+          summary={summary}
+          careerSummary={careerSummary}
+          season={season}
+          level={level}
+          careerLevel={careerLevel}
+          achievements={achievements}
+          onOpen={onOpen}
+        />
+      )}
     />
   );
 }

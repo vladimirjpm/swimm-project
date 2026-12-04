@@ -14,32 +14,81 @@
 /* ── KPI-плитки (§2) ──────────────────────────────────────────────────────── */
 
 .deep-kpi-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+/* Плитка — настоящая <button>: сбрасываем нативный вид, остальное — как у карточки.
+   Колонка: чип периода · тело по центру · подпись · золотая строка «за всё время». */
 .deep-kpi-tile {
+  position: relative; overflow: hidden;
   display: flex; flex-direction: column; align-items: center; gap: 4px;
-  padding: 12px 10px; border-radius: var(--deep-radius-tile);
+  width: 100%; padding: 12px 10px;
+  /* Одна минимальная высота на все состояния (сезон с золотой строкой, ∞, пусто): иначе
+     шапка прыгает при переключении карусели. 139 = высота сезонной плитки со строкой. */
+  min-height: 139px;
+  border-radius: var(--deep-radius-tile);
   background: var(--deep-card-bg); border: 1px solid var(--deep-card-border);
+  font: inherit; color: inherit; text-align: center; cursor: pointer;
+  transition: border-color .15s, box-shadow .15s, transform .15s, background-color .15s;
   /* Без min-width:0 колонка `1fr` не сжимается уже своего контента, и широкая плитка
      достижений выталкивала соседнюю за экран (мобайл 375). */
   min-width: 0;
+}
+.deep-kpi-tile:hover {
+  border-color: var(--deep-accent-border); box-shadow: var(--deep-card-shadow);
+  transform: translateY(-1px);
+}
+.deep-kpi-tile:active { background: var(--deep-card-bg-raised); transform: scale(.98); }
+.deep-kpi-tile:focus-visible { outline: 2px solid var(--deep-accent); outline-offset: 2px; }
+/* ∞: золотой бокс. Золотой слой поверх фона карточки, без золотой строки. */
+.deep-kpi-tile--all {
+  background: linear-gradient(var(--deep-gold-soft), var(--deep-gold-soft)), var(--deep-card-bg);
+  border-color: var(--deep-gold-border);
+}
+.deep-kpi-tile--all .deep-kpi-label { color: var(--deep-gold); }
+.deep-kpi-tile--all .deep-achv__num { color: var(--deep-gold); }
+.deep-kpi-tile--all:hover { border-color: var(--deep-gold); }
+.deep-kpi-tile--all:active {
+  background: linear-gradient(var(--deep-gold-soft), var(--deep-gold-soft)), var(--deep-card-bg-raised);
+}
+
+/* Чип периода (вместо прежней текстовой .deep-kpi-scope). Сезон — вид .deep-season-chip. */
+.deep-kpi-chip { flex: none; }
+.deep-kpi-chip__short { display: none; }
+.deep-kpi-chip--all {
+  display: inline-flex; align-items: center;
+  padding: 2px 8px; border-radius: 999px;
+  background: var(--deep-gold-bar); color: #3b2600; /* та же пара, что у .sb-badge */
+  font-size: 10.5px; font-weight: 900; letter-spacing: .02em; white-space: nowrap;
+}
+/* Центр между чипом и подписью */
+.deep-kpi-body {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  min-width: 0; max-width: 100%;
 }
 .deep-kpi-value {
   font-family: var(--deep-font-display); font-size: 27px; line-height: 1;
   color: var(--deep-accent); font-variant-numeric: tabular-nums;
 }
-/* margin-top: auto — подпись прибита к низу плитки: плитки в ряду одной высоты (по самой
-   высокой, у достижений), и без него «Medals» / «Level» висели посередине. */
+/* Пустой сезон: вместо разряда прочерк цветом «призрак» */
+.deep-kpi-tile .deep-kpi-value--empty { color: var(--deep-text-ghost); }
 .deep-kpi-label {
-  margin-top: auto;
   font-size: 9.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
   color: var(--deep-text-faint);
 }
+/* Золотая строка «за всё время»: на всю ширину плитки, без боковых полей (отрицательный
+   margin съедает padding плитки), нижние углы скругляет overflow:hidden плитки. */
+.deep-kpi-career {
+  align-self: stretch; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  height: 34px; margin: 4px -10px -12px; padding: 0 6px;
+  background: var(--deep-gold-soft); border-top: 1px solid var(--deep-gold-border);
+  color: var(--deep-gold); font-size: 10.5px; font-weight: 900; white-space: nowrap;
+}
+.deep-kpi-career__tag { letter-spacing: .05em; }
+.deep-kpi-career__val { font-variant-numeric: tabular-nums; }
+/* Мини-дуга: та же, что в плитке, уменьшенная (в золотую строку влезает по высоте) */
+.deep-kpi-career__gauge { display: inline-flex; zoom: .6; }
+
 /* ── Плитка достижений (docs/swimmer-achievements-tile.md) ───────────────── */
 
-/* Подпись охвата НАД цифрами: без неё «SB 3» непонятно за какой период. */
-.deep-kpi-scope {
-  font-size: 9px; font-weight: 900; letter-spacing: .07em; text-transform: uppercase;
-  color: var(--deep-text-ghost);
-}
 .deep-achv {
   display: flex; align-items: baseline; justify-content: center;
   gap: 14px; min-height: 34px; flex-wrap: wrap; min-width: 0;
@@ -50,12 +99,14 @@
   color: var(--deep-accent); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .deep-achv__num--gold { color: var(--deep-gold); }
+.deep-kpi-tile .deep-achv__num--empty { color: var(--deep-text-ghost); }
 .deep-achv__cap {
   font-size: 9px; font-weight: 800; letter-spacing: .04em;
   color: var(--deep-text-faint); white-space: nowrap;
 }
 
 .deep-kpi-medals { display: flex; align-items: center; gap: 6px; min-height: 28px; }
+.deep-kpi-medals--mini { min-height: 0; gap: 4px; }
 .deep-kpi-level { display: flex; align-items: center; justify-content: center; min-height: 32px; }
 /* Нулевой номинал приглушён, но не спрятан: пустая полка — тоже факт (§2) */
 .deep-medal--empty { opacity: .32; }
@@ -234,6 +285,10 @@
      вверх, а не выталкивает соседнюю за край экрана. */
   .deep-achv { flex-direction: column; align-items: center; gap: 6px; }
   .deep-achv__num { font-size: 18px; }
+  .deep-kpi-tile { min-height: 166px; }
+  .deep-kpi-chip__full { display: none; }
+  .deep-kpi-chip__short { display: inline; }
+  .deep-kpi-career__tag-text, .deep-kpi-career__word { display: none; }
 
   /* Половина ширины имеет смысл только на широком экране: на 375px строка и так узкая. */
   .deep-swim-row { max-width: none; }
