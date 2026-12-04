@@ -126,7 +126,7 @@ public class SwimmersPublicController : ControllerBase
     [HttpGet("/api/swimmers/{id:int:min(1)}/summary")]
     public async Task<IActionResult> GetSummary(int id, [FromQuery] string? season = null)
         => await this.CachedJson(_cache,
-            $"http:swimmer:{id}:summary:{season ?? "default"}",
+            $"http:swimmer:{id}:summary:{SeasonKey(season)}",
             () => BuildSummaryAsync(id, season),
             PayloadTtl, CacheControlValue);
 
@@ -155,7 +155,7 @@ public class SwimmersPublicController : ControllerBase
         if (await _results.GetSwimmerProfileAsync(id) is null) return NotFound();
 
         return await this.CachedJson(_cache,
-            $"http:swimmer:{id}:swims:{season ?? "default"}:{(medals ? "medals" : "all")}",
+            $"http:swimmer:{id}:swims:{SeasonKey(season)}:{(medals ? "medals" : "all")}",
             async () =>
             {
                 // Сезон — по тем же строкам и тем же правилом, что у сводки: иначе плитка и
@@ -499,11 +499,35 @@ public class SwimmersPublicController : ControllerBase
 
     private async Task<int?> ResolveSeasonAsync(IReadOnlyList<SeasonSwimRow> rows, string? season)
     {
-        if (string.Equals(season, AllSeasons, StringComparison.OrdinalIgnoreCase)) return null;
-        if (int.TryParse(season, out var explicitYear)) return explicitYear;
+        var (all, year) = ParseSeason(season);
+        if (all) return null;
+        if (year is int explicitYear) return explicitYear;
 
         return await DefaultSeasonAsync(rows);
     }
+
+    /// <summary>
+    /// Разбор <c>?season=</c> — один на ключ кэша и на выбор сезона: <c>all</c> в любом регистре,
+    /// год без знака и пробелов в разумных пределах, остальное — умолчание. Сырой параметр в
+    /// ключе плодил записи на каждое написание (<c>ALL</c>, <c>02025</c>, <c>abc1</c>).
+    /// </summary>
+    private static (bool All, int? Year) ParseSeason(string? season)
+    {
+        if (string.Equals(season?.Trim(), AllSeasons, StringComparison.OrdinalIgnoreCase)) return (true, null);
+        if (int.TryParse(season?.Trim(), System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var year)
+            && year is >= 1900 and <= 2200)
+            return (false, year);
+        return (false, null);
+    }
+
+    /// <summary>Сезон в ключе кэша — уже разобранный: год, <c>all</c> или <c>default</c>.</summary>
+    private static string SeasonKey(string? season) => ParseSeason(season) switch
+    {
+        (true, _) => AllSeasons,
+        (_, int year) => year.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        _ => "default",
+    };
 
     /// <summary>
     /// Сезон по умолчанию для СПИСКОВ (сводка, лучшие времена, возраст в шапке) — сезон
