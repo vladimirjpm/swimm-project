@@ -3,7 +3,10 @@ namespace Swimm.Application.Mapping;
 /// <summary>Соревнование, на котором проплыт официальный рекорд.</summary>
 /// <param name="EventId">Многодневный старт — ссылка ведёт на весь турнир, а не на день.</param>
 /// <param name="ResultId">Строка заплыва (у эстафеты — строка команды).</param>
-public sealed record RecordMeet(int CompetitionId, int? EventId, string Name, bool IsChampionship, long ResultId);
+/// <param name="Date">Дата соревнования — по ней рекорду приписывается сезон
+/// (<see cref="SwimmerHeldRecordMapping.SeasonOf"/>, docs/swimmer-achievements-tile.md).</param>
+public sealed record RecordMeet(int CompetitionId, int? EventId, string Name, bool IsChampionship, long ResultId,
+    DateTime? Date = null);
 
 /// <summary>Личный заплыв пловца — кандидат в «рекорд проплыт здесь».</summary>
 public sealed record RecordMeetSwim(int TimeMs, DateTime Date, string Distance, string Style, string PoolType, RecordMeet Meet);

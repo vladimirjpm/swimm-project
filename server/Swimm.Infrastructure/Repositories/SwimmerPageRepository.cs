@@ -195,7 +195,7 @@ public class SwimmerPageRepository : ISwimmerPageRepository
             .Where(m => m.SwimmerId == swimmerId && m.LegOrder == 1 && m.SplitTime != null)
             .Join(_read.Results.AsNoTracking(), m => m.RelayId, r => r.RelayId,
                 (m, r) => new RelayLeadOffLeg(m.SplitTime!, r.CompetitionDate, r.Distance, r.Style.Name, (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType),
-                    new RecordMeet(r.CompetitionId, r.Competition.EventId, r.Competition.Name, r.Competition.IsChampionship, r.Id)))
+                    new RecordMeet(r.CompetitionId, r.Competition.EventId, r.Competition.Name, r.Competition.IsChampionship, r.Id, r.CompetitionDate)))
             .ToListAsync();
 
         // Личные заплывы пловца с временем любого из его рекордов — кандидаты в «где проплыт
@@ -209,7 +209,7 @@ public class SwimmerPageRepository : ISwimmerPageRepository
                             && x.TimeMillisecond != null && recordMs.Contains(x.TimeMillisecond.Value))
                 .Select(x => new RecordMeetSwim(x.TimeMillisecond!.Value, x.CompetitionDate, x.Distance, x.Style.Name,
                     (x.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : x.Competition.PoolType),
-                    new RecordMeet(x.CompetitionId, x.Competition.EventId, x.Competition.Name, x.Competition.IsChampionship, x.Id)))
+                    new RecordMeet(x.CompetitionId, x.Competition.EventId, x.Competition.Name, x.Competition.IsChampionship, x.Id, x.CompetitionDate)))
                 .ToListAsync();
         // Эстафеты, где пловец в составе (RelayMembers, индекс по SwimmerId), — «где проплыт»
         // эстафетный рекорд его команды (Э5).
@@ -220,7 +220,7 @@ public class SwimmerPageRepository : ISwimmerPageRepository
                 .Where(x => x.TimeMillisecond != null && recordMs.Contains(x.TimeMillisecond.Value))
                 .Select(x => new RecordMeetSwim(x.TimeMillisecond!.Value, x.CompetitionDate, x.Distance, x.Style.Name,
                     (x.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : x.Competition.PoolType),
-                    new RecordMeet(x.CompetitionId, x.Competition.EventId, x.Competition.Name, x.Competition.IsChampionship, x.Id)))
+                    new RecordMeet(x.CompetitionId, x.Competition.EventId, x.Competition.Name, x.Competition.IsChampionship, x.Id, x.CompetitionDate)))
                 .ToListAsync());
 
         // Правая сторона карточки «рекорд против мирового»: мировые рекорды мастерс тех же

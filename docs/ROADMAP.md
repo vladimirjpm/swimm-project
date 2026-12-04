@@ -621,6 +621,8 @@ API, решения, «как вернуться»). Дизайн-материа
   отменяет правило 25.08), золотая строка «за всё время», попапы Activity / Medals / Level на
   общей карточке `UI_SwimCard` (вынесена из My media). Сервер: `/api/swimmers/{id}/swims`,
   `/records`, одно правило медали `MedalRule` (Р134). План — `docs/plans/swimmer-hero-kpi-plan.md`.
+  Доработка 04.12 (вечер): первая плитка — тело про выбранный период (рекорды и SB сезона),
+  золотая строка про карьеру; `season` у рекорда, `/api/swimmers/{id}/season-best-titles` (Р135, план §10).
 - ✅ 10.4. **Клуб: идентичность.** Новый ресурс `/clubs/{id}` — html-точка входа +
   **три зеркала контракта** (`routes.ts`, `cleanUrlRewrite` в `vite.config.js`,
   rewrite-middleware в `Program.cs`). Сейчас `club` — фильтр в query, не идентичность.

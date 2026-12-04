@@ -1,4 +1,5 @@
 using Swimm.Application.Dtos;
+using Swimm.Domain;
 
 namespace Swimm.Application.Mapping;
 
@@ -25,6 +26,22 @@ public static class SwimmerHeldRecordMapping
     public static string ScopeOf(string category, string ageKey) =>
         string.IsNullOrWhiteSpace(ageKey) ? category : $"{category} {ageKey}";
 
+    /// <summary>
+    /// Сезон установления рекорда (решение Влада 04.12.2026, docs/swimmer-achievements-tile.md):
+    /// дата соревнования, найденного <see cref="RecordMeetMatcher"/>; соревнования нет — дата
+    /// справочника, только когда она строго <c>dd/MM/yyyy</c> (в базе живут и «7/27/2024», и
+    /// строки вне любого формата — их не угадываем). Иначе null: рекорд считается лишь «за всё время».
+    /// </summary>
+    public static int? SeasonOf(RecordMeet? meet, string? recordDate)
+    {
+        if (meet?.Date is DateTime d) return SeasonMath.StartYearOf(d);
+        return DateTime.TryParseExact(recordDate?.Trim(), "dd/MM/yyyy",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var parsed)
+            ? SeasonMath.StartYearOf(parsed)
+            : null;
+    }
+
     public static List<SwimmerHeldRecordDto> ToDtos(IEnumerable<HeldRecordRow> rows) =>
         rows.Select(ToDto).ToList();
 
@@ -45,6 +62,7 @@ public static class SwimmerHeldRecordMapping
         Distance = r.Distance.TrimEnd('m', 'M'),
         Time = r.Time,
         Date = r.RecordDate,
+        Season = SeasonOf(r.Meet, r.RecordDate),
         // И11: время рекорда несёт признак качества (Sys_RecordIssues).
         Quality = r.IssueReason is null
             ? null

@@ -19,7 +19,8 @@ import UI_CompetitionName from '../components/mix/competition-name/competition-n
 import { useSwimmerProfile } from './use-swimmer-profile';
 import {
   useSwimmerBestTimes, useSwimmerCompare, useSwimmerPersonalBests, useSwimmerProgress,
-  useSwimmerSearch, useSwimmerSeasonRanks, useSwimmerSummary, useSwimmerUnderReview,
+  useSwimmerSearch, useSwimmerSeasonBestTitles, useSwimmerSeasonRanks, useSwimmerSummary,
+  useSwimmerUnderReview,
   type SwimmerBestTime,
 } from './use-swimmer-page';
 import SwimmerHero, { type HeroKpiKind } from './components/swimmer-hero';
@@ -284,12 +285,23 @@ function SwimmerProject() {
   const seasonBestFallback = activeSeason == null && ranksSeason != null;
   /** Карусель на новом сезоне, а места — за витринный: панель ставит заголовок «Season …». */
   const ranksHeldBack = activeSeason != null && ranksSeason != null && ranksSeason !== activeSeason;
+  /**
+   * SB первой плитки и её попапа не считаются (docs/swimmer-achievements-tile.md §2.2): места
+   * за ДРУГОЙ сезон (`ranksHeldBack`) или сам сезон мест новее витринного — так бывает у
+   * новичка, чьи старты все в новом сезоне: `ranksSeason` падает на `list[0]`. Правило одно с
+   * `/season-best-titles` (`s <= showcase`). Панель Season best таба Results этим не правится.
+   */
+  const sbBlocked = ranksHeldBack
+    || (showcaseSeason != null && ranksSeason != null && ranksSeason > showcaseSeason);
 
   // Места среди сверстников нужны ДВУМ видам: своей панели Season best и бейджу SB на
   // строках Best time. Один запрос на оба — иначе бейдж и таблица мест могли бы разойтись.
   // Грузим всегда, а не только на табе Results: из этих же мест считается плитка достижений
   // в шапке (docs/swimmer-achievements-tile.md), а она видна на любом табе.
   const seasonRanks = useSwimmerSeasonRanks(swimmerId, ranksSeason, seasonReady);
+  // SB по всем сезонам — «SB за всё время» первой плитки (тело при ∞, золотая строка при
+  // сезоне) и блок Season bests попапа при ∞. Адрес от сезона не зависит: грузится раз.
+  const seasonBestTitles = useSwimmerSeasonBestTitles(swimmerId, seasonReady && ranksSeason != null);
 
   /**
    * Строки для панели Season best. В режиме ∞ строки таба — КАРЬЕРНЫЕ, а места сезонные:
@@ -358,7 +370,9 @@ function SwimmerProject() {
   const waiting = (h: { stale?: boolean; loading: boolean; data: unknown }) =>
     !!h.stale || (h.loading && h.data == null);
   const kpiPending = {
-    activity: waiting(summary) || (ranksSeason != null && waiting(seasonRanks)),
+    // При сезоне тело плитки считается из мест сезона; при ∞ — из SB всех сезонов.
+    activity: waiting(summary) || (ranksSeason != null
+      && (activeSeason == null ? waiting(seasonBestTitles) : waiting(seasonRanks))),
     medals: waiting(summary),
     level: waiting(activeSeason == null ? allBest : bestTimes),
   };
@@ -366,18 +380,34 @@ function SwimmerProject() {
   const [openKpi, setOpenKpi] = useState<HeroKpiKind | null>(null);
 
   /**
-   * Вход плитки достижений (правила — docs/swimmer-achievements-tile.md).
-   * Рекорды всегда за КАРЬЕРУ: в справочнике федерации у записи нет сезона, а разбирать
-   * `RecordDate` нельзя — там два формата и 47 строк вне обоих.
+   * Вход первой плитки (правила — docs/swimmer-achievements-tile.md, доработка 04.12.2026):
+   * тело — про выбранный период, золотая строка — про карьеру.
+   * Рекорд сезона — установленный в этом сезоне (`record.season` считает сервер по дате
+   * соревнования; рекорд без сезона входит только в «за всё время»).
    */
-  const achievements = useMemo(() => ({
-    scopeLabel: activeSeason == null ? 'All time' : seasonLabel(activeSeason),
-    records: profile?.recordsHeld ?? 0,
-    // Карусель на новом сезоне, а места — за витринный: под подписью «2026/27» SB прошлого
-    // сезона врали бы («SB 2» в сезоне, где SB ещё не считаются). Плитка тогда без SB.
-    seasonBests: ranksHeldBack ? 0 : (seasonRanks.data?.rows ?? []).filter(holdsSeasonBest).length,
-    seasonBestsLabel: seasonRanks.data?.label ?? '',
-  }), [activeSeason, profile, seasonRanks.data, ranksHeldBack]);
+  // Сбой запроса — не ноль: SB за всё время неизвестен, и плитка его не рисует вовсе.
+  const careerSeasonBestsError = ranksSeason != null && seasonBestTitles.error;
+  const careerSeasonBests = seasonBestTitles.data && !seasonBestTitles.stale
+    ? seasonBestTitles.data.total
+    : (ranksSeason == null ? 0 : null);
+  const achievements = useMemo(() => {
+    const careerRecords = profile?.recordsHeld ?? 0;
+    return {
+      scopeLabel: activeSeason == null ? 'All time' : seasonLabel(activeSeason),
+      records: activeSeason == null
+        ? careerRecords
+        : (profile?.records ?? []).filter((r) => r.season === activeSeason).length,
+      // Сезон новее витринного или места за другой сезон: под подписью «2026/27» SB прошлого
+      // сезона врали бы («SB 2» в сезоне, где SB ещё не считаются). Плитка тогда без SB.
+      // При ∞ и сбое `/season-best-titles` — null: SB не рисуется (неизвестно ≠ ноль).
+      seasonBests: activeSeason == null
+        ? careerSeasonBests
+        : sbBlocked ? 0 : (seasonRanks.data?.rows ?? []).filter(holdsSeasonBest).length,
+      careerRecords,
+      careerSeasonBests,
+      careerSeasonBestsError,
+    };
+  }, [activeSeason, profile, seasonRanks.data, sbBlocked, careerSeasonBests, careerSeasonBestsError]);
 
   // Подпись плитки Season: тот же формат «2025/26», что у сервера и у остальных экранов —
   // голый год («2025») читался бы как календарный, а сезон идёт через границу года.
@@ -693,10 +723,12 @@ function SwimmerProject() {
         season={activeSeason}
         summary={waiting(summary) ? null : summary.data}
         summaryLoading={summary.loading || !!summary.stale}
-        recordsHeld={profile.recordsHeld ?? 0}
+        periodRecords={achievements.records}
         seasonRanks={seasonRanks.stale ? null : seasonRanks.data}
         ranksSeason={ranksSeason}
-        ranksHeldBack={ranksHeldBack}
+        sbBlocked={sbBlocked}
+        titles={seasonBestTitles.stale ? null : seasonBestTitles.data}
+        titlesLoading={seasonBestTitles.loading}
         onClose={() => setOpenKpi(null)}
       />
     )}

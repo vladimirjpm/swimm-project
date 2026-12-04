@@ -130,7 +130,8 @@
 | `regionType`, `regionCode` | string | `country` / `ISR` … |
 | `category`, `ageKey`, `gender` | string | ось справочника |
 | `poolType`, `stroke`, `distance` | string | `"25m"`, `"butterfly"`, `"100"` (без «m») |
-| `time`, `date` | string | время рекорда, дата `dd/MM/yyyy` |
+| `time`, `date` | string | время рекорда, дата `dd/MM/yyyy` (формат не гарантирован) |
+| `season` | number \| null | сезон УСТАНОВЛЕНИЯ (год начала, `SeasonMath`): дата соревнования из `meet`, без него — `date`, только строго `dd/MM/yyyy`; иначе `null`. Добавлено 04.12 (вечер), §4 |
 | `quality` | `{kind:"record", reason}` \| null | И11: спорная запись справочника (`Sys_RecordIssues`) |
 | `relayLeadOff`, `relayTeam`, `relayHolders` | | эстафетный рекорд |
 | `meet` | `{competitionId, eventId, name, isChampionship, resultId}` \| null | где поставлен, если старт есть в базе |
@@ -194,3 +195,62 @@
 счётчик плитки, а клиент её медалью не рисовал. На локальной базе таких строк 203 у 66 пловцов
 (пример: 7834, 200 на #1698 «אליפות ישראל arena לנוער…» 20/07/2026 — карьера была 21 медаль, стала 20).
 Снятых с местом 1–3 в базе нет (И-18).
+
+---
+
+## 4. Первая плитка: сезон рекорда и SB по сезонам (04.12.2026, вечер)
+
+Доработка первой плитки (`swimmer-hero-kpi-plan.md` §10, правила — `docs/swimmer-achievements-tile.md`):
+тело плитки — про выбранный период, золотая строка — про карьеру.
+
+### 4.1 `season` у рекорда
+
+Поле `season` (число | null) у каждой записи `GET /api/swimmers/{id}/records` и `profile.records`
+(`GET /api/swimmers/{id}`) — один маппинг `SwimmerHeldRecordMapping.SeasonOf`:
+
+1. есть `meet` (соревнование подобрал `RecordMeetMatcher`) — сезон даты этого соревнования;
+2. нет — `date` справочника, только если она строго `dd/MM/yyyy` (`7/27/2024` и прочее — нет);
+3. иначе `null`: рекорд входит в «за всё время», но ни в один сезон.
+
+Клиент считает «рекорды сезона» как `records.filter(r => r.season === season)`.
+⚠ Справочник хранит только ДЕЙСТВУЮЩИЕ рекорды: побитый позже рекорд не считается ни в сезоне,
+ни за всё время.
+
+### 4.2 `GET /api/swimmers/{id}/season-best-titles`
+
+Season bests по всем сезонам пловца не новее витринного. Каждый сезон считается ТЕМ ЖЕ
+расчётом, что `/season-ranks` (`SwimmerPageBuilder.SeasonRanks`: когорта «год рождения + пол»,
+мастерс-группы протокола), и фильтруется `HoldsSeasonBest` — серверным двойником клиентского
+`holdsSeasonBest` (`rank == 1 && peerCount >= 2`). Не через `SeasonBestRepository` (таблица
+`/season-best`): у неё ступени и нет мастерс, число разошлось бы с панелью Season best.
+
+**Гарантия:** для любого сезона `seasons[i].rows.length` равно числу строк
+`/season-ranks?season=…` с `rank == 1 && peerCount >= 2`. Держит тест
+`SwimmerSeasonBestTitlesTests` (+ сверено вживую на 7424, 7834, 8469, 6066).
+
+Без параметров. Кэш — `CachedJson`, ключ `http:swimmer:{id}:season-best-titles`; круги сверстников —
+существующие кэши когорт (`GetAgeCohortSeasonBestsAsync`, `GetMastersSeasonBestsAsync`; ключ —
+сезон + год рождения, общий на ровесников). Пловца нет → `404`. Года рождения нет → `total: 0`.
+
+```jsonc
+{
+  "swimmerId": 7424,
+  "showcaseSeason": 2025,        // сезоны новее — не считаются (docs/season-boundary-rule.md)
+  "total": 14,                   // SB за всё время = сумма rows по сезонам
+  "seasons": [                   // только сезоны с SB, новые сверху
+    {
+      "season": 2025,
+      "label": "2025/26",
+      "rows": [ /* SwimmerDisciplineRank — формат строки /season-ranks */ ],
+      "bestTimes": [ /* SwimmerBestTime — формат строки /best-times, те же disciplineKey */ ]
+    }
+  ]
+}
+```
+
+`bestTimes` — строки `/best-times` того же сезона только для дисциплин из `rows`: попапу при ∞
+нужны заплыв и ссылка, а отдельный `/best-times` на каждый сезон карьеры — десяток запросов.
+
+**Нагрузка (локальная база, 04.12):** холодный запрос на прогретом процессе 0,10–0,47 с
+(4 сезона — самая длинная карьера в локальной базе), повторный — 3–6 мс. Первый запрос после
+старта процесса — 6,3 с (прогрев, не метод).

@@ -313,6 +313,45 @@ public class SwimmersPublicController : ControllerBase
     }
 
     /// <summary>
+    /// Season bests пловца по всем сезонам не новее витринного — «SB за всё время» первой
+    /// плитки шапки и блок Season bests её попапа при ∞ (docs/swimmer-achievements-tile.md,
+    /// контракт — docs/plans/swimmer-hero-kpi-api.md §4). Каждый сезон считается тем же
+    /// расчётом, что <c>/season-ranks</c>; круги сверстников — из кэшей когорт
+    /// (<see cref="PeersAsync"/>, ключ — сезон + год рождения, общий на всех ровесников).
+    /// 404 — пловца нет.
+    /// </summary>
+    [HttpGet("/api/swimmers/{id:int:min(1)}/season-best-titles")]
+    public async Task<IActionResult> GetSeasonBestTitles(int id)
+    {
+        if (await _results.GetSwimmerProfileAsync(id) is null) return NotFound();
+
+        return await this.CachedJson(_cache,
+            $"http:swimmer:{id}:season-best-titles",
+            () => BuildSeasonBestTitlesAsync(id),
+            PayloadTtl, CacheControlValue);
+    }
+
+    private async Task<SwimmerSeasonBestTitlesDto> BuildSeasonBestTitlesAsync(int id)
+    {
+        var rows = await _swims.GetSwimsAsync(id);
+        // Профиль — ВНУТРИ сборки: ответ наследует метки его записи кэша.
+        var profile = await _results.GetSwimmerProfileAsync(id);
+        var showcase = await _showcase.CurrentStartYearAsync();
+
+        var cohorts = new Dictionary<int, IReadOnlyList<PeerSeasonBest>>();
+        // Без года рождения мест нет ни в одном сезоне (как у /season-ranks) — когорты не тянем.
+        if (profile is { BirthYear: > 0 })
+        {
+            var seasons = rows.Select(SeasonAggregator.SeasonOf).Where(s => s <= showcase).Distinct();
+            foreach (var season in seasons)
+                cohorts[season] = await PeersAsync(rows, season, profile.BirthYear);
+        }
+
+        return SwimmerPageBuilder.SeasonBestTitles(
+            id, rows, profile?.BirthYear ?? 0, profile?.Gender, showcase, cohorts);
+    }
+
+    /// <summary>
     /// Круги сравнения пловца за сезон: ровесники на обычных стартах плюс — если пловец
     /// плавал мастерс в этом сезоне — мастерские группы протокола. Какой круг брать для
     /// строки, решает сам заплыв (<c>SwimmerPageBuilder.RankAmongPeers</c>); мастерская

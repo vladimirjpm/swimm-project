@@ -309,6 +309,15 @@ public sealed class SwimmerHeldRecordDto
     public string? Date { get; set; }
 
     /// <summary>
+    /// Сезон, в котором рекорд УСТАНОВЛЕН (год начала, <c>SeasonMath</c>): по дате соревнования
+    /// из <see cref="Meet"/>, без него — по <see cref="Date"/>, только если она строго
+    /// <c>dd/MM/yyyy</c>. null — сезона нет, рекорд входит лишь в счёт «за всё время»
+    /// (<see cref="Mapping.SwimmerHeldRecordMapping.SeasonOf"/>, docs/swimmer-achievements-tile.md).
+    /// </summary>
+    [JsonPropertyName("season")]
+    public int? Season { get; set; }
+
+    /// <summary>
     /// Качество САМОЙ записи справочника (kind = record). Инвариант И11: показано время —
     /// показан и признак его качества.
     /// </summary>
@@ -1019,4 +1028,53 @@ public sealed class SwimmerCompareSwimDto
     /// </summary>
     [JsonPropertyName("record")]
     public SwimRecordMarkDto? Record { get; set; }
+}
+
+/// <summary>
+/// Season bests пловца по всем сезонам (<c>GET /api/swimmers/{id}/season-best-titles</c>):
+/// счётчик «SB за всё время» первой плитки шапки и блок Season bests её попапа при ∞
+/// (docs/swimmer-achievements-tile.md, контракт — docs/plans/swimmer-hero-kpi-api.md §4).
+/// Места считаются ТЕМ ЖЕ расчётом, что <c>/season-ranks</c> (когорта «год рождения + пол»,
+/// мастерс-группы), поэтому число сезона здесь равно числу строк <c>#1</c> панели Season best.
+/// </summary>
+public sealed class SwimmerSeasonBestTitlesDto
+{
+    [JsonPropertyName("swimmerId")]
+    public int SwimmerId { get; set; }
+
+    /// <summary>Витринный сезон: сезоны новее него в счёт не входят (docs/season-boundary-rule.md).</summary>
+    [JsonPropertyName("showcaseSeason")]
+    public int ShowcaseSeason { get; set; }
+
+    /// <summary>Season bests за всё время — сумма <c>rows</c> всех сезонов.</summary>
+    [JsonPropertyName("total")]
+    public int Total { get; set; }
+
+    /// <summary>Сезоны, где есть хотя бы один SB, новые сверху.</summary>
+    [JsonPropertyName("seasons")]
+    public List<SwimmerSeasonBestTitlesSeasonDto> Seasons { get; set; } = [];
+}
+
+/// <summary>Один сезон <see cref="SwimmerSeasonBestTitlesDto"/>.</summary>
+public sealed class SwimmerSeasonBestTitlesSeasonDto
+{
+    /// <summary>Год начала сезона.</summary>
+    [JsonPropertyName("season")]
+    public int Season { get; set; }
+
+    /// <summary>«2025/26» (<c>SeasonMath.Label</c>).</summary>
+    [JsonPropertyName("label")]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>Строки мест с SB — формат строки <c>/season-ranks</c>, предикат <c>HoldsSeasonBest</c>.</summary>
+    [JsonPropertyName("rows")]
+    public List<SwimmerDisciplineRankDto> Rows { get; set; } = [];
+
+    /// <summary>
+    /// Лучшие времена сезона ТЕХ ЖЕ дисциплин — формат строки <c>/best-times</c>, по
+    /// <c>disciplineKey</c> клеятся с <see cref="Rows"/>: попапу нужны заплыв и ссылка, а
+    /// отдельный запрос <c>/best-times</c> на каждый сезон карьеры — десяток запросов.
+    /// </summary>
+    [JsonPropertyName("bestTimes")]
+    public List<SwimmerBestTimeDto> BestTimes { get; set; } = [];
 }

@@ -7,23 +7,25 @@ import { courseShortLabel } from '../../../../utils/helpers/course';
 import { routes } from '../../../../utils/routes';
 import type { SwimmerBestTime } from '../../use-swimmer-page';
 import { PanelHead } from '../swimmer-panels';
+import SeasonGroups, { type SeasonGroup } from './season-groups';
 
 /**
  * Блок Season bests попапа Activity: дисциплины, где пловец первый среди сверстников
- * (`holdsSeasonBest` — предикат отобрал строки выше). `rows` — лучшие времена того же сезона,
- * за который посчитаны места, по одной на дисциплину.
+ * (`holdsSeasonBest`), за ВЫБРАННЫЙ ПЕРИОД: при сезоне — один список, при ∞ — группы по
+ * сезонам (`/season-best-titles`). Строки — лучшие времена того же сезона, по одной на дисциплину.
  */
-export default function ActivitySeasonBests({ rows, label, swimmerId }: {
-  rows: SwimmerBestTime[];
-  /** Сезон, за который посчитаны места («2025/26»). */
-  label: string;
+export default function ActivitySeasonBests({ groups, hint, swimmerId }: {
+  groups: SeasonGroup<SwimmerBestTime>[];
+  /** Метка периода («2025/26» либо «all time»). */
+  hint: string;
   swimmerId: number;
 }) {
   return (
     <div>
-      <PanelHead title="Season bests" hint={label} />
-      <div className="deep-list">
-        {rows.map((r) => {
+      <PanelHead title="Season bests" hint={hint} />
+      <SeasonGroups
+        groups={groups}
+        renderRow={(r) => {
           const flagged = swimFlaggedRowProps(r.quality);
           const plate = (
             <UI_SwimmStyleIcon
@@ -53,8 +55,8 @@ export default function ActivitySeasonBests({ rows, label, swimmerId }: {
               <span className="deep-kpi-pop__pool">{courseShortLabel(r.poolType)}</span>
             </div>
           );
-        })}
-      </div>
+        }}
+      />
     </div>
   );
 }

@@ -7,14 +7,24 @@ import { courseShortLabel } from '../../../../utils/helpers/course';
 import { routes } from '../../../../utils/routes';
 import type { SwimmerRecordRow } from '../../use-swimmer-page';
 import { PanelHead } from '../swimmer-panels';
+import SeasonGroups, { type SeasonGroup } from './season-groups';
 
-/** Блок Records попапа Activity: официальные рекорды, где пловец записан держателем (за всю карьеру). */
-export default function ActivityRecords({ records, swimmerId }: { records: SwimmerRecordRow[]; swimmerId: number }) {
+/**
+ * Блок Records попапа Activity: официальные рекорды, где пловец записан держателем, за
+ * ВЫБРАННЫЙ ПЕРИОД (docs/swimmer-achievements-tile.md): при сезоне — установленные в нём,
+ * при ∞ — все, группами по сезону установления. `hint` — метка периода.
+ */
+export default function ActivityRecords({ groups, hint, swimmerId }: {
+  groups: SeasonGroup<SwimmerRecordRow>[];
+  hint: string;
+  swimmerId: number;
+}) {
   return (
     <div>
-      <PanelHead title="Records" hint="all time" />
-      <div className="deep-list">
-        {records.map((r) => {
+      <PanelHead title="Records" hint={hint} />
+      <SeasonGroups
+        groups={groups}
+        renderRow={(r) => {
           const plate = (
             <UI_SwimmStyleIcon
               styleName={r.stroke}
@@ -49,8 +59,8 @@ export default function ActivityRecords({ records, swimmerId }: { records: Swimm
               <span className="deep-kpi-pop__pool">{courseShortLabel(r.poolType)}</span>
             </div>
           );
-        })}
-      </div>
+        }}
+      />
     </div>
   );
 }

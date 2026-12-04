@@ -510,3 +510,28 @@ export type SwimmerRecordRow = SwimmerHeldRecord & { kind: RecordKind; scope: st
 
 export const useSwimmerRecords = (id: number | null, enabled = true) =>
   useJson<SwimmerRecordRow[]>(id != null && enabled ? `/api/swimmers/${id}/records` : null);
+
+/** Один сезон `/season-best-titles`: строки мест с SB и лучшие времена тех же дисциплин. */
+export interface SwimmerSeasonBestTitlesSeason {
+  season: number;
+  label: string;
+  /** Формат строки `/season-ranks`; все проходят `holdsSeasonBest`. */
+  rows: SwimmerDisciplineRank[];
+  /** Формат строки `/best-times`, клеятся с `rows` по `disciplineKey`. */
+  bestTimes: SwimmerBestTime[];
+}
+
+/**
+ * Season bests по всем сезонам не новее витринного (docs/plans/swimmer-hero-kpi-api.md §4):
+ * «SB за всё время» первой плитки шапки и блок Season bests её попапа при ∞.
+ */
+export interface SwimmerSeasonBestTitles {
+  swimmerId: number;
+  showcaseSeason: number;
+  total: number;
+  /** Новые сверху; только сезоны, где есть хотя бы один SB. */
+  seasons: SwimmerSeasonBestTitlesSeason[];
+}
+
+export const useSwimmerSeasonBestTitles = (id: number | null, enabled = true) =>
+  useJson<SwimmerSeasonBestTitles>(id != null && enabled ? `/api/swimmers/${id}/season-best-titles` : null);

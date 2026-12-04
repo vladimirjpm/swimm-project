@@ -105,6 +105,13 @@
   color: var(--deep-text-faint); white-space: nowrap;
 }
 
+/* Режим Achievements: крупно рекорды/SB периода, под ними мелко старты · очки того же периода. */
+.deep-achv-col { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.deep-achv__sub {
+  font-size: 10px; font-weight: 800; color: var(--deep-text-faint);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+
 .deep-kpi-medals { display: flex; align-items: center; gap: 6px; min-height: 28px; }
 .deep-kpi-medals--mini { min-height: 0; gap: 4px; }
 .deep-kpi-level { display: flex; align-items: center; justify-content: center; min-height: 32px; }
@@ -289,6 +296,9 @@
   .deep-kpi-chip__full { display: none; }
   .deep-kpi-chip__short { display: inline; }
   .deep-kpi-career__tag-text, .deep-kpi-career__word { display: none; }
+  /* Рекорды + SB + строка «старты · очки»: подписи под числами не помещаются в одну высоту
+     плитки (191px против 171) — прячем их, смысл держат 🏆, «SB» и `title`. */
+  .deep-achv--pair .deep-achv__cap { display: none; }
 
   /* Половина ширины имеет смысл только на широком экране: на 375px строка и так узкая. */
   .deep-swim-row { max-width: none; }
