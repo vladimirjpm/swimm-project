@@ -23,6 +23,9 @@ import {
   type SwimmerBestTime,
 } from './use-swimmer-page';
 import SwimmerHero, { type HeroKpiKind } from './components/swimmer-hero';
+import MedalsPopup from './components/kpi-popups/medals-popup';
+import ActivityPopup from './components/kpi-popups/activity-popup';
+import LevelPopup from './components/kpi-popups/level-popup';
 import SwimmerMediaPanel from './components/swimmer-media-panel';
 import Popup from '../components/popup/popup';
 import { useAppSelector } from '../../store/store';
@@ -125,7 +128,7 @@ function bestLevel(data: SwimmerBestTime[] | null | undefined, gender: 'male' | 
     ageGroup: top.ageInSeason != null ? String(top.ageInSeason) : null,
   });
   // Заплыв, по которому считан разряд, — попапу норматива нужна его дисциплина.
-  return info && { ...info, swim: { stroke: top.stroke ?? '', distance: String(top.distance), poolType: top.poolType ?? undefined } };
+  return info && { ...info, swim: { stroke: top.stroke ?? '', distance: String(top.distance), poolType: top.poolType ?? undefined, resultId: top.resultId, date: top.date } };
 }
 
 /** `?season=` в состояние: «all» и мусор → null (карьера), число → сезон. */
@@ -349,7 +352,7 @@ function SwimmerProject() {
     [activeSeason, allBest.data, bestTimes.data, gender]);
   const careerLevel = useMemo(() => bestLevel(allBest.data, gender), [allBest.data, gender]);
 
-  // Попапы плиток — этап К3; пока страница только хранит, какая плитка нажата.
+  // Какая плитка нажата — её попап открыт (kpi-popups/).
   // Плитка шапки не показывает данные ПРЕДЫДУЩЕГО адреса: `useJson` держит старый ответ,
   // пока не пришёл новый (панелям это на руку, цифрам под новым чипом — нет).
   const waiting = (h: { stale?: boolean; loading: boolean; data: unknown }) =>
@@ -361,7 +364,6 @@ function SwimmerProject() {
   };
 
   const [openKpi, setOpenKpi] = useState<HeroKpiKind | null>(null);
-  void openKpi;
 
   /**
    * Вход плитки достижений (правила — docs/swimmer-achievements-tile.md).
@@ -676,6 +678,32 @@ function SwimmerProject() {
       activeTabId={tab}
       onTabChange={handleTab}
     />
+    {/* Попапы плиток шапки: данные грузятся, только пока попап открыт. */}
+    {profile && seasonReady && openKpi === 'medals' && (
+      <MedalsPopup swimmerId={profile.id} season={activeSeason} onClose={() => setOpenKpi(null)} />
+    )}
+    {profile && seasonReady && openKpi === 'activity' && (
+      <ActivityPopup
+        swimmerId={profile.id}
+        season={activeSeason}
+        summary={waiting(summary) ? null : summary.data}
+        summaryLoading={summary.loading || !!summary.stale}
+        recordsHeld={profile.recordsHeld ?? 0}
+        seasonRanks={seasonRanks.stale ? null : seasonRanks.data}
+        ranksSeason={ranksSeason}
+        ranksHeldBack={ranksHeldBack}
+        onClose={() => setOpenKpi(null)}
+      />
+    )}
+    {profile && seasonReady && openKpi === 'level' && (
+      <LevelPopup
+        swimmerId={profile.id}
+        season={activeSeason}
+        level={level}
+        pending={kpiPending.level}
+        onClose={() => setOpenKpi(null)}
+      />
+    )}
     {/* Попап норматива — по клику на разряд в шапке и в строках заплывов. */}
     {isPopup && <Popup />}
     </>

@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import type { ShowcaseSeasonNotice } from '../../utils/helpers/season-helper';
 import { H2H_PARAM } from '../../utils/routes';
 import type { ClubSeason } from '../components/mix/club-history/club-history.types';
+import type { SwimCardSwim } from '../components/swim-card/swim-card-swim';
+import type { RecordKind } from '../components/mix/record-badge/record-badge';
+import type { SwimmerHeldRecord } from './use-swimmer-profile';
 
 /**
  * Данные табов страницы спортсмена (docs/plans/athlete-page-plan.md §3).
@@ -481,3 +484,29 @@ export const useSwimmerProgress = (id: number | null, disciplineKey: string | nu
     id != null && disciplineKey
       ? `/api/swimmers/${id}/progress?disciplineKey=${encodeURIComponent(disciplineKey)}`
       : null);
+
+/**
+ * Заплывы пловца строками карточки соревнования (`/swims`, контракт — docs/plans/swimmer-hero-kpi-api.md).
+ * `medalsOnly` — только строки с медалью (попап Medals): их число равно счётчику плитки.
+ * Грузим, только когда попап открыт (`enabled`).
+ */
+export interface SwimmerSwimsResponse {
+  swimmer_id: number;
+  season: number | null;
+  medals_only: boolean;
+  swims: SwimCardSwim[];
+}
+
+export const useSwimmerSwims = (
+  id: number | null, season: number | null, medalsOnly: boolean, enabled = true,
+) =>
+  useJson<SwimmerSwimsResponse>(
+    id != null && enabled
+      ? `/api/swimmers/${id}/swims?season=${seasonParam(season)}${medalsOnly ? '&medals=true' : ''}`
+      : null);
+
+/** Официальный рекорд пловца из `/records`: строка профиля плюс вид и охват для `UI_RecordBadge`. */
+export type SwimmerRecordRow = SwimmerHeldRecord & { kind: RecordKind; scope: string };
+
+export const useSwimmerRecords = (id: number | null, enabled = true) =>
+  useJson<SwimmerRecordRow[]>(id != null && enabled ? `/api/swimmers/${id}/records` : null);

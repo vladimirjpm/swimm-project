@@ -299,3 +299,31 @@
 
   /* Строка заплыва перекладывает свои слоты сама — медиазапрос живёт в `swim-row.css`. */
 }
+
+/* ── Попапы плиток шапки (components/kpi-popups/) ────────────────────────── */
+
+.deep-kpi-pop__title { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.deep-kpi-pop__list { display: flex; flex-direction: column; gap: 12px; }
+.deep-kpi-pop__filter { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* Кнопка номинала 44×44: кружок медали по центру, выбранная — вид .deep-pill--active */
+.deep-kpi-pop__medal-btn {
+  width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 12px;
+}
+.deep-kpi-pop__line {
+  display: flex; align-items: center; gap: 10px; min-width: 0;
+  padding: 8px 12px; border-radius: var(--deep-radius-row);
+  background: var(--deep-card-bg-row); border: 1px solid var(--deep-card-border-soft);
+}
+.deep-kpi-pop__time { font-size: 15px; font-weight: 900; color: var(--deep-text); font-variant-numeric: tabular-nums; }
+.deep-kpi-pop__pool { margin-left: auto; font-size: 11px; font-weight: 800; color: var(--deep-text-faint); }
+.deep-kpi-pop__gauge { display: flex; align-items: center; justify-content: center; padding-left: 4px; }
+
+/* Строка соревнования в попапе Activity: дата · название (в две строки) · очки */
+.deep-meet-row--popup { grid-template-columns: 92px minmax(0, 1fr) auto; }
+.deep-meet-row--popup .deep-meet-row__name { white-space: normal; overflow: visible; text-overflow: clip; }
+.deep-meet-row--popup .deep-meet-row__stats { display: block; color: var(--deep-accent); font-weight: 800; }
+@media (max-width: 900px) {
+  .deep-meet-row--popup { grid-template-columns: 78px minmax(0, 1fr) auto; gap: 8px; }
+  .deep-meet-row--popup .deep-meet-row__stats { display: block; }
+}

@@ -172,6 +172,12 @@ public class SeasonBestRepository : ISeasonBestRepository
         var seasonYear = season ?? showcaseYear;
         if (_cache is null) return await BuildSeasonBestTableAsync(seasonYear, showcaseYear, ct);
 
+        // Сезон новее витринного — эталона нет и запроса к базе тоже: запись кэша без меток данных
+        // кэш не принимает (InvalidOperationException), поэтому пустую таблицу отдаём мимо него.
+        // Без этого `/swims?season=all` падал у пловцов со стартами нового сезона (К3, 04.12.2026).
+        if (seasonYear > showcaseYear)
+            return new SeasonBestTableDto { Season = seasonYear, SeasonLabel = SeasonMath.Label(seasonYear) };
+
         return await _cache.GetOrCreateAsync(
             $"season-best-table:{seasonYear}:showcase-{showcaseYear}",
             () => BuildSeasonBestTableAsync(seasonYear, showcaseYear, CancellationToken.None),
