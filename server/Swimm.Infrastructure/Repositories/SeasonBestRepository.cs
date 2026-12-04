@@ -21,10 +21,24 @@ public class SeasonBestRepository : ISeasonBestRepository
     /// </summary>
     private readonly IShowcaseSeasonProvider _showcase;
 
+    /// <summary>Кэш таблицы сезона (<see cref="GetSeasonBestTableAsync"/>); null — без кэша (тесты).</summary>
+    private readonly ICacheService? _cache;
+
+    /// <summary>Как у <c>/api/season-best/table</c>: сброс всё равно по меткам таблиц.</summary>
+    private static readonly TimeSpan TableTtl = TimeSpan.FromHours(24);
+
+    /// <summary>Без кэша — для тестов, которые проверяют сам расчёт.</summary>
     public SeasonBestRepository(SwimmReadDbContext read, IShowcaseSeasonProvider showcase)
+        : this(read, showcase, null)
+    {
+    }
+
+    /// <summary>Рабочий конструктор (DI): таблица сезона кэшируется.</summary>
+    public SeasonBestRepository(SwimmReadDbContext read, IShowcaseSeasonProvider showcase, ICacheService? cache)
     {
         _read = read;
         _showcase = showcase;
+        _cache = cache;
     }
 
     /// <summary>Строка-кандидат: всё, что нужно и для отбора лидера, и для ответа.</summary>
@@ -142,11 +156,31 @@ public class SeasonBestRepository : ISeasonBestRepository
         string Style, string Distance, string PoolType, string Gender, int Age,
         int TimeMs, int Peers);
 
+    /// <summary>
+    /// Таблица сезона — ОДНА запись кэша на (сезон, витринный сезон) для всех, кто её читает:
+    /// <c>/api/season-best/table</c>, бейдж SB в My media и в заплывах страницы пловца
+    /// (<c>SwimCardsQuery</c>). Без неё каждый холодный ключ пловца гонял GROUP BY по всему
+    /// сезону страны, и <c>/swims?season=all</c> делал это раз на каждый сезон карьеры.
+    /// Витринный сезон в ключе, потому что от него зависит ответ (ветка «эталона ещё нет»).
+    /// Метки таблиц запись получает сама (К3) — новый протокол её сбрасывает.
+    /// Без кэша (конструктор тестов) — считается каждый раз.
+    /// </summary>
     public async Task<SeasonBestTableDto> GetSeasonBestTableAsync(
         int? season, CancellationToken ct = default)
     {
         var showcaseYear = await _showcase.CurrentStartYearAsync(ct);
         var seasonYear = season ?? showcaseYear;
+        if (_cache is null) return await BuildSeasonBestTableAsync(seasonYear, showcaseYear, ct);
+
+        return await _cache.GetOrCreateAsync(
+            $"season-best-table:{seasonYear}:showcase-{showcaseYear}",
+            () => BuildSeasonBestTableAsync(seasonYear, showcaseYear, CancellationToken.None),
+            TableTtl);
+    }
+
+    private async Task<SeasonBestTableDto> BuildSeasonBestTableAsync(
+        int seasonYear, int showcaseYear, CancellationToken ct)
+    {
         // Сезон НОВЕЕ витринного (идёт, но зимний чемпионат ещё не проплыт) — эталона нет:
         // таблица — источник бейджа SB в протоколе и My media, и первый же старт нового сезона
         // иначе объявлялся бы «быстрейшим в стране» (решение Влада 26.10.2026, ради этого и

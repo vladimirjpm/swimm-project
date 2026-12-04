@@ -27,6 +27,9 @@ public class SwimmersPublicController : ControllerBase
     private readonly IResultRepository _results;
     private readonly ICacheService _cache;
 
+    /// <summary>Строки карточек соревнования — общий запрос с My media (попапы плиток шапки).</summary>
+    private readonly ISwimCardsRepository _swimCards;
+
     /// <summary>
     /// Витринный сезон — общий шов продукта (docs/season-boundary-rule.md). Раньше страница
     /// считала его сама из дат зимних чемпионатов; правило от этого жило в двух местах и
@@ -49,13 +52,15 @@ public class SwimmersPublicController : ControllerBase
 
     public SwimmersPublicController(
         ISwimmerPageRepository swims, IResultRepository results, ICacheService cache,
-        IShowcaseSeasonProvider showcase, ISettingsService settings)
+        IShowcaseSeasonProvider showcase, ISettingsService settings,
+        ISwimCardsRepository swimCards)
     {
         _swims = swims;
         _results = results;
         _cache = cache;
         _showcase = showcase;
         _settings = settings;
+        _swimCards = swimCards;
     }
 
     /// <summary>
@@ -99,52 +104,7 @@ public class SwimmersPublicController : ControllerBase
         // Счётчик и список — из ОДНОГО запроса: разными они рано или поздно разошлись бы,
         // и бейдж «4 records» стоял бы над секцией с тремя строками.
         var held = await _swims.GetRecordsHeldAsync(id);
-        dto.Records = held.Select(r => new SwimmerHeldRecordDto
-        {
-            RegionType = r.RegionType,
-            RegionCode = r.RegionCode,
-            Category = r.Category,
-            AgeKey = r.AgeKey,
-            Gender = r.Gender,
-            PoolType = r.PoolType,
-            Stroke = r.Style,
-            // Справочник пишет «200m», протокол — «200». Клиент рисует дистанцию одной
-            // плитой для обоих источников, поэтому «m» снимаем здесь — та же нормализация,
-            // что в SeasonAggregator.DisciplineKey.
-            Distance = r.Distance.TrimEnd('m', 'M'),
-            Time = r.Time,
-            Date = r.RecordDate,
-            Quality = r.IssueReason is null
-                ? null
-                : new SwimQualityDto { Kind = "record", Reason = r.IssueReason },
-            RelayLeadOff = r.RelayLeadOff,
-            RelayTeam = r.RelayTeam,
-            RelayHolders = r.RelayHolders,
-            Meet = r.Meet is null
-                ? null
-                : new SwimmerHeldRecordMeetDto
-                {
-                    CompetitionId = r.Meet.CompetitionId,
-                    EventId = r.Meet.EventId,
-                    Name = r.Meet.Name,
-                    IsChampionship = r.Meet.IsChampionship,
-                    ResultId = r.Meet.ResultId,
-                },
-            WorldRecord = r.WorldRecord is null
-                ? null
-                : new SwimmerWorldRecordDto
-                {
-                    Kind = r.WorldRecord.Kind,
-                    Band = r.WorldRecord.Band,
-                    Time = r.WorldRecord.Time,
-                    Date = r.WorldRecord.Date,
-                    Holder = r.WorldRecord.Holder,
-                    CountryCode = r.WorldRecord.HolderCountry,
-                    Quality = r.WorldRecord.IssueReason is null
-                        ? null
-                        : new SwimQualityDto { Kind = "record", Reason = r.WorldRecord.IssueReason },
-                },
-        }).ToList();
+        dto.Records = SwimmerHeldRecordMapping.ToDtos(held);
         dto.RecordsHeld = dto.Records.Count;
         dto.UnderReviewCount = rows.Count(SwimmerPageBuilder.IsUnderReview);
 
@@ -166,7 +126,7 @@ public class SwimmersPublicController : ControllerBase
     [HttpGet("/api/swimmers/{id:int:min(1)}/summary")]
     public async Task<IActionResult> GetSummary(int id, [FromQuery] string? season = null)
         => await this.CachedJson(_cache,
-            $"http:swimmer:{id}:summary:{season ?? "default"}",
+            $"http:swimmer:{id}:summary:{SeasonKey(season)}",
             () => BuildSummaryAsync(id, season),
             PayloadTtl, CacheControlValue);
 
@@ -177,6 +137,58 @@ public class SwimmersPublicController : ControllerBase
 
         var kinds = await _swims.GetStandingKindsAsync(rows.Select(r => r.CompetitionId));
         return SwimmerPageBuilder.Summary(rows, selected, kinds);
+    }
+
+    /// <summary>
+    /// Заплывы пловца строками карточки соревнования — формат My media (<see cref="SwimCardDto"/>)
+    /// без медиа: попапы плиток шапки (docs/plans/swimmer-hero-kpi-api.md).
+    /// <c>?season=</c> разбирается так же, как у <c>/summary</c> (год / <c>all</c> / ничего —
+    /// сезон последнего старта). <c>?medals=true</c> — только строки с медалью по единому
+    /// правилу (<c>MedalRule</c>): их число равно <c>medals</c> сводки того же сезона.
+    /// 404 — пловца нет.
+    /// </summary>
+    [HttpGet("/api/swimmers/{id:int:min(1)}/swims")]
+    public async Task<IActionResult> GetSwims(
+        int id, [FromQuery] string? season = null, [FromQuery] bool medals = false)
+    {
+        // Резолв ДО кэшируемой загрузки: 404 не должен плодить кэш-записи.
+        if (await _results.GetSwimmerProfileAsync(id) is null) return NotFound();
+
+        return await this.CachedJson(_cache,
+            $"http:swimmer:{id}:swims:{SeasonKey(season)}:{(medals ? "medals" : "all")}",
+            async () =>
+            {
+                // Сезон — по тем же строкам и тем же правилом, что у сводки: иначе плитка и
+                // попап при «без сезона» могли бы взять разные сезоны.
+                var rows = await _swims.GetSwimsAsync(id);
+                var selected = await ResolveSeasonAsync(rows, season);
+                return new SwimmerSwimsResponseDto
+                {
+                    SwimmerId = id,
+                    Season = selected,
+                    MedalsOnly = medals,
+                    Swims = await _swimCards.GetSwimmerSwimsAsync(id, selected, medals),
+                };
+            },
+            PayloadTtl, CacheControlValue);
+    }
+
+    /// <summary>
+    /// Официальные рекорды, где пловец записан держателем, — список, который в профиле
+    /// сворачивается в число <c>recordsHeld</c>. Тот же запрос и тот же маппинг
+    /// (<see cref="SwimmerHeldRecordMapping"/>), поэтому длина списка равна счётчику.
+    /// ⚠ Связь по ИМЕНИ держателя: у справочника нет SwimmerId (см. <c>HeldRecordRow</c>).
+    /// 404 — пловца нет.
+    /// </summary>
+    [HttpGet("/api/swimmers/{id:int:min(1)}/records")]
+    public async Task<IActionResult> GetRecords(int id)
+    {
+        if (await _results.GetSwimmerProfileAsync(id) is null) return NotFound();
+
+        return await this.CachedJson(_cache,
+            $"http:swimmer:{id}:records",
+            async () => SwimmerHeldRecordMapping.ToDtos(await _swims.GetRecordsHeldAsync(id)),
+            PayloadTtl, CacheControlValue);
     }
 
     /// <summary>
@@ -487,11 +499,35 @@ public class SwimmersPublicController : ControllerBase
 
     private async Task<int?> ResolveSeasonAsync(IReadOnlyList<SeasonSwimRow> rows, string? season)
     {
-        if (string.Equals(season, AllSeasons, StringComparison.OrdinalIgnoreCase)) return null;
-        if (int.TryParse(season, out var explicitYear)) return explicitYear;
+        var (all, year) = ParseSeason(season);
+        if (all) return null;
+        if (year is int explicitYear) return explicitYear;
 
         return await DefaultSeasonAsync(rows);
     }
+
+    /// <summary>
+    /// Разбор <c>?season=</c> — один на ключ кэша и на выбор сезона: <c>all</c> в любом регистре,
+    /// год без знака и пробелов в разумных пределах, остальное — умолчание. Сырой параметр в
+    /// ключе плодил записи на каждое написание (<c>ALL</c>, <c>02025</c>, <c>abc1</c>).
+    /// </summary>
+    private static (bool All, int? Year) ParseSeason(string? season)
+    {
+        if (string.Equals(season?.Trim(), AllSeasons, StringComparison.OrdinalIgnoreCase)) return (true, null);
+        if (int.TryParse(season?.Trim(), System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var year)
+            && year is >= 1900 and <= 2200)
+            return (false, year);
+        return (false, null);
+    }
+
+    /// <summary>Сезон в ключе кэша — уже разобранный: год, <c>all</c> или <c>default</c>.</summary>
+    private static string SeasonKey(string? season) => ParseSeason(season) switch
+    {
+        (true, _) => AllSeasons,
+        (_, int year) => year.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        _ => "default",
+    };
 
     /// <summary>
     /// Сезон по умолчанию для СПИСКОВ (сводка, лучшие времена, возраст в шапке) — сезон

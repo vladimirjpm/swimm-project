@@ -948,10 +948,17 @@ public static class SwimmerPageBuilder
         IsChampionship = row.IsChampionship,
     };
 
+    /// <summary>Медаль строки — по единому правилу продукта (<see cref="MedalRule"/>, двойник
+    /// клиентского <c>HelperResults.isMedalPlace</c>). Тем же правилом отбирает строки
+    /// <c>/swims?medals=true</c>, поэтому число на плитке и длина списка в попапе совпадают.</summary>
+    public static bool IsMedal(SeasonSwimRow r) =>
+        MedalRule.IsMedal(r.IsAward, r.TimeFail, r.HeatType, r.Round, r.Position);
+
     private static MedalCountsDto Medals(IReadOnlyList<SeasonSwimRow> rows)
     {
-        // Prelim-заплывы в медали не идут: их место — ранжир сессии, медаль дают за финал.
-        var awarded = rows.Where(r => r.IsAward && HeatTypes.GivesOfficialPlace(r.HeatType)).ToList();
+        // До 04.12.2026 здесь были только IsAward и prelim/extra: строка секции «כללי» (Р43)
+        // с местом 1–3 считалась медалью на плитке, хотя клиент медалью её не рисовал.
+        var awarded = rows.Where(IsMedal).ToList();
         return new MedalCountsDto
         {
             Gold = awarded.Count(r => r.Position == 1),

@@ -259,6 +259,18 @@ public sealed class SwimmerUnderReviewSwimDto
 /// </summary>
 public sealed class SwimmerHeldRecordDto
 {
+    /// <summary>
+    /// Класс рекорда для общего <c>UI_RecordBadge</c>: world | national | age | masters.
+    /// Считает <see cref="Mapping.SwimmerHeldRecordMapping.KindOf"/> — тем же правилом, что
+    /// <c>recordKindOf</c> стены рекордов клуба.
+    /// </summary>
+    [JsonPropertyName("kind")]
+    public string Kind { get; set; } = string.Empty;
+
+    /// <summary>Ступень для бейджа: «age 12», «masters 45-49», «open» (проп <c>scope</c> у <c>UI_RecordBadge</c>).</summary>
+    [JsonPropertyName("scope")]
+    public string Scope { get; set; } = string.Empty;
+
     /// <summary>country | club | world — уровень рекорда.</summary>
     [JsonPropertyName("regionType")]
     public string RegionType { get; set; } = string.Empty;

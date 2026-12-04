@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Swimm.Application.Abstractions;
 using Swimm.Infrastructure.Data;
 using Swimm.Infrastructure.Repositories;
+using Swimm.Infrastructure.Repositories.SwimCards;
 using Swimm.Infrastructure.Services;
 using Swimm.Infrastructure.Services.DataChecks;
 
@@ -208,6 +209,7 @@ public static class DependencyInjection
         services.AddScoped<IStartListPlanRepository, StartListPlanRepository>();
         services.AddScoped<IUserMediaRepository, UserMediaRepository>();
         services.AddScoped<IMySwimsRepository, MySwimsRepository>();
+        services.AddScoped<ISwimCardsRepository, SwimCardsRepository>();
         services.AddScoped<IReactionRepository, ReactionRepository>();
         services.AddScoped<IUserMediaPublicationService, UserMediaPublicationService>();
         services.AddScoped<IMediaReportService, MediaReportService>();
