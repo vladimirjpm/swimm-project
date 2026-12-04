@@ -36,14 +36,19 @@ export type HeroKpiKind = 'activity' | 'medals' | 'level';
  * `docs/swimmer-achievements-tile.md`; здесь только отрисовка.
  */
 export interface HeroAchievements {
-  /** Подпись сверху: «All time» либо метка сезона («2025/26»). */
+  /** Подпись периода: «All time» либо метка сезона («2025/26»). */
   scopeLabel: string;
-  /** Официальные рекорды — ВСЕГДА за карьеру: у записи справочника нет сезона. */
+  /**
+   * Рекорды ВЫБРАННОГО ПЕРИОДА: при сезоне — установленные в этом сезоне (`record.season`),
+   * при ∞ — все (`recordsHeld`).
+   */
   records: number;
-  /** Первых мест среди сверстников в сезоне, за который посчитаны места. */
+  /** Season bests выбранного периода: SB сезона (`/season-ranks`) либо при ∞ — всех сезонов. */
   seasonBests: number;
-  /** За какой сезон посчитаны season bests — может отличаться от scopeLabel в режиме ∞. */
-  seasonBestsLabel: string;
+  /** Рекорды за всё время — для золотой строки. */
+  careerRecords: number;
+  /** SB за всё время (`/season-best-titles`); null — ответ ещё не пришёл, золотой строки нет. */
+  careerSeasonBests: number | null;
 }
 
 interface Props {
@@ -126,10 +131,35 @@ function Stat({ value, caption, gold = false, title, empty = false }: {
   );
 }
 
+/** «🏆 3 · SB 5» — нулевой счётчик не рисуется (§2 docs/swimmer-achievements-tile.md). */
+function AchievementsInline({ records, seasonBests }: { records: number; seasonBests: number }) {
+  return (
+    <span className="deep-kpi-career__val">
+      {records > 0 && <>🏆 {records}</>}
+      {records > 0 && seasonBests > 0 && ' · '}
+      {seasonBests > 0 && <>SB {seasonBests}</>}
+    </span>
+  );
+}
+
+/** «12 meets · 1,340 pts»; на телефоне слова прячутся, как в золотой строке. */
+function ActivityInline({ summary, className }: { summary: SwimmerSummary; className: string }) {
+  return (
+    <span className={className}>
+      {summary.competitionCount}
+      <span className="deep-kpi-career__word"> meets</span>
+      {' · '}
+      {summary.points.toLocaleString('en-US')}
+      <span className="deep-kpi-career__word"> pts</span>
+    </span>
+  );
+}
+
 /**
- * Плитка достижений (правила — docs/swimmer-achievements-tile.md).
- * Коротко: есть рекорды и/или season bests — показываем их; нет ни того ни другого —
- * старты и очки, чтобы плитка не пустовала.
+ * Первая плитка (правила — docs/swimmer-achievements-tile.md, доработка 04.12.2026).
+ * Тело — про ВЫБРАННЫЙ ПЕРИОД: есть рекорды и/или SB периода — крупно они, мелко старты и
+ * очки; нет — крупно старты и очки. Золотая строка — про КАРЬЕРУ: рекорды и SB за всё время,
+ * а у пловца без них — старты и очки за карьеру.
  */
 function AchievementsTile({ a, summary, careerSummary, season, pending, onOpen }: {
   pending: boolean;
@@ -141,21 +171,23 @@ function AchievementsTile({ a, summary, careerSummary, season, pending, onOpen }
 }) {
   const hasAny = a.records > 0 || a.seasonBests > 0;
   const noSwims = !!summary && summary.competitionCount === 0 && summary.points === 0;
+  const periodWord = season == null ? 'all time' : `season ${a.scopeLabel}`;
 
-  // Золотая строка первой плитки — ВСЕГДА старты и очки за карьеру, и в режиме Achievements
-  // тоже (Р6): «season bests за всё время» не существует. Только если карьера ≠ сезону.
-  const showCareer = season != null && !!summary && !!careerSummary
-    && (careerSummary.competitionCount !== summary.competitionCount
-      || careerSummary.points !== summary.points);
-  const career = showCareer && careerSummary ? (
-    <span className="deep-kpi-career__val">
-      {careerSummary.competitionCount}
-      <span className="deep-kpi-career__word"> meets</span>
-      {' · '}
-      {careerSummary.points.toLocaleString('en-US')}
-      <span className="deep-kpi-career__word"> pts</span>
-    </span>
-  ) : null;
+  // Золотая строка — только при сезоне и когда карьера отличается от сезона. У пловца с
+  // достижениями за карьеру — рекорды и SB за всё время; без них — старты и очки, как было.
+  let career: React.ReactNode = null;
+  if (season != null && a.careerSeasonBests != null) {
+    const careerHasAny = a.careerRecords > 0 || a.careerSeasonBests > 0;
+    if (careerHasAny) {
+      if (a.careerRecords !== a.records || a.careerSeasonBests !== a.seasonBests) {
+        career = <AchievementsInline records={a.careerRecords} seasonBests={a.careerSeasonBests} />;
+      }
+    } else if (summary && careerSummary
+      && (careerSummary.competitionCount !== summary.competitionCount
+        || careerSummary.points !== summary.points)) {
+      career = <ActivityInline summary={careerSummary} className="deep-kpi-career__val" />;
+    }
+  }
 
   return (
     <Tile
@@ -166,15 +198,17 @@ function AchievementsTile({ a, summary, careerSummary, season, pending, onOpen }
       pending={pending}
       onOpen={onOpen}
     >
-      <span className="deep-achv">
-        {hasAny ? (
-          <>
+      {hasAny ? (
+        <span className="deep-achv-col">
+          {/* Два счётчика + строка активности: на телефоне подписи под числами прячутся
+              (`--pair`), иначе плитка выше остальных состояний. 🏆 и «SB» говорят сами. */}
+          <span className={`deep-achv${a.records > 0 && a.seasonBests > 0 ? ' deep-achv--pair' : ''}`}>
             {a.records > 0 && (
               <Stat
                 value={<>🏆 {a.records}</>}
-                caption={a.records === 1 ? 'record ∞' : 'records ∞'}
+                caption={a.records === 1 ? 'record' : 'records'}
                 gold
-                title="Official records held — all time: the federation register has no season"
+                title={`Official records set — ${periodWord}`}
               />
             )}
             {a.seasonBests > 0 && (
@@ -182,21 +216,22 @@ function AchievementsTile({ a, summary, careerSummary, season, pending, onOpen }
                 value={<>SB {a.seasonBests}</>}
                 caption={a.seasonBests === 1 ? 'season best' : 'season bests'}
                 gold
-                title={`Fastest in the age group — season ${a.seasonBestsLabel}`}
+                title={`Fastest in the age group — ${periodWord}`}
               />
             )}
-          </>
-        ) : (
-          <>
-            <Stat value={summary ? summary.competitionCount : '—'} caption="meets" empty={noSwims} />
-            <Stat
-              value={summary ? summary.points.toLocaleString('en-US') : '—'}
-              caption="points"
-              empty={noSwims}
-            />
-          </>
-        )}
-      </span>
+          </span>
+          {summary && <ActivityInline summary={summary} className="deep-achv__sub" />}
+        </span>
+      ) : (
+        <span className="deep-achv">
+          <Stat value={summary ? summary.competitionCount : '—'} caption="meets" empty={noSwims} />
+          <Stat
+            value={summary ? summary.points.toLocaleString('en-US') : '—'}
+            caption="points"
+            empty={noSwims}
+          />
+        </span>
+      )}
     </Tile>
   );
 }

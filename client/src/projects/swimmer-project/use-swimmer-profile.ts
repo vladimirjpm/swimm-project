@@ -30,6 +30,12 @@ export interface SwimmerHeldRecord {
   distance: string;
   time: string;
   date?: string | null;
+  /**
+   * Сезон, в котором рекорд установлен (год начала): по дате найденного соревнования, иначе по
+   * `date` строго `dd/MM/yyyy`. null — сезона нет, рекорд считается только «за всё время»
+   * (docs/swimmer-achievements-tile.md).
+   */
+  season?: number | null;
   quality?: SwimQuality | null;
   /**
    * Рекорд проплыт первым этапом эстафеты — пометка админа или эстафета с промежуточными в

@@ -905,6 +905,59 @@ public static class SwimmerPageBuilder
     private const int MinPeersForSeasonBest = 2;
 
     /// <summary>
+    /// Строка мест — season best: первый в круге, где кроме него есть хоть кто-то.
+    /// Серверный двойник клиентского <c>holdsSeasonBest</c> (swimmer-panels.tsx): плитка шапки,
+    /// панель Season best и <see cref="SeasonBestTitles"/> обязаны считать одно и то же.
+    /// </summary>
+    public static bool HoldsSeasonBest(SwimmerDisciplineRankDto row) =>
+        row.Rank == 1 && row.PeerCount >= MinPeersForSeasonBest;
+
+    /// <summary>
+    /// Season bests пловца по сезонам — «SB за всё время» первой плитки шапки
+    /// (docs/swimmer-achievements-tile.md). Каждый сезон считается <see cref="SeasonRanks"/> —
+    /// ТЕМ ЖЕ расчётом, что <c>/season-ranks</c>, и фильтруется <see cref="HoldsSeasonBest"/>,
+    /// поэтому число сезона равно числу строк <c>#1</c> панели Season best.
+    ///
+    /// Сезоны новее витринного не считаются (правило «новый сезон до зимнего чемпионата — SB
+    /// нет», docs/season-boundary-rule.md). <paramref name="cohorts"/> — круги сверстников по
+    /// сезону; сезона в словаре нет — мест за него нет.
+    /// </summary>
+    public static SwimmerSeasonBestTitlesDto SeasonBestTitles(
+        int swimmerId,
+        IReadOnlyList<SeasonSwimRow> allRows,
+        int birthYear,
+        string? gender,
+        int showcaseSeason,
+        IReadOnlyDictionary<int, IReadOnlyList<PeerSeasonBest>> cohorts)
+    {
+        var dto = new SwimmerSeasonBestTitlesDto { SwimmerId = swimmerId, ShowcaseSeason = showcaseSeason };
+
+        foreach (var (season, cohort) in cohorts.Where(c => c.Key <= showcaseSeason).OrderByDescending(c => c.Key))
+        {
+            var rows = SeasonRanks(allRows, season, birthYear, gender, cohort).Rows
+                .Where(HoldsSeasonBest)
+                .ToList();
+            if (rows.Count == 0) continue;
+
+            var keys = rows.Select(r => r.DisciplineKey).ToHashSet(StringComparer.Ordinal);
+            dto.Seasons.Add(new SwimmerSeasonBestTitlesSeasonDto
+            {
+                Season = season,
+                Label = SeasonMath.Label(season),
+                Rows = rows,
+                // Строки /best-times того же сезона: лучшее время — тем же BestPerDiscipline, что
+                // и место, поэтому заплыв строки и заплыв места — один и тот же.
+                BestTimes = BestTimes(allRows, season, birthYear)
+                    .Where(b => keys.Contains(b.DisciplineKey))
+                    .ToList(),
+            });
+        }
+
+        dto.Total = dto.Seasons.Sum(s => s.Rows.Count);
+        return dto;
+    }
+
+    /// <summary>
     /// Лучший зачётный заплыв в каждой дисциплине ПАРЫ — ключ без пола (см. Compare).
     /// Помеченные, DSQ и эстафеты сюда не попадают: их отсекает <c>IsCountable</c>.
     /// </summary>

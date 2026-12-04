@@ -1,23 +1,42 @@
 import React from 'react';
 import {
   useSwimmerBestTimes, useSwimmerRecords,
+  type SwimmerBestTime, type SwimmerRecordRow, type SwimmerSeasonBestTitles,
   type SwimmerSeasonRanks, type SwimmerSummary,
 } from '../../use-swimmer-page';
+import { seasonLabel } from '../../../../utils/helpers/season-helper';
 import { holdsSeasonBest, PanelEmpty } from '../swimmer-panels';
 import KpiSheet from './kpi-sheet';
 import ActivityRecords from './activity-records';
 import ActivitySeasonBests from './activity-season-bests';
 import ActivityCompetitions from './activity-competitions';
+import type { SeasonGroup } from './season-groups';
+
+/** Рекорды ∞ по сезону установления, новые сверху; без сезона — последней группой. */
+function recordGroups(records: SwimmerRecordRow[]): SeasonGroup<SwimmerRecordRow>[] {
+  const bySeason = new Map<number | null, SwimmerRecordRow[]>();
+  for (const r of records) {
+    const s = r.season ?? null;
+    bySeason.set(s, [...(bySeason.get(s) ?? []), r]);
+  }
+  return [...bySeason.entries()]
+    .sort(([a], [b]) => (a == null ? 1 : b == null ? -1 : b - a))
+    .map(([s, rows]) => ({ key: String(s), label: s == null ? 'Season unknown' : seasonLabel(s), rows }));
+}
 
 /**
- * Попап первой плитки (Р3 — один на оба режима, Activity и Achievements; хендофф §4):
- * сверху Records и Season bests, если есть, ниже Competitions выбранного периода.
- * Рекорды — за карьеру (`/records`); Season bests — из уже загруженных мест страницы тем же
- * предикатом `holdsSeasonBest`, что и плитка; когда плитка SB не считает (`ranksHeldBack`) —
- * блока нет.
+ * Попап первой плитки (Р3 — один на оба режима, Activity и Achievements; хендофф §4).
+ * Блоки Records и Season bests — про ВЫБРАННЫЙ ПЕРИОД, как тело плитки (доработка 04.12.2026,
+ * docs/swimmer-achievements-tile.md):
+ *  • сезон — рекорды, установленные в нём (`record.season`), и SB сезона из уже загруженных
+ *    мест страницы тем же предикатом `holdsSeasonBest`; когда плитка SB не считает
+ *    (`ranksHeldBack`) — блока нет;
+ *  • ∞ — все рекорды и SB всех сезонов (`/season-best-titles`), группами по сезонам.
+ * Ниже — Competitions выбранного периода (без изменений).
  */
 export default function ActivityPopup({
-  swimmerId, season, summary, summaryLoading, recordsHeld, seasonRanks, ranksSeason, ranksHeldBack, onClose,
+  swimmerId, season, summary, summaryLoading, recordsHeld, seasonRanks, ranksSeason, ranksHeldBack,
+  titles, titlesLoading, onClose,
 }: {
   swimmerId: number;
   season: number | null;
@@ -25,34 +44,50 @@ export default function ActivityPopup({
   summaryLoading: boolean;
   recordsHeld: number;
   seasonRanks: SwimmerSeasonRanks | null;
-  /** Сезон, за который посчитаны места (при ∞ или на новом сезоне — витринный). */
+  /** Сезон, за который посчитаны места (на новом сезоне до витрины — витринный). */
   ranksSeason: number | null;
   ranksHeldBack: boolean;
+  /** SB по всем сезонам — для ∞. */
+  titles: SwimmerSeasonBestTitles | null;
+  titlesLoading: boolean;
   onClose: () => void;
 }) {
+  const career = season == null;
+  const periodHint = career ? 'all time' : seasonLabel(season);
+
   const records = useSwimmerRecords(swimmerId, recordsHeld > 0);
-  const sbRanks = ranksHeldBack ? [] : (seasonRanks?.rows ?? []).filter(holdsSeasonBest);
-  // Времена того же сезона, что и места: при ∞ таб держит карьерные, а место сезонное.
+  const recordRows = (records.data ?? []).filter((r) => career || r.season === season);
+  const recordGroupsList: SeasonGroup<SwimmerRecordRow>[] = career
+    ? recordGroups(recordRows)
+    : [{ key: 'season', label: null, rows: recordRows }];
+
+  // Сезон: места страницы + лучшие времена того же сезона (склейка по disciplineKey).
+  const sbRanks = career || ranksHeldBack ? [] : (seasonRanks?.rows ?? []).filter(holdsSeasonBest);
   const best = useSwimmerBestTimes(swimmerId, ranksSeason, sbRanks.length > 0);
   const sbKeys = new Set(sbRanks.map((r) => r.disciplineKey));
-  const sbRows = (best.stale ? [] : best.data ?? []).filter((r) => sbKeys.has(r.disciplineKey));
+  const seasonSbRows = (best.stale ? [] : best.data ?? []).filter((r) => sbKeys.has(r.disciplineKey));
+
+  const sbGroups: SeasonGroup<SwimmerBestTime>[] = career
+    ? (titles?.seasons ?? []).map((s) => ({ key: String(s.season), label: s.label, rows: s.bestTimes }))
+    : seasonSbRows.length > 0 ? [{ key: 'season', label: null, rows: seasonSbRows }] : [];
 
   const meets = summary?.competitions ?? [];
   return (
     <KpiSheet title="Activity" season={season} onClose={onClose}>
       {records.error && <PanelEmpty>Could not load records.</PanelEmpty>}
-      {records.data && records.data.length > 0 && (
-        <ActivityRecords records={records.data} swimmerId={swimmerId} />
+      {recordRows.length > 0 && (
+        <ActivityRecords groups={recordGroupsList} hint={periodHint} swimmerId={swimmerId} />
       )}
-      {best.error && <PanelEmpty>Could not load season bests.</PanelEmpty>}
-      {sbRows.length > 0 && (
-        <ActivitySeasonBests rows={sbRows} label={seasonRanks?.label ?? ''} swimmerId={swimmerId} />
+      {(career ? titles == null && !titlesLoading && ranksSeason != null : best.error)
+        && <PanelEmpty>Could not load season bests.</PanelEmpty>}
+      {sbGroups.length > 0 && (
+        <ActivitySeasonBests groups={sbGroups} hint={periodHint} swimmerId={swimmerId} />
       )}
       {summary == null
         ? <PanelEmpty>{summaryLoading ? 'Loading…' : 'Could not load swims.'}</PanelEmpty>
         : meets.length === 0
-          ? <PanelEmpty>{season == null ? 'No competitions yet.' : 'No swims in this season yet.'}</PanelEmpty>
-          : <ActivityCompetitions meets={meets} swimmerId={swimmerId} career={season == null} />}
+          ? <PanelEmpty>{career ? 'No competitions yet.' : 'No swims in this season yet.'}</PanelEmpty>
+          : <ActivityCompetitions meets={meets} swimmerId={swimmerId} career={career} />}
     </KpiSheet>
   );
 }
