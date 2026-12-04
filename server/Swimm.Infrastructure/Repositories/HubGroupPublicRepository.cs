@@ -626,9 +626,7 @@ public class HubGroupPublicRepository : IHubGroupPublicRepository
         /// не из предварительного или дополнительного заплыва (Р34) и не из общей секции
         /// «כללי» (Р43). Само место правило не трогает — его показываем как в протоколе.
         /// </summary>
-        public bool IsMedal =>
-            IsAward && !TimeFail && HeatTypes.GivesOfficialPlace(HeatType)
-            && Round != ResultRounds.FinalOpen && Position is >= 1 and <= 3;
+        public bool IsMedal => MedalRule.IsMedal(IsAward, TimeFail, HeatType, Round, Position);
     }
 
     /// <summary>Сезонный зачёт: очки за место по правилам PointRuleClubs + медали за сезон.</summary>
