@@ -205,6 +205,9 @@
                 ok: '<span class="text-admin-success">✓</span>',
                 fail: '<span class="text-admin-danger">✕</span>',
                 wait: '<span class="text-admin-text-muted">○</span>',
+                // Ход ждёт ЧЕЛОВЕКА (превью открыто, нужен клик) — стоячий значок, не колесико:
+                // крутящееся читалось как «что-то ещё грузится» (Влад, 04.12.2026).
+                idle: '<span class="text-admin-accent">▸</span>',
             };
             // Пометка в строке списка: видно, что строка A затягивается, пока справа открыта B.
             const MARK = {
@@ -276,8 +279,8 @@
 
             function linesHtml(lines) {
                 return lines.map(l => `
-                    <li class="flex gap-2 ${l.state === 'fail' ? 'text-admin-danger' : l.state === 'wait' ? 'text-admin-text-muted' : l.good ? 'text-admin-success font-semibold' : 'text-admin-text'}"${l.splits ? ' data-splits-line' : ''}>
-                        <span class="w-3.5 shrink-0">${l.splits ? ICON.run : ICON[l.state] ?? ''}</span>
+                    <li class="flex gap-2 ${l.state === 'fail' ? 'text-admin-danger' : l.state === 'wait' ? 'text-admin-text-muted' : l.idle ? 'text-admin-accent font-semibold' : l.good ? 'text-admin-success font-semibold' : 'text-admin-text'}"${l.splits ? ' data-splits-line' : ''}>
+                        <span class="w-3.5 shrink-0">${l.splits ? ICON.run : l.idle ? ICON.idle : ICON[l.state] ?? ''}</span>
                         <span class="min-w-0">${l.text}</span>
                     </li>`).join('');
             }
@@ -398,14 +401,15 @@
             }
 
             /// Новая строка «в работе» у шага; предыдущая незакрытая считается успешной.
-            function step(stepNo, text) {
+            /// idle — строка ждёт клика человека, а не работы: значок стоит (ICON.idle).
+            function step(stepNo, text, idle) {
                 const last = flow.lines[flow.lines.length - 1];
-                if (last && last.state === 'run') last.state = 'ok';
-                flow.lines.push({ step: stepNo, text, state: 'run' });
+                if (last && last.state === 'run') { last.state = 'ok'; delete last.idle; }
+                flow.lines.push(idle ? { step: stepNo, text, state: 'run', idle: true } : { step: stepNo, text, state: 'run' });
             }
             function finish(state, text, stepNo) {
                 const last = flow.lines[flow.lines.length - 1];
-                if (last && last.state === 'run') last.state = state === 'fail' ? 'fail' : 'ok';
+                if (last && last.state === 'run') { last.state = state === 'fail' ? 'fail' : 'ok'; delete last.idle; }
                 if (text) flow.lines.push({ step: stepNo ?? last?.step ?? 5, text, state });
             }
             function commit(phase) {
@@ -473,7 +477,7 @@
                 // Подпись шага 5 — как в макете: «533 результата · 1 день в файле».
                 flow.captions[5] = `${p.resultCount} ${plural(p.resultCount, 'результат', 'результата', 'результатов')}`
                     + (days ? ` · ${days} ${plural(days, 'день', 'дня', 'дней')} в файле` : '');
-                step(6, 'Жду: проверь превью и нажми «Импортировать»');
+                step(6, 'Твой ход: проверь превью и нажми «Импортировать»', true);
                 commit('preview');
             }
 

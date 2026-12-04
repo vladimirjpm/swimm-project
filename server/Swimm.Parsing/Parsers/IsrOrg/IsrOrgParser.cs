@@ -439,11 +439,11 @@ public class IsrOrgParser : IFormatParser
         Path.GetFileNameWithoutExtension(fileName).Contains("masters", StringComparison.OrdinalIgnoreCase)
         || comps.Any(c => IsMastersTitle(c.Competition));
 
-    /// <summary>Название соревнования мастерское: «מאסטרס» (в т.ч. «למאסטרס») или «masters».</summary>
-    internal static bool IsMastersTitle(string? title) =>
-        !string.IsNullOrEmpty(title)
-        && (title.Contains("מאסטרס", StringComparison.Ordinal)
-            || title.Contains("masters", StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// Название соревнования мастерское — общее правило с подбором категорий превью
+    /// (<see cref="Swimm.Application.Validation.MastersTitle"/>): «מאסטר…» (в т.ч. «למאסטרס») или «masters».
+    /// </summary>
+    internal static bool IsMastersTitle(string? title) => Swimm.Application.Validation.MastersTitle.Is(title);
 
     private static IEnumerable<Result> ParseBilingual(
         Stream englishPdfStream, string englishFileName,

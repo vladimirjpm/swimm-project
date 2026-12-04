@@ -82,6 +82,9 @@ public class IsrOrgMastersRelayBandsTests
     [InlineData("אליפות ישראל arena למאסטרס חורף 2025", true)]
     [InlineData("ליגה מאסטרס- וייסגל רחובות", true)]
     [InlineData("Maccabiah Masters 2026", true)]
+    [InlineData("ליגה מאסטר פאסטר", true)]   // единственное число, compID 1505
+    [InlineData("מאסטר פאסטר 2025", true)]
+    [InlineData("Masterclass Open", false)]
     [InlineData("מוקדמות אליפות צעירים", false)]
     [InlineData(null, false)]
     public void IsMastersTitle(string? title, bool expected) =>

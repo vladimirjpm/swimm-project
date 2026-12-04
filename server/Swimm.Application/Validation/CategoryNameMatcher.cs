@@ -80,7 +80,9 @@ public static class CategoryNameMatcher
 
         // Мастерс узнаётся ещё и по содержимому файла: в названии его пишут не всегда
         // («ליגת ותיקים»), а признак у заплывов проставлен парсером.
-        if (isMasters && categories.Any(c => c.Key == MastersKey) && !found.Contains(MastersKey))
+        // И по самому названию общим правилом MastersTitle: слова категории («Masters», «מסטרס»)
+        // не ловят единственное число «מאסטר פאסטר» (compID 1505, 04.12.2026).
+        if ((isMasters || MastersTitle.Is(name)) && categories.Any(c => c.Key == MastersKey) && !found.Contains(MastersKey))
             found.Add(MastersKey);
 
         // Возраст, названный ЦИФРАМИ («לגילאי 8-11»), — такое же указание, как слово: Влад

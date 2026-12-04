@@ -117,6 +117,16 @@ public class CategoryNameMatcherTests
     }
 
     [Fact]
+    public void MastersComesFromTitle_SingularHebrewWord()
+    {
+        // «ליגה מאסטר פאסטר» (compID 1505): слова категории — «Masters», «מסטרס», а в названии
+        // единственное число; до 04.12.2026 старт приезжал без Masters.
+        var keys = Suggest("ליגה מאסטר פאסטר");
+        Assert.Contains(CategoryNameMatcher.MastersKey, keys);
+        Assert.Contains(CategoryNameMatcher.AllAgesKey, keys);
+    }
+
+    [Fact]
     public void MastersComesFromFile_WhenNameIsSilent()
     {
         // «ליגת ותיקים» — мастерс, но словом «מסטרס» это не названо; признак есть у заплывов.
