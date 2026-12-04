@@ -117,6 +117,12 @@ public static class SplitAutoAttachRules
     /// <summary>Признак ручного прогона (кнопка «Промежуточные») в DetailsJson аудита.</summary>
     public const string ManualTrigger = "button";
 
+    /// <summary>
+    /// Признак боевого прогона из консоли (<c>--attach-splits</c>) в DetailsJson аудита. До 04.12.2026
+    /// консоль итог не писала — и после неё у шага 9 оставалось «не удалось» автозапуска.
+    /// </summary>
+    public const string CliTrigger = "cli";
+
     /// <summary>Короткий итог: «доклеено: личных 340, ног эстафет 48» / «на loglig промежуточных нет» / …</summary>
     public static string Text(SplitAutoKind kind, int swimWrites, int legWrites) => kind switch
     {
@@ -134,9 +140,16 @@ public static class SplitAutoAttachRules
         legWrites > 0 ? $"ног эстафет {legWrites}" : null,
     }.Where(x => x != null));
 
-    /// <summary>Сводка строки аудита: автозапуск после импорта или кнопка.</summary>
-    public static string AuditSummary(int competitionId, SplitAutoKind kind, int swimWrites, int legWrites, bool auto = true) =>
-        $"Промежуточные {(auto ? "сами после импорта" : "кнопкой")} (#{competitionId}): {Text(kind, swimWrites, legWrites)}";
+    /// <summary>Сводка строки аудита: автозапуск после импорта, кнопка или консоль.</summary>
+    public static string AuditSummary(int competitionId, SplitAutoKind kind, int swimWrites, int legWrites, string trigger = Trigger) =>
+        $"Промежуточные {How(trigger)} (#{competitionId}): {Text(kind, swimWrites, legWrites)}";
+
+    private static string How(string trigger) => trigger switch
+    {
+        Trigger => "сами после импорта",
+        CliTrigger => "из консоли",
+        _ => "кнопкой",
+    };
 
     /// <summary>
     /// Подпись шага 9 чек-листа: идёт сейчас (задача импорта ещё доклеивает) → итог последней

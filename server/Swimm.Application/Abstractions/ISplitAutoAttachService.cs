@@ -40,6 +40,13 @@ public interface ISplitAutoAttachService
     /// застрявшее «не удалось» автозапуска. Сухой прогон сюда не ходит.
     /// </summary>
     Task<SplitButtonRun> AttachByButtonAsync(int competitionId, int? logligId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Боевой прогон консоли (<c>--attach-splits</c>): то же, что кнопка, — по всем дням события и с
+    /// итогом в аудите каждому дню (актор «cli», <see cref="SplitAutoAttachRules.CliTrigger"/>).
+    /// Без этого консольный повтор не гасил «не удалось» автозапуска у шага 9 (compID 1505, 04.12.2026).
+    /// </summary>
+    Task<SplitButtonRun> AttachByCliAsync(int competitionId, int? logligId, CancellationToken ct = default);
 }
 
 /// <summary>Итог боевого прогона кнопки.</summary>
