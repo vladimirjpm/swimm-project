@@ -8,9 +8,11 @@ interface UI_MedalIconProps {
   styleType?: 'icon-noplace' | 'icon-place';
   styleSize?: 'medal-16' | 'medal-24' | 'medal-32' | 'medal-40' | 'medal-80' | 'medal-96' | 'medal-116';
   title? :string | undefined;
+  /** Ноль (placeReplace="0") остаётся цветом своей медали, а не приглушается — кнопки фильтра. */
+  keepZeroColor?: boolean;
 }
 
-const UI_MedalIcon: React.FC<UI_MedalIconProps> = ({ place, styleType= 'icon-place', styleSize= 'medal-40',title= "" ,placeReplace }) => {
+const UI_MedalIcon: React.FC<UI_MedalIconProps> = ({ place, styleType= 'icon-place', styleSize= 'medal-40',title= "" ,placeReplace, keepZeroColor = false }) => {
   const dispatch = useAppDispatch();
 
   // Выбор цвета медали по месту
@@ -28,7 +30,7 @@ const UI_MedalIcon: React.FC<UI_MedalIconProps> = ({ place, styleType= 'icon-pla
     default:
       medalClass = '';
   }
-  if(placeReplace && placeReplace === '0')
+  if(placeReplace && placeReplace === '0' && !keepZeroColor)
     medalClass = 'none';
   if(styleType === 'icon-noplace')
     medalClass = 'none';

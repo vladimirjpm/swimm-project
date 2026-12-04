@@ -33,11 +33,31 @@ export function SeasonBanner({ summary }: { summary: SwimmerSummary }) {
 }
 
 /** Один старт в списке сезона/истории. */
-function CompetitionRow({ meet, swimmerId }: { meet: SwimmerCompetition; swimmerId: number }) {
+export function CompetitionRow({ meet, swimmerId, variant = 'full' }: {
+  meet: SwimmerCompetition;
+  swimmerId: number;
+  /** `popup` (попап Activity): только дата, название и очки; очки видны и на узком экране. */
+  variant?: 'full' | 'popup';
+}) {
+  const href = routes.competitionSwims(meet.competitionId, { swimmerId, eventId: meet.eventId });
+  if (variant === 'popup') {
+    return (
+      <a className="deep-meet-row deep-meet-row--popup" href={href}>
+        <span className="deep-meet-row__date">{meet.date}</span>
+        <UI_CompetitionName
+          className="deep-meet-row__name"
+          name={meet.name}
+          isChampionship={meet.isChampionship}
+          kind={meet.kind}
+        />
+        <span className="deep-meet-row__stats">{meet.points.toLocaleString('en-US')} pts</span>
+      </a>
+    );
+  }
   return (
     <a
       className="deep-meet-row"
-      href={routes.competitionSwims(meet.competitionId, { swimmerId, eventId: meet.eventId })}
+      href={href}
     >
       <span className="deep-meet-row__date">{meet.date}</span>
       <UI_CompetitionName
@@ -63,7 +83,7 @@ function CompetitionRow({ meet, swimmerId }: { meet: SwimmerCompetition; swimmer
  * Сезон старта из его даты: сезон начинается осенью, поэтому сентябрь и позже принадлежат
  * сезону года начала. Тот же счёт, что у SeasonMath на сервере.
  */
-const seasonOfDate = (date: string) => {
+export const seasonOfDate = (date: string) => {
   const [y, m] = date.split('-').map(Number);
   return m >= 9 ? y : y - 1;
 };

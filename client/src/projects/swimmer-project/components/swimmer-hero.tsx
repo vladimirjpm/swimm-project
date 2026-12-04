@@ -5,11 +5,11 @@ import UI_SwimmerIdentityHero from '../../components/mix/swimmer-identity/swimme
 import type { SwimmerProfile } from '../use-swimmer-profile';
 import type { SwimmerSummary } from '../use-swimmer-page';
 import type { NormativeLevelInfo } from '../../../utils/interfaces/normative-level-info';
-import { seasonLabel } from '../../../utils/helpers/season-helper';
+import PeriodChip from './kpi-popups/period-chip';
 
 /** Разряд плитки + заплыв, по которому он считан (попапу норматива нужна дисциплина). */
 export type HeroLevel = NormativeLevelInfo & {
-  swim: { stroke: string; distance: string; poolType?: string };
+  swim: { stroke: string; distance: string; poolType?: string; resultId?: number };
 };
 
 /** Какую плитку нажали — страница открывает по этому попап (этап К3). */
@@ -70,18 +70,6 @@ interface Props {
 // '—' — хелпер так помечает «норматива не выполнено»; для плитки это тот же прочерк, что и пустой сезон.
 const hasLevel = (l: HeroLevel | null): l is HeroLevel =>
   !!l && l.currentLevel !== 'none' && l.currentLevel !== '—';
-
-/** Чип периода: сезон — вид `.deep-season-chip` («2026/27», на узком «26/27»); ∞ — золотой. */
-function PeriodChip({ season }: { season: number | null }) {
-  if (season == null) return <span className="deep-kpi-chip deep-kpi-chip--all">∞ All time</span>;
-  const full = seasonLabel(season);
-  return (
-    <span className="deep-season-chip deep-kpi-chip" title={`Season ${full}`}>
-      <span className="deep-kpi-chip__full">{full}</span>
-      <span className="deep-kpi-chip__short">{full.slice(2)}</span>
-    </span>
-  );
-}
 
 /** Золотая строка «за всё время» под подписью плитки. */
 function CareerRow({ children }: { children: React.ReactNode }) {
