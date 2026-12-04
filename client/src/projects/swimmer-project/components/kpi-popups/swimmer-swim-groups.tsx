@@ -1,7 +1,6 @@
 import React, { useMemo } from 'react';
 import type { SwimCardSwim } from '../../../components/swim-card/swim-card-swim';
-import { seasonLabel } from '../../../../utils/helpers/season-helper';
-import { seasonOfDate } from '../panels/season-panel';
+import { seasonLabel, seasonOfIsoDate } from '../../../../utils/helpers/season-helper';
 import SwimmerSwimCard from './swimmer-swim-card';
 
 /** Карточка многодневки — одна на событие, однодневка — на соревнование (как в My media). */
@@ -32,7 +31,7 @@ export default function SwimmerSwimGroups({ swims, swimmerId, bySeason, countLab
     if (!bySeason) return null;
     const map = new Map<number, SwimCardSwim[]>();
     for (const s of swims) {
-      const y = seasonOfDate(s.date);
+      const y = seasonOfIsoDate(s.date);
       map.set(y, [...(map.get(y) ?? []), s]);
     }
     return [...map.entries()].sort((a, b) => b[0] - a[0]);

@@ -16,6 +16,12 @@ export function seasonStartYear(date: Date = new Date()): number {
   return date.getMonth() + 1 >= SEASON_START_MONTH ? date.getFullYear() : date.getFullYear() - 1;
 }
 
+/** Сезон, которому принадлежит ISO-дата `yyyy-MM-dd` (локальная дата, без сдвига часового пояса). */
+export function seasonOfIsoDate(iso: string): number {
+  const [y, m, d] = iso.split('-').map(Number);
+  return seasonStartYear(new Date(y, m - 1, d));
+}
+
 /**
  * Возраст пловца В СЕЗОНЕ: сколько ему исполняется в году ОКОНЧАНИЯ сезона. Один и тот же
  * на все старты сезона — так считает федерация.

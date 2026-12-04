@@ -9,7 +9,7 @@ import PeriodChip from './kpi-popups/period-chip';
 
 /** Разряд плитки + заплыв, по которому он считан (попапу норматива нужна дисциплина). */
 export type HeroLevel = NormativeLevelInfo & {
-  swim: { stroke: string; distance: string; poolType?: string; resultId?: number };
+  swim: { stroke: string; distance: string; poolType?: string; resultId?: number; date?: string };
 };
 
 /** Какую плитку нажали — страница открывает по этому попап (этап К3). */

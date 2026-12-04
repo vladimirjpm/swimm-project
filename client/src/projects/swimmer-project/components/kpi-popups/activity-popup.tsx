@@ -40,9 +40,11 @@ export default function ActivityPopup({
   const meets = summary?.competitions ?? [];
   return (
     <KpiSheet title="Activity" season={season} onClose={onClose}>
+      {records.error && <PanelEmpty>Could not load records.</PanelEmpty>}
       {records.data && records.data.length > 0 && (
         <ActivityRecords records={records.data} swimmerId={swimmerId} />
       )}
+      {best.error && <PanelEmpty>Could not load season bests.</PanelEmpty>}
       {sbRows.length > 0 && (
         <ActivitySeasonBests rows={sbRows} label={seasonRanks?.label ?? ''} swimmerId={swimmerId} />
       )}

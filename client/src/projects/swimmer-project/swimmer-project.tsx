@@ -128,7 +128,7 @@ function bestLevel(data: SwimmerBestTime[] | null | undefined, gender: 'male' | 
     ageGroup: top.ageInSeason != null ? String(top.ageInSeason) : null,
   });
   // Заплыв, по которому считан разряд, — попапу норматива нужна его дисциплина.
-  return info && { ...info, swim: { stroke: top.stroke ?? '', distance: String(top.distance), poolType: top.poolType ?? undefined, resultId: top.resultId } };
+  return info && { ...info, swim: { stroke: top.stroke ?? '', distance: String(top.distance), poolType: top.poolType ?? undefined, resultId: top.resultId, date: top.date } };
 }
 
 /** `?season=` в состояние: «all» и мусор → null (карьера), число → сезон. */
@@ -679,10 +679,10 @@ function SwimmerProject() {
       onTabChange={handleTab}
     />
     {/* Попапы плиток шапки: данные грузятся, только пока попап открыт. */}
-    {profile && activeSeason !== undefined && openKpi === 'medals' && (
+    {profile && seasonReady && openKpi === 'medals' && (
       <MedalsPopup swimmerId={profile.id} season={activeSeason} onClose={() => setOpenKpi(null)} />
     )}
-    {profile && openKpi === 'activity' && (
+    {profile && seasonReady && openKpi === 'activity' && (
       <ActivityPopup
         swimmerId={profile.id}
         season={activeSeason}
@@ -695,8 +695,14 @@ function SwimmerProject() {
         onClose={() => setOpenKpi(null)}
       />
     )}
-    {profile && openKpi === 'level' && (
-      <LevelPopup swimmerId={profile.id} season={activeSeason} level={level} onClose={() => setOpenKpi(null)} />
+    {profile && seasonReady && openKpi === 'level' && (
+      <LevelPopup
+        swimmerId={profile.id}
+        season={activeSeason}
+        level={level}
+        pending={kpiPending.level}
+        onClose={() => setOpenKpi(null)}
+      />
     )}
     {/* Попап норматива — по клику на разряд в шапке и в строках заплывов. */}
     {isPopup && <Popup />}

@@ -1,7 +1,7 @@
 import React from 'react';
-import { seasonLabel } from '../../../../utils/helpers/season-helper';
+import { seasonLabel, seasonOfIsoDate } from '../../../../utils/helpers/season-helper';
 import type { SwimmerCompetition } from '../../use-swimmer-page';
-import { CompetitionRow, seasonOfDate } from '../panels/season-panel';
+import { CompetitionRow } from '../panels/season-panel';
 import { PanelHead } from '../swimmer-panels';
 
 const rowKey = (m: SwimmerCompetition) => `${m.eventId ?? 'c'}-${m.competitionId}`;
@@ -24,7 +24,7 @@ export default function ActivityCompetitions({ meets, swimmerId, career }: {
   else {
     const groups = new Map<number, SwimmerCompetition[]>();
     meets.forEach((m) => {
-      const s = seasonOfDate(m.date);
+      const s = seasonOfIsoDate(m.date);
       groups.set(s, [...(groups.get(s) ?? []), m]);
     });
     body = [...groups.entries()].sort((a, b) => b[0] - a[0]).map(([season, list]) => (
