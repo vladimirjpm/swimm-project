@@ -616,6 +616,11 @@ API, решения, «как вернуться»). Дизайн-материа
   четыре — **Season · Results · Media · H2H**: Records & PB и Progress стали фильтрами
   внутри Results, а History снят (он дублировал Season в режиме ∞) и заменён head-to-head — сравнением
   с выбранным пловцом. Подробности — `docs/plans/athlete-page-plan.md` §11–12.
+- ✅ 10.3-бис. (04.12.2026) **Плитки шапки пловца и их попапы**: чип периода на всех трёх
+  плитках, Medals и Level следуют за каруселью сезонов (Level по сезону — решение Влада 04.12,
+  отменяет правило 25.08), золотая строка «за всё время», попапы Activity / Medals / Level на
+  общей карточке `UI_SwimCard` (вынесена из My media). Сервер: `/api/swimmers/{id}/swims`,
+  `/records`, одно правило медали `MedalRule` (Р134). План — `docs/plans/swimmer-hero-kpi-plan.md`.
 - ✅ 10.4. **Клуб: идентичность.** Новый ресурс `/clubs/{id}` — html-точка входа +
   **три зеркала контракта** (`routes.ts`, `cleanUrlRewrite` в `vite.config.js`,
   rewrite-middleware в `Program.cs`). Сейчас `club` — фильтр в query, не идентичность.
