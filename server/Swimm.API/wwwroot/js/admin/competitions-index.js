@@ -279,7 +279,7 @@
 
             function linesHtml(lines) {
                 return lines.map(l => `
-                    <li class="flex gap-2 ${l.state === 'fail' ? 'text-admin-danger' : l.state === 'wait' ? 'text-admin-text-muted' : l.good ? 'text-admin-success font-semibold' : 'text-admin-text'}"${l.splits ? ' data-splits-line' : ''}>
+                    <li class="flex gap-2 ${l.state === 'fail' ? 'text-admin-danger' : l.state === 'wait' ? 'text-admin-text-muted' : l.idle ? 'text-admin-accent font-semibold' : l.good ? 'text-admin-success font-semibold' : 'text-admin-text'}"${l.splits ? ' data-splits-line' : ''}>
                         <span class="w-3.5 shrink-0">${l.splits ? ICON.run : l.idle ? ICON.idle : ICON[l.state] ?? ''}</span>
                         <span class="min-w-0">${l.text}</span>
                     </li>`).join('');
@@ -477,7 +477,7 @@
                 // Подпись шага 5 — как в макете: «533 результата · 1 день в файле».
                 flow.captions[5] = `${p.resultCount} ${plural(p.resultCount, 'результат', 'результата', 'результатов')}`
                     + (days ? ` · ${days} ${plural(days, 'день', 'дня', 'дней')} в файле` : '');
-                step(6, 'Жду: проверь превью и нажми «Импортировать»', true);
+                step(6, 'Твой ход: проверь превью и нажми «Импортировать»', true);
                 commit('preview');
             }
 
