@@ -59,6 +59,11 @@ interface Props {
   /** Лучший разряд за карьеру — для золотой строки. */
   careerLevel: HeroLevel | null;
   achievements: HeroAchievements;
+  /**
+   * Цифры плитки ещё не относятся к выбранному периоду (ответ нового сезона не пришёл):
+   * вместо старых чисел — спокойный прочерк той же высоты, без золотой строки.
+   */
+  pending: Record<HeroKpiKind, boolean>;
   onOpen: (kind: HeroKpiKind) => void;
 }
 
@@ -91,8 +96,9 @@ function CareerRow({ children }: { children: React.ReactNode }) {
 }
 
 /** Одна плитка-кнопка: чип · центр · подпись · (золотая строка). */
-function Tile({ kind, season, label, career, onOpen, children }: {
+function Tile({ kind, season, label, career, pending, onOpen, children }: {
   kind: HeroKpiKind;
+  pending: boolean;
   season: number | null;
   label: string;
   career: React.ReactNode;
@@ -104,12 +110,14 @@ function Tile({ kind, season, label, career, onOpen, children }: {
       type="button"
       className={`deep-kpi-tile${season == null ? ' deep-kpi-tile--all' : ''}`}
       onClick={() => onOpen(kind)}
-      aria-label={`${label}, ${season == null ? 'all time' : `season ${seasonLabel(season)}`}`}
+      aria-busy={pending || undefined}
     >
       <PeriodChip season={season} />
-      <span className="deep-kpi-body">{children}</span>
+      <span className="deep-kpi-body">
+        {pending ? <span className="deep-kpi-value deep-kpi-value--empty" aria-label="Loading">…</span> : children}
+      </span>
       <span className="deep-kpi-label">{label}</span>
-      {career != null && <CareerRow>{career}</CareerRow>}
+      {!pending && career != null && <CareerRow>{career}</CareerRow>}
     </button>
   );
 }
@@ -135,7 +143,8 @@ function Stat({ value, caption, gold = false, title, empty = false }: {
  * Коротко: есть рекорды и/или season bests — показываем их; нет ни того ни другого —
  * старты и очки, чтобы плитка не пустовала.
  */
-function AchievementsTile({ a, summary, careerSummary, season, onOpen }: {
+function AchievementsTile({ a, summary, careerSummary, season, pending, onOpen }: {
+  pending: boolean;
   a: HeroAchievements;
   summary: SwimmerSummary | null;
   careerSummary: SwimmerSummary | null;
@@ -166,6 +175,7 @@ function AchievementsTile({ a, summary, careerSummary, season, onOpen }: {
       season={season}
       label={hasAny ? 'Achievements' : 'Activity'}
       career={career}
+      pending={pending}
       onOpen={onOpen}
     >
       <span className="deep-achv">
@@ -236,7 +246,8 @@ function sameLevel(a: HeroLevel | null, b: HeroLevel | null): boolean {
   return a.currentLevel === b.currentLevel && (a.normativeAgeGroup ?? '') === (b.normativeAgeGroup ?? '');
 }
 
-function Kpi({ summary, careerSummary, season, level, careerLevel, achievements, onOpen }: {
+function Kpi({ summary, careerSummary, season, level, careerLevel, achievements, pending, onOpen }: {
+  pending: Record<HeroKpiKind, boolean>;
   summary: SwimmerSummary | null;
   careerSummary: SwimmerSummary | null;
   season: number | null;
@@ -274,14 +285,15 @@ function Kpi({ summary, careerSummary, season, level, careerLevel, achievements,
         summary={summary}
         careerSummary={careerSummary}
         season={season}
+        pending={pending.activity}
         onOpen={onOpen}
       />
 
-      <Tile kind="medals" season={season} label="Medals" career={medalsCareer} onOpen={onOpen}>
+      <Tile kind="medals" season={season} label="Medals" career={medalsCareer} pending={pending.medals} onOpen={onOpen}>
         <MedalsRow summary={summary} size="medal-24" />
       </Tile>
 
-      <Tile kind="level" season={season} label="Level" career={levelCareer} onOpen={onOpen}>
+      <Tile kind="level" season={season} label="Level" career={levelCareer} pending={pending.level} onOpen={onOpen}>
         <span className="deep-kpi-level">
           {hasLevel(level) ? (
             <UI_NormativeLevelIcon
@@ -292,12 +304,10 @@ function Kpi({ summary, careerSummary, season, level, careerLevel, achievements,
               isMasters={!!level.normativeAgeGroup}
               normativeAgeGroup={level.normativeAgeGroup}
               progressPercent={level.progressToNextLevel}
-              nextTime={level.nextTime}
               showProgress
-              styleName={level.swim.stroke}
-              styleLen={level.swim.distance}
-              poolType={level.swim.poolType}
-              // Клик по плитке — её собственный (попап К3), старый попап норматива не нужен.
+              // Клик по плитке — её собственный (попап К3): старый попап норматива не нужен,
+              // а подсказка «% to next» (над дугой) под overflow плитки обрезалась бы — nextTime
+              // не передаём. Данные заплыва (`level.swim`) остаются в HeroLevel для попапа К3.
               disableClick
               colorOverride={season == null ? 'var(--deep-gold)' : undefined}
             />
@@ -311,7 +321,7 @@ function Kpi({ summary, careerSummary, season, level, careerLevel, achievements,
 }
 
 function SwimmerHero({
-  profile, summary, careerSummary, season, level, careerLevel, achievements, onOpen,
+  profile, summary, careerSummary, season, level, careerLevel, achievements, pending, onOpen,
 }: Props) {
   return (
     <UI_SwimmerIdentityHero
@@ -348,6 +358,7 @@ function SwimmerHero({
           level={level}
           careerLevel={careerLevel}
           achievements={achievements}
+          pending={pending}
           onOpen={onOpen}
         />
       )}

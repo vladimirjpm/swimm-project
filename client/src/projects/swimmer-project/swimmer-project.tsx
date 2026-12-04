@@ -350,6 +350,16 @@ function SwimmerProject() {
   const careerLevel = useMemo(() => bestLevel(allBest.data, gender), [allBest.data, gender]);
 
   // Попапы плиток — этап К3; пока страница только хранит, какая плитка нажата.
+  // Плитка шапки не показывает данные ПРЕДЫДУЩЕГО адреса: `useJson` держит старый ответ,
+  // пока не пришёл новый (панелям это на руку, цифрам под новым чипом — нет).
+  const waiting = (h: { stale?: boolean; loading: boolean; data: unknown }) =>
+    !!h.stale || (h.loading && h.data == null);
+  const kpiPending = {
+    activity: waiting(summary) || (ranksSeason != null && waiting(seasonRanks)),
+    medals: waiting(summary),
+    level: waiting(activeSeason == null ? allBest : bestTimes),
+  };
+
   const [openKpi, setOpenKpi] = useState<HeroKpiKind | null>(null);
   void openKpi;
 
@@ -634,11 +644,12 @@ function SwimmerProject() {
         <SwimmerHero
           profile={profile}
           summary={summary.data}
-          careerSummary={activeSeason != null ? careerSummary.data : null}
+          careerSummary={activeSeason != null && !waiting(careerSummary) ? careerSummary.data : null}
           season={activeSeason}
           level={level}
           careerLevel={careerLevel}
           achievements={achievements}
+          pending={kpiPending}
           onOpen={setOpenKpi}
         />
       ) : null}

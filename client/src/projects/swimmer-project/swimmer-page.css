@@ -21,8 +21,8 @@
   display: flex; flex-direction: column; align-items: center; gap: 4px;
   width: 100%; padding: 12px 10px;
   /* Одна минимальная высота на все состояния (сезон с золотой строкой, ∞, пусто): иначе
-     шапка прыгает при переключении карусели. 139 = высота сезонной плитки со строкой. */
-  min-height: 139px;
+     шапка прыгает при переключении карусели. 154 = сезонная плитка мастерса (дуга + полоса возраста + золотая строка); у макета 139 без полосы. */
+  min-height: 154px;
   border-radius: var(--deep-radius-tile);
   background: var(--deep-card-bg); border: 1px solid var(--deep-card-border);
   font: inherit; color: inherit; text-align: center; cursor: pointer;
@@ -85,7 +85,7 @@
 .deep-kpi-career__tag { letter-spacing: .05em; }
 .deep-kpi-career__val { font-variant-numeric: tabular-nums; }
 /* Мини-дуга: та же, что в плитке, уменьшенная (в золотую строку влезает по высоте) */
-.deep-kpi-career__gauge { display: inline-flex; zoom: .6; }
+.deep-kpi-career__gauge { display: inline-flex; zoom: .55; }
 
 /* ── Плитка достижений (docs/swimmer-achievements-tile.md) ───────────────── */
 
@@ -285,7 +285,7 @@
      вверх, а не выталкивает соседнюю за край экрана. */
   .deep-achv { flex-direction: column; align-items: center; gap: 6px; }
   .deep-achv__num { font-size: 18px; }
-  .deep-kpi-tile { min-height: 166px; }
+  .deep-kpi-tile { min-height: 171px; }
   .deep-kpi-chip__full { display: none; }
   .deep-kpi-chip__short { display: inline; }
   .deep-kpi-career__tag-text, .deep-kpi-career__word { display: none; }
