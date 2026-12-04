@@ -659,12 +659,17 @@ function SwimmerProject() {
         <>
           <SwimmerUpcomingStarts swimmerId={profile.id} />
 
-          {/* Одна карусель на всю страницу: сезон выбирается раз и читается всеми табами. */}
-          <DeepSeasonCarousel
-            seasons={profile.seasons ?? []}
-            season={activeSeason}
-            onSeason={handleSeason}
-          />
+          {/* Одна карусель на всю страницу: сезон выбирается раз и читается всеми табами.
+              Монтируем только когда сезон определён: карусель ставит центр ОДИН раз, при
+              монтировании, и до выбора витринного сезона (`season === undefined`) встала бы
+              на ∞ навсегда — плитки шапки подписаны «2025/26», а в центре карусели ∞. */}
+          {seasonReady && (
+            <DeepSeasonCarousel
+              seasons={profile.seasons ?? []}
+              season={activeSeason}
+              onSeason={handleSeason}
+            />
+          )}
         </>
       ) : null}
       tabsAriaLabel="Athlete sections"
