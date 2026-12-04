@@ -42,7 +42,7 @@ client/media.html → client/src/pages/media-page.tsx → MyMedia (my-media.tsx)
 - `client/src/projects/my-media-project/components/add-link-modal.tsx` — попап добавления
   ссылки (3 шага/single-step, см. §5).
 - `client/src/projects/my-media-project/components/swim-list.tsx` — список заплывов,
-  сгруппированный по соревнованиям: карточка 3A (`CompetitionGroup` → `MySwimRow` /
+  сгруппированный по соревнованиям: карточка 3A (`CompetitionGroup` → общая `UI_SwimCard` из `components/swim-card/` (К2, 04.12.2026: шапка, строка, полоса дня, стили `.mmc-*`) → `MySwimRow` /
   `CompMediaRow` → панель медиа `MediaPane` → `MediaLine` с inline share). Раскладка —
   раздел «Карточка соревнования 3A» ниже.
 - `client/src/projects/my-media-project/components/media-card.tsx` — карточка
@@ -226,7 +226,7 @@ mobile; `swimmers` = полный список (favorites + «has media»), бе
      здесь — «текущий лучший» (только самое быстрое время). Свести — решение Влада.
    • Метки живут **только в строке заплыва**. Сводной метки «PB есть хоть где-то» в шапке
      карточки больше нет (10.11.2026): она не говорила, какой заплыв. Клиент ещё раз гасит
-     PB/SB у строки с `suspect_reason` (Р76) — у самой метки, `BestMark` в `swim-list.tsx`.
+     PB/SB у строки с `suspect_reason` (Р76) — у самой метки, `UI_SwimBestMark` в `components/swim-card/`.
    • `SB` — **не** «личное лучшее в сезоне», а «быстрейший в СТРАНЕ в этом сезоне на своей
      ступени»: пол × возраст в сезоне (`SeasonMath.AgeInSeason`) × стиль × дистанция ×
      бассейн, порог `peers >= 2`. Эталон — та же таблица, что отдаёт
@@ -434,7 +434,7 @@ PLACE / SWIM / TIME / MEDIA и «разворачиваемую панель п�
   `UI_SwimmStyleIcon`) токены темы заданы на корне обложки постоянными значениями.
 - **Данные** — `coverDataForSwim` (`cover/cover-source.ts`) теми же хелперами, что строка
   списка; с 12.11.2026 `isMedal`, `swimMarks` и `styleLabel` живут в общем
-  `my-media-project/swim-marks.ts`, а не в `swim-list.tsx`. Что печатать — чистая
+  `components/swim-card/swim-marks.ts` (реэкспорт из `my-media-project/swim-marks.ts`), а не в `swim-list.tsx`. Что печатать — чистая
   `buildCoverData` (`cover/cover-data.ts`, юнит-тест `npm --prefix client test`): место ≠ медаль,
   одна метка рекорд > SB > PB (словами — `AGE RECORD`,
   `SEASON BEST`, `PERSONAL BEST`), у строки `Under review` (Р76) меток нет, время и место — как

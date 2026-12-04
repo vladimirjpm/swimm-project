@@ -20,8 +20,12 @@ import { useSwimmerProfile } from './use-swimmer-profile';
 import {
   useSwimmerBestTimes, useSwimmerCompare, useSwimmerPersonalBests, useSwimmerProgress,
   useSwimmerSearch, useSwimmerSeasonRanks, useSwimmerSummary, useSwimmerUnderReview,
+  type SwimmerBestTime,
 } from './use-swimmer-page';
-import SwimmerHero from './components/swimmer-hero';
+import SwimmerHero, { type HeroKpiKind } from './components/swimmer-hero';
+import MedalsPopup from './components/kpi-popups/medals-popup';
+import ActivityPopup from './components/kpi-popups/activity-popup';
+import LevelPopup from './components/kpi-popups/level-popup';
 import SwimmerMediaPanel from './components/swimmer-media-panel';
 import Popup from '../components/popup/popup';
 import { useAppSelector } from '../../store/store';
@@ -100,6 +104,31 @@ function rivalFromQuery(selfId: number | null): number | null {
   const raw = params.get(H2H_PARAM.b) ?? params.get('rival');
   const n = raw != null ? Number(raw) : NaN;
   return Number.isFinite(n) && n > 0 && n !== selfId ? n : null;
+}
+
+/**
+ * Лучший засчитанный заплыв (по очкам) → разряд. Помеченные (`quality`) и без времени не в счёт.
+ *
+ * ⚠ Мастерс считается по СВОЕЙ таблице с возрастными полосами. Без флага время 45-летней
+ * женщины (00:31.47 на 50 на спине) меряется юношеской шкалой и даёт «первый взрослый»
+ * вместо МСМК — ровно этот баг ловили на пловце 7424.
+ */
+function bestLevel(data: SwimmerBestTime[] | null | undefined, gender: 'male' | 'female') {
+  const rows = (data ?? []).filter((r) => !r.quality && r.time);
+  if (rows.length === 0) return null;
+  const top = rows.reduce((x, y) => ((y.points ?? 0) > (x.points ?? 0) ? y : x));
+  const info = Helper.getCourseLevelInfo({
+    gender,
+    poolType: top.poolType,
+    styleName: top.stroke ?? '',
+    distance: `${top.distance}m`,
+    time: Helper.parseTimeToSeconds(top.time!),
+    isMaster: top.isMasters,
+    // Возраст хелпер сам разложит в полосу мастерса («45» → «45-49»).
+    ageGroup: top.ageInSeason != null ? String(top.ageInSeason) : null,
+  });
+  // Заплыв, по которому считан разряд, — попапу норматива нужна его дисциплина.
+  return info && { ...info, swim: { stroke: top.stroke ?? '', distance: String(top.distance), poolType: top.poolType ?? undefined, resultId: top.resultId, date: top.date } };
 }
 
 /** `?season=` в состояние: «all» и мусор → null (карьера), число → сезон. */
@@ -209,6 +238,8 @@ function SwimmerProject() {
   const activeSeason = seasonReady ? season : null;
 
   const summary = useSwimmerSummary(swimmerId, activeSeason, seasonReady);
+  // За карьеру — для золотой строки плиток шапки (нужна, только когда выбран сезон).
+  const careerSummary = useSwimmerSummary(swimmerId, null, seasonReady && activeSeason != null);
 
   // Сравнение и поиск живут в табе H2H: пока его не открыли, запросов нет.
   const onH2H = tab === 'h2h';
@@ -305,36 +336,34 @@ function SwimmerProject() {
     (profile?.gender ?? '').toLowerCase().startsWith('f') ? 'female' : 'male';
 
   /**
-   * Разряд для KPI-плитки — по ЛУЧШЕМУ ЗАПЛЫВУ ЗА ВСЮ КАРЬЕРУ (правило Влада 2026-08-25),
-   * а не за выбранный сезон: разряд однажды выполнен и сезоном не отменяется, иначе ветеран
-   * в межсезонье выглядел бы новичком. Карусель на эту плитку не влияет.
+   * Разряд для KPI-плитки СЛЕДУЕТ ЗА КАРУСЕЛЬЮ (решение Влада 04.12.2026, Р1; отменило правило
+   * 25.08.2026 «разряд сезоном не отменяется»): по лучшему засчитанному заплыву выбранного
+   * сезона из `bestTimes`, при ∞ — из `allBest`. Сезон без засчитанных заплывов — прочерк.
+   * Карьерный разряд считается отдельно (`careerLevel`) — для золотой строки плитки.
    *
-   * ⚠ Мастерс считается по СВОЕЙ таблице с возрастными полосами. Без флага время 45-летней
-   * женщины (00:31.47 на 50 на спине) меряется юношеской шкалой и даёт «первый взрослый»
-   * вместо МСМК — ровно этот баг ловили на пловце 7424.
-   *
+   * ⚠ Мастерс считается по СВОЕЙ таблице с возрастными полосами (см. `bestLevel`).
    * Разряд определяет клиент (`NormativeStandard`), и второй реализации на сервере быть
    * не должно — иначе плитка и дуга в строке разъедутся.
    */
   const isPopup = useAppSelector((state) => state.isPopup);
 
-  const level = useMemo(() => {
-    const rows = (allBest.data ?? []).filter((r) => !r.quality && r.time);
-    if (rows.length === 0) return null;
-    const top = rows.reduce((a, b) => ((b.points ?? 0) > (a.points ?? 0) ? b : a));
-    const info = Helper.getCourseLevelInfo({
-      gender,
-      poolType: top.poolType,
-      styleName: top.stroke ?? '',
-      distance: `${top.distance}m`,
-      time: Helper.parseTimeToSeconds(top.time!),
-      isMaster: top.isMasters,
-      // Возраст хелпер сам разложит в полосу мастерса («45» → «45-49»).
-      ageGroup: top.ageInSeason != null ? String(top.ageInSeason) : null,
-    });
-    // Заплыв, по которому считан разряд, — попапу норматива нужна его дисциплина.
-    return info && { ...info, swim: { stroke: top.stroke ?? '', distance: String(top.distance), poolType: top.poolType ?? undefined } };
-  }, [allBest.data, gender]);
+  const level = useMemo(
+    () => bestLevel(activeSeason == null ? allBest.data : bestTimes.data, gender),
+    [activeSeason, allBest.data, bestTimes.data, gender]);
+  const careerLevel = useMemo(() => bestLevel(allBest.data, gender), [allBest.data, gender]);
+
+  // Какая плитка нажата — её попап открыт (kpi-popups/).
+  // Плитка шапки не показывает данные ПРЕДЫДУЩЕГО адреса: `useJson` держит старый ответ,
+  // пока не пришёл новый (панелям это на руку, цифрам под новым чипом — нет).
+  const waiting = (h: { stale?: boolean; loading: boolean; data: unknown }) =>
+    !!h.stale || (h.loading && h.data == null);
+  const kpiPending = {
+    activity: waiting(summary) || (ranksSeason != null && waiting(seasonRanks)),
+    medals: waiting(summary),
+    level: waiting(activeSeason == null ? allBest : bestTimes),
+  };
+
+  const [openKpi, setOpenKpi] = useState<HeroKpiKind | null>(null);
 
   /**
    * Вход плитки достижений (правила — docs/swimmer-achievements-tile.md).
@@ -617,8 +646,13 @@ function SwimmerProject() {
         <SwimmerHero
           profile={profile}
           summary={summary.data}
+          careerSummary={activeSeason != null && !waiting(careerSummary) ? careerSummary.data : null}
+          season={activeSeason}
           level={level}
+          careerLevel={careerLevel}
           achievements={achievements}
+          pending={kpiPending}
+          onOpen={setOpenKpi}
         />
       ) : null}
       beforeTabs={profile ? (
@@ -644,6 +678,32 @@ function SwimmerProject() {
       activeTabId={tab}
       onTabChange={handleTab}
     />
+    {/* Попапы плиток шапки: данные грузятся, только пока попап открыт. */}
+    {profile && seasonReady && openKpi === 'medals' && (
+      <MedalsPopup swimmerId={profile.id} season={activeSeason} onClose={() => setOpenKpi(null)} />
+    )}
+    {profile && seasonReady && openKpi === 'activity' && (
+      <ActivityPopup
+        swimmerId={profile.id}
+        season={activeSeason}
+        summary={waiting(summary) ? null : summary.data}
+        summaryLoading={summary.loading || !!summary.stale}
+        recordsHeld={profile.recordsHeld ?? 0}
+        seasonRanks={seasonRanks.stale ? null : seasonRanks.data}
+        ranksSeason={ranksSeason}
+        ranksHeldBack={ranksHeldBack}
+        onClose={() => setOpenKpi(null)}
+      />
+    )}
+    {profile && seasonReady && openKpi === 'level' && (
+      <LevelPopup
+        swimmerId={profile.id}
+        season={activeSeason}
+        level={level}
+        pending={kpiPending.level}
+        onClose={() => setOpenKpi(null)}
+      />
+    )}
     {/* Попап норматива — по клику на разряд в шапке и в строках заплывов. */}
     {isPopup && <Popup />}
     </>

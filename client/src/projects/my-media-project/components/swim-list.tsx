@@ -5,28 +5,30 @@ import {
   canShareWithEveryone, EVERYONE_TRUSTED_ONLY, parseTargetKey, targetKey, type PublishTargetRef,
 } from '../../../hooks/useUserMedia';
 import { MySwimDto, SwimMediaDto } from '../use-my-swims';
-import { STATUS_COLORS, CardStatus, derivedCardStatus, visibilityLabel, hpCardCls } from './status-styles';
-import UI_SwimmStyleIcon from '../../components/mix/swimm-style-icon/swimm-style-icon';
-import UI_SwimTime, { swimFlaggedRowProps } from '../../components/mix/swim-time/swim-time';
+import { STATUS_COLORS, CardStatus, derivedCardStatus, visibilityLabel } from './status-styles';
 import UI_PrelimLabel from '../../components/mix/prelim-label/prelim-label';
-import UI_DateIcon from '../../components/mix/date-icon/date-icon';
-import UI_SeasonBestBadge from '../../components/mix/season-best-badge/season-best-badge';
 import { courseShortLabel } from '../../../utils/helpers/course';
 import HelperSwimmer from '../../../utils/helpers/helper-swimmer';
-import HelperResults from '../../../utils/helpers/helper-results';
 import HelperMedia from '../../../utils/helpers/helper-media';
-import UI_RecordBadge, { type RecordKind } from '../../components/mix/record-badge/record-badge';
-import CompetitionTile from '../../results-main-project/components/competition-header/competition-tile';
 import { competitionTileData } from '../../../utils/helpers/competition-source';
-import UI_CompetitionName from '../../components/mix/competition-name/competition-name';
 import { routes } from '../../../utils/routes';
-import UI_MedalIcon from '../../components/mix/medal-icon/medal-icon';
 import UI_ClubLogo from '../../components/mix/club-logo/club-logo';
 import MobileFiltersDrawer from '../../components/filter-section/mobile-filters-drawer';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDeepThemeClass } from '../../components/deep/use-deep-theme-class';
-import { isMedal, styleLabel, swimMarks } from '../swim-marks';
+import { styleLabel, swimMarks } from '../../components/swim-card/swim-marks';
+import UI_SwimCard from '../../components/swim-card/swim-card';
+import UI_SwimCardRow from '../../components/swim-card/swim-card-row';
+import UI_SwimCardDay from '../../components/swim-card/swim-card-day';
+import UI_SwimPlaceMark from '../../components/swim-card/swim-place-mark';
+import UI_SwimStylePlate from '../../components/swim-card/swim-style-plate';
+import UI_SwimTimeText from '../../components/swim-card/swim-time-text';
+import UI_SwimBestMark from '../../components/swim-card/swim-best-mark';
+import UI_RelayChip from '../../components/swim-card/swim-relay-chip';
+import UI_SwimLink from '../../components/swim-card/swim-link';
+import { SWIM_CARD_LINK_CLS } from '../../components/swim-card/swim-link-cls';
+import { isoToDmy, sameDay, swimsByDay } from '../../components/swim-card/swim-card-helpers';
 import { CoverButton, CoverDialogHost } from '../cover/cover-entry';
 import { PosterButton, PosterDialogHost, canMakePoster } from '../poster/poster-entry';
 
@@ -63,47 +65,6 @@ interface Props extends SwimListCallbacks {
 /* ── Хелперы ─────────────────────────────────────────────────────────────── */
 
 /**
- * Дата соревнования приходит как dd/MM/yyyy, день заплыва — yyyy-MM-dd. Совпали → колонку
- * DATE не рисуем: она дублирует дату в шапке группы. Не совпали (многодневка) — рисуем,
- * иначе день заплыва потерялся бы.
- */
-function sameDay(competitionDate: string, swimDate: string): boolean {
-  const [d, m, y] = competitionDate.split('/');
-  return y != null && `${y}-${m}-${d}` === swimDate;
-}
-
-/**
- * Метка достижения строки. Словарь и приоритет — ОБЩИЕ для продукта, здесь ничего своего:
- *  • `SB` — «быстрейший в стране в этом сезоне на своей ступени» (пол × возраст в сезоне ×
- *    стиль × дистанция × бассейн, порог peers>=2). Рисует общий `UI_SeasonBestBadge`;
- *  • `PB` — личный рекорд пловца за всё время на дистанции;
- *  • одна строка носит ОДИН чип, SB замещает PB — тот же приоритет, что у `SwimRowBadge`
- *    в `components/swim-row` («SB сильнее BEST и ЗАМЕЩАЕТ его»).
- *  • рекорд (`UI_RecordBadge`) старше обоих и замещает их.
- * Метка — свойство ЗАПЛЫВА, поэтому живёт только в строке; сводной метки «PB есть хоть где-то»
- * в шапке карточки больше нет (решение Влада 10.11.2026): она не говорила, какой заплыв.
- * Помеченной строке (`SuspectReason`, Р76) метки не рисуются — это наш вывод из времени.
- */
-const PB_CHIP =
-  'inline-flex items-center rounded-full border border-[var(--t-accent-dim)] '
-  + 'bg-[var(--t-accent-soft)] px-2 py-[1px] text-[10px] font-black leading-[1.4] text-[var(--t-accent)]';
-
-function BestMark({ record = null, pb, sb, stacked = false }: {
-  record?: { kind: RecordKind; scope?: string | null } | null;
-  pb: boolean;
-  sb: boolean;
-  stacked?: boolean;
-}) {
-  const chip = record
-    ? <UI_RecordBadge kind={record.kind} scope={record.scope} isNew />
-    : sb
-      ? <UI_SeasonBestBadge />
-      : pb ? <span className={PB_CHIP} title="Personal best">PB</span> : null;
-  if (chip == null) return null;
-  return stacked ? <span className="mt-[3px] block">{chip}</span> : chip;
-}
-
-/**
  * Имя пловца в строке. У ЭСТАФЕТЫ владелец строки — одна нога, и он запросто не из
  * избранного: тогда в строке стоял «?», хотя строка попала в выдачу как раз потому, что
  * избранный плыл другую ногу. Кому принадлежит заплыв — решает канон-хелпер
@@ -128,7 +89,7 @@ function rowSwimmer(
  * дисциплина заплыва → ЭТОТ заплыв в протоколе. Цвет у ссылки — текста вокруг, подчёркивание
  * только под курсором: иначе карточка превратилась бы в синий частокол.
  */
-const LINK_CLS = 'no-underline [color:inherit] hover:underline hover:underline-offset-2';
+const LINK_CLS = SWIM_CARD_LINK_CLS;
 
 /**
  * Заплыв в протоколе: таб Swims, отфильтрованный на пловца, строка подсвечена (`?swim=`).
@@ -192,56 +153,6 @@ function Counter({ kind, count, large = false }: { kind: 'video' | 'photo'; coun
     </span>
   );
 }
-
-/**
- * Место — кружок `UI_MedalIcon`. Медальная заливка только там, где медаль вручали
- * (`isMedal`); иначе `icon-noplace` — номер без кружка: место 1 в предварительном или в
- * «כללי» золотым кружком показало бы медаль, которой не было. Места нет (DNS / DQ, снятые) —
- * прочерк.
- */
-function PlaceMark({ swim, size }: { swim: MySwimDto; size: 'medal-32' | 'medal-40' }) {
-  if (swim.place == null) {
-    return <span className="text-[15px] font-black leading-none text-[var(--t-text-3)]" title="No place">—</span>;
-  }
-  const medalPlace = isMedal(swim);
-  return (
-    <UI_MedalIcon
-      place={String(swim.place)}
-      styleType={medalPlace ? 'icon-place' : 'icon-noplace'}
-      styleSize={size}
-      title={medalPlace ? `Place ${swim.place} · medal` : `Place ${swim.place}`}
-    />
-  );
-}
-
-/** Иконка стиля с дистанцией на плите 52px (картинка 46 + поля) — одна на строку и панель. */
-function StylePlate({ swim }: { swim: MySwimDto }) {
-  return (
-    <UI_SwimmStyleIcon
-      styleName={swim.style}
-      styleLen={swim.distance}
-      styleType="icon-len"
-      lenPlacement="below"
-      iconSize={46}
-      lenSize={11}
-      className="src-swim-list mmc-plate"
-    />
-  );
-}
-
-/** Время заплыва: `UI_SwimTime` (единственный вывод времени) или пометка протокола DNS / DQ. */
-function SwimTimeText({ swim, quality }: { swim: MySwimDto; quality: ReturnType<typeof swimMarks>['quality'] }) {
-  return swim.time_fail
-    ? <>{HelperResults.failLabel(swim)}</>
-    : <UI_SwimTime time={swim.time} quality={quality} />;
-}
-
-/** RELAY — признак самого заплыва, стоит под временем (решение Влада 08.09.2026). */
-const RELAY_CHIP = (
-  <span className="hp-mono rounded-[5px] border border-[var(--t-text-2)] px-[5px] text-[9px] font-extrabold leading-[1.5] tracking-[0.08em] text-[var(--t-text-2)]">
-    RELAY
-  </span>
-);
 
 function mediaStatus(m: SwimMediaDto, pubs: UserMediaPublicationDto[]): { status: CardStatus; isPublic: boolean } {
   const status = derivedCardStatus(pubs);
@@ -550,25 +461,6 @@ function MediaLine({
 
 /* ── Ссылки строки ───────────────────────────────────────────────────────────── */
 
-/**
- * Иконка дисциплины — ссылка на заплыв в протоколе. Ссылка именно она, а не время: у
- * помеченного времени `UI_SwimTime` рисует КНОПКУ-объяснялку, а кнопка внутри `<a>`
- * невалидна и отдавала бы клик по «⚠» в переход.
- */
-function SwimLink({ href, discipline, children }: { href: string; discipline: string; children: React.ReactNode }) {
-  const label = `${discipline} — open this swim in the results`;
-  return (
-    <a
-      href={href}
-      title={label}
-      aria-label={label}
-      className="block w-fit rounded-[8px] transition-shadow hover:shadow-[0_0_0_2px_var(--t-accent-border)] focus-visible:shadow-[0_0_0_2px_var(--t-accent)] focus-visible:outline-none"
-    >
-      {children}
-    </a>
-  );
-}
-
 /** Имя пловца — ссылка на его страницу; без id (не нашли среди избранных) — просто текст. */
 function SwimmerLink({ id, children }: { id: number | null; children: React.ReactNode }) {
   if (id == null) return <>{children}</>;
@@ -591,7 +483,7 @@ function SwimmerLink({ id, children }: { id: number | null; children: React.Reac
  * который сразу зовёт Add video: добавить ролик к свежему заплыву — главный сценарий
  * страницы, и лишний шаг через пустую панель ему ни к чему.
  *
- * Сетка — в `my-media.css` (`.mmc-row`), от ШИРИНЫ КАРТОЧКИ (container query): на
+ * Сетка — общая `.mmc-row` в `components/swim-card/swim-card.css` + `.mmc-row--ctl` (пять колонок) в `my-media.css`, от ШИРИНЫ КАРТОЧКИ (container query): на
  * телефонной счётчики встают столбиком, цели касания 44px.
  */
 function MySwimRow({ swim, first, showSwimmerName, showDate, swimmerName, swimmerId, selected, sheet, onOpen, cb }: {
@@ -612,7 +504,6 @@ function MySwimRow({ swim, first, showSwimmerName, showDate, swimmerName, swimme
   cb: SwimListCallbacks;
 }) {
   const href = swimHref(swim, swimmerId);
-  const discipline = `${swim.distance}m ${styleLabel(swim.style)}`;
   const videos = swim.media.filter((m) => m.media_type === 'video').length;
   const photos = swim.media.length - videos;
   // ❤ в строке — сводка: самое залайканное медиа заплыва. Ноль не показываем: пустое
@@ -621,79 +512,61 @@ function MySwimRow({ swim, first, showSwimmerName, showDate, swimmerName, swimme
     (best, m) => (m.likes_count > 0 && (!best || m.likes_count > best.likes_count) ? m : best),
     null,
   );
-  const { quality, record, pb, sb } = swimMarks(swim);
-  const flagged = swimFlaggedRowProps(quality);
 
   return (
-    <div
-      {...flagged}
-      className={`mmc-row${first ? ' mmc-row--first' : ''}${selected ? ' mmc-row--on' : ''}${flagged.className ? ` ${flagged.className}` : ''}`}
-    >
-      <span className="mmc-row__place">
-        <PlaceMark swim={swim} size="medal-32" />
-        {/* Место предварительного заплыва — не медальное, и молчать об этом нельзя:
-            иначе «1» утром и «1» вечером читаются как два золота. */}
-        <UI_PrelimLabel heatType={swim.heat_type} className="text-[8px] leading-none" />
-      </span>
-      <SwimLink href={href} discipline={discipline}>
-        <StylePlate swim={swim} />
-      </SwimLink>
-      <div className="flex min-w-0 flex-col items-start gap-[2px]">
-        {/* Режим All: имя — первой строкой ячейки времени, целиком, без многоточия (ивритское
-            имя, укороченное посередине, читается как чужое). `w-fit` + text-left: dir="auto"
-            в блоке на всю ширину увёл бы имя вправо. */}
-        {showSwimmerName && (
-          <span dir="auto" className="w-fit max-w-full break-words text-left text-[14px] font-black leading-tight text-[var(--t-text)]">
-            <SwimmerLink id={swimmerId}>{swimmerName}</SwimmerLink>
-          </span>
-        )}
-        <span className="mmc-time"><SwimTimeText swim={swim} quality={quality} /></span>
-        {/* Под временем — одна метка достижения (рекорд > SB > PB) либо RELAY, и то, что есть
-            не у каждой строки: день заплыва, 🎉 и ❤. `empty:hidden` — пустой контейнер не
-            должен раздвигать строку. */}
-        <span className="flex flex-wrap items-center gap-1 empty:hidden">
-          <BestMark record={record} pb={pb} sb={sb} />
-          {swim.is_relay && RELAY_CHIP}
-          {/* Дата — общим `UI_DateIcon`: формат даты живёт в одном месте. */}
-          {showDate && (
-            <UI_DateIcon
-              styleType="row-style-1"
-              date={swim.date}
-              fontClassName="hp-mono text-[10px] text-[var(--t-text-3)]"
-            />
-          )}
-          {/* 🎉 про заплыв, ❤ про его медиа — оба только ПОКАЗЫВАЮТ (решение Влада 08.09.2026). */}
+    <UI_SwimCardRow
+      swim={swim}
+      first={first}
+      selected={selected}
+      swimHref={href}
+      showDate={showDate}
+      className="mmc-row--ctl"
+      /* Режим All: имя — первой строкой ячейки времени, целиком, без многоточия (ивритское
+         имя, укороченное посередине, читается как чужое). `w-fit` + text-left: dir="auto"
+         в блоке на всю ширину увёл бы имя вправо. */
+      lead={showSwimmerName && (
+        <span dir="auto" className="w-fit max-w-full break-words text-left text-[14px] font-black leading-tight text-[var(--t-text)]">
+          <SwimmerLink id={swimmerId}>{swimmerName}</SwimmerLink>
+        </span>
+      )}
+      /* 🎉 про заплыв, ❤ про его медиа — оба только ПОКАЗЫВАЮТ (решение Влада 08.09.2026). */
+      marks={(
+        <>
           {swim.congrats_count > 0 && <CheerChip swim={swim} emphasized={swim.is_pb} />}
           {topLiked && <LikeChip m={topLiked} />}
-        </span>
-      </div>
-      <div className="mmc-row__counts">
-        <Counter kind="video" count={videos} />
-        <Counter kind="photo" count={photos} />
-      </div>
-      {swim.media.length > 0 ? (
-        <button
-          type="button"
-          onClick={onOpen}
-          aria-pressed={selected}
-          aria-label={selected ? 'Media of this result is open' : 'Open photos and videos of this result'}
-          title="Photos and videos: play, share, withdraw, delete"
-          className={`mmc-btn${selected ? ' mmc-btn--on' : ''}`}
-        >
-          <IconChevron dir={sheet ? 'up' : 'right'} />
-        </button>
-      ) : cb.onAddVideo && (
-        <button
-          type="button"
-          onClick={() => cb.onAddVideo?.(swim)}
-          aria-label="Add video to this result"
-          title="+ Add video"
-          className="mmc-btn mmc-btn--add"
-        >
-          <IconPlus />
-        </button>
+        </>
       )}
-    </div>
+      right={(
+        <>
+          <div className="mmc-row__counts">
+            <Counter kind="video" count={videos} />
+            <Counter kind="photo" count={photos} />
+          </div>
+          {swim.media.length > 0 ? (
+            <button
+              type="button"
+              onClick={onOpen}
+              aria-pressed={selected}
+              aria-label={selected ? 'Media of this result is open' : 'Open photos and videos of this result'}
+              title="Photos and videos: play, share, withdraw, delete"
+              className={`mmc-btn${selected ? ' mmc-btn--on' : ''}`}
+            >
+              <IconChevron dir={sheet ? 'up' : 'right'} />
+            </button>
+          ) : cb.onAddVideo && (
+            <button
+              type="button"
+              onClick={() => cb.onAddVideo?.(swim)}
+              aria-label="Add video to this result"
+              title="+ Add video"
+              className="mmc-btn mmc-btn--add"
+            >
+              <IconPlus />
+            </button>
+          )}
+        </>
+      )}
+    />
   );
 }
 
@@ -711,7 +584,7 @@ function CompMediaRow({ media, selected, sheet, onOpen }: {
 }) {
   const videos = media.filter((m) => m.media_type === 'video').length;
   return (
-    <div className={`mmc-row mmc-row--first${selected ? ' mmc-row--on' : ''}`}>
+    <div className={`mmc-row mmc-row--ctl mmc-row--first${selected ? ' mmc-row--on' : ''}`}>
       <span className="mmc-row__place text-[17px] leading-none" aria-hidden="true">📎</span>
       <span className="col-span-2 min-w-0">
         <span className="block text-[13px] font-black leading-tight text-[var(--t-text)]">Competition media</span>
@@ -846,12 +719,12 @@ function SwimPaneHead({ swim, showSwimmerName, swimmerName, swimmerId, cb }: {
         </span>
       )}
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-        <PlaceMark swim={swim} size="medal-40" />
-        <SwimLink href={href} discipline={discipline}>
-          <StylePlate swim={swim} />
-        </SwimLink>
-        <span className="mmc-media__time"><SwimTimeText swim={swim} quality={quality} /></span>
-        <BestMark record={record} pb={pb} sb={sb} />
+        <UI_SwimPlaceMark swim={swim} size="medal-40" />
+        <UI_SwimLink href={href} discipline={discipline}>
+          <UI_SwimStylePlate swim={swim} />
+        </UI_SwimLink>
+        <span className="mmc-media__time"><UI_SwimTimeText swim={swim} quality={quality} /></span>
+        <UI_SwimBestMark record={record} pb={pb} sb={sb} />
         {/* «Кому это видно» — по ВСЕМ медиа заплыва; подробности по каждому — ниже, в строке
             выбранного медиа. */}
         <span className="ml-auto"><RowVisibility swim={swim} publicationsByMedia={cb.publicationsByMedia} /></span>
@@ -861,7 +734,7 @@ function SwimPaneHead({ swim, showSwimmerName, swimmerName, swimmerId, cb }: {
         <a href={href} title="Open this swim in the results" className={`text-[12.5px] font-extrabold text-[var(--t-text-2)] ${LINK_CLS}`}>
           {discipline}
         </a>
-        {swim.is_relay && RELAY_CHIP}
+        {swim.is_relay && <UI_RelayChip />}
         <UI_PrelimLabel heatType={swim.heat_type} className="text-[9px]" />
         {swim.congrats_count > 0 && <CheerChip swim={swim} emphasized={swim.is_pb} />}
       </div>
@@ -870,44 +743,6 @@ function SwimPaneHead({ swim, showSwimmerName, swimmerName, swimmerId, cb }: {
 }
 
 /* ── Competition group ───────────────────────────────────────────────────── */
-
-/** Заплывы карточки по дням (`date`, yyyy-MM-dd) в порядке появления — сортировку списка наследуем. */
-function swimsByDay(swims: MySwimDto[]): { date: string; swims: MySwimDto[] }[] {
-  const byDay = new Map<string, MySwimDto[]>();
-  for (const s of swims) {
-    const list = byDay.get(s.date) ?? [];
-    list.push(s);
-    byDay.set(s.date, list);
-  }
-  return Array.from(byDay, ([date, list]) => ({ date, swims: list }));
-}
-
-/** yyyy-MM-dd → dd/MM/yyyy — формат даты в шапке карточки (`competition_date`). */
-function isoToDmy(iso: string): string {
-  const [y, m, d] = iso.split('-');
-  return d ? `${d}/${m}/${y}` : iso;
-}
-
-/** Полоса дня внутри карточки многодневки: день недели · дата · сколько заплывов. */
-function DayDivider({ date, count }: { date: string; count: number }) {
-  const [y, m, d] = date.split('-').map(Number);
-  const weekday = new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short' });
-  return (
-    <div className="mmc-day">
-      <span className="hp-mono text-[10.5px] font-extrabold uppercase tracking-[0.06em] text-[var(--t-text-2)]">
-        {weekday}
-      </span>
-      <UI_DateIcon
-        styleType="row-style-1"
-        date={date}
-        fontClassName="hp-mono text-[10.5px] font-extrabold text-[var(--t-text)]"
-      />
-      <span className="hp-mono text-[10.5px] font-extrabold text-[var(--t-text-2)]">
-        · {count} {count === 1 ? 'swim' : 'swims'}
-      </span>
-    </div>
-  );
-}
 
 /** Что открыто в панели медиа: заплыв (`result_id`) или медиа ко всему соревнованию. */
 type PaneSel = number | 'comp';
@@ -1054,47 +889,29 @@ function CompetitionGroup({ swims, compMedia, showSwimmerName, swimmerNames, pre
   };
 
   return (
-    <div ref={cardRef} className={`${hpCardCls} mmc${hasMedia ? '' : ' mmc--nomedia'}`}>
-      <div className="mmc-head">
-        <div className="mmc-head__id">
-          {/* Плитка соревнования — общая CompetitionTile (сезон/кубок · буква категории ·
-              возрастная лента). Данные считает общий competitionTileData, своей эвристики по
-              названию тут нет: категория и флаг чемпионата приходят с сервера. Плитку без
-              буквы и возраста компонент сам заменяет значком сезона. */}
-          <CompetitionTile {...tile} size="sm" />
-          {/* Столбик «имя пловца / название / даты». `items-start` обязателен: ивритский
-              текст с dir="auto" в блоке на всю ширину уезжает вправо, а имя должно стоять
-              слева (хендофф §1.4). */}
-          <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-            {/* Имя выбранного пловца — крупно и первым: карточка сама отвечает «чьи это
-                заплывы». В режиме All имени нет: в карточке заплывы разных избранных, и одно
-                имя (и один логотип) над ними было бы враньём. */}
-            {selectedName && (
-              <span className="flex max-w-full items-center gap-2">
-                <span dir="auto" className="min-w-0 text-left text-[18px] font-black leading-tight text-[var(--t-accent)]">
-                  <SwimmerLink id={preferredSwimmerId}>{selectedName}</SwimmerLink>
-                </span>
-                {ownerClub && <UI_ClubLogo clubName={ownerClub} size={isDesktop ? 28 : 26} />}
-              </span>
-            )}
-            <span className="flex max-w-full items-center gap-2">
-              {/* Адрес ДНЯ открывает всё событие (И-64), поэтому у многодневки — ранний день. */}
-              <a href={routes.competition(earliest.competition_id)} className={`block min-w-0 ${LINK_CLS}`}>
-                <UI_CompetitionName
-                  as="div"
-                  className="text-left text-[15px] font-black leading-tight text-[var(--t-text)]"
-                  name={first.competition_name}
-                  isChampionship={first.is_championship}
-                />
-              </a>
-              {anyPodium && <span className="flex-none" title="Podium finish" role="img" aria-label="Podium finish">🏅</span>}
-            </span>
-            <span className="mmc-head__meta">
-              {headerDate} · {courseShortLabel(first.pool_type)} · {swims.length} {swims.length === 1 ? 'swim' : 'swims'}
-            </span>
-          </div>
-        </div>
-        <div className="mmc-head__actions">
+    <UI_SwimCard
+      ref={cardRef}
+      className={hasMedia ? undefined : 'mmc--nomedia'}
+      tile={tile}
+      name={first.competition_name}
+      isChampionship={first.is_championship}
+      /* Адрес ДНЯ открывает всё событие (И-64), поэтому у многодневки — ранний день. */
+      competitionHref={routes.competition(earliest.competition_id)}
+      podium={anyPodium}
+      /* Имя выбранного пловца — крупно и первым: карточка сама отвечает «чьи это
+         заплывы». В режиме All имени нет: в карточке заплывы разных избранных, и одно
+         имя (и один логотип) над ними было бы враньём. */
+      identity={selectedName && (
+        <span className="flex max-w-full items-center gap-2">
+          <span dir="auto" className="min-w-0 text-left text-[18px] font-black leading-tight text-[var(--t-accent)]">
+            <SwimmerLink id={preferredSwimmerId}>{selectedName}</SwimmerLink>
+          </span>
+          {ownerClub && <UI_ClubLogo clubName={ownerClub} size={isDesktop ? 28 : 26} />}
+        </span>
+      )}
+      meta={<>{headerDate} · {courseShortLabel(first.pool_type)} · {swims.length} {swims.length === 1 ? 'swim' : 'swims'}</>}
+      actions={(
+        <>
           {/* Счётчики — по ВСЕМУ медиа карточки: заплывов и «ко всему соревнованию». */}
           <Counter kind="video" count={videoCount} large />
           <Counter kind="photo" count={photoCount} large />
@@ -1110,79 +927,80 @@ function CompetitionGroup({ swims, compMedia, showSwimmerName, swimmerNames, pre
               <IconPlus />
             </button>
           )}
-        </div>
-      </div>
-
-      <div className="mmc-body">
-        <div className="mmc-list">
-          {compMedia.length > 0 && (
-            <CompMediaRow media={compMedia} selected={sel === 'comp'} sheet={!isDesktop} onOpen={() => setPicked('comp')} />
-          )}
-          {days.map((day, dayIdx) => (
-            <React.Fragment key={day.date}>
-              {multiDay && <DayDivider date={day.date} count={day.swims.length} />}
-              {day.swims.map((s, i) => {
-                const owner = rowSwimmer(s, swimmerNames, preferredSwimmerId);
-                return (
-                  <MySwimRow
-                    key={s.result_id}
-                    swim={s}
-                    first={i === 0 && (multiDay || (dayIdx === 0 && compMedia.length === 0))}
-                    showSwimmerName={showSwimmerName}
-                    showDate={showDate}
-                    swimmerName={owner.name}
-                    swimmerId={owner.id}
-                    selected={sel === s.result_id}
-                    sheet={!isDesktop}
-                    onOpen={() => setPicked(s.result_id)}
-                    cb={cb}
-                  />
-                );
-              })}
-            </React.Fragment>
-          ))}
-        </div>
-        {/* Слот панели «рядом со списком». Показан он или нет — решает container query
-            (`.mmc-pane` в my-media.css); `useTwoPane` это только читает. */}
+        </>
+      )}
+      /* Слот панели «рядом со списком». Показан он или нет — решает container query
+         (`.mmc-pane` в my-media.css); `useTwoPane` это только читает. */
+      aside={(
         <div ref={paneRef} className="mmc-pane">
           {wide && sel != null && <div className="mmc-pane__stick">{renderPane(sel)}</div>}
         </div>
-      </div>
+      )}
+      footer={(
+        <>
+          {/* Карточка уже порога двух панелей: та же панель в общем `MobileFiltersDrawer` —
+              выезжает справа на десктопе, нижняя шторка на телефоне. Портал в `body`, поэтому
+              класс темы у него свой. */}
+          {!wide && hasMedia && (
+            <MobileFiltersDrawer
+              variant={isDesktop ? 'side' : 'sheet'}
+              className={`mmc-drawer ${deep}`}
+              open={drawerOpen}
+              onClose={() => setPicked(null)}
+            >
+              {drawerSel != null && renderPane(drawerSel, () => setPicked(null))}
+            </MobileFiltersDrawer>
+          )}
 
-      {/* Карточка уже порога двух панелей: та же панель в общем `MobileFiltersDrawer` —
-          выезжает справа на десктопе, нижняя шторка на телефоне. Портал в `body`, поэтому
-          класс темы у него свой. */}
-      {!wide && hasMedia && (
-        <MobileFiltersDrawer
-          variant={isDesktop ? 'side' : 'sheet'}
-          className={`mmc-drawer ${deep}`}
-          open={drawerOpen}
-          onClose={() => setPicked(null)}
-        >
-          {drawerSel != null && renderPane(drawerSel, () => setPicked(null))}
-        </MobileFiltersDrawer>
+          {coverSwim && (
+            <CoverDialogHost
+              swim={coverSwim}
+              swimmerName={rowSwimmer(coverSwim, swimmerNames, preferredSwimmerId).name}
+              firstDay={days[days.length - 1].date}
+              lastDay={days[0].date}
+              onClose={() => setCoverSwim(null)}
+            />
+          )}
+          {posterOpen && preferredSwimmerId != null && selectedName && (
+            <PosterDialogHost
+              swims={swims}
+              swimmerId={preferredSwimmerId}
+              swimmerName={selectedName}
+              clubName={ownerClub}
+              firstDay={days[days.length - 1].date}
+              onClose={() => setPosterOpen(false)}
+            />
+          )}
+        </>
       )}
-
-      {coverSwim && (
-        <CoverDialogHost
-          swim={coverSwim}
-          swimmerName={rowSwimmer(coverSwim, swimmerNames, preferredSwimmerId).name}
-          firstDay={days[days.length - 1].date}
-          lastDay={days[0].date}
-          onClose={() => setCoverSwim(null)}
-        />
+    >
+      {compMedia.length > 0 && (
+        <CompMediaRow media={compMedia} selected={sel === 'comp'} sheet={!isDesktop} onOpen={() => setPicked('comp')} />
       )}
-      {posterOpen && preferredSwimmerId != null && selectedName && (
-        <PosterDialogHost
-          swims={swims}
-          swimmerId={preferredSwimmerId}
-          swimmerName={selectedName}
-          clubName={ownerClub}
-          firstDay={days[days.length - 1].date}
-          onClose={() => setPosterOpen(false)}
-        />
-      )}
-    </div>
+      {days.map((day, dayIdx) => (
+        <React.Fragment key={day.date}>
+          {multiDay && <UI_SwimCardDay date={day.date} count={day.swims.length} />}
+          {day.swims.map((s, i) => {
+            const owner = rowSwimmer(s, swimmerNames, preferredSwimmerId);
+            return (
+              <MySwimRow
+                key={s.result_id}
+                swim={s}
+                first={i === 0 && (multiDay || (dayIdx === 0 && compMedia.length === 0))}
+                showSwimmerName={showSwimmerName}
+                showDate={showDate}
+                swimmerName={owner.name}
+                swimmerId={owner.id}
+                selected={sel === s.result_id}
+                sheet={!isDesktop}
+                onOpen={() => setPicked(s.result_id)}
+                cb={cb}
+              />
+            );
+          })}
+        </React.Fragment>
+      ))}
+    </UI_SwimCard>
   );
 }
 

@@ -108,7 +108,7 @@ public static class CachePolicyCatalog
         ["SeasonBestController"] = "/season-best, бейдж SB в протоколе, Season best у клуба и пловца",
         ["SeriesEmblemsController"] = "значок серии турнира — на витрину пока не встроен (предпросмотр в /Admin/Series). Кэш вечный, но замена значка меняет адрес — видна сразу",
         ["StartListController"] = "таб Start list соревнования, предстоящие старты",
-        ["SwimmersPublicController"] = "/swimmers/{id} — страница пловца, head-to-head",
+        ["SwimmersPublicController"] = "/swimmers/{id} — страница пловца, попапы плиток шапки, head-to-head",
     };
 
     private const BindingFlags StaticFields =

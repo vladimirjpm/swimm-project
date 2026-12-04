@@ -34,9 +34,7 @@ public sealed class HubGroupCompetitionSwim
     /// и «последнего старта»): соревнование награждаемое, время зачтено, место не из
     /// предварительного/дополнительного заплыва (Р34) и не из общей секции «כללי» (Р43).
     /// </summary>
-    public bool IsMedal =>
-        IsAward && !TimeFail && HeatTypes.GivesOfficialPlace(HeatType)
-        && Round != ResultRounds.FinalOpen && Position is >= 1 and <= 3;
+    public bool IsMedal => MedalRule.IsMedal(IsAward, TimeFail, HeatType, Round, Position);
 }
 
 /// <summary>

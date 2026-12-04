@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import type { ShowcaseSeasonNotice } from '../../utils/helpers/season-helper';
 import { H2H_PARAM } from '../../utils/routes';
 import type { ClubSeason } from '../components/mix/club-history/club-history.types';
+import type { SwimCardSwim } from '../components/swim-card/swim-card-swim';
+import type { RecordKind } from '../components/mix/record-badge/record-badge';
+import type { SwimmerHeldRecord } from './use-swimmer-profile';
 
 /**
  * Данные табов страницы спортсмена (docs/plans/athlete-page-plan.md §3).
@@ -321,6 +324,12 @@ interface Loaded<T> {
   data: T | null;
   loading: boolean;
   error: boolean;
+  /**
+   * Данные в `data` остались от ПРЕДЫДУЩЕГО адреса (смена сезона, ответ ещё не пришёл).
+   * Панели это на руку — старое заменяется на месте; но цифры шапки под чипом нового сезона
+   * старыми быть не должны (плитки KPI проверяют этот флаг).
+   */
+  stale?: boolean;
 }
 
 /**
@@ -376,21 +385,21 @@ function loadShared<T>(url: string): Promise<T> {
 
 /** Общая загрузка JSON с кэшем, склейкой и отменой по смене входа. `null` в url — запрос не нужен. */
 function useJson<T>(url: string | null): Loaded<T> {
-  const [state, setState] = useState<Loaded<T>>(() => {
+  const [state, setState] = useState<Loaded<T> & { forUrl: string | null }>(() => {
     const cached = url != null ? readCache<T>(url) : undefined;
-    return { data: cached ?? null, loading: url != null && cached === undefined, error: false };
+    return { data: cached ?? null, loading: url != null && cached === undefined, error: false, forUrl: url };
   });
 
   useEffect(() => {
     if (url == null) {
-      setState({ data: null, loading: false, error: false });
+      setState({ data: null, loading: false, error: false, forUrl: null });
       return;
     }
 
     // Из кэша отдаём СИНХРОННО: иначе возврат на таб моргал бы «Loading…» на кадр.
     const cached = readCache<T>(url);
     if (cached !== undefined) {
-      setState({ data: cached, loading: false, error: false });
+      setState({ data: cached, loading: false, error: false, forUrl: url });
       return;
     }
 
@@ -399,13 +408,13 @@ function useJson<T>(url: string | null): Loaded<T> {
     // на месте — иначе страница прыгала бы на каждый клик по карусели (урок клуба).
     setState((s) => ({ ...s, loading: true, error: false }));
     loadShared<T>(url).then(
-      (data) => { if (alive) setState({ data, loading: false, error: false }); },
-      () => { if (alive) setState({ data: null, loading: false, error: true }); },
+      (data) => { if (alive) setState({ data, loading: false, error: false, forUrl: url }); },
+      () => { if (alive) setState({ data: null, loading: false, error: true, forUrl: url }); },
     );
     return () => { alive = false; };
   }, [url]);
 
-  return state;
+  return { data: state.data, loading: state.loading, error: state.error, stale: state.forUrl !== url };
 }
 
 export const useSwimmerSummary = (id: number | null, season: number | null, enabled = true) =>
@@ -475,3 +484,29 @@ export const useSwimmerProgress = (id: number | null, disciplineKey: string | nu
     id != null && disciplineKey
       ? `/api/swimmers/${id}/progress?disciplineKey=${encodeURIComponent(disciplineKey)}`
       : null);
+
+/**
+ * Заплывы пловца строками карточки соревнования (`/swims`, контракт — docs/plans/swimmer-hero-kpi-api.md).
+ * `medalsOnly` — только строки с медалью (попап Medals): их число равно счётчику плитки.
+ * Грузим, только когда попап открыт (`enabled`).
+ */
+export interface SwimmerSwimsResponse {
+  swimmer_id: number;
+  season: number | null;
+  medals_only: boolean;
+  swims: SwimCardSwim[];
+}
+
+export const useSwimmerSwims = (
+  id: number | null, season: number | null, medalsOnly: boolean, enabled = true,
+) =>
+  useJson<SwimmerSwimsResponse>(
+    id != null && enabled
+      ? `/api/swimmers/${id}/swims?season=${seasonParam(season)}${medalsOnly ? '&medals=true' : ''}`
+      : null);
+
+/** Официальный рекорд пловца из `/records`: строка профиля плюс вид и охват для `UI_RecordBadge`. */
+export type SwimmerRecordRow = SwimmerHeldRecord & { kind: RecordKind; scope: string };
+
+export const useSwimmerRecords = (id: number | null, enabled = true) =>
+  useJson<SwimmerRecordRow[]>(id != null && enabled ? `/api/swimmers/${id}/records` : null);
