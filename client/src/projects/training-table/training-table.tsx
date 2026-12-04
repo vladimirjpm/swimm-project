@@ -23,8 +23,8 @@ function TrainingTable() {
   // ФИЛЬТРАЦИЯ остаётся здесь, чтобы переиспользовать в любых режимах
   const filteredResults = selectedSource.results.filter((res: Result) => {
     const { pool_type, gender, style_name, style_len, date, age, club, activity_type } = filters;
-    const resPoolType = Helper.resolvePoolType(res.pool_type);
-    const filterPoolType = pool_type === 'all' ? null : Helper.resolvePoolType(pool_type);
+    const resPoolType = Helper.resolveTrainingPool(res.pool_type);
+    const filterPoolType = pool_type === 'all' ? null : Helper.resolveTrainingPool(pool_type);
     
     // Фильтр по training/competition
     const hasTraining = !!res.training?.trainingId;

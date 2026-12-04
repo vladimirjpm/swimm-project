@@ -262,9 +262,9 @@ function SwimRow({
     level?.ageInSeason != null && level.ageInSeason !== '' ? String(level.ageInSeason) : null;
   const levelInfo =
     level && time
-      ? Helper.getNormativeLevelInfo({
+      ? Helper.getCourseLevelInfo({
           gender: level.gender,
-          poolType: Helper.resolvePoolType(poolType),
+          poolType: poolType,
           styleName: stroke,
           distance: `${distance}m`,
           time: Helper.parseTimeToSeconds(time),

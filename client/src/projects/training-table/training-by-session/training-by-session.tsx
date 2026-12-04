@@ -64,7 +64,7 @@ function TrainingBySession({ results, selectedSource, filters, updateFilter }: P
           id,
           name: first?.training?.trainingName || first?.competition || `Training ${id}`,
           date: first?.date ?? '',
-          pool: Helper.resolvePoolType(first?.pool_type),
+          pool: Helper.resolveTrainingPool(first?.pool_type),
           reps: items.length,
           swimmers,
           volume,
@@ -165,7 +165,7 @@ function TrainingBySession({ results, selectedSource, filters, updateFilter }: P
                     const levelInfo = showRating
                       ? Helper.getNormativeLevelInfo({
                           gender: isFemale ? 'female' : 'male',
-                          poolType: Helper.resolvePoolType(r.pool_type),
+                          poolType: Helper.resolveTrainingPool(r.pool_type),
                           styleName: r.event_style_name,
                           distance: `${r.event_style_len}m`,
                           time: Helper.parseTimeToSeconds(r.time),

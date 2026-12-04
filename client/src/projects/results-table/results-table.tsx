@@ -177,9 +177,9 @@ function ResultsTable() {
       if (res.suspect_reason) continue;
       const isMaster = Helper.isResultMasters(isMastersSource, res.event_style_age);
       const resolvedGender = Helper.resolveGender(res.event_style_gender);
-      const levelInfo = Helper.getNormativeLevelInfo({
+      const levelInfo = Helper.getCourseLevelInfo({
         gender: resolvedGender === 'none' ? 'male' : resolvedGender,
-        poolType: Helper.resolvePoolType(res.pool_type),
+        poolType: res.pool_type,
         styleName: res.event_style_name,
         distance: `${res.event_style_len}m`,
         time: Helper.parseTimeToSeconds(res.time),
@@ -213,9 +213,9 @@ function ResultsTable() {
       if (res.suspect_reason) return false; // уровня нет — см. bestLevelInfo выше
       const isMaster = Helper.isResultMasters(isMastersSource, res.event_style_age);
       const resolvedGender = Helper.resolveGender(res.event_style_gender);
-      const levelInfo = Helper.getNormativeLevelInfo({
+      const levelInfo = Helper.getCourseLevelInfo({
         gender: resolvedGender === 'none' ? 'male' : resolvedGender,
-        poolType: Helper.resolvePoolType(res.pool_type),
+        poolType: res.pool_type,
         styleName: res.event_style_name,
         distance: `${res.event_style_len}m`,
         time: Helper.parseTimeToSeconds(res.time),
@@ -570,9 +570,9 @@ function ResultsTable() {
               // Та же логика и для дуги уровня: у помеченного заплыва она пустая, как в `SwimRow`.
               const levelInfo = isSuspect
                 ? Helper.noLevelInfo()
-                : Helper.getNormativeLevelInfo({
+                : Helper.getCourseLevelInfo({
                   gender: genderForRecord,
-                  poolType: Helper.resolvePoolType(res.pool_type),
+                  poolType: res.pool_type,
                   styleName: res.event_style_name,
                   distance: `${res.event_style_len}m`,
                   time: Helper.parseTimeToSeconds(res.time),

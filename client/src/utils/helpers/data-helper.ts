@@ -28,6 +28,11 @@ export default class Helper {
   static resolvePoolType = HelperNormative.resolvePoolType;
   static getNormativeLevelInfo = HelperNormative.getNormativeLevelInfo;
   static noLevelInfo = HelperNormative.noLevelInfo;
+  static getCourseLevelInfo = HelperNormative.getCourseLevelInfo;
+  static resolveTrainingPool = HelperNormative.resolveTrainingPool;
+  static poolLabel = HelperNormative.poolLabel;
+  static isOpenWater = HelperNormative.isOpenWater;
+  static isPool = HelperNormative.isPool;
   static isResultMasters = HelperNormative.isResultMasters;
   static isRecordHolder = HelperNormative.isRecordHolder;
   static isRecordTime = HelperNormative.isRecordTime;

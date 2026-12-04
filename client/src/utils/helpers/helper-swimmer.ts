@@ -126,9 +126,9 @@ export default class HelperSwimmer {
       .map((res) => {
         const isMaster = HelperNormative.isResultMasters(isMasters, res.event_style_age);
         const resolvedGender = HelperGender.resolveGender(res.event_style_gender);
-        const levelInfo = HelperNormative.getNormativeLevelInfo({
+        const levelInfo = HelperNormative.getCourseLevelInfo({
           gender: resolvedGender,
-          poolType: HelperNormative.resolvePoolType(res.pool_type),
+          poolType: res.pool_type,
           styleName: res.event_style_name,
           distance: `${res.event_style_len}m`,
           time: HelperTime.parseTimeToSeconds(res.time),
@@ -180,9 +180,9 @@ export default class HelperSwimmer {
       .map((res) => {
         const isMaster = HelperNormative.isResultMasters(isMasters, res.event_style_age);
         const resolvedGender = HelperGender.resolveGender(res.event_style_gender);
-        const levelInfo = HelperNormative.getNormativeLevelInfo({
+        const levelInfo = HelperNormative.getCourseLevelInfo({
           gender: resolvedGender,
-          poolType: HelperNormative.resolvePoolType(res.pool_type),
+          poolType: res.pool_type,
           styleName: res.event_style_name,
           distance: `${res.event_style_len}m`,
           time: HelperTime.parseTimeToSeconds(res.time),
