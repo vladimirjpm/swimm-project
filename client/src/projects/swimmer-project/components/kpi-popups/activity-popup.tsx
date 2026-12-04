@@ -30,23 +30,25 @@ function recordGroups(records: SwimmerRecordRow[]): SeasonGroup<SwimmerRecordRow
  * docs/swimmer-achievements-tile.md):
  *  • сезон — рекорды, установленные в нём (`record.season`), и SB сезона из уже загруженных
  *    мест страницы тем же предикатом `holdsSeasonBest`; когда плитка SB не считает
- *    (`ranksHeldBack`) — блока нет;
+ *    (`sbBlocked`: места за другой сезон или сезон новее витринного) — блока нет;
  *  • ∞ — все рекорды и SB всех сезонов (`/season-best-titles`), группами по сезонам.
  * Ниже — Competitions выбранного периода (без изменений).
  */
 export default function ActivityPopup({
-  swimmerId, season, summary, summaryLoading, recordsHeld, seasonRanks, ranksSeason, ranksHeldBack,
+  swimmerId, season, summary, summaryLoading, periodRecords, seasonRanks, ranksSeason, sbBlocked,
   titles, titlesLoading, onClose,
 }: {
   swimmerId: number;
   season: number | null;
   summary: SwimmerSummary | null;
   summaryLoading: boolean;
-  recordsHeld: number;
+  /** Рекордов выбранного периода — из профиля; 0 — `/records` не запрашиваем. */
+  periodRecords: number;
   seasonRanks: SwimmerSeasonRanks | null;
   /** Сезон, за который посчитаны места (на новом сезоне до витрины — витринный). */
   ranksSeason: number | null;
-  ranksHeldBack: boolean;
+  /** SB плитки не считаются (места за другой сезон или сезон новее витринного). */
+  sbBlocked: boolean;
   /** SB по всем сезонам — для ∞. */
   titles: SwimmerSeasonBestTitles | null;
   titlesLoading: boolean;
@@ -55,14 +57,14 @@ export default function ActivityPopup({
   const career = season == null;
   const periodHint = career ? 'all time' : seasonLabel(season);
 
-  const records = useSwimmerRecords(swimmerId, recordsHeld > 0);
+  const records = useSwimmerRecords(swimmerId, periodRecords > 0);
   const recordRows = (records.data ?? []).filter((r) => career || r.season === season);
   const recordGroupsList: SeasonGroup<SwimmerRecordRow>[] = career
     ? recordGroups(recordRows)
     : [{ key: 'season', label: null, rows: recordRows }];
 
   // Сезон: места страницы + лучшие времена того же сезона (склейка по disciplineKey).
-  const sbRanks = career || ranksHeldBack ? [] : (seasonRanks?.rows ?? []).filter(holdsSeasonBest);
+  const sbRanks = career || sbBlocked ? [] : (seasonRanks?.rows ?? []).filter(holdsSeasonBest);
   const best = useSwimmerBestTimes(swimmerId, ranksSeason, sbRanks.length > 0);
   const sbKeys = new Set(sbRanks.map((r) => r.disciplineKey));
   const seasonSbRows = (best.stale ? [] : best.data ?? []).filter((r) => sbKeys.has(r.disciplineKey));

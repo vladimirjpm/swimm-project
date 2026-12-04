@@ -103,7 +103,29 @@ public class SwimmerSeasonBestTitlesTests
         Assert.Equal(2025, SwimmerHeldRecordMapping.SeasonOf(meet, "7/27/2024"));
     }
 
+    [Fact]
+    public void RecordSeason_MeetOnFirstOfSeptember_IsTheNewSeason()
+    {
+        var meet = new RecordMeet(1, null, "Open", false, 5, new DateTime(2025, 9, 1));
+        Assert.Equal(2025, SwimmerHeldRecordMapping.SeasonOf(meet, null));
+    }
+
+    [Fact]
+    public void RecordSeason_RelayLeadOff_TakesTheRelayMeetDate()
+    {
+        // Рекорд проплыт первым этапом эстафеты: соревнование — у эстафеты, сезон — по его дате
+        // (31/08 — ещё прошлый сезон), а не по дате справочника.
+        var relayMeet = new RecordMeet(2, null, "Summer", true, 9, new DateTime(2025, 8, 31));
+        var leg = new RelayLeadOffLeg("00:30.25", new DateTime(2025, 8, 31), "4X50", "individual_medley", "25m", relayMeet);
+
+        var meet = RecordMeetMatcher.Find("30.25", "01/09/2025", "50m", "backstroke", "25m", [], [leg]);
+
+        Assert.Equal(relayMeet, meet);
+        Assert.Equal(2024, SwimmerHeldRecordMapping.SeasonOf(meet, "01/09/2025"));
+    }
+
     [Theory]
+    [InlineData("01/09/2024", 2024)]   // ровно 1 сентября → новый сезон
     [InlineData("04/09/2024", 2024)]   // 4 сентября → новый сезон
     [InlineData("31/08/2024", 2023)]
     [InlineData("7/27/2024", null)]    // M/d/yyyy — не угадываем

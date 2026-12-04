@@ -285,6 +285,14 @@ function SwimmerProject() {
   const seasonBestFallback = activeSeason == null && ranksSeason != null;
   /** Карусель на новом сезоне, а места — за витринный: панель ставит заголовок «Season …». */
   const ranksHeldBack = activeSeason != null && ranksSeason != null && ranksSeason !== activeSeason;
+  /**
+   * SB первой плитки и её попапа не считаются (docs/swimmer-achievements-tile.md §2.2): места
+   * за ДРУГОЙ сезон (`ranksHeldBack`) или сам сезон мест новее витринного — так бывает у
+   * новичка, чьи старты все в новом сезоне: `ranksSeason` падает на `list[0]`. Правило одно с
+   * `/season-best-titles` (`s <= showcase`). Панель Season best таба Results этим не правится.
+   */
+  const sbBlocked = ranksHeldBack
+    || (showcaseSeason != null && ranksSeason != null && ranksSeason > showcaseSeason);
 
   // Места среди сверстников нужны ДВУМ видам: своей панели Season best и бейджу SB на
   // строках Best time. Один запрос на оба — иначе бейдж и таблица мест могли бы разойтись.
@@ -377,6 +385,8 @@ function SwimmerProject() {
    * Рекорд сезона — установленный в этом сезоне (`record.season` считает сервер по дате
    * соревнования; рекорд без сезона входит только в «за всё время»).
    */
+  // Сбой запроса — не ноль: SB за всё время неизвестен, и плитка его не рисует вовсе.
+  const careerSeasonBestsError = ranksSeason != null && seasonBestTitles.error;
   const careerSeasonBests = seasonBestTitles.data && !seasonBestTitles.stale
     ? seasonBestTitles.data.total
     : (ranksSeason == null ? 0 : null);
@@ -387,15 +397,17 @@ function SwimmerProject() {
       records: activeSeason == null
         ? careerRecords
         : (profile?.records ?? []).filter((r) => r.season === activeSeason).length,
-      // Карусель на новом сезоне, а места — за витринный: под подписью «2026/27» SB прошлого
+      // Сезон новее витринного или места за другой сезон: под подписью «2026/27» SB прошлого
       // сезона врали бы («SB 2» в сезоне, где SB ещё не считаются). Плитка тогда без SB.
+      // При ∞ и сбое `/season-best-titles` — null: SB не рисуется (неизвестно ≠ ноль).
       seasonBests: activeSeason == null
-        ? careerSeasonBests ?? 0
-        : ranksHeldBack ? 0 : (seasonRanks.data?.rows ?? []).filter(holdsSeasonBest).length,
+        ? careerSeasonBests
+        : sbBlocked ? 0 : (seasonRanks.data?.rows ?? []).filter(holdsSeasonBest).length,
       careerRecords,
       careerSeasonBests,
+      careerSeasonBestsError,
     };
-  }, [activeSeason, profile, seasonRanks.data, ranksHeldBack, careerSeasonBests]);
+  }, [activeSeason, profile, seasonRanks.data, sbBlocked, careerSeasonBests, careerSeasonBestsError]);
 
   // Подпись плитки Season: тот же формат «2025/26», что у сервера и у остальных экранов —
   // голый год («2025») читался бы как календарный, а сезон идёт через границу года.
@@ -711,10 +723,10 @@ function SwimmerProject() {
         season={activeSeason}
         summary={waiting(summary) ? null : summary.data}
         summaryLoading={summary.loading || !!summary.stale}
-        recordsHeld={profile.recordsHeld ?? 0}
+        periodRecords={achievements.records}
         seasonRanks={seasonRanks.stale ? null : seasonRanks.data}
         ranksSeason={ranksSeason}
-        ranksHeldBack={ranksHeldBack}
+        sbBlocked={sbBlocked}
         titles={seasonBestTitles.stale ? null : seasonBestTitles.data}
         titlesLoading={seasonBestTitles.loading}
         onClose={() => setOpenKpi(null)}

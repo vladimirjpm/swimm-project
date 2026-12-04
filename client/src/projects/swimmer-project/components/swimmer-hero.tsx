@@ -43,12 +43,17 @@ export interface HeroAchievements {
    * при ∞ — все (`recordsHeld`).
    */
   records: number;
-  /** Season bests выбранного периода: SB сезона (`/season-ranks`) либо при ∞ — всех сезонов. */
-  seasonBests: number;
+  /**
+   * Season bests выбранного периода: SB сезона (`/season-ranks`) либо при ∞ — всех сезонов.
+   * null — неизвестно (при ∞ ответ не пришёл или запрос упал): счётчик SB не рисуется.
+   */
+  seasonBests: number | null;
   /** Рекорды за всё время — для золотой строки. */
   careerRecords: number;
-  /** SB за всё время (`/season-best-titles`); null — ответ ещё не пришёл, золотой строки нет. */
+  /** SB за всё время (`/season-best-titles`); null — ответ ещё не пришёл (или упал). */
   careerSeasonBests: number | null;
+  /** `/season-best-titles` упал: золотая строка показывает то, что известно, — без SB. */
+  careerSeasonBestsError: boolean;
 }
 
 interface Props {
@@ -169,19 +174,24 @@ function AchievementsTile({ a, summary, careerSummary, season, pending, onOpen }
   season: number | null;
   onOpen: (kind: HeroKpiKind) => void;
 }) {
-  const hasAny = a.records > 0 || a.seasonBests > 0;
+  const seasonBests = a.seasonBests ?? 0;
+  const hasAny = a.records > 0 || seasonBests > 0;
   const noSwims = !!summary && summary.competitionCount === 0 && summary.points === 0;
   const periodWord = season == null ? 'all time' : `season ${a.scopeLabel}`;
 
-  // Золотая строка — только при сезоне и когда карьера отличается от сезона. У пловца с
-  // достижениями за карьеру — рекорды и SB за всё время; без них — старты и очки, как было.
+  // Золотая строка — только при сезоне и когда карьера отличается от сезона. Сначала рекорды
+  // и SB за всё время; совпали с сезонными (всё взято в этом сезоне) или их нет вовсе — старты
+  // и очки за карьеру, если отличаются. SB неизвестен (запрос упал) — строка без него, по тому,
+  // что известно; ещё грузится — строки нет.
   let career: React.ReactNode = null;
-  if (season != null && a.careerSeasonBests != null) {
-    const careerHasAny = a.careerRecords > 0 || a.careerSeasonBests > 0;
-    if (careerHasAny) {
-      if (a.careerRecords !== a.records || a.careerSeasonBests !== a.seasonBests) {
-        career = <AchievementsInline records={a.careerRecords} seasonBests={a.careerSeasonBests} />;
-      }
+  const careerKnown = a.careerSeasonBests != null || a.careerSeasonBestsError;
+  if (season != null && careerKnown) {
+    const careerSb = a.careerSeasonBests ?? 0;
+    const careerHasAny = a.careerRecords > 0 || careerSb > 0;
+    const achievementsDiffer = a.careerRecords !== a.records
+      || (a.careerSeasonBests != null && a.careerSeasonBests !== seasonBests);
+    if (careerHasAny && achievementsDiffer) {
+      career = <AchievementsInline records={a.careerRecords} seasonBests={careerSb} />;
     } else if (summary && careerSummary
       && (careerSummary.competitionCount !== summary.competitionCount
         || careerSummary.points !== summary.points)) {
@@ -202,7 +212,7 @@ function AchievementsTile({ a, summary, careerSummary, season, pending, onOpen }
         <span className="deep-achv-col">
           {/* Два счётчика + строка активности: на телефоне подписи под числами прячутся
               (`--pair`), иначе плитка выше остальных состояний. 🏆 и «SB» говорят сами. */}
-          <span className={`deep-achv${a.records > 0 && a.seasonBests > 0 ? ' deep-achv--pair' : ''}`}>
+          <span className={`deep-achv${a.records > 0 && seasonBests > 0 ? ' deep-achv--pair' : ''}`}>
             {a.records > 0 && (
               <Stat
                 value={<>🏆 {a.records}</>}
@@ -211,10 +221,10 @@ function AchievementsTile({ a, summary, careerSummary, season, pending, onOpen }
                 title={`Official records set — ${periodWord}`}
               />
             )}
-            {a.seasonBests > 0 && (
+            {seasonBests > 0 && (
               <Stat
-                value={<>SB {a.seasonBests}</>}
-                caption={a.seasonBests === 1 ? 'season best' : 'season bests'}
+                value={<>SB {seasonBests}</>}
+                caption={seasonBests === 1 ? 'season best' : 'season bests'}
                 gold
                 title={`Fastest in the age group — ${periodWord}`}
               />
