@@ -139,7 +139,7 @@ public partial class ResultRepository : IResultRepository
             query = query.Where(r => r.Gender == filter.Gender);
 
         if (!string.IsNullOrWhiteSpace(filter.PoolType))
-            query = query.Where(r => r.Competition.PoolType == filter.PoolType);
+            query = query.Where(r => (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType) == filter.PoolType);
 
         if (!string.IsNullOrWhiteSpace(filter.Country))
             query = query.Where(r => r.Competition.Country != null && r.Competition.Country.CountryCode == filter.Country);
@@ -579,7 +579,7 @@ public partial class ResultRepository : IResultRepository
                 e.StartDate,
                 e.EndDate,
                 DayCount = _db.Competitions.Count(c => c.EventId == e.Id),
-                PoolType = _db.Competitions.Where(c => c.EventId == e.Id).Select(c => c.PoolType).FirstOrDefault(),
+                PoolType = _db.Competitions.Where(c => c.EventId == e.Id).Select(c => (c.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : c.PoolType)).FirstOrDefault(),
                 IsMasters = _db.Competitions.Any(c => c.EventId == e.Id && c.IsMasters),
                 IsAward = _db.Competitions.Any(c => c.EventId == e.Id && c.IsAward),
                 // Чемпионат — если помечен хотя бы один день события.
@@ -604,7 +604,7 @@ public partial class ResultRepository : IResultRepository
                 c.Id,
                 c.Name,
                 c.Date,
-                c.PoolType,
+                PoolType = (c.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : c.PoolType),
                 c.IsMasters,
                 c.IsAward,
                 c.IsChampionship,
@@ -928,7 +928,7 @@ public partial class ResultRepository : IResultRepository
                 r.SuspectReason,
                 r.Style.Name,
                 r.Distance,
-                r.Competition.PoolType,
+                (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType),
                 r.Competition.Name,
                 r.Competition.Date,
                 r.Gender,

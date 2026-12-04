@@ -27,9 +27,23 @@ public class Competition
   [MaxLength(20)]
   public string Date { get; set; } = string.Empty;
 
-  /// <summary>Тип бассейна: 25m / 50m</summary>
+  /// <summary>
+  /// ДЛИНА БАССЕЙНА: 25m / 50m. У открытой воды (<see cref="WaterKind"/> = openwater) — пустая
+  /// строка: бассейна нет. Не «тип соревнования»: это ось справочников рекордов и нормативов.
+  /// Пару (WaterKind, PoolType) держит CHECK CK_Competitions_WaterKind_PoolType (инвариант WK1).
+  /// </summary>
   [MaxLength(5)]
   public string PoolType { get; set; } = string.Empty;
+
+  /// <summary>
+  /// Площадка: <c>pool</c> | <c>openwater</c> (константы <c>WaterKinds</c> в Application).
+  /// Открытая вода не сверяется с бассейновыми справочниками: у её заплывов нет нормативных
+  /// уровней, рекордов и season best, а роль в зачёте — своя (<c>StandingKinds.OpenWater</c>).
+  /// Наружу два поля едут ОДНИМ токеном курса — <c>WaterKinds.Course(WaterKind, PoolType)</c>.
+  /// См. docs/plans/open-water-course-plan.md.
+  /// </summary>
+  [MaxLength(20)]
+  public string WaterKind { get; set; } = "pool";
 
   public bool IsMasters { get; set; }
 

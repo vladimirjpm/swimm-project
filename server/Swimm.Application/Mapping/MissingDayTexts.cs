@@ -176,7 +176,12 @@ public static class MissingDayTexts
         + "Посмотрите дату и строки сами.";
 
     /// <summary>«25 м» / «не выбран».</summary>
-    public static string Pool(string? pool) => SiblingDayRules.NormalizePool(pool) is { } p ? p.TrimEnd('m') + " м" : "не выбран";
+    public static string Pool(string? pool) => SiblingDayRules.NormalizePool(pool) switch
+    {
+        Swimm.Application.Constants.WaterKinds.OpenWater => "открытая вода",
+        { } p => p.TrimEnd('m') + " м",
+        null => "не выбран",
+    };
 
     /// <summary>После успеха: «Готово. Теперь у соревнования два дня: 06.12 (1555 строк) и 07.12 (1784 строки).»</summary>
     public static string Done(IReadOnlyList<(DateOnly Date, int Rows)> days)

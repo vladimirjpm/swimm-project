@@ -3,6 +3,7 @@ import type { CompetitionSource } from '../../../../utils/helpers/competition-so
 import { competitionTileData } from '../../../../utils/helpers/competition-source';
 import type { CompetitionOverview } from './types';
 import { PAGE_CONTAINER } from '../../../../utils/layout';
+import HelperNormative from '../../../../utils/helpers/helper-normative';
 import UI_PartialResultsChip from '../../../components/mix/partial-results-chip/partial-results-chip';
 import CompetitionTile from './competition-tile';
 import './competition-header-top.css';
@@ -50,7 +51,7 @@ export default function CompetitionHeaderTop({
   // Мета одной лентой: каждый пункт nowrap, перенос — только между пунктами (10b).
   const meta: string[] = [];
   if (dates) meta.push(dates);
-  if (source?.pool_type) meta.push(`${source.pool_type} pool`);
+  if (source?.pool_type) meta.push(HelperNormative.poolLabel(source.pool_type));
   if (source?.category === 'masters') meta.push('Masters');
   if (s && s.swimmer_count > 0) meta.push(`Swimmers: ${s.swimmer_count}`);
   if (s && s.club_count > 0) meta.push(`Clubs: ${s.club_count}`);
@@ -71,7 +72,7 @@ export default function CompetitionHeaderTop({
   // Мобайл (14b): мета ДВУМЯ строками — дни/даты и «пул · количества». На десктопе
   // она остаётся одной лентой (см. meta выше), поэтому здесь свой набор, а не срез.
   const metaFacts: string[] = [];
-  if (source?.pool_type) metaFacts.push(`${source.pool_type} pool`);
+  if (source?.pool_type) metaFacts.push(HelperNormative.poolLabel(source.pool_type));
   if (source?.category === 'masters') metaFacts.push('Masters');
   if (s && s.swimmer_count > 0) metaFacts.push(`Swimmers: ${s.swimmer_count}`);
   if (s && s.club_count > 0) metaFacts.push(`Clubs: ${s.club_count}`);

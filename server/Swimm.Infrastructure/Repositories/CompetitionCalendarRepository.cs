@@ -1,3 +1,4 @@
+using Swimm.Application.Constants;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Swimm.Application.Abstractions;
@@ -74,7 +75,7 @@ public class CompetitionCalendarRepository : ICompetitionCalendarRepository
                 EventName = c.Event != null ? c.Event.Name : null,
                 EventOrgCompId = c.Event != null ? c.Event.OrgCompId : null,
                 c.Name,
-                c.PoolType,
+                PoolType = (c.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : c.PoolType),
                 c.IsChampionship,
                 c.IsMasters,
                 c.Discipline,

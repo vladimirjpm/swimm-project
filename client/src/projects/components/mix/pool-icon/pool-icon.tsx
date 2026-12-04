@@ -19,6 +19,37 @@ const UI_PoolIcon: React.FC<UI_PoolIconProps> = ({
 }) => {
   const dispatch = useAppDispatch();
 
+  /**
+   * Открытая вода (курс `openwater`): бассейна нет, поэтому ни дорожек, ни «--25m--».
+   * Текстовый бейдж «Open water» во всех вариантах — раньше незнакомое значение падало в SVG
+   * с дорожками и подписывалось как бассейн (docs/plans/open-water-course-plan.md, Ф3).
+   */
+  if (label.trim().toLowerCase() === 'openwater') {
+    if (styleType === 'divider') {
+      return (
+        <div className={`dv-PoolIcon-divider ${className}`.trim()}>
+          <span className="dv-PoolIcon-divider__line" />
+          <span className="dv-PoolIcon-divider__text">
+            <span className="dv-PoolIcon-divider__len">Open water</span>
+          </span>
+          <span className="dv-PoolIcon-divider__line" />
+        </div>
+      );
+    }
+    return (
+      <div
+        className="dv-PoolIcon-icon dv-PoolIcon-openwater flex items-center justify-center text-[var(--theme-mode-text)]"
+        title="Open water"
+      >
+        <span
+          className={`whitespace-nowrap rounded-full border border-current px-2 py-0.5 font-semibold opacity-80 ${labelClassName}`}
+        >
+          Open water
+        </span>
+      </div>
+    );
+  }
+
   const svg = (
     <svg
       viewBox="0 0 366 170"

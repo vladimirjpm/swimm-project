@@ -1,3 +1,4 @@
+using Swimm.Application.Constants;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -46,7 +47,7 @@ public sealed class RelayLegCleanupService(SwimmDbContext db, ILogger<RelayLegCl
                 .Select(r => new
                 {
                     r.Id, RelayId = r.RelayId!.Value, r.CompetitionId, Style = r.Style.Name, r.Distance,
-                    r.TimeOriginal, r.CompetitionDate.Year, r.Competition.PoolType,
+                    r.TimeOriginal, r.CompetitionDate.Year, PoolType = (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType),
                 })
                 .ToListAsync(ct))
             .GroupBy(r => r.RelayId)

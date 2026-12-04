@@ -76,7 +76,7 @@ public class SeoRepository : ISeoRepository
         {
             var c = await _db.Competitions.AsNoTracking()
                 .Where(x => x.Id == id)
-                .Select(x => new { x.Id, x.Name, x.SubName, x.Date, x.PoolType })
+                .Select(x => new { x.Id, x.Name, x.SubName, x.Date, PoolType = (x.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : x.PoolType) })
                 .FirstOrDefaultAsync(ct);
             if (c is null) return null;
 
@@ -235,7 +235,7 @@ public class SeoRepository : ISeoRepository
                 .Select(r => new
                 {
                     Style = r.Style.Name, r.Distance, r.TimeMillisecond, r.CompetitionDate,
-                    r.CompetitionId, r.Competition.Name, r.Competition.SubName, r.Competition.Date, r.Competition.PoolType,
+                    r.CompetitionId, r.Competition.Name, r.Competition.SubName, r.Competition.Date, PoolType = (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType),
                 })
                 .ToListAsync(ct);
             return rows

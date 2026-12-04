@@ -254,6 +254,8 @@ public static class DependencyInjection
         services.AddScoped<IDataCheck, RelayGenderFromLegCheck>();
         services.AddScoped<IDataCheck, DuplicateEventDayCheck>();
         services.AddScoped<IDataCheck, EmptyCompetitionCheck>();
+        services.AddScoped<IDataCheck, CompetitionPoolTypeUnknownCheck>();
+        services.AddScoped<IDataCheck, CompetitionWaterKindNameMismatchCheck>();
         services.AddScoped<IDataCheck, RelayDistanceWithoutRelayCheck>();
         services.AddScoped<IDataCheck, FkAnomalyCheck>();
         services.AddScoped<IDataCheck, ReconciliationMismatchCheck>();

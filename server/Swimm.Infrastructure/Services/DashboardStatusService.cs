@@ -432,7 +432,7 @@ public class DashboardStatusService(
                 c.Date,
                 c.EventId,
                 c.IsChampionship,
-                c.PoolType,
+                PoolType = (c.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : c.PoolType),
                 c.StandingKindOverride,
                 Categories = db.CategoryCompetitions
                     .Where(cc => cc.CompetitionId == c.Id)
@@ -450,6 +450,9 @@ public class DashboardStatusService(
         {
             var kind = StandingKinds.Resolve(c.IsChampionship, c.PoolType, c.StandingKindOverride);
             if (kind is null) continue;
+            // Открытая вода — не «один чемпионат на сезон»: два морских старта (Эйлат, Кинерет)
+            // за сезон законны, дублем роли это не считается.
+            if (kind == StandingKinds.OpenWater) continue;
             if (!DateTime.TryParseExact(c.Date, "dd/MM/yyyy",
                     System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.None, out var date)) continue;

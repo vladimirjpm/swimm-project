@@ -302,7 +302,7 @@ public class ClubPublicRepository : IClubPublicRepository
     /// Открытая вода тоже исключена (решение Влада 2026-08-26): море — настоящий чемпионат
     /// (поэтому в медалях и «Championships» оно осталось, Р21), но слот «первый в Израиле»
     /// сравнивает ВРЕМЯ, а морское время несравнимо с бассейновым — течение, трасса, старт.
-    /// Признак площадки пока временный, см. <see cref="StandingKinds.OpenWater"/>.
+    /// Признак — площадка соревнования (<c>Competition.WaterKind</c>).
     /// </summary>
     private async Task<(List<LeaderRow> Leaders, int Meets)> LeadersAsync(
         int resolvedClubId, string? poolType, DateTime start, DateTime endExclusive, int seasonYear)
@@ -312,14 +312,14 @@ public class ClubPublicRepository : IClubPublicRepository
                         && !r.TimeFail
                         && r.RelayId == null
                         && r.SuspectReason == null
-                        && r.Competition.StandingKindOverride != StandingKinds.OpenWater
+                        && r.Competition.WaterKind != WaterKinds.OpenWater
                         && r.CompetitionDate >= start
                         && r.CompetitionDate < endExclusive);
 
         // ⚠ 25m и 50m — разные времена: PoolType всегда часть ключа слота,
         // фильтр тут лишь сужает выборку под конкретный бассейн.
         if (!string.IsNullOrWhiteSpace(poolType))
-            query = query.Where(r => r.Competition.PoolType == poolType);
+            query = query.Where(r => (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType) == poolType);
 
         // Возраст нужен на строку, поэтому лидеров считаем в памяти: за сезон это ~16 тысяч
         // заплывов по всем клубам — приемлемо, ответ кэшируется.
@@ -327,7 +327,7 @@ public class ClubPublicRepository : IClubPublicRepository
             .Select(r => new SeasonBestRow(
                 r.Style.Name,
                 r.Distance,
-                r.Competition.PoolType,
+                (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType),
                 r.Gender,
                 r.TimeOriginal,
                 r.SuspectReason,

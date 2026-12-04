@@ -77,7 +77,7 @@ function TrainingTableBySet({
               {group.items.map((res: Result, i: number) => {
                 const levelInfo = Helper.getNormativeLevelInfo({
                   gender: res.event_style_gender === 'female' ? 'female' : 'male',
-                  poolType: Helper.resolvePoolType(res.pool_type),
+                  poolType: Helper.resolveTrainingPool(res.pool_type),
                   styleName: res.event_style_name,
                   distance: `${res.event_style_len}m`,
                   time: Helper.parseTimeToSeconds(res.time),

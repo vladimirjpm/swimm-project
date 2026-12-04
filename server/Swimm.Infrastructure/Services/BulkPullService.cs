@@ -1,3 +1,4 @@
+using Swimm.Application.Constants;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
@@ -212,7 +213,11 @@ public sealed class BulkPullService : IBulkPullService
         // Бассейн: регламент → справочник бассейнов по месту (П4, ответ уже в превью) → у
         // НЕ-чемпионата честное умолчание 25 м (лиги). Чемпионат и двусмысленное место — null:
         // импорт пачкой такую строку пропустит (И-30, Р-3).
-        var pool = PoolTypeChooser.ChooseForBulk(analysis?.PoolType, null, preview?.Flags?.VenuePool, isChampionship);
+        // Открытая вода (превью узнало по названию): длины нет и умолчания нет — PoolType = null,
+        // источник «name». Пачка такую строку не импортирует (BulkPullClassifier.OpenWaterReason).
+        var pool = WaterKinds.IsOpenWaterCourse(preview?.Flags?.PoolType)
+            ? new PoolTypeChooser.Choice(null, PoolTypeSources.Name, BulkPullClassifier.OpenWaterReason)
+            : PoolTypeChooser.ChooseForBulk(analysis?.PoolType, null, preview?.Flags?.VenuePool, isChampionship);
         return new BulkPullRowDto(
             DiscoveredId: row.Id,
             OrgCompId: row.OrgCompId,
@@ -269,7 +274,9 @@ public sealed class BulkPullService : IBulkPullService
 
             if (row.PoolType is null)
             {
-                skipped.Add($"{row.Name}: длина бассейна не определена — импортируйте по одной, выбрав 25/50");
+                skipped.Add(row.PoolTypeSource == PoolTypeSources.Name
+                    ? $"{row.Name}: открытая вода — импортируйте по одной, подтвердив площадку"
+                    : $"{row.Name}: длина бассейна не определена — импортируйте по одной, выбрав 25/50");
                 continue;
             }
 

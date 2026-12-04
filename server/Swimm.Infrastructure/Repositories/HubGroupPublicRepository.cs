@@ -435,7 +435,7 @@ public class HubGroupPublicRepository : IHubGroupPublicRepository
                         && !r.TimeFail
                         && r.RelayId == null
                         && (since == null || r.CompetitionDate >= since))
-            .GroupBy(r => new { StyleName = r.Style.Name, r.Distance, r.Competition.PoolType, r.Gender })
+            .GroupBy(r => new { StyleName = r.Style.Name, r.Distance, PoolType = (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType), r.Gender })
             .Select(g => g
                 .OrderBy(r => r.TimeMillisecond)
                 .ThenBy(r => r.CompetitionDate)

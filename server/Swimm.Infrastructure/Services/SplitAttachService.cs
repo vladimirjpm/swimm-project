@@ -1,3 +1,4 @@
+using Swimm.Application.Constants;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Swimm.Application.Abstractions;
@@ -120,7 +121,7 @@ public class SplitAttachService : ISplitAttachService
             {
                 r.Id, r.CompetitionId, RelayId = r.RelayId!.Value,
                 Style = r.Style.Name, r.Distance, r.Heat, r.Lane, r.TimeOriginal,
-                r.CompetitionDate.Year, r.Competition.PoolType,
+                r.CompetitionDate.Year, PoolType = (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType),
             })
             .ToListAsync(ct);
         if (rows.Count == 0) return ([], []);

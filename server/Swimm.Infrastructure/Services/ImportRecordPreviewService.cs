@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Swimm.Application.Abstractions;
+using Swimm.Application.Constants;
 using Swimm.Application.Dtos;
 using Swimm.Application.Mapping;
 using Swimm.Infrastructure.Data;
@@ -26,7 +27,11 @@ public class ImportRecordPreviewService(SwimmDbContext db, ISettingsService? set
     {
         try
         {
-            var rows = ParseRows(resultsJson, out var relayMembers);
+            var rows = ParseRows(resultsJson, out var relayMembers, out var openWaterSkipped);
+            // Открытая вода с бассейновыми рекордами не сверяется: говорим это строкой, а не
+            // молчаливым «0 рекордов» (которое читается как «проверили — чисто»).
+            if (rows.Count == 0 && openWaterSkipped > 0)
+                return new ImportRecordPreviewDto { Note = OpenWaterNote };
             if (rows.Count == 0)
                 return new ImportRecordPreviewDto { Error = "В файле нет личных заплывов с временем" };
 
@@ -84,8 +89,10 @@ public class ImportRecordPreviewService(SwimmDbContext db, ISettingsService? set
     /// у эстафет маппинг стилей неоднозначен (см. RecordCandidateRow), а DQ/DNS рекордов не бьют.
     /// </summary>
     /// <param name="relayMembers">Состав эстафет по номеру строки — для подписи в превью.</param>
-    private static List<RecordCandidateRow> ParseRows(string resultsJson, out Dictionary<int, string> relayMembers)
+    private static List<RecordCandidateRow> ParseRows(
+        string resultsJson, out Dictionary<int, string> relayMembers, out int openWaterSkipped)
     {
+        openWaterSkipped = 0;
         var items = JsonImportService.DeserializeResultItems(resultsJson);
         var rows = new List<RecordCandidateRow>();
         relayMembers = new Dictionary<int, string>();
@@ -93,6 +100,13 @@ public class ImportRecordPreviewService(SwimmDbContext db, ISettingsService? set
         foreach (var (item, index) in items.Select((x, i) => (x, i)))
         {
             if (item.TimeFail == true) continue;
+            // Парсер «немой»: бассейн у него условность («25m»), площадку решает импорт — по
+            // названию дня (WaterKinds.IsOpenWaterName), тем же правилом, что предложит превью.
+            if (WaterKinds.IsOpenWaterName(item.Competition) || WaterKinds.IsOpenWaterCourse(item.PoolType))
+            {
+                openWaterSkipped++;
+                continue;
+            }
             var isRelay = item.IsRelay == true;
 
             var ms = CompetitionRecordsDetector.ParseTimeToMs(item.Time);
@@ -146,6 +160,10 @@ public class ImportRecordPreviewService(SwimmDbContext db, ISettingsService? set
 
         return rows;
     }
+
+    /// <summary>Текст для превью: файл открытой воды, рекорды не сверялись.</summary>
+    public const string OpenWaterNote =
+        "открытая вода (по названию) — с бассейновым справочником рекордов не сверяем";
 
     /// <summary>«25» → «25m»: в Records бассейн хранится с суффиксом.</summary>
     private static string NormalizePool(string? poolType)

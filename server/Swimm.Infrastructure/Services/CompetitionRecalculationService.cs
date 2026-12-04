@@ -1,3 +1,4 @@
+using Swimm.Application.Constants;
 using Microsoft.EntityFrameworkCore;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Mapping;
@@ -128,7 +129,7 @@ public class CompetitionRecalculationService : ICompetitionRecalculationService
                 r.Gender,
                 r.EventStyleAge,
                 r.EventCategory,
-                PoolType = r.Competition.PoolType,
+                PoolType = (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType),
                 r.TimeMillisecond,
                 r.TimeFail
             })

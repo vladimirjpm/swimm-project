@@ -175,8 +175,10 @@ public static class SiblingDayRules
         return (existing, true); // сервер примет только длину лежащего дня — её и подставляем, с предупреждением
     }
 
+    /// <summary>Курс: «25m» | «50m» | «openwater» (открытая вода — тоже допустимый выбор); иначе null.</summary>
     public static string? NormalizePool(string? pool)
     {
+        if (Swimm.Application.Constants.WaterKinds.IsOpenWaterCourse(pool)) return Swimm.Application.Constants.WaterKinds.OpenWater;
         var p = pool?.Trim().ToLowerInvariant().TrimEnd('m');
         return p is "25" or "50" ? p + "m" : null;
     }

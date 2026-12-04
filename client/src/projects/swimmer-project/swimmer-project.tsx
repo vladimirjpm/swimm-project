@@ -322,9 +322,9 @@ function SwimmerProject() {
     const rows = (allBest.data ?? []).filter((r) => !r.quality && r.time);
     if (rows.length === 0) return null;
     const top = rows.reduce((a, b) => ((b.points ?? 0) > (a.points ?? 0) ? b : a));
-    const info = Helper.getNormativeLevelInfo({
+    const info = Helper.getCourseLevelInfo({
       gender,
-      poolType: Helper.resolvePoolType(top.poolType),
+      poolType: top.poolType,
       styleName: top.stroke ?? '',
       distance: `${top.distance}m`,
       time: Helper.parseTimeToSeconds(top.time!),

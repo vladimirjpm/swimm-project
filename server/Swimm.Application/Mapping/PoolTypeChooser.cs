@@ -1,3 +1,4 @@
+using Swimm.Application.Constants;
 using Swimm.Application.Dtos;
 
 namespace Swimm.Application.Mapping;
@@ -11,6 +12,11 @@ public static class PoolTypeSources
     public const string Venue = "venue";
     /// <summary>Честное умолчание пачки «лиги — 25 м» (И-30): ни регламент, ни справочник не ответили.</summary>
     public const string Default = "default";
+    /// <summary>
+    /// По НАЗВАНИЮ соревнования: «מים פתוחים» / «open water» → площадка «открытая вода», бассейна
+    /// нет (<see cref="WaterKinds.IsOpenWaterName"/>). Догадка, которую подтверждает человек.
+    /// </summary>
+    public const string Name = "name";
 }
 
 /// <summary>
@@ -27,6 +33,20 @@ public static class PoolTypeChooser
     /// <param name="Source"><see cref="PoolTypeSources"/> или null.</param>
     /// <param name="Reason">Фраза для админа: откуда длина или почему её нет.</param>
     public sealed record Choice(string? PoolType, string? Source, string Reason);
+
+    /// <summary>
+    /// Площадка раньше длины: если хоть одно из названий (строка «Входящих», заголовки дней файла)
+    /// говорит «открытая вода», предлагается курс <c>openwater</c> — длину у регламента и
+    /// справочника бассейнов тогда не спрашиваем. Место проведения не смотрим: в Эйлате есть и
+    /// бассейн. null — название про открытую воду не говорит, решает <see cref="Choose"/>.
+    /// </summary>
+    public static Choice? OpenWaterByName(IEnumerable<string?> names)
+    {
+        var phrase = names.Select(WaterKinds.OpenWaterPhrase).FirstOrDefault(p => p is not null);
+        if (phrase is null) return null;
+        return new Choice(WaterKinds.OpenWater, PoolTypeSources.Name,
+            $"в названии «{phrase}» — открытая вода, бассейна нет (если это бассейн, выбери 25 или 50)");
+    }
 
     /// <param name="regulationPool">Длина из регламента («25m»/«50m»), null — не нашлось.</param>
     /// <param name="regulationReason">Цитата регламента — основание, если длина оттуда.</param>

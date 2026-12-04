@@ -1,3 +1,4 @@
+using Swimm.Application.Constants;
 using Microsoft.EntityFrameworkCore;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Dtos;
@@ -71,7 +72,7 @@ public class CategoryRepository : ICategoryRepository
                     Id                    = comp.Id,
                     Name                  = comp.Name,
                     Date                  = comp.Date,
-                    PoolType              = comp.PoolType,
+                    PoolType              = (comp.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : comp.PoolType),
                     IsMasters             = comp.IsMasters,
                     IsAward               = comp.IsAward,
                     ShowCombineAllResults = comp.ShowCombineAllResults,

@@ -51,8 +51,8 @@ public class SeasonBestRepository : ISeasonBestRepository
                         // Masters исключены целиком (решение Влада 2026-08-22): таб стоит рядом
                         // с детскими возрастными рекордами, и взрослые старты там не к месту.
                         && !r.Competition.IsMasters
-                        // Открытая вода — не эта витрина (см. OpenWaterOverride).
-                        && r.Competition.StandingKindOverride != OpenWaterOverride
+                        // Открытая вода — не эта витрина (площадка — Competition.WaterKind).
+                        && r.Competition.WaterKind != WaterKinds.OpenWater
                         && r.Style.Name == style
                         && r.Distance == distance
                         && r.CompetitionDate >= start
@@ -61,7 +61,7 @@ public class SeasonBestRepository : ISeasonBestRepository
         // ⚠ 25m и 50m — разные времена. Без фильтра оба бассейна попадают в одну выборку
         // (витрина так и делает при pool_type=all), и бассейн виден у каждой записи.
         if (!string.IsNullOrWhiteSpace(poolType))
-            query = query.Where(r => r.Competition.PoolType == poolType);
+            query = query.Where(r => (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType) == poolType);
 
         // Возраст нужен на строку (он сезонный, а не хранимый) — лидера выбираем в памяти,
         // как в клубном season best. Ответ кэшируется на сутки, выборка узкая (одна дистанция).
@@ -78,7 +78,7 @@ public class SeasonBestRepository : ISeasonBestRepository
                 (r.Swimmer.LastName + " " + r.Swimmer.FirstName).Trim(),
                 (r.Swimmer.LastNameEn + " " + r.Swimmer.FirstNameEn).Trim(),
                 r.Club.Name,
-                r.Competition.PoolType,
+                (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType),
                 r.Competition.Name,
                 r.CompetitionDate,
                 r.IsParaPoints ? 0 : r.InternationalPoints))  // пара-очки — не FINA (Р67)
@@ -165,17 +165,17 @@ public class SeasonBestRepository : ISeasonBestRepository
                         && r.RelayId == null
                         && r.SuspectReason == null
                         && !r.Competition.IsMasters
-                        && r.Competition.StandingKindOverride != OpenWaterOverride
+                        && r.Competition.WaterKind != WaterKinds.OpenWater
                         // 0 — год рождения не заполнен (в базе такие есть); ступени у них нет.
                         && r.Swimmer.BirthYear > 0
-                        && r.Competition.PoolType != null
+                        && (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType) != null
                         && r.CompetitionDate >= start
                         && r.CompetitionDate < endExclusive)
             .GroupBy(r => new
             {
                 Style = r.Style.Name,
                 r.Distance,
-                PoolType = r.Competition.PoolType!,
+                PoolType = (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType)!,
                 // Пол — у ПЛОВЦА, а не у строки: Results.Gender это пол зачёта заплыва, и
                 // кривая шапка протокола уводила пловца в чужую колонку витрины.
                 Gender = r.Swimmer.Gender ?? r.Gender,
@@ -229,12 +229,10 @@ public class SeasonBestRepository : ISeasonBestRepository
         int CompetitionId, string? Competition, string? PoolType, DateTime Date, int Points,
         string? AgeGroup);
 
-    /// <summary>
-    /// Открытая вода в эту витрину не входит: «лучший в сезоне» здесь — про бассейн, а море
-    /// с его 1600/5000/10000 — другой вид старта, где время несравнимо (течение, трасса).
-    /// Признак площадки пока временный — см. <see cref="StandingKinds.OpenWater"/>.
-    /// </summary>
-    private const string OpenWaterOverride = StandingKinds.OpenWater;
+    // Открытая вода в эту витрину не входит: «лучший в сезоне» здесь — про бассейн, а море
+    // с его 1600/5000/10000 — другой вид старта, где время несравнимо (течение, трасса).
+    // Признак — площадка соревнования (Competition.WaterKind); до 04.12.2026 им служил
+    // временный маркер StandingKindOverride = openwater.
 
     /// <summary>
     /// Стили, которые витрина считает дисциплинами — общий список
@@ -267,15 +265,15 @@ public class SeasonBestRepository : ISeasonBestRepository
                         // не показывались вовсе).
                         && r.Competition.IsMasters == query.Masters
                         // Морскую трёшку нельзя ставить в один рейтинг с бассейновой:
-                        // дистанция та же, а старт другой (см. OpenWaterOverride).
-                        && r.Competition.StandingKindOverride != OpenWaterOverride
+                        // дистанция та же, а старт другой (площадка — Competition.WaterKind).
+                        && r.Competition.WaterKind != WaterKinds.OpenWater
                         && r.Style.Name == style
                         && r.Distance == distance
                         && r.CompetitionDate >= start
                         && r.CompetitionDate < endExclusive);
 
         if (!string.IsNullOrWhiteSpace(query.PoolType))
-            db = db.Where(r => r.Competition.PoolType == query.PoolType);
+            db = db.Where(r => (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType) == query.PoolType);
 
         var ageGroup = query.Masters ? query.AgeGroup?.Trim() : null;
 
@@ -313,7 +311,7 @@ public class SeasonBestRepository : ISeasonBestRepository
                 r.Club.NameEn,
                 r.CompetitionId,
                 r.Competition.Name,
-                r.Competition.PoolType,
+                (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType),
                 r.CompetitionDate,
                 r.IsParaPoints ? 0 : r.InternationalPoints,  // пара-очки — не FINA (Р67)
                 r.AgeGroup))
@@ -482,7 +480,7 @@ public class SeasonBestRepository : ISeasonBestRepository
         var meets = await _read.Results.AsNoTracking()
             .Where(r => r.TimeMillisecond != null
                         && !r.Competition.IsMasters
-                        && r.Competition.StandingKindOverride != OpenWaterOverride)
+                        && r.Competition.WaterKind != WaterKinds.OpenWater)
             .Select(r => new { r.CompetitionId, r.CompetitionDate })
             .Distinct()
             .ToListAsync(ct);
@@ -513,7 +511,7 @@ public class SeasonBestRepository : ISeasonBestRepository
                         && !r.Competition.IsMasters
                         // Без этого в селектор дисциплины приезжали 1600/5000/10000 —
                         // дистанции чемпионата в открытой воде (#1547, Эйлат).
-                        && r.Competition.StandingKindOverride != OpenWaterOverride
+                        && r.Competition.WaterKind != WaterKinds.OpenWater
                         && CanonicalStyles.Contains(r.Style.Name))
             .Select(r => new { Style = r.Style.Name, r.Distance })
             .Distinct()

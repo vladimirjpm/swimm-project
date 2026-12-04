@@ -87,12 +87,12 @@
                         </select>
                     </div>
                     <div>
-                        <label class="block text-xs text-admin-text-muted mb-1">Бассейн</label>
+                        <label class="block text-xs text-admin-text-muted mb-1" title="«—» = пусть решает разбор: название с «מים פתוחים» / «open water» даст открытую воду, иначе бассейн из файла (у парсера умолчание 25m). Явный выбор главнее.">Бассейн / площадка</label>
                         <select id="pdf-pool-type" class="admin-input min-w-[120px]">
-                            <option value="">—</option>
+                            <option value="">— (по файлу)</option>
                             @foreach (var pt in Model.PoolTypeOptions)
                             {
-                                <option value="@pt">@pt</option>
+                                <option value="@pt">@(Swimm.Application.Constants.WaterKinds.IsOpenWaterCourse(pt) ? "🌊 Открытая вода" : pt)</option>
                             }
                         </select>
                     </div>

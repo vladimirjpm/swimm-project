@@ -177,6 +177,7 @@ public class JsonImportService : IImportService
         private bool isMasters = false, isAward = false, showCombine = false;
         private List<string> wrapCategoryKeys = [];
         private readonly List<string> diagnosticLog = new();
+        private readonly HashSet<string> unknownCourseWarned = new(StringComparer.OrdinalIgnoreCase);
         private List<string> effectiveCategoryKeys = [];
 
         // Справочники и индексы — заполняет LoadReferenceCachesAsync.
@@ -462,7 +463,7 @@ public class JsonImportService : IImportService
             // файла), и создавал дубль там, где превью репортило совпадение (инцидент Maccabiah).
             competitionCache = ImportCompetitionMatcher.BuildIndex(
                 await _db.Competitions.AsNoTracking().ToListAsync(),
-                c => c.Name, c => c.SubName, c => c.Date, c => c.PoolType);
+                c => c.Name, c => c.SubName, c => c.Date, c => WaterKinds.Course(c.WaterKind, c.PoolType));
 
             // Идентичность по штампу сайта (Д2, docs/data-integrity.md). Если импорт знает compID,
             // день, не найденный по имени, ищется по дате среди СВОИХ дней связанного
@@ -687,6 +688,26 @@ public class JsonImportService : IImportService
         // При привязке к событию дедуп и хранимое имя идут по ИМЕНИ СОБЫТИЯ (общее имя),
         // чтобы дни одного события не плодили дубликаты и совпадали с unique-индексом
         // (Name, Date, PoolType). Оригинальный заголовок файла уходит в SubName.
+        /// <summary>
+        /// Курс дня файла: явный выбор человека (превью, форма импорта) главнее догадки; догадка
+        /// по названию — от заголовка ДНЯ и от имени события; иначе бассейн из файла. Парсер
+        /// «немой» — у открытой воды он пишет условные «25m», поэтому название проверяется раньше.
+        /// Нераспознанное значение не подменяется умолчанием: оно пишется в диагностику один раз.
+        /// </summary>
+        private string ResolveCourse(ResultJsonItem item, string displayName)
+        {
+            var chosen = eventOptions?.PoolType;
+            if (string.IsNullOrWhiteSpace(chosen)
+                && (WaterKinds.IsOpenWaterName(item.Competition) || WaterKinds.IsOpenWaterName(displayName)))
+                return WaterKinds.OpenWater;
+
+            var raw = string.IsNullOrWhiteSpace(chosen) ? item.PoolType : chosen;
+            var course = NormalizeCourse(raw, out var unknown);
+            if (unknown && unknownCourseWarned.Add(raw!.Trim()))
+                diagnosticLog.Add($"⚠ Бассейн «{raw!.Trim()}» не распознан (ждём 25m / 50m / openwater) — умолчание не подставляем");
+            return course;
+        }
+
         private async Task<ImportResult?> ResolveCompetitionAsync(ResultJsonItem item)
         {
             var displayName = targetEvent != null ? targetEvent.Name : (item.Competition ?? string.Empty);
@@ -697,8 +718,12 @@ public class JsonImportService : IImportService
             // Длина бассейна: решение из превью главнее распознанного парсером. Подменяем
             // ДО ключа — бассейн входит в уникальный ключ соревнования, и правка «потом»
             // означала бы второй Competition с тем же именем и датой.
-            var poolType = NormalizePoolType(eventOptions?.PoolType ?? item.PoolType);
-            var compKey = ImportCompetitionMatcher.Key(displayName, item.Date ?? string.Empty, poolType);
+            //
+            // В ключе — КУРС (25m | 50m | openwater), а не длина бассейна: площадка входит в
+            // идентичность соревнования (WaterKinds.Course). Порядок: решение человека из превью →
+            // догадка по названию («מים פתוחים» / «open water») → бассейн из файла.
+            var course = ResolveCourse(item, displayName);
+            var compKey = ImportCompetitionMatcher.Key(displayName, item.Date ?? string.Empty, course);
 
             // Д2/Р118: ключ (имя+дата+бассейн), при промахе — день того же compID ПО ДАТЕ, даже если
             // название или бассейн разошлись; правило общее с превью (ImportCompetitionMatcher.MatchDay).
@@ -726,6 +751,20 @@ public class JsonImportService : IImportService
 
             if (!competitionCache.TryGetValue(compKey, out competition))
             {
+                // Новое соревнование без курса не заводим: пара (WaterKind, PoolType) обязана
+                // пройти CHECK WK1, а «бассейн не задан» — вопрос к человеку, не умолчание.
+                if (course.Length == 0)
+                {
+                    await tx.RollbackAsync();
+                    return new ImportResult
+                    {
+                        Message = $"Не задан бассейн (или площадка) у соревнования «{displayName}» ({item.Date}): " +
+                                  "в файле его нет или он не распознан. Выберите 25m / 50m / «Открытая вода» и импортируйте снова.",
+                        ErrorMessages = [$"Course is empty for competition '{displayName}' ({item.Date})"],
+                        DiagnosticLog = diagnosticLog
+                    };
+                }
+                var (waterKind, poolLength) = WaterKinds.Split(course);
                 competition = new Competition
                 {
                     Name = displayName,
@@ -734,7 +773,8 @@ public class JsonImportService : IImportService
                     // но если такой файл однажды заедет — он не притворится плаванием.
                     Discipline = Disciplines.GuessFromName(displayName),
                     Date = item.Date ?? string.Empty,
-                    PoolType = poolType,
+                    PoolType = poolLength,
+                    WaterKind = waterKind,
                     IsMasters = eventOptions?.IsMasters ?? (isMasters || (item.IsMasters ?? false)),
                     IsAward = eventOptions?.IsAward ?? (isAward || (item.IsAward ?? false)),
                     IsChampionship = eventOptions?.IsChampionship ?? false,
@@ -756,7 +796,7 @@ public class JsonImportService : IImportService
                 // находили соревнование по обоим ключам.
                 if (!string.IsNullOrWhiteSpace(competition.SubName))
                     competitionCache.TryAdd(
-                        ImportCompetitionMatcher.Key(competition.SubName, competition.Date, competition.PoolType),
+                        ImportCompetitionMatcher.Key(competition.SubName, competition.Date, course),
                         competition);
                 verifiedNewCompetitions.Add(competition.Id);
                 touchedCompetitionKeys.Add(compKey);
@@ -1933,7 +1973,7 @@ public class JsonImportService : IImportService
     /// compID по дате, тем же <see cref="ImportCompetitionMatcher.MatchDay"/>, что и импорт.
     /// </summary>
     public async Task<List<ExistingCompetitionMatch>> FindExistingCompetitionsAsync(
-        IReadOnlyList<ParsedCompetitionSummary> competitions, int? orgCompId = null)
+        IReadOnlyList<ParsedCompetitionSummary> competitions, int? orgCompId = null, string? chosenCourse = null)
     {
         var result = new List<ExistingCompetitionMatch>();
         if (competitions.Count == 0) return result;
@@ -1941,7 +1981,7 @@ public class JsonImportService : IImportService
         // Проекция в Competition (а не анонимный тип): индекс по compID строится из тех же
         // сущностей, что у импорта, и обе половины правила MatchDay — одного типа.
         var existing = await _db.Competitions.AsNoTracking()
-            .Select(c => new Competition { Id = c.Id, Name = c.Name, SubName = c.SubName, Date = c.Date, PoolType = c.PoolType })
+            .Select(c => new Competition { Id = c.Id, Name = c.Name, SubName = c.SubName, Date = c.Date, PoolType = c.PoolType, WaterKind = c.WaterKind })
             .ToListAsync();
         var resultCounts = await _db.Results.AsNoTracking()
             .GroupBy(r => r.CompetitionId)
@@ -1953,7 +1993,7 @@ public class JsonImportService : IImportService
         // ImportAsync ниже: раньше это были два разных правила, и импорт создавал дубль там, где
         // превью репортило совпадение (инцидент Maccabiah, docs/plans/import-upsert-plan.md).
         var byKey = ImportCompetitionMatcher.BuildIndex(
-            existing, c => c.Name, c => c.SubName, c => c.Date, c => c.PoolType);
+            existing, c => c.Name, c => c.SubName, c => c.Date, c => WaterKinds.Course(c.WaterKind, c.PoolType));
 
         // Д2/Р118: при промахе ключа — день того же compID по дате, как в импорте (LoadReferenceCachesAsync).
         var ambiguousDates = new HashSet<string>();
@@ -1965,10 +2005,18 @@ public class JsonImportService : IImportService
 
         foreach (var day in competitions)
         {
-            // Неизвестный бассейн — ключ по имени неполон (матч ненадёжен), но compID по дате работает.
-            var key = string.IsNullOrWhiteSpace(day.PoolType)
+            // Курс дня — тем же правилом, что у импорта без явного выбора: название говорит
+            // «открытая вода» → openwater, иначе бассейн из файла. Раньше день открытой воды шёл
+            // с условным «25m» парсера и после смены площадки в базе вечно выглядел «новым».
+            // Курс не распознан совсем — ключ по имени неполон (матч ненадёжен), но compID по дате работает.
+            var course = !string.IsNullOrWhiteSpace(chosenCourse)
+                ? NormalizeCourse(chosenCourse, out _)
+                : WaterKinds.IsOpenWaterName(day.Competition)
+                    ? WaterKinds.OpenWater
+                    : NormalizeCourse(day.PoolType, out _);
+            var key = course.Length == 0
                 ? null
-                : ImportCompetitionMatcher.Key(day.Competition, day.Date, NormalizePoolType(day.PoolType));
+                : ImportCompetitionMatcher.Key(day.Competition, day.Date, course);
             var found = ImportCompetitionMatcher.MatchDay(linkedDaysByDate, byKey, day.Date, key, out var divergent);
             int? existingResultCount = found != null
                 ? resultCounts.GetValueOrDefault(found.Id, 0)
@@ -2140,13 +2188,13 @@ public class JsonImportService : IImportService
     /// Места общей категории («כללי») открытой воды — внутри пола (Р78, правило — в
     /// <see cref="OpenWaterOpenSectionRanker"/>). Блок общей категории узнаётся по программе
     /// «mix-…»: парсер ставит её секции «כללי» без пола. Только соревнования этого импорта и
-    /// только с <c>StandingKindOverride = openwater</c> — смешанные блоки бассейна не трогаем.
+    /// только с <c>WaterKind = openwater</c> — смешанные блоки бассейна не трогаем.
     /// </summary>
     private async Task<int> RerankOpenWaterOpenSectionsAsync(IReadOnlyCollection<int> competitionIds)
     {
         var rows = await _db.Results
             .Where(r => competitionIds.Contains(r.CompetitionId)
-                        && r.Competition.StandingKindOverride == StandingKinds.OpenWater
+                        && r.Competition.WaterKind == WaterKinds.OpenWater
                         && r.RelayId == null
                         && r.EventCategory != null && r.EventCategory.StartsWith("mix"))
             .ToListAsync();
@@ -2533,16 +2581,26 @@ public class JsonImportService : IImportService
         if (options.ClubPointsDisabled is bool clubOff) competition.ClubPointsDisabled = clubOff;
     }
 
-    private static string NormalizePoolType(string? pt)
+    /// <summary>
+    /// Сырое значение бассейна/курса (из файла или из превью) → курс <c>25m</c> | <c>50m</c> |
+    /// <c>openwater</c>. Пустое остаётся пустым. Неизвестное тоже даёт пустую строку и взводит
+    /// <paramref name="unknown"/>: раньше фоллбек дописывал «m» к чему угодно, и <c>open</c>
+    /// превращался в <c>openm</c> — мусор, который молча ложился в ключ соревнования.
+    /// </summary>
+    internal static string NormalizeCourse(string? raw, out bool unknown)
     {
-        if (string.IsNullOrEmpty(pt)) return "";
-        pt = pt.Trim().ToLowerInvariant().Replace("m", "");
-        return pt switch
+        unknown = false;
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+        var value = raw.Trim().ToLowerInvariant();
+        if (WaterKinds.IsOpenWaterCourse(value)) return WaterKinds.OpenWater;
+        switch (value.EndsWith('m') ? value[..^1].Trim() : value)
         {
-            "25" => "25m",
-            "50" => "50m",
-            _ => pt + "m"
-        };
+            case "25": return PoolTypes.Short;
+            case "50": return PoolTypes.Long;
+            default:
+                unknown = true;
+                return "";
+        }
     }
 
     internal static string NormalizeStyleName(string? name)

@@ -116,15 +116,19 @@
             </label>
 
             <label class="flex flex-col gap-1">
-                <span class="text-xs text-admin-text-muted">Тип бассейна <span class="text-admin-danger">*</span></span>
+                <span class="text-xs text-admin-text-muted">Бассейн / площадка <span class="text-admin-danger">*</span></span>
                 <select asp-for="Input.PoolType" class="admin-input">
                     @* selected только для новой записи: у существующей выбор ставит asp-for *@
                     <option value="" disabled selected="@string.IsNullOrEmpty(Model.Input.PoolType)">— выберите —</option>
                     @foreach (var pt in Model.PoolTypeOptions)
                     {
-                        <option value="@pt">@pt</option>
+                        <option value="@pt">@(Swimm.Application.Constants.WaterKinds.IsOpenWaterCourse(pt) ? "🌊 Открытая вода (бассейна нет)" : pt)</option>
                     }
                 </select>
+                <span class="text-[11px] text-admin-text-muted leading-snug">
+                    Открытая вода — отдельная площадка: у таких заплывов нет уровней, рекордов и season best,
+                    а роль в зачёте — «открытая вода».
+                </span>
             </label>
 
             <label class="flex flex-col gap-1">
@@ -224,8 +228,8 @@
                 Обычно менять не нужно: роль выводится сама из галки <strong class="text-admin-text">🏆 Чемпионат</strong>
                 и типа бассейна — <strong class="text-admin-text">25м → зимний</strong>,
                 <strong class="text-admin-text">50м → летний</strong>. Проверено на всех чемпионатах в базе,
-                исключений нет. Поле нужно для случаев вне этого правила — прежде всего открытой воды,
-                где бассейна нет. Зачёт рисует грид «сезон × группа» на странице клуба.
+                исключений нет. Открытая вода получает свою роль сама — по площадке
+                («Бассейн / площадка» выше), вручную её ставить не нужно. Поле — для случаев вне этих правил. Зачёт рисует грид «сезон × группа» на странице клуба.
             </div>
         </div>
 

@@ -23,6 +23,7 @@
  */
 
 import { peerStepAge } from './season-helper';
+import { resolveCourse } from './course';
 
 /** Минимум РАЗНЫХ пловцов на ступени, ниже которого бейдж не выдаётся. */
 export const MIN_PEERS_FOR_SEASON_BEST = 2;
@@ -60,8 +61,13 @@ export interface SeasonBestKey {
   age: number | null | undefined;
 }
 
-const normPool = (pool: unknown): string =>
-  String(pool ?? '').trim().toLowerCase().includes('25') ? '25m' : '50m';
+// Открытая вода и неизвестный курс получают СВОЙ ключ, которого в таблице сервера нет (эталон
+// season best считается только по бассейну): раньше всё, что не «25», читалось как «50m», и
+// морские 1500 м сверились бы с season best 50-метрового бассейна.
+const normPool = (pool: unknown): string => {
+  const course = resolveCourse(pool);
+  return course === '25m_pool' ? '25m' : course === '50m_pool' ? '50m' : 'not_pool';
+};
 
 const normDistance = (distance: unknown): string =>
   String(distance ?? '').trim().toLowerCase().replace(/m$/, '');

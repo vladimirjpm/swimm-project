@@ -98,7 +98,12 @@ export type MastersStandardsTree = {
   normatives: Record<Gender, Record<PoolKey, Record<string, Record<string, Record<string, Record<string, string>>>>>>;
 };
 
-const poolKey = (poolType: string): PoolKey => (poolType === '50m' ? '50m_pool' : '25m_pool');
+/**
+ * Ключ бассейна в дереве справочника. Неизвестное значение — null (строку пропускаем), а не
+ * «25m_pool»: раньше всё, что не «50m», молча ложилось в короткую воду.
+ */
+const poolKey = (poolType: string): PoolKey | null =>
+  poolType === '50m' ? '50m_pool' : poolType === '25m' ? '25m_pool' : null;
 
 /**
  * MAX(updated_at) среди переданных ISO-дат, отформатированный как dd/MM/yyyy для муляжной
@@ -168,6 +173,7 @@ export default class RecordsHelper {
         if (rec.category !== 'open') return;
         const g = rec.gender as Gender;
         const p = poolKey(rec.pool_type);
+        if (!p) return;
         tree.normatives[g] ??= {} as (typeof tree.normatives)[Gender];
         tree.normatives[g][p] ??= {};
         tree.normatives[g][p][rec.style] ??= {};
@@ -196,6 +202,7 @@ export default class RecordsHelper {
       rows.forEach((rec) => {
         const g = rec.gender as Gender;
         const p = poolKey(rec.pool_type);
+        if (!p) return;
         tree.normatives[g] ??= {} as (typeof tree.normatives)[Gender];
         tree.normatives[g][p] ??= {};
         tree.normatives[g][p][rec.style] ??= {};
@@ -243,6 +250,7 @@ export default class RecordsHelper {
       rows.forEach((s) => {
         const g = s.gender as Gender;
         const p = poolKey(s.pool_type);
+        if (!p) return;
         tree.normatives[g] ??= {} as (typeof tree.normatives)[Gender];
         tree.normatives[g][p] ??= {};
         tree.normatives[g][p][s.style] ??= {};
@@ -262,6 +270,7 @@ export default class RecordsHelper {
       rows.forEach((s) => {
         const g = s.gender as Gender;
         const p = poolKey(s.pool_type);
+        if (!p) return;
         tree.normatives[g] ??= {} as (typeof tree.normatives)[Gender];
         tree.normatives[g][p] ??= {};
         tree.normatives[g][p][s.style] ??= {};

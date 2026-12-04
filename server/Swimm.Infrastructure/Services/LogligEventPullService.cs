@@ -1,3 +1,4 @@
+using Swimm.Application.Constants;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -139,7 +140,7 @@ public sealed class LogligEventPullService(
         var head = await db.Competitions.AsNoTracking()
             .Where(c => dayIds.Contains(c.Id))
             .OrderBy(c => c.Id)
-            .Select(c => new { c.Name, c.Date, c.PoolType, c.IsAward, c.EventId })
+            .Select(c => new { c.Name, c.Date, PoolType = (c.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : c.PoolType), c.IsAward, c.EventId })
             .FirstAsync(ct);
 
         var events = new List<LogligEventResultsDto>();
@@ -239,7 +240,7 @@ public sealed class LogligEventPullService(
         var competition = await db.Competitions.AsNoTracking()
             .Where(c => c.OrgCompId == row.OrgCompId)
             .OrderBy(c => c.Id)
-            .Select(c => new { c.Name, c.Date, c.PoolType, c.EventId })
+            .Select(c => new { c.Name, c.Date, PoolType = (c.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : c.PoolType), c.EventId })
             .FirstOrDefaultAsync(ct)
             ?? throw new InvalidOperationException(
                 $"Соревнование с OrgCompId {row.OrgCompId} ещё не импортировано — " +

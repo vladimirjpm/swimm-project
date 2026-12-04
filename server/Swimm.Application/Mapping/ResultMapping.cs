@@ -1,3 +1,4 @@
+using Swimm.Application.Constants;
 using System.Linq.Expressions;
 using Swimm.Application.Dtos;
 using Swimm.Domain.Entities;
@@ -40,7 +41,10 @@ public static class ResultMapping
         HeatType = r.HeatType,
         Round = r.Round,
         SuspectReason = r.SuspectReason,
-        PoolType = r.Competition.PoolType,
+        // Наружу едет КУРС (25m | 50m | openwater), а не длина бассейна: у открытой воды длины
+        // нет, и пустой pool_type клиент принял бы за «бассейн неизвестен». Инлайн, а не
+        // WaterKinds.Course(...) — выражение транслируется в SQL.
+        PoolType = r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType,
         Position = r.Position,
         PositionAgeGroup = r.PositionAgeGroup,
         CombinedPlace = r.CombinedPlace,

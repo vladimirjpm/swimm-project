@@ -204,7 +204,7 @@ public class IndexModel : PageModel
 
     public IReadOnlyList<PointRuleRowDto> ClubRules { get; private set; } = [];
     public IReadOnlyList<PointRuleRowDto> SwimmerRules { get; private set; } = [];
-    public IReadOnlyList<string> PoolTypeOptions => Swimm.Application.Constants.PoolTypes.All;
+    public IReadOnlyList<string> PoolTypeOptions => Swimm.Application.Constants.WaterKinds.Courses;
 
     /// <summary>Серии с ключевыми фразами — чип «серия» у строки входящих (§5.8 плана official-awards).</summary>
     public IReadOnlyList<SeriesRowDto> SeriesWithPhrases { get; private set; } = [];

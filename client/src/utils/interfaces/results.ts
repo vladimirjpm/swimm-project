@@ -61,7 +61,8 @@ export interface ResultWrap {
      * строка помечена (Р76) или выдача не привязана к соревнованию.
      */
     record?: ResultRecordMark | null;
-    pool_type: '25' | '50' | '25m' | '50m';
+    /** Курс: длина бассейна или открытая вода (`openwater`); пусто — курс неизвестен. */
+    pool_type: '25' | '50' | '25m' | '50m' | 'openwater' | '';
     /*individual data*/
     swimmer_id?: number;
     position: number | null;

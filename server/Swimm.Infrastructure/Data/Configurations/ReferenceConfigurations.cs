@@ -8,7 +8,13 @@ internal sealed class CompetitionConfiguration : IEntityTypeConfiguration<Compet
 {
     public void Configure(EntityTypeBuilder<Competition> entity)
     {
-        entity.ToTable("Competitions");
+        // WK1: у открытой воды бассейна нет (PoolType пуст), у бассейна длина обязана быть.
+        // Белый список длин CHECK не держит — за мусор вроде «openm» отвечает проверка реестра
+        // competitions.pool-type-unknown. ⚠ Тесты на EF InMemory этот констрейнт НЕ видят.
+        entity.ToTable("Competitions", t => t.HasCheckConstraint(
+            "CK_Competitions_WaterKind_PoolType",
+            "(\"WaterKind\" = 'openwater' AND \"PoolType\" = '') OR (\"WaterKind\" = 'pool' AND \"PoolType\" <> '')"));
+        entity.Property(e => e.WaterKind).HasDefaultValue("pool");
         entity.HasIndex(e => new { e.Name, e.Date, e.PoolType }).IsUnique();
 
         // «Результаты неполные» (Р114): блок «Требует внимания» / счётчик «ждёт тебя» и чип

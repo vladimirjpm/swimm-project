@@ -354,7 +354,8 @@ public static class CompetitionCalendarBuilder
             var rows = m.Rows;
             var discipline = rows.Any(r => r.Discipline == Disciplines.Artistic) ? Disciplines.Artistic : rows[0].Discipline;
             var overrideKind = rows.Select(r => r.StandingKindOverride).FirstOrDefault(o => o is not null);
-            type = TypeFor(name, discipline, overrideKind);
+            type = TypeFor(name, discipline, overrideKind,
+                rows.Any(r => WaterKinds.IsOpenWaterCourse(r.PoolType)) ? WaterKinds.OpenWater : null);
             isChampionship = rows.Any(r => r.IsChampionship);
             pool = rows.Select(r => r.PoolType).FirstOrDefault(p => !string.IsNullOrWhiteSpace(p)) ?? "";
             var keys = rows.SelectMany(r => r.CategoryKeys).ToHashSet(StringComparer.Ordinal);
@@ -431,24 +432,20 @@ public static class CompetitionCalendarBuilder
 
     /// <summary>
     /// Тип старта для фильтра календаря. Артистика — по хранимому <c>Discipline</c> (правится в
-    /// админке); открытая вода — по <c>StandingKindOverride='openwater'</c> (единственный
-    /// хранимый признак моря, Р20) или по названию (решение В3), пока нет поля <c>WaterKind</c>.
+    /// админке); открытая вода — по площадке соревнования (<paramref name="course"/> =
+    /// <c>openwater</c>, поле <c>Competition.WaterKind</c>), по ручной роли зачёта или по названию
+    /// (решение В3) — название остаётся для стартов, которых в базе ещё нет (только «Входящие»).
     /// </summary>
-    public static string TypeFor(string? name, string? discipline, string? standingKindOverride)
+    public static string TypeFor(string? name, string? discipline, string? standingKindOverride, string? course = null)
     {
         if (discipline == Disciplines.Artistic) return CalendarMeetTypes.Artistic;
-        if (standingKindOverride == StandingKinds.OpenWater || LooksLikeOpenWater(name)) return CalendarMeetTypes.OpenWater;
+        if (WaterKinds.IsOpenWaterCourse(course) || standingKindOverride == StandingKinds.OpenWater || LooksLikeOpenWater(name))
+            return CalendarMeetTypes.OpenWater;
         return CalendarMeetTypes.Pool;
     }
 
-    /// <summary>«מים פתוחים», «צליחה» (заплыв через водоём), «open water» в двуязычных выгрузках.</summary>
-    public static bool LooksLikeOpenWater(string? name) =>
-        !string.IsNullOrWhiteSpace(name)
-        && (name.Contains("מים פתוחים", StringComparison.Ordinal)
-            || name.Contains("צליחת", StringComparison.Ordinal)
-            || name.Contains("צליחה", StringComparison.Ordinal)
-            || name.Contains("open water", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("openwater", StringComparison.OrdinalIgnoreCase));
+    /// <summary>Правило одно на весь проект — <see cref="WaterKinds.IsOpenWaterName"/>; своего списка слов у календаря нет.</summary>
+    public static bool LooksLikeOpenWater(string? name) => WaterKinds.IsOpenWaterName(name);
 
     /// <summary>
     /// Бейдж группы (решение В6, «продумать позже»). Буква — из категорий соревнования

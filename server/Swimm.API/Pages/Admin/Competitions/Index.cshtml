@@ -868,7 +868,7 @@
                 ? $"<span title=\"ID соревнования на isr.org.il (OrgCompId)\">ID федерации <a href=\"https://isr.org.il/comp.asp?compID={oc}\" target=\"_blank\" rel=\"noopener\" class=\"text-admin-accent hover:underline\">{oc} ↗</a></span>"
                 : "<span>ID федерации —</span>")
             + (db is { IsEvent: true } evl ? PublicEventLink(evl.EventId) : PublicCompetitionLink(db?.Single?.Id))
-            + $"<span>бассейн <span class=\"text-admin-text\">{enc(string.IsNullOrEmpty(pool) ? "—" : pool)}</span></span>"
+            + $"<span>бассейн <span class=\"text-admin-text\">{enc(Swimm.Application.Constants.WaterKinds.AdminLabel(pool))}</span></span>"
             + $"<span>строк <span class=\"tabular-nums text-admin-text\">{(rows?.ToString() ?? "—")}</span></span>"
             + (s != null ? $"<span dir=\"rtl\" title=\"Площадка и языки загруженных PDF\">{enc(s.Venue ?? "—")}{LangBadges(s.Languages)}</span>" : "")
             + (db?.Single?.SubName is { Length: > 0 } sub ? $"<span class=\"max-w-[260px] truncate\" dir=\"auto\" title=\"{enc(sub)}\">{enc(sub)}</span>" : "")

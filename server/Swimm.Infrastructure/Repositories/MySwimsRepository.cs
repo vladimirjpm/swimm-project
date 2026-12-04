@@ -112,7 +112,7 @@ public class MySwimsRepository : IMySwimsRepository
                 EventId = r.Competition.EventId,
                 CompetitionName = r.Competition.Name,
                 CompetitionDate = r.Competition.Date,
-                PoolType = r.Competition.PoolType,
+                PoolType = (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType),
                 Date = r.CompetitionDate.ToString("yyyy-MM-dd"),
                 Distance = r.Distance,
                 Style = r.Style.Name,
@@ -214,7 +214,7 @@ public class MySwimsRepository : IMySwimsRepository
             .Where(r => swimmerIds.Contains(r.SwimmerId)
                         && r.RelayId == null && !r.TimeFail && r.TimeMillisecond != null
                         && r.SuspectReason == null)
-            .GroupBy(r => new { r.SwimmerId, r.StyleId, r.Distance, r.Competition.PoolType })
+            .GroupBy(r => new { r.SwimmerId, r.StyleId, r.Distance, PoolType = (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType) })
             .Select(g => new { g.Key.SwimmerId, g.Key.StyleId, g.Key.Distance, g.Key.PoolType, Best = g.Min(r => r.TimeMillisecond) })
             .ToListAsync();
         var bestByKey = bests.ToDictionary(b => (b.SwimmerId, b.StyleId, b.Distance, b.PoolType), b => b.Best);
@@ -233,7 +233,7 @@ public class MySwimsRepository : IMySwimsRepository
                 r.SuspectReason,
                 r.CompetitionDate,
                 IsMasters = r.Competition.IsMasters,
-                StandingKind = r.Competition.StandingKindOverride,
+                StandingKind = r.Competition.WaterKind == WaterKinds.OpenWater ? StandingKinds.OpenWater : r.Competition.StandingKindOverride,
             })
             .ToListAsync();
         var timeById = seasonMeta.ToDictionary(t => t.Id, t => t.TimeMillisecond);

@@ -1,3 +1,4 @@
+using Swimm.Application.Constants;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Swimm.Application.Abstractions;
@@ -83,7 +84,7 @@ public class RecordQualityService(SwimmDbContext db, ISettingsService? settings 
                     BirthYear = r.Swimmer.BirthYear,
                     Ms = r.TimeMillisecond!.Value,
                     r.Gender,
-                    PoolType = r.Competition.PoolType,
+                    PoolType = (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType),
                     Style = r.Style.Name,
                     r.Distance,
                     r.CompetitionDate

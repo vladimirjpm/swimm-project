@@ -86,7 +86,7 @@ public class ShowcaseSeasonProvider : IShowcaseSeasonProvider
     {
         var raw = await _read.Competitions.AsNoTracking()
             .Where(c => c.IsChampionship)
-            .Select(c => new { c.Date, c.PoolType, c.StandingKindOverride })
+            .Select(c => new { c.Date, PoolType = (c.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : c.PoolType), c.StandingKindOverride })
             .ToListAsync(ct);
 
         var dates = raw

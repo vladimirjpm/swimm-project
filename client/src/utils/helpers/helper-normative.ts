@@ -6,7 +6,10 @@ import HelperTime from './helper-time';
 import { Gender } from './helper-gender';
 import RecordsHelper from './records-helper';
 
-export type PoolType = '25m_pool' | '50m_pool';
+import { resolveCourse, isPool, isOpenWater, resolveTrainingPool, poolLabel, courseShortLabel } from './course';
+import type { PoolType, CourseKind } from './course';
+
+export type { PoolType, CourseKind };
 
 /**
  * Класс рекорда, с которым сверился заплыв: национальный (`open` в справочнике), возрастная
@@ -57,18 +60,25 @@ export default class HelperNormative {
     return age >= HelperNormative.MIN_MASTERS_AGE;
   }
 
-  /**
-   * Нормализует тип бассейна
-   */
-  static resolvePoolType(poolType: unknown): PoolType {
-    const value = poolType === null || poolType === undefined
-      ? ''
-      : String(poolType).trim().toLowerCase();
+  /** Нормализация курса и подписи — чистый модуль `course.ts` (см. там, почему `CourseKind`). */
+  static resolvePoolType = resolveCourse;
+  static isPool = isPool;
+  static isOpenWater = isOpenWater;
+  static resolveTrainingPool = resolveTrainingPool;
+  static poolLabel = poolLabel;
+  static courseShortLabel = courseShortLabel;
 
-    if (value === '25' || value === '25m' || value === '25m_pool') return '25m_pool';
-    if (value === '50' || value === '50m' || value === '50m_pool') return '50m_pool';
-    if (value.includes('25')) return '25m_pool';
-    return '50m_pool';
+  /**
+   * Уровень норматива по СЫРОМУ курсу соревнования (`pool_type` с провода). Единственный вход
+   * для заплывов соревнований: у открытой воды и неизвестного курса уровня нет — возвращается
+   * пустой `noLevelInfo`, а не уровень «ближайшего» бассейна.
+   */
+  static getCourseLevelInfo(
+    args: Omit<Parameters<typeof HelperNormative.getNormativeLevelInfo>[0], 'poolType'> & { poolType: unknown },
+  ): NormativeLevelInfo {
+    const course = HelperNormative.resolvePoolType(args.poolType);
+    if (!HelperNormative.isPool(course)) return HelperNormative.noLevelInfo(args.time);
+    return HelperNormative.getNormativeLevelInfo({ ...args, poolType: course });
   }
 
   /**
@@ -288,6 +298,8 @@ export default class HelperNormative {
     if (!styleName || !distance) return [];
 
     const resolvedPool = HelperNormative.resolvePoolType(poolType);
+    // Открытая вода / неизвестный курс: справочник рекордов бассейновый, сверять не с чем.
+    if (!HelperNormative.isPool(resolvedPool)) return [];
     const ageStr = age != null ? String(age).trim() : '';
     const ageNum = parseInt(ageStr, 10);
     const isAdult = isMasters || (!isNaN(ageNum) && ageNum > TOP_CHILD_STEP_AGE);

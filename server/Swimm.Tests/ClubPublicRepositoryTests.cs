@@ -68,8 +68,10 @@ public class ClubPublicRepositoryTests
         {
             Name = "Meet",
             Date = date,
-            PoolType = poolType,
-            StandingKindOverride = standingKindOverride,
+            // Море — это площадка (WaterKind), длины бассейна у него нет (инвариант WK1).
+            PoolType = standingKindOverride == "openwater" ? "" : poolType,
+            WaterKind = standingKindOverride == "openwater" ? "openwater" : "pool",
+            StandingKindOverride = standingKindOverride == "openwater" ? null : standingKindOverride,
         };
 
     /* ─────────────────────────── Ростер ─────────────────────────── */

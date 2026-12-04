@@ -1,3 +1,4 @@
+using Swimm.Application.Constants;
 using Microsoft.EntityFrameworkCore;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Dtos;
@@ -30,7 +31,7 @@ public class SuspectResultService(SwimmDbContext db) : ISuspectResultService
                 r.IsParaPoints ? 0 : r.InternationalPoints, r.HeatType, r.Round, r.Heat, r.Swimmer.Gender,
                 // SeedTimeMs и EntryHeatKey дописываются ниже, по заявкам (null здесь — позиционно,
                 // дерево выражений не принимает именованные аргументы не по порядку).
-                r.Competition.PoolType, null, null, r.Position, r.TimeFailNote))
+                (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType), null, null, r.Position, r.TimeFailNote))
             .ToListAsync(ct);
 
         var seeds = await LoadSeedsAsync(db, scope, ct);

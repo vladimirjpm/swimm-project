@@ -314,7 +314,7 @@
                 var d = sc.Day!;
                 <div class="ck-scope mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-admin-text-muted @(sc == firstScope ? "" : "hidden")" data-day="@d.Id">
                     <a href="@Model.DayEditUrls[d.Id]" class="text-admin-accent hover:underline" title="Страница этого дня: имя, дата, URL результатов, удаление">Изменить день @(d.DayNumber?.ToString() ?? "?")</a>
-                    <span>бассейн <span class="text-admin-text">@(string.IsNullOrEmpty(d.PoolType) ? "—" : d.PoolType)</span></span>
+                    <span>бассейн <span class="text-admin-text">@Swimm.Application.Constants.WaterKinds.AdminLabel(d.PoolType)</span></span>
                     <span>строк <span class="tabular-nums text-admin-text">@d.ResultCount</span></span>
                     @if (d.OrgCompId is int doc)
                     {

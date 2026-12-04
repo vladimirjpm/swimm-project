@@ -1,3 +1,4 @@
+using Swimm.Application.Constants;
 using Microsoft.EntityFrameworkCore;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Dtos;
@@ -320,7 +321,7 @@ public class AdminRepository : IAdminRepository
                 Id = c.Id,
                 Name = c.Name,
                 Date = c.Date,
-                PoolType = c.PoolType,
+                PoolType = (c.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : c.PoolType),
                 Country = c.Country != null ? c.Country.CountryCode : "",
                 IsMasters = c.IsMasters,
                 IsAward = c.IsAward,

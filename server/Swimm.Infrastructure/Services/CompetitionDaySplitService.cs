@@ -1,3 +1,4 @@
+using Swimm.Application.Constants;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Swimm.Application.Abstractions;
@@ -221,6 +222,7 @@ public sealed class CompetitionDaySplitService(
         CountryId = source.CountryId,
         Date = Format(date),
         PoolType = source.PoolType,
+        WaterKind = source.WaterKind,
         IsMasters = source.IsMasters,
         IsAward = source.IsAward,
         IsChampionship = source.IsChampionship,

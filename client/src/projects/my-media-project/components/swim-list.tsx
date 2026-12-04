@@ -11,6 +11,7 @@ import UI_SwimTime, { swimFlaggedRowProps } from '../../components/mix/swim-time
 import UI_PrelimLabel from '../../components/mix/prelim-label/prelim-label';
 import UI_DateIcon from '../../components/mix/date-icon/date-icon';
 import UI_SeasonBestBadge from '../../components/mix/season-best-badge/season-best-badge';
+import { courseShortLabel } from '../../../utils/helpers/course';
 import HelperSwimmer from '../../../utils/helpers/helper-swimmer';
 import HelperResults from '../../../utils/helpers/helper-results';
 import HelperMedia from '../../../utils/helpers/helper-media';
@@ -1089,7 +1090,7 @@ function CompetitionGroup({ swims, compMedia, showSwimmerName, swimmerNames, pre
               {anyPodium && <span className="flex-none" title="Podium finish" role="img" aria-label="Podium finish">🏅</span>}
             </span>
             <span className="mmc-head__meta">
-              {headerDate} · {first.pool_type} · {swims.length} {swims.length === 1 ? 'swim' : 'swims'}
+              {headerDate} · {courseShortLabel(first.pool_type)} · {swims.length} {swims.length === 1 ? 'swim' : 'swims'}
             </span>
           </div>
         </div>

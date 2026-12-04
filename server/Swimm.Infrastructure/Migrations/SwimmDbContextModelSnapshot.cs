@@ -654,6 +654,13 @@ namespace Swimm.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<string>("WaterKind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("pool");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CountryId");
@@ -673,7 +680,10 @@ namespace Swimm.Infrastructure.Migrations
                     b.HasIndex("Name", "Date", "PoolType")
                         .IsUnique();
 
-                    b.ToTable("Competitions", (string)null);
+                    b.ToTable("Competitions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Competitions_WaterKind_PoolType", "(\"WaterKind\" = 'openwater' AND \"PoolType\" = '') OR (\"WaterKind\" = 'pool' AND \"PoolType\" <> '')");
+                        });
                 });
 
             modelBuilder.Entity("Swimm.Domain.Entities.CompetitionEntry", b =>

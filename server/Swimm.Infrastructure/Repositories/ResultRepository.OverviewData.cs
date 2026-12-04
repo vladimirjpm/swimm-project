@@ -1,3 +1,4 @@
+using Swimm.Application.Constants;
 using Microsoft.EntityFrameworkCore;
 using Swimm.Domain.Entities;
 
@@ -170,7 +171,7 @@ public partial class ResultRepository
                 IsAward = c.IsAward,
                 ShowCombineAllResults = c.ShowCombineAllResults,
                 IsMasters = c.IsMasters,
-                PoolType = c.PoolType,
+                PoolType = (c.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : c.PoolType),
                 PointRuleClubsId = c.PointRuleClubsId,
                 PointRuleSwimmersId = c.PointRuleSwimmersId,
                 ClubPointsVerifiedKind = c.ClubPointsVerifiedKind,

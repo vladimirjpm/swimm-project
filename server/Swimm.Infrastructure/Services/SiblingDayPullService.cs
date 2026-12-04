@@ -1,3 +1,4 @@
+using Swimm.Application.Constants;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
@@ -70,7 +71,7 @@ public sealed class SiblingDayPullService(
 
         var date = p.Parsed.Competitions[0].Date.Trim();
         var existing = await LoadExistingDayAsync(start, date, ct);
-        var (pool, conflict) = SiblingDayRules.DefaultPool(existing.Day.PoolType, p.Flags?.PoolType);
+        var (pool, conflict) = SiblingDayRules.DefaultPool(WaterKinds.Course(existing.Day.WaterKind, existing.Day.PoolType), p.Flags?.PoolType);
         var overlapCheck = await OverlapAsync(start, p.Parsed.ResultsJson, ct);
         var overlapRows = overlapCheck.Matched.Count;
         var eventName = existing.Day.EventId is int ev
@@ -79,7 +80,7 @@ public sealed class SiblingDayPullService(
 
         var context = new SiblingDayContext(
             logligId, candidate!.Title, date,
-            existing.Day.Id, existing.Day.SubName ?? existing.Day.Name, existing.Day.Date, existing.Day.PoolType,
+            existing.Day.Id, existing.Day.SubName ?? existing.Day.Name, existing.Day.Date, WaterKinds.Course(existing.Day.WaterKind, existing.Day.PoolType),
             existing.Day.EventId, eventName,
             eventName ?? LogligTitleRules.CommonName(existing.Day.SubName ?? existing.Day.Name),
             p.Flags?.PoolType, conflict,
@@ -87,7 +88,7 @@ public sealed class SiblingDayPullService(
             MissingDayTexts.ImportSummaryTemplate(start.DbDays, ParseDate(date) ?? default, p.Parsed.ResultCount,
                 nameEditable: existing.Day.EventId == null),
             MissingDayTexts.DefaultsNote(ParseDate(existing.Day.Date) ?? default),
-            conflict ? MissingDayTexts.PoolConflict(ParseDate(existing.Day.Date) ?? default, existing.Day.PoolType,
+            conflict ? MissingDayTexts.PoolConflict(ParseDate(existing.Day.Date) ?? default, WaterKinds.Course(existing.Day.WaterKind, existing.Day.PoolType),
                 ParseDate(date) ?? default, p.Flags?.PoolType, start.DbDays) : null,
             overlapCheck.By == OverlapBy.None ? MissingDayTexts.OverlapNotChecked : null);
         return new SiblingDayPreview(null, p with { Flags = DefaultsFromDay(p.Flags, existing, pool, conflict) }, context);
@@ -103,7 +104,7 @@ public sealed class SiblingDayPullService(
             return SiblingDayEnqueue.Refused("это превью другого дня — нажмите кнопку «Затянуть …» ещё раз");
 
         var pool = SiblingDayRules.NormalizePool(request.PoolType);
-        if (pool == null) return SiblingDayEnqueue.Refused("выберите бассейн: 25 или 50 м");
+        if (pool == null) return SiblingDayEnqueue.Refused("выберите бассейн: 25 или 50 м (или «Открытая вода»)");
 
         // Сеть — до шлюза: два запроса к loglig (заголовки привязанного и соседа).
         var start = await LoadStartAsync(discoveryId, ct);
@@ -196,7 +197,7 @@ public sealed class SiblingDayPullService(
 
         var date = dates[0]!.Trim();
         var existing = await LoadExistingDayAsync(start, date, ct);
-        var existingPool = SiblingDayRules.NormalizePool(existing.Day.PoolType);
+        var existingPool = SiblingDayRules.NormalizePool(WaterKinds.Course(existing.Day.WaterKind, existing.Day.PoolType));
         if (existingPool != null && existingPool != pool)
             return new(MissingDayTexts.PoolMismatch(ParseDate(existing.Day.Date) ?? default, existingPool,
                 ParseDate(date) ?? default, pool, start.DbDays));
@@ -475,8 +476,8 @@ public sealed class SiblingDayPullService(
             ["isMasters"] = $"{from}: {(d.IsMasters ? "да" : "нет")}",
             ["clubPointsDisabled"] = $"{from}: {(d.ClubPointsDisabled ? "да" : "нет")}",
             ["poolType"] = conflict
-                ? $"⚠ как у дня {d.Date} ({d.PoolType}), хотя регламент нового дня — {f?.PoolType}"
-                : SiblingDayRules.NormalizePool(d.PoolType) != null ? $"{from}: {d.PoolType}" : f?.Reasons.GetValueOrDefault("poolType") ?? "не задан",
+                ? $"⚠ как у дня {d.Date} ({WaterKinds.Course(d.WaterKind, d.PoolType)}), хотя регламент нового дня — {f?.PoolType}"
+                : SiblingDayRules.NormalizePool(WaterKinds.Course(d.WaterKind, d.PoolType)) != null ? $"{from}: {WaterKinds.Course(d.WaterKind, d.PoolType)}" : f?.Reasons.GetValueOrDefault("poolType") ?? "не задан",
         };
         if (e.CategoryKeys.Count > 0) reasons["categories"] = $"{from}: {string.Join(", ", e.CategoryKeys)}";
         return new CompetitionFlagSuggestion(d.IsAward, d.IsChampionship, d.IsMasters, d.ClubPointsDisabled, pool,
