@@ -58,7 +58,8 @@ public static class PointRulesClubsScoring
     public static bool NeedsContext(PointRuleClubs? rule) =>
         rule is not null
         && (rule.OverallMultiplier is not null || rule.MinEntrants is not null
-            || !string.IsNullOrWhiteSpace(rule.Distances) || !string.IsNullOrWhiteSpace(rule.AgeBands));
+            || !string.IsNullOrWhiteSpace(rule.Distances) || !string.IsNullOrWhiteSpace(rule.AgeBands)
+            || !string.IsNullOrWhiteSpace(rule.DivisionScheme));
 
     /// <summary>
     /// Очки каждой строки одного соревнования по правилу «по заплыву целиком» — схема
@@ -80,6 +81,10 @@ public static class PointRulesClubsScoring
     /// </summary>
     public static IReadOnlyDictionary<long, int> PointsForSet(PointRuleClubs rule, IEnumerable<ClubPointsContextRow> rows)
     {
+        // Схема «юниоры + взрослые» считает по-своему (два зачёта); сюда отдаёт их сумму.
+        if (rule.DivisionScheme == ClubPointDivisions.YouthAdult)
+            return YouthAdultClubPoints.PointsForSet(rule, rows).ToDictionary(p => p.Key, p => p.Value.Total);
+
         var all = rows.ToList();
         var points = all.ToDictionary(r => r.Id, _ => 0);
         var distances = ParseDistances(rule.Distances);
@@ -173,7 +178,10 @@ public static class PointRulesClubsScoring
 /// <param name="Position">Место, уже очищенное от незачётных раундов (prelim, «כללי»-финал бассейна).</param>
 /// <param name="Awarding">Раунд награждаемый (не prelim/extra) — участвует в абсолютном зачёте.</param>
 /// <param name="Age">Возраст в сезоне (<c>SeasonMath.AgeInSeason</c>) — для полос <see cref="PointRuleClubs.AgeBands"/>.</param>
+/// <param name="Round">Раунд источника (<c>Results.Round</c>) — для схемы <see cref="ClubPointDivisions.YouthAdult"/>.</param>
+/// <param name="HeatType">Наш вывод «отбор / финал» (<c>Results.HeatType</c>) — для той же схемы.</param>
+/// <param name="AgeGroup">Возрастная полоса строки (<c>Results.AgeGroup</c>) — зачёт эстафеты в той же схеме.</param>
 public sealed record ClubPointsContextRow(
     long Id, string Discipline, string Distance, string? Category,
     int? Position, int? TimeMs, bool TimeFail, string? FailNote, bool IsRelay, bool Awarding = true,
-    int? Age = null);
+    int? Age = null, string? Round = null, string? HeatType = null, string? AgeGroup = null);

@@ -836,6 +836,7 @@ public partial class ResultRepository
                 MinEntrants = r.MinEntrants,
                 Distances = r.Distances,
                 AgeBands = r.AgeBands,
+                DivisionScheme = r.DivisionScheme,
                 PointsByPlace = r.Entries
                     .OrderBy(e => e.Place)
                     .Select(e => new OverviewPointsRuleEntryDto { Place = e.Place, Points = e.Points })

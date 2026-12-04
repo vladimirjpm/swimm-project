@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Dtos;
+using Swimm.Domain;
 using Swimm.Domain.Entities;
 using Swimm.Infrastructure.Data;
 using Swimm.Infrastructure.Services;
@@ -495,6 +496,7 @@ public class PointRulesAdminRepository(
                 MinEntrants = r.MinEntrants,
                 Distances = r.Distances,
                 AgeBands = r.AgeBands,
+                DivisionScheme = r.DivisionScheme,
                 Entries = MapEntries(r.Entries.Select(e => (e.Place, e.Points))),
                 CompetitionCount = await db.Competitions.CountAsync(c => c.PointRuleClubsId == id)
             };
@@ -658,17 +660,23 @@ public class PointRulesAdminRepository(
     private sealed record ClubScoringShape(
         string Scope, DateOnly EffectiveFrom, bool ManualOnly,
         int DefaultPoints, int? MaxScoringPlace, int RelayMultiplier, string Scale,
-        int? OverallMultiplier, int? MinEntrants, string? Distances, string? AgeBands);
+        int? OverallMultiplier, int? MinEntrants, string? Distances, string? AgeBands, string? DivisionScheme);
 
     private static ClubScoringShape ShapeOf(PointRuleClubs r) => new(
         r.Scope, r.EffectiveFrom, r.ManualOnly, r.DefaultPoints, r.MaxScoringPlace, r.RelayMultiplier,
         ScaleKey(r.Entries.Select(e => (e.Place, e.Points))),
-        r.OverallMultiplier, r.MinEntrants, NormalizeDistances(r.Distances), NormalizeDistances(r.AgeBands));
+        r.OverallMultiplier, r.MinEntrants, NormalizeDistances(r.Distances), NormalizeDistances(r.AgeBands),
+        NormalizeScheme(r.DivisionScheme));
 
     private static ClubScoringShape ShapeOf(PointRuleInputDto i) => new(
         i.Scope, i.EffectiveFrom, i.ManualOnly, i.DefaultPoints, i.MaxScoringPlace, i.RelayMultiplier,
         ScaleKey(i.Entries.Select(e => (e.Place, e.Points))),
-        i.OverallMultiplier, i.MinEntrants, NormalizeDistances(i.Distances), NormalizeDistances(i.AgeBands));
+        i.OverallMultiplier, i.MinEntrants, NormalizeDistances(i.Distances), NormalizeDistances(i.AgeBands),
+        NormalizeScheme(i.DivisionScheme));
+
+    /// <summary>Схема зачётов: пусто → null, иначе без пробелов по краям.</summary>
+    private static string? NormalizeScheme(string? scheme) =>
+        string.IsNullOrWhiteSpace(scheme) ? null : scheme.Trim();
 
     /// <summary>«1600, 5000» → «1600,5000»; пусто → null. Так и хранится, и сравнивается.</summary>
     private static string? NormalizeDistances(string? distances)
@@ -755,6 +763,7 @@ public class PointRulesAdminRepository(
         rule.MinEntrants = input.MinEntrants;
         rule.Distances = NormalizeDistances(input.Distances);
         rule.AgeBands = NormalizeDistances(input.AgeBands);
+        rule.DivisionScheme = NormalizeScheme(input.DivisionScheme);
     }
 
     private static void ApplySwimmers(PointRuleSwimmers rule, PointRuleInputDto input)
@@ -810,6 +819,7 @@ public class PointRulesAdminRepository(
                 try { PointRulesClubsScoring.ParseAgeBands(bands); }
                 catch (FormatException) { return "Возрастные категории — через запятую, в виде «12-13,14-15»"; }
             }
+            if (!ClubPointDivisions.IsKnown(input.DivisionScheme)) return $"Неизвестная схема зачётов «{input.DivisionScheme}»";
         }
         else
         {

@@ -61,6 +61,9 @@ public static class ContextClubPoints
                 RuleId = r.Competition.PointRuleClubsId,
                 r.CompetitionDate,
                 r.Swimmer.BirthYear,
+                r.Round,
+                r.HeatType,
+                r.AgeGroup,
             })
             .ToListAsync(ct);
 
@@ -75,7 +78,8 @@ public static class ContextClubPoints
             var set = PointRulesClubsScoring.PointsForSet(rule, competition.Select(r => new ClubPointsContextRow(
                 r.Id, $"{r.StyleId}|{r.Distance}|{r.Gender}", r.Distance, r.EventCategory,
                 r.Position, r.TimeMillisecond, r.TimeFail, r.TimeFailNote, r.IsRelay, r.Awarding,
-                SeasonMath.AgeInSeason(SeasonMath.StartYearOf(r.CompetitionDate), r.BirthYear))));
+                SeasonMath.AgeInSeason(SeasonMath.StartYearOf(r.CompetitionDate), r.BirthYear),
+                r.Round, r.HeatType, r.AgeGroup)));
             foreach (var (id, p) in set) points[id] = p;
         }
 

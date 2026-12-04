@@ -63,6 +63,7 @@ public class EditModel : PageModel
         public int? MinEntrants { get; set; }
         public string? Distances { get; set; }
         public string? AgeBands { get; set; }
+        public string? DivisionScheme { get; set; }
 
         public string PointsSource { get; set; } = "placement";
         public int? CountBestSwims { get; set; }
@@ -134,6 +135,7 @@ public class EditModel : PageModel
             MinEntrants = Input.MinEntrants,
             Distances = Input.Distances,
             AgeBands = Input.AgeBands,
+            DivisionScheme = Input.DivisionScheme,
             PointsSource = Input.PointsSource,
             CountBestSwims = Input.CountBestSwims,
             GroupBy = Input.GroupBy,
@@ -203,6 +205,7 @@ public class EditModel : PageModel
         MinEntrants = dto.MinEntrants,
         Distances = dto.Distances,
         AgeBands = dto.AgeBands,
+        DivisionScheme = dto.DivisionScheme,
         PointsSource = dto.PointsSource,
         CountBestSwims = dto.CountBestSwims,
         GroupBy = dto.GroupBy,
