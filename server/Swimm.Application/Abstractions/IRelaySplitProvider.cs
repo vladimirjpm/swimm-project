@@ -16,4 +16,5 @@ public interface IRelaySplitProvider
 /// <param name="ResultsJson">JSON импорта: доклеенный или исходный.</param>
 /// <param name="Enriched">Сколько эстафет получили промежуточные.</param>
 /// <param name="Message">Сводка для лога и превью («команд 35, доклеено 11…» или причина отказа).</param>
-public sealed record RelaySplitOutcome(string ResultsJson, int Enriched, string Message);
+/// <param name="IsNote">Шаг удался: <paramref name="Message"/> — справка превью, а не предупреждение.</param>
+public sealed record RelaySplitOutcome(string ResultsJson, int Enriched, string Message, bool IsNote = false);

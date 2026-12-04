@@ -74,6 +74,10 @@ public static class BulkPullClassifier
         var warnings = preview.Parsed?.Warnings ?? [];
         foreach (var w in warnings.Take(3))
             reasons.Add($"предупреждение парсера: {w}");
+        // Справки разбора (состав эстафет из loglig, даты из сетки) в превью больше не красные,
+        // но пачке и results-auto это тот же повод показать старт человеку, что и раньше.
+        foreach (var n in (preview.Parsed?.Notes ?? []).Take(3))
+            reasons.Add($"разбор сделал сам: {n}");
 
         if (reasons.Count > 0)
             return (BulkPullVerdict.NeedsReview, reasons);

@@ -150,7 +150,7 @@ internal static class DiscoveryCli
             var datesBefore = parsed.Competitions.Count;
             parsed = await scope.ServiceProvider.GetRequiredService<ICollapsedDaysFixer>().FixAsync(logligId, parsed);
             if (parsed.Competitions.Count != datesBefore)
-                Console.WriteLine($"Даты: {parsed.Warnings.LastOrDefault()}");
+                Console.WriteLine($"Даты: {parsed.Notes.LastOrDefault() ?? parsed.Warnings.LastOrDefault()}");
         }
 
         // Дни этого старта в базе (Д2). Протокол многодневный, а в базе один день без события —

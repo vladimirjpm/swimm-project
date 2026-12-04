@@ -20,6 +20,8 @@ internal static class DiscoveryPreviewResponse
             resultCount = p.Parsed.ResultCount,
             competitions = p.Parsed.Competitions,
             warnings = p.Parsed.Warnings,
+            // Справка «что разбор сделал сам» — нейтральный блок превью, не красный.
+            notes = p.Parsed.Notes,
             languages = p.Languages,
             existingCompetitionId = p.ExistingCompetitionId,
             existingCompetitions = p.ExistingCompetitions,
