@@ -149,6 +149,27 @@ public class SplitAutoAttachServiceTests
         Assert.All(audit, a => Assert.Contains("кнопкой", a.Summary));
     }
 
+    // Консоль (--attach-splits): тот же итог каждому дню, но с пометкой «из консоли» — до 04.12.2026
+    // она аудит не писала, и «не удалось» автозапуска у шага 9 после неё оставалось (compID 1505).
+    [Fact]
+    public async Task Cli_NothingNew_RecordedForEveryDayWithCliTrigger()
+    {
+        using var db = Db();
+        var (service, attach, audit) = Build(db);
+        attach.Setup(a => a.AttachAsync(2, 777, true, It.IsAny<CancellationToken>(), null))
+            .ReturnsAsync(Result(day1Legs: 0));
+
+        var run = await service.AttachByCliAsync(2, 777);
+
+        Assert.False(run.Threw);
+        Assert.Equal(SplitAutoKind.NothingNew, run.Kind);
+        Assert.Equal(["1", "2"], audit.Select(a => a.EntityId));
+        Assert.All(audit, a => Assert.Contains("\"Trigger\":\"cli\"", a.DetailsJson));
+        Assert.All(audit, a => Assert.Contains("из консоли", a.Summary));
+        // Шаг 9 читает такую строку как ручной прогон, не как автозапуск.
+        Assert.All(audit, a => Assert.False(SplitAttachJournal.Parse(DateTime.UtcNow, "cli", a.Summary, a.DetailsJson).Auto));
+    }
+
     // Сбой кнопки — отчёта по дням нет: «не удалось» всем дням события, ok:false панели.
     [Fact]
     public async Task Button_Exception_RecordsFailedForAllEventDays()

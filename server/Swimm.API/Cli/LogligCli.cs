@@ -166,6 +166,8 @@ internal static class LogligCli
     // базе. Переимпорт ради промежуточных при разъехавшемся ключе upsert заводит второй комплект
     // соревнования (1581: 3561 строка, И-28) — здесь этого не может быть по устройству.
     // Прогон идёт по ВСЕМ дням события, какой бы день ни передали.
+    // Боевой прогон пишет итог в аудит каждому дню (как кнопка «Промежуточные», актор «cli») —
+    // по нему шаг 9 чек-листа /Admin/Competitions гасит «не удалось» автозапуска. Сухой — не пишет.
     internal static async Task AttachSplitsAsync(WebApplication app, string[] args)
     {
         var idIndex = Array.IndexOf(args, "--attach-splits") + 1;
@@ -186,12 +188,24 @@ internal static class LogligCli
 
         var apply = !args.Contains("--dry-run");
         using var scope = app.Services.CreateScope();
-        var attach = scope.ServiceProvider.GetRequiredService<ISplitAttachService>();
+        var sp = scope.ServiceProvider;
 
         Console.WriteLine(apply
             ? $"Доклейка промежуточных соревнованию {competitionId}…"
             : $"Доклейка промежуточных соревнованию {competitionId} — СУХОЙ ПРОГОН…");
-        var outcome = await attach.AttachAsync(competitionId, logligOverride, apply);
+        SplitAttachResult outcome;
+        if (apply)
+        {
+            // Сбой источника здесь — исход «не удалось» в аудите и ненулевой код выхода, а не исключение.
+            var run = await sp.GetRequiredService<ISplitAutoAttachService>().AttachByCliAsync(competitionId, logligOverride);
+            outcome = run.Result;
+            if (run.Threw) Environment.ExitCode = 1;
+            Console.WriteLine($"\nИтог в аудите: {SplitAutoAttachRules.Text(run.Kind, outcome.Report.SwimWrites, outcome.Report.LegWrites)}");
+        }
+        else
+        {
+            outcome = await sp.GetRequiredService<ISplitAttachService>().AttachAsync(competitionId, logligOverride, apply: false);
+        }
 
         Console.WriteLine($"\n{outcome.Message}");
         // Разбивка по дням — единственный способ увидеть, что день многодневки остался пустым.

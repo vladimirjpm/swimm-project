@@ -62,7 +62,7 @@ public class SplitAutoAttachService : ISplitAutoAttachService
             messages.Add(result.Message);
             swims += result.Report.SwimWrites;
             legs += result.Report.LegWrites;
-            touched.AddRange(await RecordAsync(run, kind, ids, auto: true, new { JobId = jobId, OrgCompId = orgCompId }));
+            touched.AddRange(await RecordAsync(run, kind, ids, SplitAutoAttachRules.Trigger, new { JobId = jobId, OrgCompId = orgCompId }));
         }
 
         return new SplitAutoOutcome(SplitAutoAttachRules.Combine(kinds), swims, legs,
@@ -76,13 +76,20 @@ public class SplitAutoAttachService : ISplitAutoAttachService
         // а его протокол — другое соревнование loglig.
         var (run, kind) = await RunAsync(competitionId, logligId, [competitionId], ct);
         var result = run.Result;
-        var touched = await RecordAsync(run, kind, [competitionId], auto: true,
+        var touched = await RecordAsync(run, kind, [competitionId], SplitAutoAttachRules.Trigger,
             new { JobId = jobId, CompetitionId = competitionId, SiblingLogligId = logligId });
         return new SplitAutoOutcome(SplitAutoAttachRules.Combine([kind]), result.Report.SwimWrites,
             result.Report.LegWrites, result.Message, touched);
     }
 
-    public async Task<SplitButtonRun> AttachByButtonAsync(int competitionId, int? logligId, CancellationToken ct = default)
+    public Task<SplitButtonRun> AttachByButtonAsync(int competitionId, int? logligId, CancellationToken ct = default) =>
+        AttachManuallyAsync(competitionId, logligId, SplitAutoAttachRules.ManualTrigger, ct);
+
+    public Task<SplitButtonRun> AttachByCliAsync(int competitionId, int? logligId, CancellationToken ct = default) =>
+        AttachManuallyAsync(competitionId, logligId, SplitAutoAttachRules.CliTrigger, ct);
+
+    /// <summary>Ручной боевой прогон (кнопка или консоль): все дни события, итог в аудит каждому.</summary>
+    private async Task<SplitButtonRun> AttachManuallyAsync(int competitionId, int? logligId, string trigger, CancellationToken ct)
     {
         var (run, kind) = await RunAsync(competitionId, logligId, onlyDays: null, ct);
         // Сбой отчёта по дням не даёт — итог пишем всем дням события, иначе у соседнего дня
@@ -93,7 +100,7 @@ public class SplitAutoAttachService : ISplitAutoAttachService
             : comp.EventId is int ev
                 ? await _db.Competitions.AsNoTracking().Where(c => c.EventId == ev).Select(c => c.Id).ToListAsync(CancellationToken.None)
                 : [comp.Id];
-        await RecordAsync(run, kind, eventDays, auto: false, extra: null);
+        await RecordAsync(run, kind, eventDays, trigger, extra: null);
         return new SplitButtonRun(run.Result, kind, run.Threw);
     }
 
@@ -134,7 +141,7 @@ public class SplitAutoAttachService : ISplitAutoAttachService
 
     /// <summary>Строка аудита каждому дню прогона; возвращает дни, которым она записана.</summary>
     private async Task<List<int>> RecordAsync(RunResult run, SplitAutoKind kind, IReadOnlyList<int> fallbackDays,
-        bool auto, object? extra)
+        string trigger, object? extra)
     {
         var r = run.Result;
         var rows = r.Days.Count > 0
@@ -145,10 +152,10 @@ public class SplitAutoAttachService : ISplitAutoAttachService
             var dayKind = SplitAutoAttachRules.DayKind(kind, daySwims + dayLegs);
             // Без токена: прогон мог кончиться отменой, а итог записать нужно всё равно.
             await _audit.LogAsync(SplitAutoAttachRules.AuditAction, "Competition", dayId.ToString(),
-                SplitAutoAttachRules.AuditSummary(dayId, dayKind, daySwims, dayLegs, auto),
+                SplitAutoAttachRules.AuditSummary(dayId, dayKind, daySwims, dayLegs, trigger),
                 new
                 {
-                    Trigger = auto ? SplitAutoAttachRules.Trigger : SplitAutoAttachRules.ManualTrigger,
+                    Trigger = trigger,
                     Kind = SplitAutoAttachRules.Code(dayKind),
                     SwimWrites = daySwims,
                     LegWrites = dayLegs,

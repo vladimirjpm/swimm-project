@@ -49,6 +49,9 @@ public class SplitsAdminControllerTests
             Called = (competitionId, logligId);
             return Task.FromResult(run);
         }
+
+        public Task<SplitButtonRun> AttachByCliAsync(int competitionId, int? logligId, CancellationToken ct = default) =>
+            throw new NotSupportedException();
     }
 
     /// <param name="writes">Сколько ног и строк операция записала (или записала бы).</param>
