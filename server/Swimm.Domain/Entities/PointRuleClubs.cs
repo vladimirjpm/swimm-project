@@ -69,6 +69,12 @@ public class PointRuleClubs : IPointRule
     [MaxLength(100)]
     public string? AgeBands { get; set; }
 
+    /// <summary>Схема деления очков на несколько зачётов (<c>ClubPointDivisions</c>): «youth-adult» —
+    /// чемпионат «לנוער ובוגרים», юниорам очки за утро по возрастам, взрослым — за вечер по общему
+    /// месту. null — зачёт один. Считает <c>YouthAdultClubPoints</c>, соревнование нужно целиком.</summary>
+    [MaxLength(30)]
+    public string? DivisionScheme { get; set; }
+
     /// <summary>Строки шкалы: место → очки.</summary>
     public ICollection<PointRuleClubsEntry> Entries { get; set; } = [];
 }

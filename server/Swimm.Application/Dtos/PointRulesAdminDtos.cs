@@ -116,6 +116,8 @@ public class PointRuleInputDto
     public string? Distances { get; set; }
     /// <summary>Возрастные категории правила по году рождения («12-13,14-15»); пусто — из протокола.</summary>
     public string? AgeBands { get; set; }
+    /// <summary>Схема деления на зачёты (<c>ClubPointDivisions</c>): «youth-adult» или пусто.</summary>
+    public string? DivisionScheme { get; set; }
 
     // ── только правило пловца ─────────────────────────────────────────────────
     public string PointsSource { get; set; } = "placement";

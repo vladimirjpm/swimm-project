@@ -51,6 +51,7 @@ internal static class CliCommands
         (args => args.Contains("--pull-relays"), LogligCli.PullRelaysAsync),
         (args => args.Contains("--pull-places"), LogligCli.PullPlacesAsync),
         (args => args.Contains("--points-diff"), LogligCli.PointsDiffAsync),
+        (args => args.Contains("--points-divisions"), PointsDivisionsCli.RunAsync),
         // Псевдоним --check-data (была вторая копия с другим выводом); место в списке прежнее.
         (args => args.Contains("--data-checks"), DataChecksCli.CheckDataAsync),
         (args => args.Contains("--discovery-sync"), DiscoveryCli.DiscoverySyncAsync),

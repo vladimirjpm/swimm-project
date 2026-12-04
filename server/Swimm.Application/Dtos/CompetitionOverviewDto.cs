@@ -272,6 +272,9 @@ public sealed class OverviewPointsRuleDto
     /// <summary>Возрастные категории, которые правило строит по году рождения («12-13,14-15»); null — из протокола.</summary>
     [JsonPropertyName("age_bands")] public string? AgeBands { get; init; }
 
+    /// <summary>Схема деления на зачёты («youth-adult»); null — зачёт один.</summary>
+    [JsonPropertyName("division_scheme")] public string? DivisionScheme { get; init; }
+
     /// <summary>Шкала «место → очки», по возрастанию места.</summary>
     [JsonPropertyName("points_by_place")]
     public IReadOnlyList<OverviewPointsRuleEntryDto> PointsByPlace { get; init; } = [];
