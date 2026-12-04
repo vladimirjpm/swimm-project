@@ -306,39 +306,11 @@
   padding: 2px 6px;
 }
 
-/* ── Карточка соревнования, вариант 3A (12.11.2026) ───────────────────────────── */
+/* ── Карточка соревнования, вариант 3A (12.11.2026): управление медиа ─────────── */
 
-/* Хендофф `!design_handoff/my-media-handoff-nov2026`, план `docs/plans/my-media-card-3a-plan.md`.
-   Раскладку решает ШИРИНА КАРТОЧКИ (container query), а не окна: ширину карточки задают ещё
-   и сайдбар фильтров, и поля панели, и медиазапрос по окну разошёлся бы с ней при первой же
-   правке сайдбара.
-
-   ⚠ `overflow: clip`, а не `hidden`: правая панель липкая (`position: sticky`), а `hidden`
-   делает карточку контейнером прокрутки, и липнуть становится не к чему.
-   ⚠ Контейнер запросов — ещё и containing block для `position: fixed`, поэтому выезжающая
-   панель и шторка живут в портале (`MobileFiltersDrawer`), а не внутри карточки. */
-.mmc {
-  container: mmc / inline-size;
-  overflow: clip;
-}
-
-/* Шапка: плитка · имя пловца с логотипом клуба / название / даты · счётчики и «+». */
-.mmc-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--t-border-2);
-  background: var(--t-list-head);
-}
-.mmc-head__id { display: flex; flex: 1 1 280px; min-width: 0; align-items: center; gap: 12px; }
-.mmc-head__actions { display: flex; align-items: center; gap: 8px; }
-.mmc-head__meta {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 11px; font-weight: 800;
-  color: var(--t-text-2);
-}
+/* Шапка, строка, время, плита и полоса дня — в общем `components/swim-card/swim-card.css`
+   (К2, 04.12.2026). Здесь то, что есть только у My media: счётчики, круглые кнопки, панель
+   медиа рядом со списком и шторка. */
 
 /* Счётчик видео / фото. Есть медиа — на акценте; нет — серый значок без числа. Своей роли
    «пустой счётчик» в теме нет (хендофф §1.2), берём ближайшие: фон поля и третий текст. */
@@ -375,58 +347,22 @@
 .mmc-btn--add { border-style: dashed; border-color: var(--t-accent-border); background: transparent; }
 .mmc-btn--lg { width: 44px; height: 44px; }
 
-/* Тело: список и (на широкой карточке) панель медиа рядом. */
-.mmc-body { display: flex; align-items: stretch; }
-.mmc-list { flex: 1 1 auto; min-width: 0; }
+/* Слот панели рядом со списком — по умолчанию скрыт; показывает его container query ниже. */
 .mmc-pane { display: none; }
 
-/* Строка результата: место · иконка стиля · время и метка · счётчики · кнопка. */
-.mmc-row {
-  display: grid;
-  grid-template-columns: 54px 52px minmax(0, 1fr) auto 40px;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border-top: 1px solid var(--t-border-2);
-}
-.mmc-row--first { border-top: 0; }
-.mmc-row--on { background: var(--t-accent-soft); }
-.mmc-row__place { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+/* Строка My media: место · иконка · время · счётчики · кнопка — на одну колонку шире общей
+   строки. ⚠ Два класса: порядок подключения этого файла и `swim-card.css` не гарантирован,
+   а одинарный селектор проиграл бы общему `.mmc-row`. */
+.mmc-row.mmc-row--ctl { grid-template-columns: 54px 52px minmax(0, 1fr) auto 40px; }
 .mmc-row__counts { display: flex; gap: 4px; }
-.mmc-time {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 15px; font-weight: 800; line-height: 1.2;
-  color: var(--t-accent);
-}
-
-/* Плита под иконкой стиля — 52px: картинка 46 + поля по 3. Идёт за темой (`--swim-plate`,
-   в тёмной 7% белого — решение Влада 12.11.2026, хотя в макете плиты в тёмной нет). */
-.mmc-plate {
-  box-sizing: content-box;
-  padding: 3px 3px 2px;
-  border-radius: 8px;
-  background: var(--swim-plate, var(--t-plate));
-}
-.mmc-plate.dv-swimm-icon > .style-len { margin-top: 1px; font-weight: 800; }
-
-.mmc-day {
-  display: flex; align-items: center; gap: 8px;
-  padding: 6px 14px;
-  background: var(--t-nested);
-}
 
 /* Телефонная ширина карточки: счётчики столбиком, цели касания 44px. */
 @container mmc (max-width: 519px) {
-  .mmc-head { padding: 12px; }
-  .mmc-head__id { flex-basis: 100%; gap: 10px; }
-  .mmc-head__actions { width: 100%; }
   .mmc-head__actions .mmc-btn { margin-left: auto; }
-  .mmc-row { grid-template-columns: 48px 52px minmax(0, 1fr) 36px 44px; padding: 8px 12px; }
+  .mmc-row.mmc-row--ctl { grid-template-columns: 48px 52px minmax(0, 1fr) 36px 44px; }
   .mmc-row__counts { flex-direction: column; gap: 3px; }
   .mmc-row .mmc-count { width: 36px; height: 20px; border-radius: 5px; }
   .mmc-row .mmc-btn { width: 44px; height: 44px; }
-  .mmc-time { font-size: 16px; }
-  .mmc-day { padding: 6px 12px; }
 }
 
 /* Две панели: карточка шириной с окно 1280 при сайдбаре 320 (808px по расчёту хендоффа).

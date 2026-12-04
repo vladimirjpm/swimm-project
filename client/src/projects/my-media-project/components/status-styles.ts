@@ -1,6 +1,8 @@
 // Общие цвета/классы страницы «My media». Своих цветов здесь больше НЕТ: всё через роли
 // `--t-*`, которые страница отображает на палитру deep (`my-media.css`, Ф5). Хекс в этом
 // файле — снова разошедшаяся тема: добавляй роль, а не значение.
+import { SWIM_CARD_SURFACE } from '../../components/swim-card/swim-card-surface';
+
 
 export type PublicationStatus = 'pending' | 'approved' | 'rejected';
 export type CardStatus = 'private' | 'pending' | 'published' | 'rejected';
@@ -26,8 +28,7 @@ export function visibilityLabel(status: CardStatus, isPublic: boolean): string {
   return status;
 }
 
-export const hpCardCls =
-  'rounded-[16px] border border-[var(--t-border)] bg-[var(--t-card)] shadow-[var(--t-shadow)]';
+export const hpCardCls = SWIM_CARD_SURFACE;
 
 export function chipClass(active: boolean): string {
   return (

@@ -1,0 +1,87 @@
+/* ── Карточка соревнования «только чтение» (`UI_SwimCard`, `UI_SwimCardRow`, `UI_SwimCardDay`) ──
+   Вынесено из `my-media-project/my-media.css` (К2, 04.12.2026); решения 12.11.2026 — те же:
+   хендофф `!design_handoff/my-media-handoff-nov2026`, план `docs/plans/my-media-card-3a-plan.md`.
+   Здесь только то, что нужно КАЖДОМУ, кто рисует карточку: шапка, строка, время, плита, полоса
+   дня. Счётчики, круглые кнопки, панель медиа и шторка — управление медиа — остаются в
+   `my-media.css`. Только токены темы (`--t-*`), своих цветов нет; от предков страницы ничего не
+   ждём — карточка рисуется и в портале (`DeepSheet`).
+
+   Раскладку решает ШИРИНА КАРТОЧКИ (container query), а не окна: ширину карточки задают ещё
+   и сайдбар фильтров, и поля панели, и медиазапрос по окну разошёлся бы с ней при первой
+   правке сайдбара.
+
+   ⚠ `overflow: clip`, а не `hidden`: правая панель My media липкая (`position: sticky`), а
+   `hidden` делает карточку контейнером прокрутки, и липнуть становится не к чему.
+   ⚠ Контейнер запросов — ещё и containing block для `position: fixed`, поэтому выезжающая
+   панель и шторка живут в портале (`MobileFiltersDrawer`), а не внутри карточки. */
+.mmc {
+  container: mmc / inline-size;
+  overflow: clip;
+}
+
+/* Шапка: плитка · [пловец] / название / даты · правый слот. */
+.mmc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--t-border-2);
+  background: var(--t-list-head);
+}
+.mmc-head__id { display: flex; flex: 1 1 280px; min-width: 0; align-items: center; gap: 12px; }
+.mmc-head__actions { display: flex; align-items: center; gap: 8px; }
+.mmc-head__meta {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px; font-weight: 800;
+  color: var(--t-text-2);
+}
+
+/* Тело: список (и, у вызывающего, слот рядом — панель медиа My media). */
+.mmc-body { display: flex; align-items: stretch; }
+.mmc-list { flex: 1 1 auto; min-width: 0; }
+
+/* Строка результата: место · иконка стиля · время и метка · слот справа. Колонок четыре, четвёртая
+   (`auto`) — слот. Больше элементов справа — своя сетка у вызывающего (My media: `.mmc-row--ctl`). */
+.mmc-row {
+  display: grid;
+  grid-template-columns: 54px 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--t-border-2);
+}
+.mmc-row--first { border-top: 0; }
+.mmc-row--on { background: var(--t-accent-soft); }
+.mmc-row__place { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.mmc-time {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 15px; font-weight: 800; line-height: 1.2;
+  color: var(--t-accent);
+}
+
+/* Плита под иконкой стиля — 52px: картинка 46 + поля по 3. Идёт за темой (`--swim-plate`,
+   в тёмной 7% белого — решение Влада 12.11.2026, хотя в макете плиты в тёмной нет). */
+.mmc-plate {
+  box-sizing: content-box;
+  padding: 3px 3px 2px;
+  border-radius: 8px;
+  background: var(--swim-plate, var(--t-plate));
+}
+.mmc-plate.dv-swimm-icon > .style-len { margin-top: 1px; font-weight: 800; }
+
+.mmc-day {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 14px;
+  background: var(--t-nested);
+}
+
+/* Телефонная ширина карточки: цели касания 44px. */
+@container mmc (max-width: 519px) {
+  .mmc-head { padding: 12px; }
+  .mmc-head__id { flex-basis: 100%; gap: 10px; }
+  .mmc-head__actions { width: 100%; }
+  .mmc-row { grid-template-columns: 48px 52px minmax(0, 1fr) auto; padding: 8px 12px; }
+  .mmc-time { font-size: 16px; }
+  .mmc-day { padding: 6px 12px; }
+}
