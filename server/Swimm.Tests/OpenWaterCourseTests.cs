@@ -69,6 +69,10 @@ public class OpenWaterCourseTests
     [InlineData("משחה מים פתוחים אילת", true)]
     [InlineData("Eilat Open Water 2026", true)]
     [InlineData("OpenWater cup", true)]
+    [InlineData("צליחת הכנרת", true)]            // заплыв через озеро (compID 16884)
+    [InlineData("צליחה מסורתית", true)]
+    [InlineData("אליפות ישראל לנוער ובוגרים", false)]
+    [InlineData("הצלחה לכולם", false)]           // «успех» — другой корень, не цепляется
     [InlineData("אליפות ישראל 3 ק\"מ", false)] // 3 км плавают и в бассейне — дистанцию не смотрим
     [InlineData("ליגת הנוער", false)]
     [InlineData("", false)]
@@ -136,6 +140,29 @@ public class OpenWaterCourseTests
         Assert.Equal(WaterKinds.OpenWater, byDay!.PoolType);
 
         Assert.Null(PoolTypeChooser.OpenWaterByName(["אליפות ישראל 3 ק\"מ", null]));
+    }
+
+    [Fact]
+    public void LakeCrossing_IsOpenWater_InPreview_Calendar_AndBulkClassifier()
+    {
+        // compID 16884 «צליחת הכנרת»: календарь знал это слово, а превью — нет, и пачка завела бы
+        // заплыв через озеро бассейном 25 м (умолчание лиг). Правило теперь одно.
+        const string name = "צליחת הכנרת";
+
+        var choice = PoolTypeChooser.OpenWaterByName([name]);
+        Assert.Equal(WaterKinds.OpenWater, choice!.PoolType);
+        Assert.Contains("צליחת", choice.Reason);
+        Assert.Equal(CompetitionCalendarBuilder.LooksLikeOpenWater(name), WaterKinds.IsOpenWaterName(name));
+
+        var (verdict, reasons) = BulkPullClassifier.Classify(
+            PreviewWithCourse(choice.PoolType), Regulation(), isChampionshipByName: false);
+        Assert.Equal(BulkPullVerdict.NeedsReview, verdict);
+        Assert.Contains(BulkPullClassifier.OpenWaterReason, reasons);
+
+        // Контр-кейс: обычная лига не цепляется ни одним из трёх.
+        const string league = "ליגת הנוער מחזור 3";
+        Assert.Null(PoolTypeChooser.OpenWaterByName([league]));
+        Assert.False(CompetitionCalendarBuilder.LooksLikeOpenWater(league));
     }
 
     private static DiscoveryPreviewResult PreviewWithCourse(string? course)

@@ -1,6 +1,7 @@
 import SwimmerResultRow from '../swimmer-result-row';
 import type { SwimmerBestTime, SwimmerProgress } from '../../use-swimmer-page';
 import { type PanelLoad, noDataText, PanelEmpty, PanelHead } from '../swimmer-panels';
+import { courseShortLabel } from '../../../../utils/helpers/course';
 
 /** Мини-график времени: вниз = быстрее. Без библиотеки — одна полилиния на SVG. */
 function ProgressChart({ progress }: { progress: SwimmerProgress }) {
@@ -83,7 +84,7 @@ export function ProgressPanel({
           >
             <span className="deep-discipline__dist">{d.distance}</span>
             <span className="deep-discipline__stroke">{d.stroke}</span>
-            <span className="deep-discipline__pool">{d.poolType}</span>
+            <span className="deep-discipline__pool">{courseShortLabel(d.poolType)}</span>
           </button>
         ))}
       </div>

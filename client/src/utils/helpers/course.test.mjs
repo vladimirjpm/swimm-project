@@ -8,7 +8,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveCourse, isPool, isOpenWater, poolLabel, resolveTrainingPool } from './course.ts';
+import { resolveCourse, isPool, isOpenWater, poolLabel, courseShortLabel, resolveTrainingPool } from './course.ts';
 
 test('бассейн узнаётся во всех написаниях', () => {
   for (const v of ['25', '25m', '25M', ' 25m ', '25m_pool']) assert.equal(resolveCourse(v), '25m_pool');
@@ -35,6 +35,14 @@ test('подпись курса: одна точка вывода, без «open
   assert.equal(poolLabel('50'), '50m pool');
   assert.equal(poolLabel(''), '');
   assert.equal(poolLabel(null), '');
+});
+
+test('короткая подпись: токен бассейна как есть, сырой openwater наружу не выходит', () => {
+  assert.equal(courseShortLabel('openwater'), 'Open water');
+  assert.equal(courseShortLabel(' OpenWater '), 'Open water');
+  assert.equal(courseShortLabel('25m'), '25m');
+  assert.equal(courseShortLabel('50m'), '50m');
+  assert.equal(courseShortLabel(null), '');
 });
 
 test('тренировки сохраняют старое правило: пустое — 50 м, «…25…» — 25 м', () => {

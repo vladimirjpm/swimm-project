@@ -16,6 +16,7 @@ import UI_RankOfPeers from '../mix/rank-of-peers/rank-of-peers';
 import UI_RecordBadge, { type RecordKind } from '../mix/record-badge/record-badge';
 import UI_CheerButton from '../mix/cheer-button/cheer-button';
 import UI_CompetitionName from '../mix/competition-name/competition-name';
+import { courseShortLabel } from '../../../utils/helpers/course';
 import Helper from '../../../utils/helpers/data-helper';
 
 /**
@@ -298,7 +299,7 @@ function SwimRow({
         {showEvent && (
         <div
           className="swim-row__event"
-          title={`${distance} ${swimRowStrokeLabel(stroke)}${poolType ? ` · ${poolType}` : ''}`}
+          title={`${distance} ${swimRowStrokeLabel(stroke)}${poolType ? ` · ${courseShortLabel(poolType)}` : ''}`}
         >
           {/* Подложка идёт за темой (`--swim-plate`): в тёмной она тёмная, и иконка сама берёт
               светлого пловца (`surface="auto"`). */}

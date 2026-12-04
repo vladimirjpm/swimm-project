@@ -27,15 +27,28 @@ public static class WaterKinds
 
     /// <summary>
     /// Единственная эвристика «это открытая вода» — по названию: «מים פתוחים» (ловит и
-    /// «במים פתוחים») и английское «open water» / «openwater». Одна на превью, импорт, бэкфилл и
-    /// проверку реестра, чтобы правило не разъехалось. Дистанцию не смотрим: 3 км плавают и в
-    /// бассейне.
+    /// «במים פתוחים»), «צליחת» / «צליחה» (заплыв через водоём — «צליחת הכנרת») и английское
+    /// «open water» / «openwater». Одна на превью, импорт, пачку, автозабор, календарь и проверку
+    /// реестра, чтобы правило не разъехалось: до 04.12.2026 календарь знал «צליחה», а превью — нет,
+    /// и пачка завела бы заплыв через озеро бассейном 25 м. Дистанцию не смотрим: 3 км плавают и
+    /// в бассейне. ⚠ Бэкфилл-миграция держит СВОЙ список слов (снимок на день миграции) — новые
+    /// слова сюда её не меняют.
     /// </summary>
-    public static bool IsOpenWaterName(string? name) =>
-        !string.IsNullOrWhiteSpace(name)
-        && (name.Contains("מים פתוחים", StringComparison.Ordinal)
-            || name.Contains("open water", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("openwater", StringComparison.OrdinalIgnoreCase));
+    public static bool IsOpenWaterName(string? name) => OpenWaterPhrase(name) is not null;
+
+    /// <summary>Какое именно слово названия сказало «открытая вода» (для фразы-основания); null — никакое.</summary>
+    public static string? OpenWaterPhrase(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        foreach (var phrase in OpenWaterHebrewPhrases)
+            if (name.Contains(phrase, StringComparison.Ordinal)) return phrase;
+        return name.Contains("open water", StringComparison.OrdinalIgnoreCase)
+               || name.Contains("openwater", StringComparison.OrdinalIgnoreCase)
+            ? "open water"
+            : null;
+    }
+
+    private static readonly string[] OpenWaterHebrewPhrases = ["מים פתוחים", "צליחת", "צליחה"];
 
     /// <summary>
     /// ЕДИНСТВЕННОЕ место, где два поля склеиваются в токен курса: ключ идентичности

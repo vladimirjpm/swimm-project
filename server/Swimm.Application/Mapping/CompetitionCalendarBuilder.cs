@@ -444,14 +444,8 @@ public static class CompetitionCalendarBuilder
         return CalendarMeetTypes.Pool;
     }
 
-    /// <summary>«מים פתוחים», «צליחה» (заплыв через водоём), «open water» в двуязычных выгрузках.</summary>
-    public static bool LooksLikeOpenWater(string? name) =>
-        !string.IsNullOrWhiteSpace(name)
-        && (name.Contains("מים פתוחים", StringComparison.Ordinal)
-            || name.Contains("צליחת", StringComparison.Ordinal)
-            || name.Contains("צליחה", StringComparison.Ordinal)
-            || name.Contains("open water", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("openwater", StringComparison.OrdinalIgnoreCase));
+    /// <summary>Правило одно на весь проект — <see cref="WaterKinds.IsOpenWaterName"/>; своего списка слов у календаря нет.</summary>
+    public static bool LooksLikeOpenWater(string? name) => WaterKinds.IsOpenWaterName(name);
 
     /// <summary>
     /// Бейдж группы (решение В6, «продумать позже»). Буква — из категорий соревнования

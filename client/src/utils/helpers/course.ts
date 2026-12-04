@@ -51,6 +51,15 @@ export function resolveTrainingPool(poolType: unknown): PoolType {
  * Единственное место, где курс превращается в текст (как время — только через UI_SwimTime):
  * сырое «pool_type + pool» у открытой воды дало бы «openwater pool».
  */
+/**
+ * Короткая подпись курса для мест, где бассейн пишется токеном («25m», «50m»): открытая вода —
+ * «Open water», остальное как есть. Сырой `openwater` в видимый интерфейс не выводим нигде.
+ */
+export function courseShortLabel(poolType: unknown): string {
+  const value = poolType === null || poolType === undefined ? '' : String(poolType).trim();
+  return isOpenWater(value) ? 'Open water' : value;
+}
+
 export function poolLabel(poolType: unknown): string {
   const value = poolType === null || poolType === undefined ? '' : String(poolType).trim();
   if (!value) return '';

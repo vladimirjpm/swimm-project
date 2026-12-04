@@ -6,7 +6,7 @@ import HelperTime from './helper-time';
 import { Gender } from './helper-gender';
 import RecordsHelper from './records-helper';
 
-import { resolveCourse, isPool, isOpenWater, resolveTrainingPool, poolLabel } from './course';
+import { resolveCourse, isPool, isOpenWater, resolveTrainingPool, poolLabel, courseShortLabel } from './course';
 import type { PoolType, CourseKind } from './course';
 
 export type { PoolType, CourseKind };
@@ -66,6 +66,7 @@ export default class HelperNormative {
   static isOpenWater = isOpenWater;
   static resolveTrainingPool = resolveTrainingPool;
   static poolLabel = poolLabel;
+  static courseShortLabel = courseShortLabel;
 
   /**
    * Уровень норматива по СЫРОМУ курсу соревнования (`pool_type` с провода). Единственный вход

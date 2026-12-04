@@ -42,9 +42,8 @@ public static class PoolTypeChooser
     /// </summary>
     public static Choice? OpenWaterByName(IEnumerable<string?> names)
     {
-        var hit = names.FirstOrDefault(WaterKinds.IsOpenWaterName);
-        if (hit is null) return null;
-        var phrase = hit.Contains("מים פתוחים", StringComparison.Ordinal) ? "מים פתוחים" : "open water";
+        var phrase = names.Select(WaterKinds.OpenWaterPhrase).FirstOrDefault(p => p is not null);
+        if (phrase is null) return null;
         return new Choice(WaterKinds.OpenWater, PoolTypeSources.Name,
             $"в названии «{phrase}» — открытая вода, бассейна нет (если это бассейн, выбери 25 или 50)");
     }
