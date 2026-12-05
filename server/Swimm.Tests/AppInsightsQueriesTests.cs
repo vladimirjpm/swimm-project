@@ -258,7 +258,7 @@ public class AppInsightsQueriesTests
     public async Task Controller_rejects_unknown_range_and_role_without_calling_reader()
     {
         var reader = new Mock<IAppInsightsReader>(MockBehavior.Strict);
-        var controller = new AppInsightsAdminController(reader.Object);
+        var controller = new AppInsightsAdminController(reader.Object, Mock.Of<ILogligPaceStatsReader>());
 
         Assert.IsType<BadRequestObjectResult>(await controller.Overview("30d", "web", false, default));
         Assert.IsType<BadRequestObjectResult>(await controller.Overview("1h", "dev", false, default));
@@ -270,7 +270,7 @@ public class AppInsightsQueriesTests
         var reader = new Mock<IAppInsightsReader>();
         reader.Setup(r => r.GetOverviewAsync(TimeSpan.FromDays(7), "prodadmin", true, It.IsAny<CancellationToken>()))
             .ReturnsAsync((AppInsightsOverview)null!);
-        var controller = new AppInsightsAdminController(reader.Object);
+        var controller = new AppInsightsAdminController(reader.Object, Mock.Of<ILogligPaceStatsReader>());
 
         Assert.IsType<OkObjectResult>(await controller.Overview("7d", "PRODADMIN", true, default));
         reader.VerifyAll();

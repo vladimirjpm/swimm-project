@@ -15,7 +15,7 @@ namespace Swimm.API.Controllers;
 [Route("api/admin/appinsights")]
 [Authorize(Roles = "Admin")]
 [AutoValidateAntiforgeryToken]
-public class AppInsightsAdminController(IAppInsightsReader reader) : ControllerBase
+public class AppInsightsAdminController(IAppInsightsReader reader, ILogligPaceStatsReader logligPace) : ControllerBase
 {
     /// <summary>Плитки и таблицы страницы. <c>range</c> — 1h | 24h | 7d (умолчание 24h), <c>role</c> — web | prodadmin (умолчание web).</summary>
     /// <param name="refresh">true — мимо двухминутного кэша (кнопка «Обновить»).</param>
@@ -33,4 +33,12 @@ public class AppInsightsAdminController(IAppInsightsReader reader) : ControllerB
     /// <summary>Сводка сайта за 24 ч для блока дашборда.</summary>
     [HttpGet("summary")]
     public async Task<IActionResult> Summary(CancellationToken ct) => Ok(await reader.GetSummaryAsync(ct));
+
+    /// <summary>
+    /// Неделя обращений к loglig.com / isr.org.il по обоим процессам: отказы 429 и сколько запросов
+    /// было до них, пики по дням — блок «Темп запросов к loglig» на /Admin/Jobs.
+    /// </summary>
+    [HttpGet("loglig-pace")]
+    public async Task<IActionResult> LogligPace([FromQuery] bool refresh, CancellationToken ct) =>
+        Ok(await logligPace.GetAsync(refresh, ct));
 }
