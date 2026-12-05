@@ -387,6 +387,10 @@ function ResultsTable() {
   // всего про прошедший старт, а не про текущий сезон (season-boundary-rule).
   const competitionDate = firstResult?.date ? parseDate(firstResult.date) : null;
   const competitionSeason = competitionDate ? seasonStartYear(competitionDate) : null;
+  // Море узнаём по курсу ИСТОЧНИКА (известен до результатов и при пустом срезе); строки —
+  // запас для прямой ссылки на день, которого нет в списке соревнований.
+  const isOpenWaterSource =
+    Helper.isOpenWater(selectedSource?.course) || Helper.isOpenWater(firstResult?.pool_type);
   const poolTypeDisplay = showPoolType ? 'all' : (firstResult?.pool_type ?? filters.pool_type);
   // Эталон для бейджа SB: вся сезонная таблица одним запросом (как справочник рекордов).
   // Сезон — тот же, что у карточки Season best, то есть сезон открытого протокола.
@@ -441,7 +445,9 @@ function ResultsTable() {
             сырой filters.pool_type: по умолчанию он 'all', а при 'all' карточка отдавала
             первый попавшийся ключ — 25m — и на 50-метровом соревновании показывала рекорды
             короткого бассейна. */}
-        {!isMastersSource && (
+        {/* Открытая вода: бассейновую полосу рекордов и season best не рисуем вовсе — при пустом
+            срезе бассейн считался 'all', и на странице моря висели рекорды 50 м вольным. */}
+        {!isMastersSource && !isOpenWaterSource && (
           <NormativeAgeRecords
             gender={filters.gender}
             poolType={poolTypeDisplay}
@@ -451,7 +457,7 @@ function ResultsTable() {
             season={competitionSeason}
           />
         )}
-        {isMastersSource && (
+        {isMastersSource && !isOpenWaterSource && (
           <NormativeMastersRecords
             gender={filters.gender}
             poolType={poolTypeDisplay}

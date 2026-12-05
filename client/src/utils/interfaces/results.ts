@@ -7,6 +7,9 @@ export interface ResultWrap {
     sourceParams?: Record<string, string>;
     /** paged-режим: даты дней источника (dd/MM/yyyy, по возрастанию) — опции фильтра по дню. */
     day_dates?: string[];
+    /** Курс источника из /api/competitions (`25m` | `50m` | `openwater`). Известен ДО результатов —
+     *  по нему Swims открытой воды открывается без бассейнового умолчания «freestyle · 50m». */
+    course?: string;
   }
   
   /** Поле `record` строки /api/results: класс — как у `UI_RecordBadge`, scope — ступень («13», «45-49»). */
