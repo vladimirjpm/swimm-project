@@ -138,6 +138,18 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             new("RecordTickerEnabled", "false", "bool", "livesite",
                 "Бегущая лента внизу главной, /competitions и /groups: true — показывать. Пока в ней " +
                 "ВЫДУМАННЫЕ имена и времена (заглушка до реальных данных), поэтому на проде её нет и при true"),
+            // Темп запросов к loglig / isr.org.il (OutboundPaceRules, 06.12.2026).
+            new(OutboundPaceRules.GapKey, OutboundPaceRules.DefaultGapMs.ToString(), "int", "admin",
+                "Пауза между запросами к loglig.com и isr.org.il в миллисекундах, 0..60000 — ОДНА на весь " +
+                "процесс: все службы (стартовые протоколы, results-auto, импорт, доклейки, сверки) встают " +
+                "в одну очередь. 6000 = 10 запросов в минуту. С 03.12.2026 loglig закрывает доступ на часы " +
+                "после ~150 запросов подряд при 30 в минуту; снова блокирует — увеличить. Прод и ProdAdmin " +
+                "читают одно значение, но очередь у каждого своя (адреса разные)"),
+            new(OutboundPaceRules.BlockPauseKey, OutboundPaceRules.DefaultBlockPauseMinutes.ToString(), "int", "admin",
+                "На сколько минут процесс перестаёт ходить на loglig.com и isr.org.il после ответа 429 " +
+                "(«слишком много запросов»), 0..1440; 0 — не останавливаться. Пока идёт остановка, запросы " +
+                "в сеть не уходят, службы видят обычный сбой сети и повторят на следующем тике. Отсчёт в " +
+                "памяти процесса: рестарт его сбрасывает"),
             new("DiscoveryEnabled", "false", "bool", "admin",
                 "Автозабор isr.org.il: true — фоновая проверка списка соревнований по расписанию"),
             new("DiscoveryIntervalHours", "24", "int", "admin",
@@ -393,6 +405,10 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             return false;
         if (HubGroupQuotaRules.LimitKeys.Contains(key)
             && !HubGroupQuotaRules.IsValidLimit(int.Parse(newValue)))
+            return false;
+        if (key == OutboundPaceRules.GapKey && !OutboundPaceRules.IsValidGap(int.Parse(newValue)))
+            return false;
+        if (key == OutboundPaceRules.BlockPauseKey && !OutboundPaceRules.IsValidBlockPause(int.Parse(newValue)))
             return false;
         if (key == CacheSettings.HitVerifyPercent && int.Parse(newValue) is < 0 or > 100)
             return false;

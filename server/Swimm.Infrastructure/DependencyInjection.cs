@@ -421,6 +421,15 @@ public static class DependencyInjection
         // Медиа группы (галерея + медиа тренировок)
         services.AddScoped<IHubGroupMediaService, HubGroupMediaService>();
 
+        // Темп запросов к loglig / isr.org.il: одна пауза на весь процесс и молчание после 429
+        // (OutboundPaceRules). На ВСЕХ клиентах фабрики — обработчик сам смотрит адрес, чужие
+        // пропускает; так под паузу попадают и клиенты Swimm.Parsing, и любой новый обход.
+        services.AddSingleton<Services.OutboundPace.OutboundPaceGate>();
+        services.AddSingleton<IOutboundPaceStatus>(sp => sp.GetRequiredService<Services.OutboundPace.OutboundPaceGate>());
+        services.AddTransient<Services.OutboundPace.OutboundPaceHandler>();
+        services.ConfigureHttpClientDefaults(b =>
+            b.AddHttpMessageHandler<Services.OutboundPace.OutboundPaceHandler>());
+
         // Loglig ID (docs/loglig-id-plan.md, шаги 2-3): клиент карточки игрока + сверка результатов.
         // Карточка отдаётся после self-redirect с кукой DetailsPageVisited — нужны CookieContainer
         // и AllowAutoRedirect.

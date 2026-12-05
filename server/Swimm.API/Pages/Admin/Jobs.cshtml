@@ -29,6 +29,23 @@
 <div id="jobs-error" role="alert" hidden
      class="mb-3 flex items-start gap-2 rounded-md border border-admin-warning/60 bg-admin-warning/10 px-3 py-2 text-xs text-admin-warning"></div>
 
+@* Темп запросов к loglig / isr.org.il — одна очередь на процесс (OutboundPaceRules). Рисует сервер:
+   значения настроек и «остановлено до» на момент загрузки страницы. Справка — docs/admin-notes. *@
+<div id="jobs-loglig-pace" class="mb-3 flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-md border border-admin-border px-3 py-2 text-xs text-admin-text-muted">
+    <span class="flex items-center gap-1.5 font-semibold text-white">Темп запросов к loglig <span data-note="setting.loglig-request-gap-ms"></span></span>
+    <span>пауза <span class="font-mono text-admin-text">@(Model.GapMs / 1000.0) с</span> (@Model.RateLabel)</span>
+    <span>после отказа 429 — остановка на <span class="font-mono text-admin-text">@Model.BlockPauseMinutes мин</span></span>
+    @if (Model.BlockedUntilUtc is DateTime until)
+    {
+        <span class="font-semibold text-admin-warning">этот процесс остановлен до @until.ToString("dd.MM HH:mm") UTC</span>
+    }
+    else
+    {
+        <span>этот процесс: запросы идут</span>
+    }
+    <a href="/Admin/Settings" class="ml-auto text-admin-accent">изменить в Settings</a>
+</div>
+
 <div id="jobs-counters" class="mb-3"></div>
 
 <div id="jobs-view" class="min-w-0">

@@ -140,6 +140,16 @@ App Insights); его запросы в телеметрии помечены `s
 
 Светлой темы у админки нет — проверена тёмная на 1920, 1280 и 375 px (без горизонтального скролла).
 
+## Полоса «Темп запросов к loglig» (06.12.2026)
+
+Под шапкой — одна строка, её рисует сервер (`JobsModel`), а не скрипты: пауза между запросами к
+loglig.com / isr.org.il (`LogligRequestGapMs`), остановка после отказа 429
+(`LogligBlockPauseMinutes`) и состояние ЭТОГО процесса — «запросы идут» или жёлтым «остановлен до …»
+(`IOutboundPaceStatus`, память процесса; значение на момент загрузки страницы, опрос 30 с его не
+обновляет). Остановлен ли прод, из ProdAdmin не видно — запрос в справке. Значок «ⓘ» —
+[setting.loglig-request-gap-ms.md](../admin-notes/setting.loglig-request-gap-ms.md); замер и причина —
+[prod-auto-pull-plan.md](../plans/prod-auto-pull-plan.md), «Темп запросов к loglig».
+
 ## История прогонов (`Sys_JobRunLog`)
 
 - Пишет `IJobRunStore` (`JobRunStore`): `RecordAsync` — состояние в `Sys_JobRuns` **и** строка
