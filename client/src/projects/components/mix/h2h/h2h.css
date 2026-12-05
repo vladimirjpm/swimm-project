@@ -242,7 +242,12 @@
    нечем, классы читаются сверху вниз по старшинству на обеих сторонах). */
 .h2h-recs--left .h2h-recs__item { flex-direction: row-reverse; }
 .h2h-recs--right { flex-direction: row-reverse; }
-.h2h-recs__item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+/* Рамка вокруг пары «цифра + бейдж» (Влад, 05.12.2026): без неё цифра читалась с соседним
+   бейджем — отступ внутри пары и между парами был одинаковый. */
+.h2h-recs__item {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  padding: 2px 6px; border: 1px solid var(--deep-card-border); border-radius: 8px;
+}
 .h2h-recs__num {
   font-size: 15px; font-weight: 800; color: var(--deep-text-mute);
   font-variant-numeric: tabular-nums;
