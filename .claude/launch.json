@@ -170,6 +170,16 @@
       "autoPort": true
     },
     {
+      "name": "client-5189-api-prod-readonly",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set SWIMM_API_TARGET=https://swimhub.co.il&& npm --prefix client run dev -- --port 5189 --strictPort"
+      ],
+      "port": 5189,
+      "autoPort": false
+    },
+    {
       "name": "swimm-api-5087-admin-persona",
       "runtimeExecutable": "dotnet",
       "runtimeArgs": [

@@ -61,6 +61,10 @@ const recordsTotal = (r?: H2HRecordCounts) =>
 const winnerOf = (left: number, right: number): H2HWinner =>
   left === right ? null : (left > right ? 'left' : 'right');
 
+/** Мастерский класс показываем обеим сторонам или никому: ряд симметричный. */
+const anyMasters = (a?: H2HRecordCounts, b?: H2HRecordCounts) =>
+  (a?.masters ?? 0) + (b?.masters ?? 0) > 0;
+
 const UI_H2HCompareHeader: React.FC<Props> = ({
   left, right, leftFaster, rightFaster, ties, seasonBestsLabel = 'season bests', onSwap,
 }) => (
@@ -104,8 +108,8 @@ const UI_H2HCompareHeader: React.FC<Props> = ({
       {recordsTotal(left.records) + recordsTotal(right.records) > 0 && (
         <UI_H2HStatRow
           label="records · all time"
-          left={<UI_H2HRecordCounts counts={left.records ?? EMPTY_RECORDS} align="left" />}
-          right={<UI_H2HRecordCounts counts={right.records ?? EMPTY_RECORDS} align="right" />}
+          left={<UI_H2HRecordCounts counts={left.records ?? EMPTY_RECORDS} align="left" showMasters={anyMasters(left.records, right.records)} />}
+          right={<UI_H2HRecordCounts counts={right.records ?? EMPTY_RECORDS} align="right" showMasters={anyMasters(left.records, right.records)} />}
           raw
         />
       )}
