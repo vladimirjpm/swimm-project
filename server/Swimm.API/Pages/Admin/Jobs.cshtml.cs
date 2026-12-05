@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Swimm.Application.Abstractions;
+using Swimm.Application.Mapping;
 
 namespace Swimm.API.Pages.Admin;
 
@@ -7,11 +9,31 @@ namespace Swimm.API.Pages.Admin;
 /// /Admin/Jobs — мониторинг фоновых служб (docs/admin-pages/jobs.md). Страница — только каркас:
 /// виды «Таймлайн» и «Стена», панели и панель деталей рисуют скрипты <c>wwwroot/js/admin/jobs/</c>
 /// из <c>GET /api/admin/jobs/monitor</c> (<c>JobsAdminController</c> → <c>IBackgroundJobsStatus</c>).
+///
+/// Единственное, что рисует сервер, — полоса «Темп запросов к loglig» (06.12.2026): две настройки
+/// и не остановлены ли запросы этого процесса после 429. Состояние — на момент загрузки страницы.
 /// </summary>
 [Authorize(Roles = "Admin")]
-public class JobsModel : PageModel
+public class JobsModel(ISettingsService settings, IOutboundPaceStatus pace) : PageModel
 {
+    /// <summary>Пауза между запросами к loglig / isr.org.il, мс (<c>LogligRequestGapMs</c>).</summary>
+    public int GapMs { get; private set; }
+
+    /// <summary>Остановка после 429, минут (<c>LogligBlockPauseMinutes</c>); 0 — выключена.</summary>
+    public int BlockPauseMinutes { get; private set; }
+
+    /// <summary>До какого времени ЭТОТ процесс не ходит на loglig; null — ходит.</summary>
+    public DateTime? BlockedUntilUtc { get; private set; }
+
+    /// <summary>«10 в минуту» / «без паузы» — та же цифра, что пауза, но в понятных единицах.</summary>
+    public string RateLabel => GapMs <= 0
+        ? "без паузы"
+        : $"не чаще {60000.0 / GapMs:0.#} в минуту";
+
     public void OnGet()
     {
+        GapMs = settings.GetValue(OutboundPaceRules.GapKey, OutboundPaceRules.DefaultGapMs);
+        BlockPauseMinutes = settings.GetValue(OutboundPaceRules.BlockPauseKey, OutboundPaceRules.DefaultBlockPauseMinutes);
+        BlockedUntilUtc = pace.BlockedUntilUtc;
     }
 }

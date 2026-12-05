@@ -46,7 +46,22 @@ public class AdminSettingsServiceTests
         // + LogligRowPlayersOnImport (игрок loglig у строки после импорта, Р122, 2026-11-24)
         // + LogligGenderOnImport (пол с карточки loglig после импорта, Р125, 2026-11-25)
         // + NoShowTwinAutoMerge (автосклейка двойников по неявкам, 25.11.2026)
-        Assert.Equal(46, all.Count);
+        // + LogligRequestGapMs/LogligBlockPauseMinutes (темп запросов к loglig, 06.12.2026)
+        Assert.Equal(48, all.Count);
+    }
+
+    [Fact]
+    public void LogligPace_Defaults_AndRejectsOutOfRange()
+    {
+        var svc = Build();
+
+        Assert.Equal("6000", svc.Get(Swimm.Application.Mapping.OutboundPaceRules.GapKey)!.Value);
+        Assert.Equal("180", svc.Get(Swimm.Application.Mapping.OutboundPaceRules.BlockPauseKey)!.Value);
+        Assert.False(svc.Update(Swimm.Application.Mapping.OutboundPaceRules.GapKey, "-1"));
+        Assert.False(svc.Update(Swimm.Application.Mapping.OutboundPaceRules.GapKey, "60001"));
+        Assert.True(svc.Update(Swimm.Application.Mapping.OutboundPaceRules.GapKey, "15000"));
+        Assert.False(svc.Update(Swimm.Application.Mapping.OutboundPaceRules.BlockPauseKey, "1441"));
+        Assert.True(svc.Update(Swimm.Application.Mapping.OutboundPaceRules.BlockPauseKey, "0"));
     }
 
     [Fact]
