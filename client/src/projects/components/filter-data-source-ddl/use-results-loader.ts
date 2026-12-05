@@ -5,6 +5,8 @@ import {
   useAppSelector,
 } from '../../../store/store';
 import { Result } from '../../../utils/interfaces/results';
+import { FilterSelected } from '../../../utils/interfaces/filter-selected';
+import { isOpenWater } from '../../../utils/helpers/course';
 import { ResultsPaging } from '../../../store/store';
 import ResultsLoadModeHelper from '../../../utils/helpers/results-load-mode';
 import { useResultsLoadMode } from '../../../hooks/useResultsLoadMode';
@@ -55,6 +57,14 @@ const loadFromApi = async (
 };
 
 /**
+ * Фильтры для только что выбранного источника. Умолчание Swims — «freestyle · 50m» — бассейновое:
+ * в море плывут 1600 / 5000 / 10000, и вкладка открывалась пустой («No results match the current
+ * filters», замечено на проде 05.12.2026). У открытой воды стиль и дистанцию снимаем — «All».
+ */
+const filtersForSource = (src: CompetitionSource, f: FilterSelected): FilterSelected =>
+  isOpenWater(src.pool_type) ? { ...f, style_name: '', style_len: 0 } : f;
+
+/**
  * Результаты выбранного источника → store (`dataSourceSelected`, `resultsPaging`,
  * `filterSelected`). Знает про оба режима загрузки и про ленивый Swims (`canLoadResults`):
  * пока гейт закрыт, источник только «праймится» в шапку, а результаты дотягиваются потом.
@@ -95,7 +105,10 @@ export const useResultsLoader = (canLoadResults: boolean) => {
           is_award: false,
           sourceParams,
           day_dates: src.day_dates,
+          course: src.pool_type,
         },
+        // Фильтр правим уже здесь: отложенную страницу 1 дотянет paged-эффект ниже — по этим фильтрам.
+        ...(isOpenWater(src.pool_type) ? { filterSelected: filtersForSource(src, filters) } : {}),
       }),
     );
   };
@@ -110,7 +123,7 @@ export const useResultsLoader = (canLoadResults: boolean) => {
     // event_date — фильтр КОНКРЕТНОГО источника: день Maccabiah бессмыслен для другого
     // соревнования (в paged сервер честно вернёт 0 строк, в full клиентский фильтр так же
     // опустошит таблицу) — при смене источника сбрасываем.
-    const effectiveFilters = { ...filters, event_date: 'all' };
+    const effectiveFilters = filtersForSource(src, { ...filters, event_date: 'all' });
     const filterParams = buildResultsFilterParams(effectiveFilters, src.category === 'masters');
     let data: Result[];
     let paging: ResultsPaging | undefined;
@@ -145,6 +158,7 @@ export const useResultsLoader = (canLoadResults: boolean) => {
           is_award: isAward,
           sourceParams,
           day_dates: src.day_dates,
+          course: src.pool_type,
         },
         showCombineAllResults: showCombine,
         resultsPaging: paging,
