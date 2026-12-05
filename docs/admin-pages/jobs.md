@@ -150,6 +150,20 @@ loglig.com / isr.org.il (`LogligRequestGapMs`), остановка после о
 [setting.loglig-request-gap-ms.md](../admin-notes/setting.loglig-request-gap-ms.md); замер и причина —
 [prod-auto-pull-plan.md](../plans/prod-auto-pull-plan.md), «Темп запросов к loglig».
 
+**Статистика за 7 дней** — раскрывающийся блок под полосой (`jobs-loglig-pace.js`,
+`GET /api/admin/appinsights/loglig-pace` → `ILogligPaceStatsReader`). Источник — телеметрия исходящих
+запросов обоих процессов (Log Analytics, `AppDependencies`, цель `loglig` / `isr.org.il`), поэтому
+виден и прод, и ProdAdmin. Грузится при первом раскрытии, кэш 2 минуты, кнопка «Обновить» — мимо кэша.
+Нужны `AppInsights:WorkspaceId` / `ResourceId` и вход `az`, как у [appinsights.md](appinsights.md);
+иначе в блоке текст состояния.
+
+- **Отказы 429** — серия ответов 429 (шестичасовое окно): когда, у кого, сколько запросов прошло за
+  5 / 10 / 30 / 60 минут до первого отказа, сколько запросов получили 429, когда прошёл следующий
+  успешный и сколько от отказа до него («блок держался не дольше» — верхняя оценка: раньше могли
+  просто не ходить).
+- **По дням** (сутки UTC) — всего запросов, пик за минуту и за 10 минут, отказов 429, другие отказы
+  с кодами (`0` — сеть/таймаут). День без отказа при высоком пике — нижняя граница порога.
+
 ## История прогонов (`Sys_JobRunLog`)
 
 - Пишет `IJobRunStore` (`JobRunStore`): `RecordAsync` — состояние в `Sys_JobRuns` **и** строка

@@ -46,6 +46,12 @@
     <a href="/Admin/Settings" class="ml-auto text-admin-accent">изменить в Settings</a>
 </div>
 
+@* Неделя запросов и отказов 429 по обоим процессам — из телеметрии, грузится при раскрытии (jobs-loglig-pace.js). *@
+<details id="jobs-loglig-stats" class="mb-3 rounded-md border border-admin-border px-3 py-2">
+    <summary class="cursor-pointer text-xs font-semibold text-white">Статистика loglig за 7 дней: отказы 429 и пики запросов</summary>
+    <div id="jobs-loglig-stats-body" class="mt-2"></div>
+</details>
+
 <div id="jobs-counters" class="mb-3"></div>
 
 <div id="jobs-view" class="min-w-0">
@@ -75,4 +81,5 @@
 <script src="~/js/admin/jobs/jobs-wall.js" asp-append-version="true"></script>
 <script src="~/js/admin/jobs/jobs-detail.js" asp-append-version="true"></script>
 <script src="~/js/admin/jobs/jobs-page.js" asp-append-version="true"></script>
+<script src="~/js/admin/jobs/jobs-loglig-pace.js" asp-append-version="true"></script>
 }
