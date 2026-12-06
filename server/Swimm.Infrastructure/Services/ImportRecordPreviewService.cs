@@ -23,11 +23,22 @@ public class ImportRecordPreviewService(SwimmDbContext db, ISettingsService? set
     /// <summary>Больше не показываем: человеку нужен сигнал, а не простыня.</summary>
     private const int MaxRows = 20;
 
-    public async Task<ImportRecordPreviewDto> AnalyzeAsync(string resultsJson, CancellationToken ct = default)
+    public async Task<ImportRecordPreviewDto> AnalyzeAsync(
+        string resultsJson, CancellationToken ct = default, string? poolType = null)
     {
         try
         {
+            // Выбранная площадка — открытая вода: бассейновые рекорды ни при чём, как и у файла,
+            // названного открытой водой.
+            if (WaterKinds.IsOpenWaterCourse(poolType))
+                return new ImportRecordPreviewDto { Note = OpenWaterNote };
+
+            var chosenPool = NormalizePool(poolType);
             var rows = ParseRows(resultsJson, out var relayMembers, out var openWaterSkipped);
+            // Бассейн предложен превью (регламент / справочник) — он сильнее умолчания парсера.
+            if (chosenPool.Length > 0)
+                rows = rows.Select(r => r with { PoolType = chosenPool }).ToList();
+            var countedPool = chosenPool.Length > 0 ? chosenPool : rows.FirstOrDefault()?.PoolType;
             // Открытая вода с бассейновыми рекордами не сверяется: говорим это строкой, а не
             // молчаливым «0 рекордов» (которое читается как «проверили — чисто»).
             if (rows.Count == 0 && openWaterSkipped > 0)
@@ -53,6 +64,8 @@ public class ImportRecordPreviewService(SwimmDbContext db, ISettingsService? set
 
             return new ImportRecordPreviewDto
             {
+                PoolType = countedPool,
+                PoolAssumed = chosenPool.Length == 0,
                 Count = beaten.Count,
                 Swims = beaten.Select(b => b.Row.ResultId).Distinct().Count(),
                 Rows = beaten.Take(MaxRows).Select(b => new ImportRecordPreviewRow

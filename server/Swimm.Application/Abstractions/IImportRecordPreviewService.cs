@@ -18,5 +18,11 @@ public interface IImportRecordPreviewService
     /// <see cref="ImportRecordPreviewDto.Error"/>, потому что прибор не имеет права
     /// сорвать превью импорта.
     /// </summary>
-    Task<ImportRecordPreviewDto> AnalyzeAsync(string resultsJson, CancellationToken ct = default);
+    /// <param name="poolType">
+    /// Бассейн, который превью предложит форме импорта («25m»/«50m»/«openwater»): из регламента или
+    /// справочника бассейнов. В файле бассейна нет — «25m» парсера это умолчание, и без этого
+    /// параметра 50-метровый старт сверялся с рекордами короткой воды (compID 485, 06.12.2026).
+    /// null — бассейн не определён: считаем по файлу и говорим об этом (<see cref="ImportRecordPreviewDto.PoolAssumed"/>).
+    /// </param>
+    Task<ImportRecordPreviewDto> AnalyzeAsync(string resultsJson, CancellationToken ct = default, string? poolType = null);
 }
