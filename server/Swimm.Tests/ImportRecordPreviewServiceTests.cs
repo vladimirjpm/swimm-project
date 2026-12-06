@@ -194,4 +194,66 @@ public class ImportRecordPreviewServiceTests
         Assert.Null(row.TeamName);
         Assert.Null(row.RelayMembers);
     }
+
+    // compID 485 (06.12.2026): летний чемпионат в Вингейте, 50 м. В файле бассейна нет — парсер
+    // пишет «25m» по умолчанию, и превью «било» рекорды короткой воды. Бассейн, предложенный
+    // превью (регламент / справочник), сильнее умолчания файла.
+    [Fact]
+    public async Task ChosenPool_OverridesParserDefault_SoLongCourseSwimIsNotCheckedAgainstShortCourse()
+    {
+        await using var db = CreateDb(nameof(ChosenPool_OverridesParserDefault_SoLongCourseSwimIsNotCheckedAgainstShortCourse));
+        db.Records.Add(AgeRecord("13", "01:59.85"));                 // 25 м
+        var longCourse = AgeRecord("13", "01:50.00");
+        longCourse.PoolType = "50m";
+        db.Records.Add(longCourse);
+        await db.SaveChangesAsync();
+
+        var result = await new ImportRecordPreviewService(db).AnalyzeAsync(Json("01:53.09"), poolType: "50m");
+
+        Assert.Null(result.Error);
+        Assert.Equal(0, result.Count);
+        Assert.Equal("50m", result.PoolType);
+        Assert.False(result.PoolAssumed);
+    }
+
+    [Fact]
+    public async Task ChosenPool_RowsCarryIt_ForTheLogligCardCheck()
+    {
+        await using var db = CreateDb(nameof(ChosenPool_RowsCarryIt_ForTheLogligCardCheck));
+        var longCourse = AgeRecord("13", "01:59.85");
+        longCourse.PoolType = "50m";
+        db.Records.Add(longCourse);
+        await db.SaveChangesAsync();
+
+        var result = await new ImportRecordPreviewService(db).AnalyzeAsync(Json("01:53.09"), poolType: "50m");
+
+        Assert.Equal("50m", Assert.Single(result.Rows).PoolType);
+    }
+
+    [Fact]
+    public async Task NoChosenPool_CountsByFileDefault_AndSaysTheCountIsConditional()
+    {
+        await using var db = CreateDb(nameof(NoChosenPool_CountsByFileDefault_AndSaysTheCountIsConditional));
+        db.Records.Add(AgeRecord("13", "01:59.85"));
+        await db.SaveChangesAsync();
+
+        var result = await new ImportRecordPreviewService(db).AnalyzeAsync(Json("01:53.09"));
+
+        Assert.Equal(1, result.Count);
+        Assert.Equal("25m", result.PoolType);
+        Assert.True(result.PoolAssumed);
+    }
+
+    [Fact]
+    public async Task ChosenOpenWater_SkipsPoolRecords_WithANote()
+    {
+        await using var db = CreateDb(nameof(ChosenOpenWater_SkipsPoolRecords_WithANote));
+        db.Records.Add(AgeRecord("13", "01:59.85"));
+        await db.SaveChangesAsync();
+
+        var result = await new ImportRecordPreviewService(db).AnalyzeAsync(Json("01:53.09"), poolType: "openwater");
+
+        Assert.Equal(0, result.Count);
+        Assert.Equal(ImportRecordPreviewService.OpenWaterNote, result.Note);
+    }
 }

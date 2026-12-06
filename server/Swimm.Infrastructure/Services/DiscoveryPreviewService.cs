@@ -197,14 +197,16 @@ public class DiscoveryPreviewService : IDiscoveryPreviewService
 
         // Сколько рекордов побьёт файл (Б2). Считается ДО «Применить»: настоящий рекорд —
         // событие редкое, а десяток разом почти всегда значит, что протокол разобрался неверно.
-        var recordPreview = await _recordPreview.AnalyzeAsync(parsed.ResultsJson, ct);
+        // Бассейн — тот, что превью предложит форме (регламент → справочник): в файле его нет,
+        // и по умолчанию парсера «25m» летний чемпионат в Вингейте «бил» рекорды короткой воды
+        // (compID 485, 06.12.2026). Поэтому флаги считаются ДО рекордов.
+        var flags = await SuggestFlagsAsync(discoveredId, parsed, standingProbe, ct, sibling);
+        var recordPreview = await _recordPreview.AnalyzeAsync(parsed.ResultsJson, ct, flags.PoolType);
 
         var previewId = Guid.NewGuid();
         _cache.Set(CacheKey(previewId),
             new DiscoveryPreviewEntry(parsed, primaryName, discoveredId, standingProbe, recordPreview, collapsed, sibling),
             EntryLifetime);
-
-        var flags = await SuggestFlagsAsync(discoveredId, parsed, standingProbe, ct, sibling);
 
         return new DiscoveryPreviewResult(
             previewId, parsed, languages, existingCompetitionId, existingMatches, recordPreview,
