@@ -56,11 +56,84 @@ public class LogligSplitSourceProviderTests
         await Assert.ThrowsAsync<HttpRequestException>(() => provider.FetchAsync(11586));
     }
 
-    private sealed class FakeLoglig(int? networkFailure = null) : ICompetitionDiscoveryProvider
+    // Ранняя остановка (решение Влада 06.12.2026): кнопка «זמני ביניים» у loglig есть везде, поэтому
+    // «промежуточных нет» видно только по ответам. Первые три личные длиннее 50 м пусты — дальше
+    // не спрашиваем: у соревнования без электроники запросов было по одному на заплыв.
+
+    [Fact]
+    public async Task FirstThreeIndividualEmpty_StopsAsking_RelaysToo()
     {
+        var loglig = new FakeLoglig(grid:
+        [
+            FakeLoglig.Row(RelayOk, "freestyle", "4X50", relay: true),
+            FakeLoglig.Row(10, "freestyle", "50", relay: false),
+            FakeLoglig.Row(11, "freestyle", "100", relay: false),
+            FakeLoglig.Row(12, "backstroke", "100", relay: false),
+            FakeLoglig.Row(13, "freestyle", "200", relay: false),
+            FakeLoglig.Row(14, "medley", "200", relay: false),
+            FakeLoglig.Row(15, "freestyle", "400", relay: false),
+        ]);
+        var provider = new LogligSplitSourceProvider(loglig, NullLogger<LogligSplitSourceProvider>.Instance);
+
+        var source = await provider.FetchAsync(15889);
+
+        Assert.Equal([11, 12, 13], loglig.Asked);
+        Assert.Empty(source.Teams);
+        Assert.Empty(source.Swims);
+        Assert.False(source.Incomplete);
+        Assert.Contains("промежуточных нет", source.Message);
+        Assert.Contains("остальные 2 личных и 1 эстафетных не запрашивались", source.Message);
+    }
+
+    [Fact]
+    public async Task Championship_AsksEverything_AndSaysNotFound()
+    {
+        var loglig = new FakeLoglig(grid:
+        [
+            FakeLoglig.Row(20, "freestyle", "4X50", relay: true),
+            FakeLoglig.Row(11, "freestyle", "100", relay: false),
+            FakeLoglig.Row(12, "backstroke", "100", relay: false),
+            FakeLoglig.Row(13, "freestyle", "200", relay: false),
+            FakeLoglig.Row(14, "medley", "200", relay: false),
+        ]);
+        var provider = new LogligSplitSourceProvider(loglig, NullLogger<LogligSplitSourceProvider>.Instance);
+
+        var source = await provider.FetchAsync(15889, askAll: true);
+
+        Assert.Equal([11, 12, 13, 14, 20], loglig.Asked);
+        Assert.Empty(source.Swims);
+        Assert.Contains("спрошены все дисциплины (4 личных, 1 эстафетных): промежуточные не найдены", source.Message);
+    }
+
+    [Fact]
+    public async Task SplitsFoundWithinFirstThree_AsksEverything()
+    {
+        var loglig = new FakeLoglig(grid:
+        [
+            FakeLoglig.Row(RelayOk, "freestyle", "4X50", relay: true),
+            FakeLoglig.Row(11, "freestyle", "100", relay: false),
+            FakeLoglig.Row(12, "backstroke", "100", relay: false),
+            FakeLoglig.Row(SwimOk, "medley", "200", relay: false),
+            FakeLoglig.Row(14, "freestyle", "400", relay: false),
+        ]);
+        var provider = new LogligSplitSourceProvider(loglig, NullLogger<LogligSplitSourceProvider>.Instance);
+
+        var source = await provider.FetchAsync(13805);
+
+        Assert.Equal([11, 12, SwimOk, 14, RelayOk], loglig.Asked);
+        Assert.Equal(SwimsIn(SwimPdf), source.Swims.Count);
+        Assert.Equal(TeamsIn(RelayPdf), source.Teams.Count);
+    }
+
+    private sealed class FakeLoglig(int? networkFailure = null, IReadOnlyList<LogligDisciplineGridRowDto>? grid = null)
+        : ICompetitionDiscoveryProvider
+    {
+        /// <summary>Дисциплины, у которых спросили PDF промежуточных, по порядку.</summary>
+        public List<int> Asked { get; } = [];
+
         public Task<IReadOnlyList<LogligDisciplineGridRowDto>> FetchDisciplineGridAsync(
             int logligId, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<LogligDisciplineGridRowDto>>(
+            Task.FromResult(grid ??
             [
                 Row(RelayOk, "freestyle", "4X50", relay: true),
                 Row(RelayMissing, "medley", "4X50", relay: true),
@@ -70,6 +143,7 @@ public class LogligSplitSourceProviderTests
 
         public Task<byte[]> FetchDisciplineSplitPdfAsync(int logligId, int disciplineId, CancellationToken ct = default)
         {
+            Asked.Add(disciplineId);
             if (disciplineId == networkFailure) throw new HttpRequestException("сеть отвалилась");
             return disciplineId switch
             {
@@ -79,7 +153,7 @@ public class LogligSplitSourceProviderTests
             };
         }
 
-        private static LogligDisciplineGridRowDto Row(int id, string style, string distance, bool relay) =>
+        public static LogligDisciplineGridRowDto Row(int id, string style, string distance, bool relay) =>
             new(id, id, $"{distance} {style}", "מאסטרס נ 21-99", style, distance, "female", "21-99",
                 relay, null, new DateTime(2025, 1, 3, 10, 0, 0), 0, 0);
 

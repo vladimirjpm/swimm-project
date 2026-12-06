@@ -25,7 +25,12 @@ public sealed record SplitSource(
 /// </summary>
 public interface ISplitSourceProvider
 {
-    Task<SplitSource> FetchAsync(int logligId, CancellationToken ct = default);
+    /// <param name="askAll">
+    /// Спросить КАЖДУЮ дисциплину, без ранней остановки «первые личные без отрезков — промежуточных
+    /// нет». Так идут чемпионаты (решение Влада 06.12.2026): там электроника есть всегда, и пустой
+    /// ответ первых дисциплин — повод проверить всё, а не поверить.
+    /// </param>
+    Task<SplitSource> FetchAsync(int logligId, CancellationToken ct = default, bool askAll = false);
 }
 
 /// <summary>Итог доклейки по одному дню соревнования.</summary>

@@ -1,4 +1,5 @@
 @model Swimm.API.Pages.Admin.Competitions.CompChecklistView
+@inject Swimm.Application.Abstractions.ISettingsService Settings
 @*
     Правая панель-чек-лист выбранного соревнования (вариант E, этапы 4 и 6; хэндофф 3.5) — у строк
     ВСЕХ состояний: впереди, идёт, ждёт затягивания, ждём протокол, импортировано, ∅ / скрыто /
@@ -25,6 +26,8 @@
     var siteActive = s != null && !hidden;
     var state = st?.State;
     var firstScope = Model.Scopes[0];
+    // Время шага — от общей паузы loglig: поменяли её в /Admin/Settings — подписи пересчитались.
+    var gapMs = Settings.GetValue(Swimm.Application.Mapping.OutboundPaceRules.GapKey, Swimm.Application.Mapping.OutboundPaceRules.DefaultGapMs);
 }
 
 <div id="panel-@Model.Key" class="row-panel checklist admin-card p-0 @(Model.Selected ? "" : "hidden")" data-key="@Model.Key"
@@ -371,6 +374,8 @@
                     <div class="min-w-0 flex-1 pt-0.5">
                         <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                             <span class="text-[13.5px] font-semibold text-admin-text group-data-[status=pending]:text-admin-text-muted">@step.Title</span>
+                            @* Сколько шагу нужно времени и справка «ⓘ» — почему (ChecklistStepTimeRules, docs/admin-notes/checklist.step-N.md). *@
+                            <span class="ck-time inline-flex items-center gap-1 whitespace-nowrap text-[11px] tabular-nums text-admin-text-muted" title="Сколько времени нужно шагу; «ⓘ» — почему столько">⏱ @Swimm.Application.Mapping.ChecklistStepTimeRules.For(no, gapMs)<span data-note="@Swimm.Application.Mapping.ChecklistStepTimeRules.NoteKey(no)"></span></span>
                             <span class="ck-caption min-w-0 text-xs @CaptionCls(step)" dir="auto" title="@step.CaptionTitle" data-default="@step.Caption">@step.Caption</span>
                             <span class="ck-actions ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
                                 @if (no == 2)
@@ -413,6 +418,8 @@
                         <div class="min-w-0 flex-1 pt-0.5">
                             <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                                 <span class="text-[13.5px] font-semibold text-admin-text group-data-[status=pending]:text-admin-text-muted">@step.Title</span>
+                                @* Сколько шагу нужно времени и справка «ⓘ» — почему (ChecklistStepTimeRules, docs/admin-notes/checklist.step-N.md). *@
+                                <span class="ck-time inline-flex items-center gap-1 whitespace-nowrap text-[11px] tabular-nums text-admin-text-muted" title="Сколько времени нужно шагу; «ⓘ» — почему столько">⏱ @Swimm.Application.Mapping.ChecklistStepTimeRules.For(no, gapMs)<span data-note="@Swimm.Application.Mapping.ChecklistStepTimeRules.NoteKey(no)"></span></span>
                                 @* Доклейка промежуточных идёт (шаг 9) — колесико; JS опрашивает job и ставит итог. *@
                                 <span class="ck-caption min-w-0 text-xs @CaptionCls(step) @(step.SplitsJob != null ? "admin-wait" : "")" dir="auto" title="@step.CaptionTitle" data-default="@step.Caption" data-splits-job="@(step.SplitsJob?.ToString())">@step.Caption</span>
                                 <span class="ck-actions ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">

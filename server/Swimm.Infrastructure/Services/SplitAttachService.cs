@@ -47,7 +47,7 @@ public class SplitAttachService : ISplitAttachService
         // раскладываем за один заход по всем дням события, иначе день легко забыть.
         var days = (await _db.Competitions.AsNoTracking()
             .Where(c => comp.EventId != null ? c.EventId == comp.EventId : c.Id == comp.Id)
-            .Select(c => new { c.Id, c.Name, c.Date })
+            .Select(c => new { c.Id, c.Name, c.Date, c.IsChampionship })
             .ToListAsync(ct))
             // Автозапуск после импорта: только дни импортированного compID (см. onlyDays).
             .Where(d => onlyDays == null || onlyDays.Contains(d.Id))
@@ -75,7 +75,9 @@ public class SplitAttachService : ISplitAttachService
         SplitSource source;
         try
         {
-            source = await _source.FetchAsync(loglig, ct);
+            // Чемпионат (🏆 у любого дня прогона) спрашиваем целиком: ранняя остановка «первые
+            // личные без отрезков» — для стартов без электроники (решение Влада 06.12.2026).
+            source = await _source.FetchAsync(loglig, ct, askAll: days.Any(d => d.IsChampionship));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

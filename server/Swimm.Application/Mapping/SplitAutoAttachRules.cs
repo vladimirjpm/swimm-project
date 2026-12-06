@@ -43,10 +43,13 @@ public static class SplitAutoAttachRules
     public const string Trigger = "import";
 
     /// <summary>
-    /// Потолок одной доклейки. У чемпионата источник — 115 запросов (~2.5 мин); с запасом на
-    /// медленный loglig. Дольше — прерываем: следующий импорт пачки не должен ждать вечно.
+    /// Потолок одной доклейки. У чемпионата источник — 115 запросов: при общей паузе loglig
+    /// 6 с (<c>LogligRequestGapMs</c>, с 06.12.2026) это ~11,5 мин, при 10 с — ~19 мин, и в той же
+    /// очереди стоят соседние шаги импорта. До 06.12.2026 было 15 минут под прежний темп (2 с) —
+    /// чемпионат обрывался бы впритык; 45 минут держат паузу до ~20 с. Дольше — прерываем:
+    /// следующий импорт пачки не должен ждать вечно.
     /// </summary>
-    public static readonly TimeSpan Timeout = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan Timeout = TimeSpan.FromMinutes(45);
 
     /// <summary>Исход одного прогона <see cref="ISplitAttachService.AttachAsync"/>.</summary>
     public static SplitAutoKind Classify(SplitAttachResult r)
