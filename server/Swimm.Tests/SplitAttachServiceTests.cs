@@ -22,8 +22,14 @@ public class SplitAttachServiceTests
 {
     internal sealed class SourceStub(SplitSource source) : ISplitSourceProvider
     {
-        public Task<SplitSource> FetchAsync(int logligId, CancellationToken ct = default) =>
-            Task.FromResult(source);
+        /// <summary>С каким «спросить всё» вызвали источник в последний раз.</summary>
+        public bool? AskedAll { get; private set; }
+
+        public Task<SplitSource> FetchAsync(int logligId, CancellationToken ct = default, bool askAll = false)
+        {
+            AskedAll = askAll;
+            return Task.FromResult(source);
+        }
     }
 
     internal static SwimmDbContext CreateDb(params IInterceptor[] interceptors) =>
@@ -93,6 +99,24 @@ public class SplitAttachServiceTests
 
     private static SplitAttachService Service(SwimmDbContext db) =>
         new(db, new SourceStub(Source()), NullLogger<SplitAttachService>.Instance);
+
+    // Чемпионат спрашивает loglig целиком, остальные — с ранней остановкой (Влад, 06.12.2026).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Championship_AsksSourceForEverything(bool championship)
+    {
+        await using var db = await WorldAsync();
+        // 🏆 стоит у дня 2, а прогон запущен с дня 1: решает любой день прогона.
+        (await db.Competitions.SingleAsync(c => c.Id == 2)).IsChampionship = championship;
+        await db.SaveChangesAsync();
+        var stub = new SourceStub(Source());
+
+        await new SplitAttachService(db, stub, NullLogger<SplitAttachService>.Instance)
+            .AttachAsync(1, logligId: null, apply: false);
+
+        Assert.Equal(championship, stub.AskedAll);
+    }
 
     [Fact]
     public async Task DryRun_WritesNothing()
