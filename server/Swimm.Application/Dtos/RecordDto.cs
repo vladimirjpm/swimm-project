@@ -76,6 +76,15 @@ public class RecordDto
     /// <summary>Когда МЫ обновили эту запись (UTC) — не дата установления рекорда.</summary>
     [JsonPropertyName("updated_at")]
     public DateTime UpdatedAt { get; set; }
+
+    /// <summary>
+    /// Только у странового open-рекорда: он медленнее мирового, который держит пловец (команда)
+    /// этой же страны — World Aquatics обновил мировые, а национальные списки ещё нет (решение
+    /// Влада 07.12.2026, витрина — чип «Update pending»). Правило — <c>CountryRecordBehindOwnWorld</c>.
+    /// Наш вывод: ступень 2 защиты API отдаёт его <c>false</c> (<c>DerivedFieldRules</c>).
+    /// </summary>
+    [JsonPropertyName("pending_update")]
+    public bool PendingUpdate { get; set; }
     /// <summary>
     /// Год рождения держателя — ТОЛЬКО при включённой отладочной опции
     /// <c>ShowAgeRecordsDetails</c>, иначе null (см. DebugOption). В самом справочнике года

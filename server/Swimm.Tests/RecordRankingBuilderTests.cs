@@ -124,4 +124,25 @@ public class RecordRankingBuilderTests
 
         Assert.Equal("faster-than-world-record", Assert.Single(rows).IssueReason);
     }
+
+    /// <summary>
+    /// «Update pending» (решение Влада 07.12.2026): мировой держит эта страна, а её национальный
+    /// медленнее — США 50 в/с ж 25 м, NR 22.75 при WR 22.57 Kate Douglass. Чужой стране чипа нет.
+    /// </summary>
+    [Fact]
+    public void Build_PendingUpdate_OnlyForWorldHoldersCountry_WhenSlower()
+    {
+        var world = new RecordRankingWorldDto { Time = "22.57", TimeMs = 22_570, HolderName = "Kate Douglass", HolderCountry = "USA" };
+        var rows = RecordRankingBuilder.Build([Row("AUS", 22_600), Row("USA", 22_750)], world);
+
+        Assert.False(rows.Single(r => r.RegionCode == "AUS").PendingUpdate);
+        Assert.True(rows.Single(r => r.RegionCode == "USA").PendingUpdate);
+    }
+
+    [Fact]
+    public void Build_PendingUpdate_FalseWhenNationalEqualsWorld()
+    {
+        var world = new RecordRankingWorldDto { Time = "22.57", TimeMs = 22_570, HolderCountry = "USA" };
+        Assert.False(Assert.Single(RecordRankingBuilder.Build([Row("USA", 22_570)], world)).PendingUpdate);
+    }
 }

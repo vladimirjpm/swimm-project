@@ -38,7 +38,7 @@ public static class CountryRecordBehindOwnWorld
         {
             if (!world.TryGetValue(Key(nr.RegionCode, nr), out var wr)) continue;
             if (SwimTime.ParseToMs(nr.Time) is not { } nrMs || SwimTime.ParseToMs(wr.Time) is not { } wrMs) continue;
-            if (nrMs <= wrMs) continue;
+            if (!IsBehind(nr.RegionCode, nrMs, wr.HolderCountry, wrMs)) continue;
 
             result.Add(new CountryRecordBehindWorldDto(
                 nr.Id, nr.RegionCode, nr.Gender, nr.PoolType, nr.Style, nr.Distance,
@@ -55,6 +55,15 @@ public static class CountryRecordBehindOwnWorld
             .ThenBy(r => r.Distance, StringComparer.Ordinal)
             .ToList();
     }
+
+    /// <summary>
+    /// Сердце правила для одной пары, когда дисциплина уже совпала (рейтинг стран берёт
+    /// одну дисциплину и мировой к ней): мировой держит эта страна, а её национальный медленнее.
+    /// </summary>
+    public static bool IsBehind(string country, int nationalMs, string? worldHolderCountry, int worldMs) =>
+        !string.IsNullOrEmpty(worldHolderCountry)
+        && string.Equals(country, worldHolderCountry, StringComparison.OrdinalIgnoreCase)
+        && nationalMs > worldMs;
 
     private static string Key(string country, Row r) =>
         $"{country.ToUpperInvariant()}|{r.AgeKey}|{r.Gender}|{r.PoolType}|{r.Style}|{r.Distance}";

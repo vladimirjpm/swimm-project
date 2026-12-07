@@ -34,6 +34,9 @@ export interface RegionRecord {
   record_date?: string | null;
   /** Открытая претензия к записи справочника; null — не оспаривается. */
   issue_reason?: string | null;
+  /** Только у странового open: медленнее мирового своего пловца — чип «Update pending»
+   *  (сервер, CountryRecordBehindOwnWorld). */
+  pending_update?: boolean;
 }
 
 export interface RegionRecordsState {

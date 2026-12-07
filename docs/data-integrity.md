@@ -4469,7 +4469,8 @@ World Aquatics обновил мировые сразу, а национальн
 страны» на `/Admin/Import` и проверка реестра `records.country-slower-than-own-wr` (Warning),
 правило `CountryRecordBehindOwnWorld` — [admin-pages/import.md](admin-pages/import.md). Находки
 закрываются следующим прогоном стран, когда источник обновит национальные списки; NED 4×50 —
-кандидат на «Принять как есть».
+кандидат на «Принять как есть». На витрине `/records` у таких строк чип «⏳ Update pending»
+вместо разрыва «+0.18» (то же правило, поле `pending_update`; время рекорда — как в источнике).
 
 **Файл прогона** — `!records-sources/worldrecords-countries__fetched-2026-12-07.csv` (15 149 строк),
 строка в `SHA256SUMS.txt`.

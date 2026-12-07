@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import UI_FlagEmoji from '../../components/mix/flag-icon/flag-icon';
+import UI_RecordPendingChip from '../../components/mix/record-pending-chip/record-pending-chip';
 import UI_SwimTime, { swimFlaggedRowProps } from '../../components/mix/swim-time/swim-time';
 import UI_SwimmStyleIcon from '../../components/mix/swimm-style-icon/swimm-style-icon';
 import type { RegionRecord } from '../../../hooks/useRegionRecords';
@@ -142,7 +143,15 @@ const RkWorldList: React.FC<Props> = ({ records, filters, world = null }) => {
 
             {national ? (
               <span className="rk-cell rk-cell--country rk-cell--gap" role="cell">
-                {behindLabel(gap) ? (
+                {/* «Update pending» (07.12.2026): мировой держит эта страна, а её NR медленнее —
+                    «+0.18» здесь врал бы, решает сервер (pending_update). */}
+                {r.pending_update ? (
+                  <UI_RecordPendingChip
+                    worldTime={wr?.time}
+                    worldHolder={wr ? holderLabel(wr) : null}
+                    worldDate={wr?.record_date}
+                  />
+                ) : behindLabel(gap) ? (
                   <span
                     className={`rk-behind${gap! < 0 ? ' rk-behind--ahead' : ''}`}
                     title={wr ? `World record ${wr.time}` : undefined}

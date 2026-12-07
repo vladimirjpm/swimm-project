@@ -66,7 +66,7 @@ public class DerivedFieldRulesTests
     [InlineData("/api/normative-standards", 1)]
     [InlineData("/api/hub-groups/dolphins/results", 5)]
     [InlineData("/api/hub-groups/dolphins", 15)]
-    [InlineData("/api/records", 0)]
+    [InlineData("/api/records", 1)]   // только наш флаг pending_update, сам справочник — данные федерации
     [InlineData("/api/clubs/7/roster", 0)]
     [InlineData("/api/start-list/1", 0)]
     [InlineData("/swimmers/42", 0)]
