@@ -17,7 +17,7 @@
     function days(rows) {
         if (!rows.length) return `<p class="m-0 text-xs text-admin-text-muted">Запросов за 7 дней нет.</p>`;
         return `<div class="overflow-x-auto"><table class="admin-table">
-            <thead><tr><th>День</th><th>Живых людей</th><th>Из них вошли</th><th>Страниц открыто людьми</th><th>Страниц открыто роботами</th><th>Запросов роботов</th><th>Проб сканеров</th></tr></thead>
+            <thead><tr><th>День</th><th>Живых людей</th><th>Из них вошли</th><th title="Браузер не назвался роботом; скрипт сайта мог и не выполниться — живые только в колонке «Живых людей»">Страниц открыто (не роботы по UA)</th><th>Страниц открыто роботами</th><th>Запросов роботов</th><th>Проб сканеров</th></tr></thead>
             <tbody>${rows.map(d => `<tr>
                 <td class="whitespace-nowrap font-mono text-xs">${day(d.day)}</td>
                 <td class="font-mono text-xs font-semibold text-white">${d.humans}</td>
