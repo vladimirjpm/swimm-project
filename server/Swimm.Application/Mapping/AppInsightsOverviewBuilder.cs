@@ -70,6 +70,10 @@ public static class AppInsightsOverviewBuilder
         if (t.ProbeHits > 0)
             reasons.Add(("danger", $"сканер получил ответ 2xx: {t.ProbeHits.ToString(Ru)} — {t.ProbeHitPaths}; проверить, что отдано"));
 
+        // Подозрительные клиенты читающего API (З2б): пока только предупреждение, ничего не блокируется.
+        if (t.ScrapeSuspects > 0)
+            reasons.Add(("warning", $"Подозрительных клиентов API: {t.ScrapeSuspects.ToString(Ru)} — см. /Admin/ApiProtection"));
+
         var errors = ErrorTone(t.Errors5xx, t.Requests);
         if (errors != "ok")
             reasons.Add((errors, $"ошибок сервера (5xx): {t.Errors5xx} из {t.Requests} — {Percent(ErrorRate(t.Errors5xx, t.Requests))}"));
@@ -176,6 +180,7 @@ public static class AppInsightsOverviewBuilder
             new("background", "Сбои фона и ProdAdmin", (t.BackgroundFailures + t.AdminFailures).ToString(Ru),
                 t.BackgroundFailures + t.AdminFailures > 0 ? "warning" : "ok"),
             new("slow", "Медленные операции", t.SlowOperations.ToString(Ru), t.SlowOperations > 0 ? "info" : "ok"),
+            new("scrape", "Подозрительные клиенты API", t.ScrapeSuspects.ToString(Ru), t.ScrapeSuspects > 0 ? "warning" : "ok"),
             new("ingestion", "Принято сегодня", $"{Share(t.IngestedTodayMb, capMb)} лимита", IngestionTone(t.IngestedTodayMb, capMb)),
         ];
 

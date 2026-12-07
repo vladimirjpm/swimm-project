@@ -130,7 +130,7 @@ public class ReadApiWatchTests
     }
 
     [Fact]
-    public void Suspect_HidesRawKey_AndMarksSignedIn()
+    public void Suspect_HashesKey_NamesClient_AndMarksSignedIn()
     {
         var rig = new Rig(new ReadApiWatchOptions(true, 2, 200, 100, 60));
         Hit(rig, 2, ip: "203.0.113.7");
@@ -142,6 +142,11 @@ public class ReadApiWatchTests
         var signed = rig.Suspects[1];
         Assert.False(anon.Get<bool>("SignedIn"));
         Assert.True(signed.Get<bool>("SignedIn"));
+        // Кто это — отдельными полями (решение Влада 07.12.2026): адрес у обоих, id — только у вошедшего.
+        Assert.Equal("203.0.113.7", anon.Get<string>("Ip"));
+        Assert.Equal("", anon.Get<string>("UserId"));
+        Assert.Equal("user-42", signed.Get<string>("UserId"));
+        Assert.NotEqual("", signed.Get<string>("Ip"));
         foreach (var e in rig.Suspects)
         {
             var key = e.Get<string>("Key");

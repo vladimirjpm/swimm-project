@@ -22,6 +22,7 @@ public static class AppInsightsServiceCollectionExtensions
         services.AddSingleton<IAppInsightsReader, AppInsightsReader>();
         services.AddSingleton<ILogligPaceStatsReader, LogligPaceStatsReader>();
         services.AddSingleton<IVisitorStatsReader, VisitorStatsReader>();
+        services.AddSingleton<IApiProtectionReader, ApiProtectionReader>();
         return services;
     }
 }

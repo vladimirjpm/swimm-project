@@ -139,6 +139,15 @@ public static class ApiCatalog
                 [new ApiParam("refresh", "bool", "query", "Мимо двухминутного кэша", BoolFalseFirst: true)],
                 AuthBadge: "Admin"),
 
+            new("GET", "/api/admin/apiprotection/overview",
+                "Защита читающего API для /Admin/ApiProtection: запросы и отказы 429, клиенты (суточные хэши), "
+                + "подозрительные, график. Читает записи сайта из Log Analytics под входом az; кэш 2 мин.",
+                [
+                    new ApiParam("range", "string", "query", "1h | 24h | 7d (по умолчанию 24h)", "24h", "60px"),
+                    new ApiParam("refresh", "bool", "query", "Мимо двухминутного кэша", BoolFalseFirst: true),
+                ],
+                AuthBadge: "Admin"),
+
             new("GET", "/api/admin/clearable-tables",
                 "Список таблиц, очищаемых при вызове import/clear. Источник: <code>JsonImportService.ClearableTables</code>.",
                 AuthBadge: "Admin"),

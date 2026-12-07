@@ -1,0 +1,246 @@
+// Скрипт страницы /Admin/ApiProtection (Pages/Admin/ApiProtection.cshtml, docs/admin-pages/apiprotection.md).
+// Классический скрипт; esc() — глобальная из _Layout. Данные — GET /api/admin/apiprotection/overview.
+// Только просмотр: никаких кнопок управления. Всё из ответа (хэши, User-Agent, пути — недоверенный текст с прода) — через esc().
+// Tailwind-классы — только те, что уже есть в appinsights.js / AppInsights.cshtml (бандл не пересобирается).
+(() => {
+    const RANGES = ['1h', '24h', '7d'];
+
+    // Как TILE_TONE в appinsights.js: рамка плитки и цвет числа.
+    const TILE_TONE = {
+        warning: ['border-admin-warning/60 bg-admin-warning/5', 'text-admin-warning'],
+        neutral: ['border-admin-border', 'text-admin-text'],
+    };
+
+    const $ = id => document.getElementById(id);
+    const els = { conn: $('ap-conn'), generated: $('ap-generated'), body: $('ap-body'), refresh: $('ap-refresh'), range: $('ap-range') };
+
+    // Период живёт в query (?range=), чтобы ссылка открывалась так же; неверное — умолчание.
+    const params = new URLSearchParams(location.search);
+    const state = { range: RANGES.includes(params.get('range')) ? params.get('range') : '24h', busy: false };
+    let seq = 0;
+
+    const p2 = n => String(n).padStart(2, '0');
+    // Местное время браузера, «ДД.ММ ЧЧ:ММ».
+    const stamp = iso => { if (!iso) return '—'; const d = new Date(iso); return `${p2(d.getDate())}.${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+    const fmtN = n => (n ?? 0).toLocaleString('ru-RU');
+
+    function syncUrl() {
+        history.replaceState(null, '', `${location.pathname}?${new URLSearchParams({ range: state.range })}${location.hash}`);
+    }
+
+    // Сегментные кнопки: активная — primary, остальные — ghost; на время запроса неактивны.
+    function paintControls() {
+        els.range.querySelectorAll('button').forEach(b => {
+            const on = b.dataset.range === state.range;
+            b.classList.toggle('admin-btn-primary', on);
+            b.classList.toggle('admin-btn-ghost', !on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            b.disabled = state.busy;
+        });
+        els.refresh.disabled = state.busy;
+    }
+
+    // --- Шапка ---
+    function renderHead(d) {
+        const c = d.connection || {};
+        const dot = c.state === 'ok' ? 'bg-admin-success' : c.state === 'failed' ? 'bg-admin-warning' : 'bg-admin-border';
+        els.conn.innerHTML = `<span class="inline-block w-2 h-2 rounded-full mr-2 align-middle ${dot}"></span>` +
+            `<strong class="text-admin-text">${esc(c.title)}</strong>` +
+            (c.state === 'ok' && c.text ? ` <span>— ${esc(c.text)}</span>` : '');
+        // «Кэш 2 мин» — только у прочитанных данных: состояния без данных сервер не кэширует.
+        els.generated.textContent = d.generatedAt && c.state === 'ok' ? `данные на ${stamp(d.generatedAt)} (кэш 2 мин)` : '';
+    }
+
+    // --- Карточки состояния без данных / сбой запроса (как в appinsights.js) ---
+    function copyBlock(text) {
+        return `<div class="mt-3 flex items-start gap-3">
+            <pre class="m-0 flex-1 min-w-0 overflow-x-auto rounded-md border border-admin-border bg-admin-bg p-3 text-[0.8rem] text-admin-text">${esc(text)}</pre>
+            <button type="button" data-copy="${esc(text)}" class="admin-btn admin-btn-ghost py-1 px-2.5 text-xs shrink-0">Скопировать</button>
+        </div>`;
+    }
+
+    function stateCard(c) {
+        const frame = c.state === 'failed' ? 'border-admin-warning/60 bg-admin-warning/5' : 'border-admin-border';
+        const heading = c.state === 'failed' ? 'text-admin-warning' : 'text-admin-text';
+        return `<div class="admin-card p-6 ${frame}">
+            <div class="text-lg font-semibold ${heading}">${esc(c.title)}</div>
+            <div class="mt-1 text-sm text-admin-text-muted leading-relaxed">${esc(c.text)}</div>
+            ${c.hint ? copyBlock(c.hint) : ''}
+        </div>`;
+    }
+
+    function failCard(msg) {
+        return `<div class="admin-card p-6 border-admin-warning/60 bg-admin-warning/5">
+            <div class="text-lg font-semibold text-admin-warning">Не удалось загрузить</div>
+            <div class="mt-1 text-sm text-admin-text-muted">${esc(msg)}</div>
+            <button type="button" id="ap-retry" class="admin-btn admin-btn-primary mt-3 py-1 px-3">Повторить</button>
+        </div>`;
+    }
+
+    // --- Плитки ---
+    function tile(label, value, sub, warn) {
+        const [frame, num] = TILE_TONE[warn ? 'warning' : 'neutral'];
+        return `<div class="admin-card block w-full min-w-0 p-3 text-left ${frame}">
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-admin-text-muted">${esc(label)}</div>
+            <div class="mt-1 break-words text-2xl font-bold leading-tight ${num}">${esc(value)}</div>
+            <div class="mt-0.5 text-[11px] leading-snug text-admin-text-muted">${esc(sub)}</div>
+        </div>`;
+    }
+
+    function tiles(d) {
+        const t = d.totals;
+        return `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+            ${tile('Запросов', fmtN(t.requests), `API ${fmtN(t.apiRequests)} · страницы ${fmtN(t.pageRequests)}`, false)}
+            ${tile('Отказов 429', fmtN(t.rejected), 'сработал лимит частоты', t.rejected > 0)}
+            ${tile('Подозрительных', fmtN(t.suspects), 'записей «подозрительный клиент»', t.suspects > 0)}
+            ${tile('Клиентов в пике', fmtN(t.peakKeys), 'разных за 5 минут, максимум', false)}
+        </div>`;
+    }
+
+    // --- Как это работает сейчас ---
+    function rules(d) {
+        const l = d.limits, th = d.thresholds;
+        const limit = l
+            ? `Лимит: ${fmtN(l.perMinute)} в минуту · ${fmtN(l.perDay)} в сутки на адрес; вошедшему вдвое больше.`
+            : 'Лимит неизвестен: сводок за период нет.';
+        const last = d.totals.lastSummaryAt ? `Последняя сводка пришла ${stamp(d.totals.lastSummaryAt)}.` : '';
+        return `<div class="admin-card mb-4 px-4 py-3">
+            <h2 class="m-0 text-base font-semibold text-admin-accent">Как это работает сейчас</h2>
+            <p class="m-0 mt-2 text-sm text-admin-text">${esc(limit)} <span class="text-admin-text-muted">${esc(last)}</span></p>
+            <p class="m-0 mt-1 text-sm text-admin-text">Клиент «подозрительный», когда за час набрал ${fmtN(th.suspectPerHour)} запросов,
+                ${fmtN(th.suspectSwimmersPerHour)} разных пловцов или ${fmtN(th.suspectCompetitionsPerHour)} разных соревнований.</p>
+            <p class="m-0 mt-0.5 text-[11px] text-admin-text-muted">Пороги — умолчания кода; на проде могут быть переопределены настройкой <code>ReadApi__Watch__*</code>. Сейчас подозрение — только запись и строка ниже, замедления нет.</p>
+        </div>`;
+    }
+
+    // --- График: столбики запросов, поверх — 429 того же интервала ---
+    function chart(d) {
+        const rows = d.timeline || [];
+        const head = `<div class="px-4 pt-3 pb-2"><h2 class="m-0 text-base font-semibold text-admin-accent">Запросы и отказы 429</h2></div>`;
+        if (!rows.length) return `<div class="admin-card mb-4 overflow-hidden">${head}<div class="px-4 py-3 text-sm text-admin-text-muted">Данных для графика нет.</div></div>`;
+
+        const H = 120, plot = 116, step = 10;
+        const max = Math.max(...rows.map(r => r.requests), 1);
+        const h = v => v > 0 ? Math.max(Math.round(v / max * plot), 2) : 0;
+        const bars = rows.map((r, i) => {
+            const x = i * step;
+            const hr = h(r.requests), hx = h(r.rejected);
+            return `<g><title>${esc(`${stamp(r.at)} — ${fmtN(r.requests)} запросов, ${fmtN(r.rejected)} отказов`)}</title>
+                <rect x="${x}" y="0" width="${step}" height="${H}" fill="transparent"/>
+                <g class="text-admin-text-muted"><rect x="${x + 1}" y="${H - hr}" width="${step - 2}" height="${hr}" fill="currentColor"/></g>
+                <g class="text-admin-danger"><rect x="${x + 1}" y="${H - hx}" width="${step - 2}" height="${hx}" fill="currentColor"/></g></g>`;
+        }).join('');
+        return `<div class="admin-card mb-4 overflow-hidden">${head}
+            <div class="px-4 pb-1"><svg viewBox="0 0 ${Math.max(rows.length, 24) * step} ${H}" preserveAspectRatio="none" width="100%" height="${H}" role="img" aria-label="Запросы и отказы 429 по интервалам">${bars}</svg></div>
+            <div class="px-4 pb-3 text-[11px] text-admin-text-muted">Один столбик — ${esc(d.bucketLabel)}; серый — запросы, красный — отказы 429 (в пике ${fmtN(max)} запросов). Время — местное.</div>
+        </div>`;
+    }
+
+    // --- Таблицы ---
+    function section(title, hint, headers, rows, empty) {
+        const table = rows.length
+            ? `<div class="overflow-x-auto"><table class="admin-table"><thead><tr>${headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+               <tbody>${rows.join('')}</tbody></table></div>`
+            : `<div class="px-4 py-3 text-sm text-admin-text-muted">${esc(empty)}</div>`;
+        return `<div class="admin-card mb-4 overflow-hidden">
+            <div class="px-4 pt-3 pb-2"><h2 class="m-0 text-base font-semibold text-admin-accent">${esc(title)}</h2>
+            ${hint ? `<div class="text-[11px] text-admin-text-muted mt-0.5">${esc(hint)}</div>` : ''}</div>
+            ${table}</div>`;
+    }
+    const when = iso => `<td class="whitespace-nowrap text-xs">${esc(stamp(iso))}</td>`;
+    const yesNo = b => b ? 'да' : 'нет';
+    const REASONS = { requests: 'запросов за час', swimmers: 'разных пловцов', competitions: 'разных соревнований' };
+
+    function clients(d) {
+        const rows = (d.clients || []).map(c => `<tr>
+            <td class="font-mono text-xs">${esc(c.key)}${c.flagged ? ' <span class="text-admin-warning">⚠ подозрительный</span>' : ''}</td>
+            <td class="text-xs">${esc(c.userAgentClass || '—')}</td>
+            <td class="text-xs">${yesNo(c.signedIn)}</td>
+            <td class="text-right font-semibold">${fmtN(c.requests)}</td>
+            <td class="text-right ${c.rejected > 0 ? 'text-admin-warning font-semibold' : 'text-admin-text-muted'}">${fmtN(c.rejected)}</td>
+            <td class="text-right">${fmtN(c.peakHour)}</td>
+            <td class="text-right">${fmtN(c.swimmers)}</td>
+            <td class="text-right">${fmtN(c.competitions)}</td>
+            ${when(c.firstSeen)}${when(c.lastSeen)}</tr>`);
+        return section('Top API clients',
+            'Клиент — суточный хэш адреса (у вошедшего — пользователя): соль меняется каждые сутки по Израилю, поэтому на периоде в несколько дней один и тот же клиент — разные строки. Здесь только те, кто попадал в десятку сводки.',
+            ['Клиент', 'User-Agent', 'Вошёл', 'Запросов', '429', 'Пик за час', 'Пловцов', 'Соревнований', 'Первый раз', 'Последний раз'],
+            rows, 'Клиентов в сводках за период нет.');
+    }
+
+    const place = s => { const p = [s.country, s.city].filter(Boolean).join(', '); return p ? `<br>${esc(p)}` : ''; };
+
+    function suspects(d) {
+        const rows = (d.suspects || []).map(s => `<tr>
+            ${when(s.at)}
+            <td class="font-mono text-xs">${esc(s.key)}</td>
+            <td class="text-xs"><span class="font-mono">${esc(s.ip || '—')}</span>${place(s)}${s.userId ? `<br>пользователь <span class="font-mono">${esc(s.userId)}</span>` : ''}</td>
+            <td class="text-xs">${esc(REASONS[s.reason] || s.reason)}</td>
+            <td class="text-right font-semibold">${fmtN(s.requests)}</td>
+            <td class="text-right ${s.rejected > 0 ? 'text-admin-warning font-semibold' : 'text-admin-text-muted'}">${fmtN(s.rejected)}</td>
+            <td class="text-right">${fmtN(s.swimmers)}</td>
+            <td class="text-right">${fmtN(s.competitions)}</td>
+            <td class="text-xs">${esc(s.userAgentClass || '—')}${s.signedIn ? ' · вошёл' : ''}</td>
+            <td class="font-mono text-xs text-admin-text-muted">${(s.topPaths ? s.topPaths.split(';') : []).map(esc).join('<br>') || '—'}</td></tr>`);
+        return section('Подозрительные клиенты', 'Свежие первыми, до 50. Адрес и id пользователя пишутся только здесь, у подозрительных; страну определяет Azure по адресу. Адрес — это провайдер или прокси, а не человек. Путь — шаблон (числа заменены на N), после «=» — сколько раз.',
+            ['Когда', 'Клиент', 'Кто', 'Порог', 'Запросов', '429', 'Пловцов', 'Соревнований', 'User-Agent', 'Топ путей'],
+            rows, 'Подозрительных за период нет.');
+    }
+
+    function render(d) {
+        renderHead(d);
+        if (d.connection?.state !== 'ok') { els.body.innerHTML = stateCard(d.connection || {}); return; }
+        const none = d.totals.summaries === 0
+            ? `<div class="admin-card mb-4 px-4 py-3 text-sm text-admin-text-muted">Сводок за период нет: читающих запросов не было или учёт выключен (<code>ReadApi:Watch:Enabled</code>).</div>`
+            : '';
+        els.body.innerHTML = tiles(d) + none + rules(d) + chart(d) + clients(d) + suspects(d);
+    }
+
+    async function load(refresh) {
+        const my = ++seq;
+        state.busy = true;
+        paintControls();
+        syncUrl();
+        els.body.innerHTML = '<div class="admin-card p-6 text-admin-text-muted text-sm">Загрузка…</div>';
+        try {
+            const r = await fetch(`/api/admin/apiprotection/overview?range=${state.range}${refresh ? '&refresh=true' : ''}`, { credentials: 'same-origin', cache: 'no-store' });
+            if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+            const d = await r.json();
+            if (my !== seq) return;
+            render(d);
+        } catch (e) {
+            if (my !== seq) return;
+            els.body.innerHTML = failCard(e.message || 'ошибка запроса');
+        } finally {
+            if (my === seq) { state.busy = false; paintControls(); }
+        }
+    }
+
+    els.range.addEventListener('click', e => {
+        const b = e.target.closest('button[data-range]');
+        if (!b || state.busy || b.dataset.range === state.range) return;
+        state.range = b.dataset.range;
+        load(false);
+    });
+    els.refresh.addEventListener('click', () => { if (!state.busy) load(true); });
+
+    document.addEventListener('click', async e => {
+        if (e.target.closest('#ap-retry')) { load(true); return; }
+        const copy = e.target.closest('[data-copy]');
+        if (!copy) return;
+        const text = copy.dataset.copy;
+        try { await navigator.clipboard.writeText(text); }
+        catch {
+            const ta = document.createElement('textarea');
+            ta.value = text; document.body.appendChild(ta); ta.select();
+            try { document.execCommand('copy'); } catch { /* буфера нет — текст виден в блоке */ }
+            ta.remove();
+        }
+        const old = copy.textContent;
+        copy.textContent = 'Скопировано';
+        setTimeout(() => { copy.textContent = old; }, 1500);
+    });
+
+    paintControls();
+    load(false);
+})();

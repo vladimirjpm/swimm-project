@@ -105,6 +105,8 @@ internal static class AppInsightsQueries
           | extend Path = coalesce(tostring(parse_url(Url).Path), '/')
           | where {{ProbeHitFilter}}
           | summarize ProbeHits=count(), ProbeHitPaths=strcat_array(make_set(substring(Path, 0, 80), 5), ' · ') | extend k=1;
+        let ss = AppTraces | where TimeGenerated > ago(span) and AppRoleName == role and tostring(Properties['CategoryName']) == '{{ApiProtectionQueries.Category}}'
+          | where tostring(Properties['EventName']) == 'scrape-suspect' | summarize ScrapeSuspects=count() | extend k=1;
         let r = req | summarize Requests=count(), Errors5xx=countif(toint(ResultCode) >= 500),
             Visitors=countif(Src == 'visitor' or isempty(Src)), Bots=countif(Src in ('bot', 'scanner')),
             Internal=countif(Src in ('warmup', 'uptime')), Cold=countif(Cold), Starts=dcount(AppRoleInstance) | extend k=1;
@@ -118,8 +120,8 @@ internal static class AppInsightsQueries
         let resetAt = iff(now() >= startofday(now()) + capResetHour, startofday(now()) + capResetHour, startofday(now()) + capResetHour - 1d);
         let u = Usage | where TimeGenerated >= resetAt and IsBillable == true | summarize IngestedTodayMb=sum(Quantity) | extend k=1;
         r | join kind=inner pc on k | join kind=inner so on k | join kind=inner d on k | join kind=inner e on k | join kind=inner bg on k
-          | join kind=inner adm on k | join kind=inner l on k | join kind=inner u on k | join kind=inner ph on k
-        | project Requests, Errors5xx, P50Ms, P95Ms, SlowOperations, DbCalls, DbP95Ms, DbFailed, Exceptions, BackgroundFailures, AdminFailures, LastTelemetryAt, IngestedTodayMb, Visitors, Bots, Internal, Cold, Starts, ProbeHits, ProbeHitPaths
+          | join kind=inner adm on k | join kind=inner l on k | join kind=inner u on k | join kind=inner ph on k | join kind=inner ss on k
+        | project Requests, Errors5xx, P50Ms, P95Ms, SlowOperations, DbCalls, DbP95Ms, DbFailed, Exceptions, BackgroundFailures, AdminFailures, LastTelemetryAt, IngestedTodayMb, Visitors, Bots, Internal, Cold, Starts, ProbeHits, ProbeHitPaths, ScrapeSuspects
         """;
 
     /// <summary>

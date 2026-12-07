@@ -48,6 +48,8 @@ public static class AdminNav
         new("Jobs", "activity", "/Admin/Jobs", "System"),
         // Телеметрия прод-сайта из Application Insights: ошибки, медленные запросы, исключения.
         new("App Insights", "activity", "/Admin/AppInsights", "System"),
+        // Защита читающего API от выкачки (З2б): клиенты, отказы 429, подозрительные — из записей сайта в Log Analytics.
+        new("API protection", "shield", "/Admin/ApiProtection", "System"),
         new("Settings", "settings", "/Admin/Settings", "System"),
         new("Services", "globe", "/Admin/Services", "System"),
 

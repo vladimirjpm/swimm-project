@@ -126,6 +126,8 @@ public sealed record AppInsightsLinks(string Overview, string Failures, string P
 ///   (<c>ScannerProbes.PathRegex</c>) с ответом 2xx мимо маршрутов контроллеров — файл или страница могли
 ///   утечь. Норма — 0; у ProdAdmin всегда 0 (там <c>/Admin</c> открыт).</param>
 /// <param name="ProbeHitPaths">До пяти таких адресов через « · ».</param>
+/// <param name="ScrapeSuspects">Записей «подозрительный клиент» (<c>scrape-suspect</c>, категория
+///   <c>Swimm.ReadApiWatch</c>, этап З2б) за период у роли; подробности — /Admin/ApiProtection. Норма — 0.</param>
 public sealed record AppInsightsTotals(
     long Requests,
     long Errors5xx,
@@ -146,7 +148,8 @@ public sealed record AppInsightsTotals(
     long Cold = 0,
     long Starts = 0,
     long ProbeHits = 0,
-    string ProbeHitPaths = "");
+    string ProbeHitPaths = "",
+    long ScrapeSuspects = 0);
 
 /// <summary>Частое исключение: тип, начало сообщения (последнего), сколько, когда последний раз, операция («» — фон).</summary>
 public sealed record AppInsightsExceptionRow(string Type, string Message, long Count, DateTime LastAt, string Operation);

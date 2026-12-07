@@ -21,7 +21,7 @@ internal static class AppInsightsRowMapper
             Long(r, "Exceptions"), Long(r, "BackgroundFailures"), Long(r, "AdminFailures"),
             Date(r, "LastTelemetryAt"), Double(r, "IngestedTodayMb") ?? 0,
             Long(r, "Visitors"), Long(r, "Bots"), Long(r, "Internal"), Long(r, "Cold"), Long(r, "Starts"),
-            Long(r, "ProbeHits"), Text(r, "ProbeHitPaths"));
+            Long(r, "ProbeHits"), Text(r, "ProbeHitPaths"), Long(r, "ScrapeSuspects"));
     }
 
     public static IReadOnlyList<AppInsightsExceptionRow> Exceptions(AppInsightsRows rows) =>

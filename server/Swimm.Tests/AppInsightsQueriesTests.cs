@@ -105,6 +105,17 @@ public class AppInsightsQueriesTests
         Assert.Contains("ProbeHits, ProbeHitPaths", kql);
     }
 
+    // Подозрительные клиенты читающего API (З2б): запись scrape-suspect категории Swimm.ReadApiWatch у роли, один join к итогам.
+    [Fact]
+    public void Totals_count_scrape_suspects_of_the_watch_category()
+    {
+        var kql = AppInsightsQueries.Totals(AppInsightsRoles.WebRoleName, TimeSpan.FromHours(24), 10);
+        Assert.Contains("tostring(Properties['CategoryName']) == 'Swimm.ReadApiWatch'", kql);
+        Assert.Contains("== 'scrape-suspect' | summarize ScrapeSuspects=count()", kql);
+        Assert.Contains("join kind=inner ss on k", kql);
+        Assert.Contains("ProbeHits, ProbeHitPaths, ScrapeSuspects", kql);
+    }
+
     // Имя запроса, попавшего в маршрут контроллера, — шаблон без «/» (живые данные 29.11.2026): его тревога не трогает.
     [Theory]
     [InlineData("GET api/me/hub-groups/{id:int}/admins", true)]

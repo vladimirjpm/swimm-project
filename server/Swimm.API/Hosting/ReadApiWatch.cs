@@ -35,7 +35,9 @@ public sealed record ReadApiWatchOptions(
 /// сводка раз в несколько минут. Считаются ровно те запросы, у которых
 /// <see cref="ReadApiRateLimiter.PartitionKey"/> не <c>null</c>.
 /// <para>Наружу уходит только хэш ключа: HMAC с солью из памяти процесса, меняется каждые сутки по
-/// Израилю (образец — <c>DailyVisitors</c>). Сырой IP и userId в лог не попадают.</para>
+/// Израилю (образец — <c>DailyVisitors</c>). Сырой IP и userId в сводку не попадают.
+/// Исключение — запись «подозрительный клиент»: в ней адрес и id вошедшего пишутся как есть (решение
+/// Влада 07.12.2026 — иначе не узнать, кто качает, и нечем блокировать на этапе З3).</para>
 /// <para>Фоновой службы нет: сводка пишется на первом учтённом запросе после истечения интервала.
 /// Состояние — в памяти процесса (перезапуск его обнуляет), на два экземпляра сайта не рассчитано.</para>
 /// </summary>
@@ -48,7 +50,7 @@ public sealed class ReadApiWatch
     private static readonly EventId SummaryEvent = new(4102, "read-api-summary");
 
     private const string SuspectTemplate =
-        "scrape-suspect {Key} reason={Reason} requests={Requests} rejected={Rejected} swimmers={Swimmers} competitions={Competitions} ua={UserAgentClass} signedIn={SignedIn} paths={TopPaths}";
+        "scrape-suspect {Key} reason={Reason} requests={Requests} rejected={Rejected} swimmers={Swimmers} competitions={Competitions} ua={UserAgentClass} signedIn={SignedIn} paths={TopPaths} user={UserId} ip={Ip}";
 
     private const string SummaryTemplate =
         "read-api-summary minutes={Minutes} requests={Requests} api={ApiRequests} pages={PageRequests} rejected={Rejected} keys={Keys} suspects={Suspects} perMinute={PerMinute} perDay={PerDay} top={Top}";
@@ -172,13 +174,13 @@ public sealed class ReadApiWatch
             lock (_gate) _totals.Suspects++;
             _log.LogWarning(SuspectEvent, SuspectTemplate,
                 suspect.Key, suspect.Reason, suspect.Requests, suspect.Rejected, suspect.Swimmers,
-                suspect.Competitions, suspect.UserAgentClass, suspect.SignedIn, suspect.TopPaths);
+                suspect.Competitions, suspect.UserAgentClass, suspect.SignedIn, suspect.TopPaths, suspect.UserId, suspect.Ip);
         }
     }
 
     private sealed record SuspectRecord(
         string Key, string Reason, int Requests, int Rejected, int Swimmers, int Competitions,
-        string UserAgentClass, bool SignedIn, string TopPaths);
+        string UserAgentClass, bool SignedIn, string TopPaths, string UserId, string Ip);
 
     /// <summary>Обновляет состояние ключа под его замком; возвращает запись «подозрительный», если порог пересечён сейчас.</summary>
     private SuspectRecord? Account(
@@ -239,7 +241,10 @@ public sealed class ReadApiWatch
 
             state.Flagged = true;
             return new SuspectRecord(state.Hash, reason, state.Requests, state.Rejected, state.Swimmers.Count,
-                state.Competitions.Count, state.UserAgentClass, state.SignedIn, TopPaths(state.Paths));
+                state.Competitions.Count, state.UserAgentClass, state.SignedIn, TopPaths(state.Paths),
+                // Только здесь наружу уходит сам клиент: id вошедшего (ключ «u:<id>») и адрес запроса, пробившего порог.
+                state.SignedIn ? state.RawKey[2..] : "",
+                VisitorTelemetry.Normalize(request.HttpContext.Connection.RemoteIpAddress) ?? "unknown");
         }
     }
 

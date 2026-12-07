@@ -380,6 +380,7 @@ public class AppInsightsReaderTests
         Assert.Equal(42, t.SlowOperations);
         Assert.Equal(11, t.AdminFailures);
         Assert.Equal((1272L, 15L, 31L, 0L, 15L), (t.Visitors, t.Bots, t.Internal, t.Cold, t.Starts));
+        Assert.Equal(0, t.ScrapeSuspects);   // колонки нет в ответе — ноль, не сбой
         Assert.Equal(new DateTime(2026, 11, 19, 7, 57, 22, DateTimeKind.Utc), t.LastTelemetryAt!.Value.AddTicks(-(t.LastTelemetryAt.Value.Ticks % TimeSpan.TicksPerSecond)));
 
         var s = AppInsightsOverviewBuilder.Summary(
@@ -447,6 +448,14 @@ public class AppInsightsReaderTests
         Assert.Null(t.P95Ms);
         Assert.Null(t.LastTelemetryAt);
         Assert.Equal(0, t.IngestedTodayMb);
+        Assert.Equal(0, t.ScrapeSuspects);
+    }
+
+    [Fact]
+    public void RowMapper_reads_scrape_suspects_count()
+    {
+        var t = AppInsightsRowMapper.Totals(new AppInsightsRows([new Dictionary<string, object?> { ["Requests"] = 5L, ["ScrapeSuspects"] = 4L }]));
+        Assert.Equal(4, t.ScrapeSuspects);
     }
 
     // ── Ссылки в портал ─────────────────────────────────────────────────────

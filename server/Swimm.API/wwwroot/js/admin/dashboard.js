@@ -177,7 +177,8 @@
             const val = String(m.value ?? '');
             if (/^\d[\d\s\u00a0]*$/.test(val)) {
                 metrics.push({ v: parseInt(val.replace(/\D/g, ''), 10), label: m.label, tone: AI_TONE[m.tone] || 'gray',
-                               href: `/Admin/AppInsights${AI_ANCHOR[m.key] || ''}` });
+                               // «Подозрительные клиенты API» (З2б) ведёт на свою страницу, остальные — к таблицам App Insights.
+                               href: m.key === 'scrape' ? '/Admin/ApiProtection' : `/Admin/AppInsights${AI_ANCHOR[m.key] || ''}` });
             } else {
                 notes.push(`${m.label.toLowerCase()} ${val}`);
             }
