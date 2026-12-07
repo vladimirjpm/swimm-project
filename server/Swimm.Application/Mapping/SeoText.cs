@@ -90,9 +90,15 @@ public static class SeoText
         string.IsNullOrWhiteSpace(subName) || name.Contains(subName.Trim(), StringComparison.Ordinal)
             ? name.Trim() : $"{name.Trim()} — {subName.Trim()}";
 
+    /// <summary>«day 1 of 3» для дня многодневного события; у однодневного — пусто.</summary>
+    public static string DayLabel(SeoCompetitionFacts c) =>
+        c is { Day: > 0, Days: > 1 } ? $"day {c.Day} of {c.Days}" : "";
+
     public static SeoHead Competition(SeoCompetitionFacts c)
     {
-        var name = CompetitionName(c.Name, c.SubName);
+        var day = DayLabel(c);
+        var dayPart = day.Length > 0 ? $", {day}" : "";
+        var name = CompetitionName(c.Name, c.SubName) + dayPart;
         var when = string.IsNullOrWhiteSpace(c.Date) ? "" : $", {c.Date.Trim()}";
         // Курс одной подписью: «(25m pool)» / «(open water)» — у открытой воды бассейна нет.
         var pool = string.IsNullOrWhiteSpace(c.PoolType) ? "" : $" ({Constants.WaterKinds.Label(c.PoolType).ToLowerInvariant()})";
@@ -101,7 +107,7 @@ public static class SeoText
               "Times, places, medals and club points."
             : $"{name}{when}{pool}: start list and results.";
         return new SeoHead(
-            Title: $"{c.Name.Trim()}{(string.IsNullOrWhiteSpace(c.Date) ? "" : $" {c.Date.Trim()}")} — results · {SiteName}",
+            Title: $"{c.Name.Trim()}{(string.IsNullOrWhiteSpace(c.Date) ? "" : $" {c.Date.Trim()}")}{dayPart} — results · {SiteName}",
             Description: Clip(description),
             CanonicalPath: $"/competitions/{c.Id}",
             NoIndex: false);
@@ -445,7 +451,11 @@ public static class SeoText
         var swimmersByClub = (programme?.Clubs ?? []).ToDictionary(x => x.ClubId, x => x.Swimmers);
         SeoLink Club(SeoClubRef club) => swimmersByClub.TryGetValue(club.Id, out var n) && n > 0
             ? ClubLink(club) with { Note = Count(n, "swimmer") } : ClubLink(club);
-        return new(CompetitionName(c.Name, c.SubName), head.Description,
+        var day = DayLabel(c);
+        var heading = CompetitionName(c.Name, c.SubName);
+        if (day.Length > 0)
+            heading += $" — {char.ToUpperInvariant(day[0])}{day[1..]}{(string.IsNullOrWhiteSpace(c.Date) ? "" : $", {c.Date.Trim()}")}";
+        return new(heading, head.Description,
         [
             Section("Clubs", ByText(links.Clubs.Select(Club)), int.MaxValue),
             Section("Swimmers", ByText(links.Swimmers.Select(SwimmerLink)), MaxSwimmerLinks),

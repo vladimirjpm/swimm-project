@@ -40,7 +40,11 @@ public sealed record SeoCompetitionFacts(
     string Date,
     string PoolType,
     int Swims,
-    int Swimmers);
+    int Swimmers,
+    // День многодневного события: «day 1 of 3». У дней одно имя и подзаголовок, и без номера
+    // Google считает их копиями (Search Console 07.12.2026, /competitions/1920). null — однодневное.
+    int? Day = null,
+    int? Days = null);
 
 /// <summary>Готовая «голова» страницы. <see cref="CanonicalPath"/> — путь от корня, хост добавляет вызывающий.</summary>
 public sealed record SeoHead(string Title, string Description, string CanonicalPath, bool NoIndex);

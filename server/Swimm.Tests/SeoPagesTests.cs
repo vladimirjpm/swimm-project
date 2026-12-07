@@ -694,6 +694,12 @@ public class SeoPagesTests
         db.Results.AddRange(late, early, Result(single.Id, s.Id, style.Id));
         await db.SaveChangesAsync();
 
+        // Номер дня в голове страницы: по порядку дней события, у однодневного его нет.
+        var facts = new SeoRepository(db, new NullCacheService());
+        Assert.Equal((1, 2), ((await facts.GetCompetitionAsync(day1.Id))!.Day, (await facts.GetCompetitionAsync(day1.Id))!.Days));
+        Assert.Equal(2, (await facts.GetCompetitionAsync(day2.Id))!.Day);
+        Assert.Null((await facts.GetCompetitionAsync(single.Id))!.Day);
+
         var entries = await new SeoRepository(db, new NullCacheService()).GetSitemapAsync();
         var comps = entries.Where(e => e.Path.StartsWith("/competitions/")).ToList();
 
@@ -908,6 +914,23 @@ public class SeoPagesTests
         Assert.Null(SeoText.ClubStandings(new([new(1, "א", 0, 0, 0, 0, 3)], false, true), none));
         Assert.Null(SeoText.ClubStandings(new(rows.Where(r => r.Points == 0).ToList(), false, false), none));
         Assert.Null(SeoText.ClubStandings(null, none));
+    }
+
+    [Fact]
+    public void Competition_DayOfEvent_InTitleDescriptionAndHeading_SingleDayUnchanged()
+    {
+        // Два дня одного отбора: имя и подзаголовок одинаковые — Google склеил их (07.12.2026).
+        var day1 = new SeoCompetitionFacts(1920, "מוקדמות", "מחוז דרום", "02/02/2024", "25m", 936, 493, Day: 1, Days: 2);
+        var head = SeoText.Competition(day1);
+        Assert.Equal("מוקדמות 02/02/2024, day 1 of 2 — results · SwimHub", head.Title);
+        Assert.StartsWith("Results of מוקדמות — מחוז דרום, day 1 of 2, 02/02/2024 (25m pool)", head.Description);
+        var body = SeoText.CompetitionBody(day1, head, new SeoCompetitionLinks([], []));
+        Assert.Equal("מוקדמות — מחוז דרום — Day 1 of 2, 02/02/2024", body.Heading);
+
+        var single = day1 with { Day = null, Days = null };
+        Assert.Equal("מוקדמות 02/02/2024 — results · SwimHub", SeoText.Competition(single).Title);
+        Assert.Equal("מוקדמות — מחוז דרום", SeoText.CompetitionBody(single, SeoText.Competition(single), new SeoCompetitionLinks([], [])).Heading);
+        Assert.Equal("", SeoText.DayLabel(day1 with { Days = 1 }));
     }
 
     [Fact]
