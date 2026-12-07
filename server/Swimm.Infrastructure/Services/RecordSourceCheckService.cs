@@ -289,6 +289,15 @@ public class RecordSourceCheckService : IRecordSourceCheckService
                 failed || stale,
                 verifiedAt));
         }
+
+        // «Мировые свежее национальных» — постоянное напоминание (решение Влада 07.12.2026).
+        var world = result.FirstOrDefault(f => f.Source == RecordSources.WorldRecords);
+        var countriesIdx = result.FindIndex(f => f.Source == RecordSources.WorldRecordsCountries);
+        if (countriesIdx >= 0)
+            result[countriesIdx] = result[countriesIdx] with
+            {
+                BehindWorldSince = CountryRunBehindWorld.Since(world?.AppliedAt, result[countriesIdx].VerifiedAt),
+            };
         return result;
     }
 

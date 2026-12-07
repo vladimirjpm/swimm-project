@@ -342,4 +342,49 @@ public class RecordSourceCheckServiceTests
         Assert.Equal(RecordSourceCheckOutcomes.Failed, results[0].Outcome);
         Assert.Equal(RecordSourceCheckOutcomes.ChangesFound, results[1].Outcome);
     }
+
+    /// <summary>
+    /// «Мировые свежее национальных» (решение Влада 07.12.2026): поле у строки стран горит,
+    /// пока после применения мировых прогон по странам не сверен. Прогон с неприменёнными
+    /// изменениями напоминание не снимает — страны в базе всё ещё старые.
+    /// </summary>
+    [Fact]
+    public async Task Freshness_CountriesBehindWorld_UntilCountriesVerified()
+    {
+        await using var db = CreateDb(nameof(Freshness_CountriesBehindWorld_UntilCountriesVerified));
+        var (service, _, _) = Build(db);
+        async Task<DateTime?> Behind() =>
+            Assert.Single(await service.GetFreshnessAsync(), x => x.Source == RecordSources.WorldRecordsCountries)
+                .BehindWorldSince;
+        void Add(string source, DateTime at, string outcome, DateTime? appliedAt = null) =>
+            db.RecordSourceChecks.Add(new RecordSourceCheck
+            {
+                Source = source, CheckedAt = at, Outcome = outcome, AppliedAt = appliedAt,
+            });
+
+        // Страны сверены, мировые не применялись ни разу — не отстаём.
+        Add(RecordSources.WorldRecordsCountries, T0, RecordSourceCheckOutcomes.Unchanged);
+        await db.SaveChangesAsync();
+        Assert.Null(await Behind());
+
+        // Применили мировые позже — страны отстают с момента применения.
+        Add(RecordSources.WorldRecords, T0.AddDays(1), RecordSourceCheckOutcomes.ChangesFound, T0.AddDays(1).AddMinutes(3));
+        await db.SaveChangesAsync();
+        Assert.Equal(T0.AddDays(1).AddMinutes(3), await Behind());
+
+        // Прогон стран нашёл изменения, но их не применили — всё ещё отстаём.
+        Add(RecordSources.WorldRecordsCountries, T0.AddDays(2), RecordSourceCheckOutcomes.ChangesFound);
+        await db.SaveChangesAsync();
+        Assert.Equal(T0.AddDays(1).AddMinutes(3), await Behind());
+
+        // Применили дифф стран — напоминание снято.
+        db.RecordSourceChecks.Single(c => c.Source == RecordSources.WorldRecordsCountries && c.CheckedAt == T0.AddDays(2))
+            .AppliedAt = T0.AddDays(2).AddMinutes(5);
+        await db.SaveChangesAsync();
+        Assert.Null(await Behind());
+
+        // У остальных источников поле всегда пустое.
+        Assert.All((await service.GetFreshnessAsync()).Where(f => f.Source != RecordSources.WorldRecordsCountries),
+            f => Assert.Null(f.BehindWorldSince));
+    }
 }

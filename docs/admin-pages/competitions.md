@@ -992,7 +992,7 @@ no-org-comp-id|no-results` — новый доп-параметр `qualityFilter
 | `Relay` | Relays.Id → строка эстафеты `Results.RelayId` → CompetitionId (по `IX_Results_RelayId`) | `relays.empty` |
 | `CompetitionEvent` | EntityId = EventId → строка события | `competitions.duplicate-day` |
 | **не считаются:** `Swimmer` | пловец плывёт во многих стартах — одна находка зажгла бы значок у каждого | `swimmers.*`, `results.gender-vs-card` (пишет по пловцу) |
-| **не считаются:** `Club`, `Country`, `Check` | не про старт (`Check` — упавшая проверка) | `clubs.*`, `countries.duplicate` |
+| **не считаются:** `Club`, `Country`, `Record`, `Check` | не про старт (`Check` — упавшая проверка; `Record` — строка справочника рекордов) | `clubs.*`, `countries.duplicate`, `records.country-slower-than-own-wr` |
 
 Новая проверка с новым `EntityType` в значок не попадёт, пока его не добавят в
 `CompetitionAdminRepository.OpenHealthRows` и в эту таблицу.

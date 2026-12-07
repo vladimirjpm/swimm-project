@@ -172,6 +172,7 @@ public static class DependencyInjection
         services.AddScoped<IRecordAdminRepository, RecordAdminRepository>();
         services.AddScoped<IRecordDiffService, RecordDiffService>();
         services.AddScoped<IRecordSourceCheckService, RecordSourceCheckService>();
+        services.AddScoped<ICountryRecordsBehindWorldQuery, CountryRecordsBehindWorldQuery>();
         services.AddScoped<IAdminRepository, AdminRepository>();
         services.AddScoped<ICompetitionAdminRepository, CompetitionAdminRepository>();
         services.AddScoped<ICategoryAdminRepository, CategoryAdminRepository>();
@@ -286,6 +287,7 @@ public static class DependencyInjection
         services.AddScoped<IDataCheck, SwimmerTwoLogligPlayersCheck>();
         services.AddScoped<IDataCheck, CompetitionWithoutClubPointRuleCheck>();
         services.AddScoped<IDataCheck, CountryDuplicateCheck>();
+        services.AddScoped<IDataCheck, CountryRecordSlowerThanOwnWorldCheck>();
         services.AddScoped<IDataCheck, SeriesUnboundMatchCheck>();
         services.AddScoped<IDataCheck, SeriesPartMismatchCheck>();
         services.AddScoped<IDataCheck, SeriesRegulationUncheckedCheck>();
