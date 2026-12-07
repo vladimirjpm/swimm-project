@@ -68,6 +68,23 @@ Season best, рекорды) и максимум в минуту с одного
 
 ### З1. Лимит частоты на чтение
 
+**✅ Код написан 07.12.2026** (задание — `docs/tasks/read-api-rate-limit-sonnet.md`; ветка
+`claude/read-api-rate-limit`). Как сделано:
+
+- считаются `GET`/`HEAD` API **и страниц** (`ReadApiRules.Classify`): HTML страниц содержит
+  те же таблицы; статика, `sitemap.xml`, `/api/admin`, `/auth`, служебные адреса — мимо;
+- ключ `u:{userId}` у вошедшего (лимит ×2), `ip:{адрес}` у анонима; окна минута + сутки
+  цепочкой (`Hosting/ReadApiRateLimiter.cs`);
+- настройки `ReadApi:RateLimit:{Enabled,PerMinute,PerDay,SignedInMultiplier}` — только в
+  переменных App Service (`ReadApi__RateLimit__PerMinute`), в `appsettings` их нет;
+  выключить без выката: `ReadApi__RateLimit__Enabled=false`;
+- ⚠ `app.UseRateLimiter()` переехал ПОСЛЕ `UseAuthorization`: раньше лимитер не видел, кто
+  вошёл, и «лимит по пользователю» у реакций, медиа, групп и push работал по IP. Теперь —
+  по пользователю, как и было задумано. Побочное: запрос, который авторизация отбила (401),
+  до лимитера не доходит.
+
+Исходная постановка:
+
 - Одно место с числами: `Swimm.Application/Mapping/ReadApiRules.cs` (по образцу `CheerRules`).
 - `options.GlobalLimiter` в `Program.cs`: только `GET`/`HEAD` на `/api/*` и SEO-страницы;
   ключ — userId у вошедшего, иначе IP. Два окна цепочкой: минутное и суточное.

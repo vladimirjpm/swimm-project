@@ -184,6 +184,9 @@ if (pushRemindersEnabled)
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    // Глобальный лимит на чтение (GET/HEAD API и страниц): минута + сутки на посетителя.
+    // Защита от выкачки базы, этап З1 — docs/plans/api-scrape-protection-plan.md.
+    options.GlobalLimiter = ReadApiRateLimiter.Create(ReadApiLimits.FromConfiguration(builder.Configuration));
     options.AddPolicy("auth", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -272,8 +275,13 @@ builder.Services.AddRateLimiter(options =>
     // Тело отказа — { error }: так его читают клиентские обработчики (saveResultFrom, RSVP);
     // вход (login-modal) смотрит только на статус 429, тело ему не мешает.
     options.OnRejected = async (context, ct) =>
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+            context.HttpContext.Response.Headers.RetryAfter =
+                ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
         await context.HttpContext.Response.WriteAsJsonAsync(
             new { error = HubGroupQuotaRules.RateLimitedError }, ct);
+    };
 });
 // Antiforgery: header-based (double-submit) для защиты admin-мутаций.
 // Клиент читает токен из JS-переменной, генерируемой в _Layout.cshtml, и посылает в этом заголовке.
@@ -423,8 +431,6 @@ app.UseResponseCompression();
 
 app.UseRouting();
 
-app.UseRateLimiter();
-
 if (app.Environment.IsDevelopment())
     app.UseCors("AllowReact");
 
@@ -438,6 +444,10 @@ app.UseAuthentication();
 app.UseDevAdminBypassIfAllowed();
 
 app.UseAuthorization();
+
+// Лимитер — ПОСЛЕ аутентификации: иначе httpContext.User пуст и ключ «по userId» (глобальный
+// лимит чтения, reactions, media, группы, push) всегда падает на IP.
+app.UseRateLimiter();
 
 // Maintenance mode — если MaintenanceMode = true, пускаем только админов
 app.Use(async (context, next) =>
