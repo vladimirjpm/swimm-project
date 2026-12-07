@@ -117,6 +117,9 @@ public static class SwimmTelemetryExtensions
                 if (RequestSource.IsScannerProbe(response.StatusCode, response.HttpContext.Request.Path.Value)
                     && activity.GetTagItem(RequestSource.Tag) as string != RequestSource.Warmup)
                     activity.SetTag(RequestSource.Tag, RequestSource.Scanner);
+                // Настоящий адрес (страна и город в Azure) и «живой за день» (решение Влада 07.12). На ответе:
+                // адрес соединения уже переписан ForwardedHeaders, вход уже прочитан.
+                VisitorTelemetry.Enrich(activity, response.HttpContext, VisitorTelemetry.Shared);
             };
         });
 
