@@ -41,8 +41,12 @@ public class StartListPullServiceTests
         public Task<byte[]> FetchDisciplineSplitPdfAsync(int logligId, int disciplineId, CancellationToken ct = default)
             => throw new NotSupportedException();
 
+        /// <summary>Какие заплывы спрашивали, по порядку (ранняя остановка).</summary>
+        public List<int> StartListCalls { get; } = [];
+
         public Task<LogligStartListDto> FetchStartListAsync(int disciplineId, CancellationToken ct = default)
         {
+            StartListCalls.Add(disciplineId);
             if (failing?.Contains(disciplineId) == true)
                 throw new InvalidOperationException("сеть отвалилась");
             return Task.FromResult(startLists[disciplineId]);
@@ -120,6 +124,77 @@ public class StartListPullServiceTests
         SwimmDbContext db, ICompetitionDiscoveryProvider provider,
         IRegulationFetchService? regulations = null) =>
         new(db, provider, regulations ?? new FakeRegulations(), NullLogger<StartListPullService>.Instance);
+
+    // ── Ранняя остановка у дальних стартов (07.12.2026) ─────────────────────
+
+    /// <summary>Программа из шести заплывов: первая — эстафета, дальше личные 2…6.</summary>
+    private static LogligDisciplineGridRowDto[] SixEvents() =>
+    [
+        Event(1, number: 1, relay: true), Event(2, number: 2), Event(3, number: 3),
+        Event(4, number: 4), Event(5, number: 5), Event(6, number: 6)
+    ];
+
+    private static Dictionary<int, LogligStartListDto> Lists(params int[] seeded) =>
+        Enumerable.Range(1, 6).ToDictionary(
+            id => id,
+            id => seeded.Contains(id) ? StartList(Row(1, 4, 1000 + id, $"Пловец {id}")) : StartList());
+
+    [Fact]
+    public async Task Pull_StopEarly_NoSeed_AsksOnlyFirstThreeIndividualEvents()
+    {
+        await using var db = await SeedAsync(nameof(Pull_StopEarly_NoSeed_AsksOnlyFirstThreeIndividualEvents));
+        var provider = new FakeProvider(SixEvents(), Lists());
+
+        var report = await Service(db, provider).PullAsync(OrgCompId, stopEarlyIfNoSeed: true, default);
+
+        // Эстафета №1 отодвинута в конец: личные сеют раньше.
+        Assert.Equal([2, 3, 4], provider.StartListCalls);
+        Assert.Equal(StartListPullStatus.Empty, report.Status);
+        Assert.Equal(6, report.Events);
+        Assert.Equal(3, report.EventsFetched);
+        Assert.Contains("ранняя остановка", report.Error);
+    }
+
+    [Fact]
+    public async Task Pull_StopEarly_SeedInProbe_GoesOnToAllEvents()
+    {
+        await using var db = await SeedAsync(nameof(Pull_StopEarly_SeedInProbe_GoesOnToAllEvents));
+        var provider = new FakeProvider(SixEvents(), Lists(3, 6));
+
+        var report = await Service(db, provider).PullAsync(OrgCompId, stopEarlyIfNoSeed: true, default);
+
+        Assert.Equal(6, provider.StartListCalls.Count);
+        Assert.Equal(StartListPullStatus.Ok, report.Status);
+        Assert.Equal(2, report.Entries);
+    }
+
+    [Fact]
+    public async Task Pull_StopEarly_ProbeRequestFailed_GoesOnToAllEvents()
+    {
+        // Сбой пробы — не «посева нет»: решать по двум ответам из трёх нельзя, идём до конца.
+        await using var db = await SeedAsync(nameof(Pull_StopEarly_ProbeRequestFailed_GoesOnToAllEvents));
+        var provider = new FakeProvider(SixEvents(), Lists(6), failing: [3]);
+
+        var report = await Service(db, provider).PullAsync(OrgCompId, stopEarlyIfNoSeed: true, default);
+
+        Assert.Equal(6, provider.StartListCalls.Count);
+        Assert.Equal(StartListPullStatus.Partial, report.Status);
+        Assert.Equal(1, report.Entries);
+    }
+
+    [Fact]
+    public async Task Pull_FullMode_NoSeed_AsksEveryEvent()
+    {
+        // Кнопка и CLI: полный обход, как раньше.
+        await using var db = await SeedAsync(nameof(Pull_FullMode_NoSeed_AsksEveryEvent));
+        var provider = new FakeProvider(SixEvents(), Lists());
+
+        var report = await Service(db, provider).PullAsync(OrgCompId);
+
+        Assert.Equal([1, 2, 3, 4, 5, 6], provider.StartListCalls);
+        Assert.Equal(StartListPullStatus.Empty, report.Status);
+        Assert.Contains("у всех заплывов пуст", report.Error);
+    }
 
     // ── Основной путь ────────────────────────────────────────────────────────
 

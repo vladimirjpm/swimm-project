@@ -72,6 +72,21 @@ public static class StartListSweepRules
     public static readonly TimeSpan StartDayInterval = TimeSpan.FromHours(3);
 
     /// <summary>
+    /// Ранняя остановка у дальних стартов (07.12.2026): сколько заплывов спросить, прежде чем
+    /// решить «посева ещё нет» и остальные не трогать. То же число, что у промежуточных
+    /// (<c>LogligSplitSourceProvider.ProbeDisciplines</c>).
+    /// </summary>
+    public const int ProbeDisciplines = 3;
+
+    /// <summary>
+    /// Дальнему старту (больше <see cref="NearDays"/> дней до начала) хватает пробы: посев
+    /// выкладывают за 12–36 ч, и до того каждый заплыв отвечает пусто. Ближайшие и день старта —
+    /// всегда полным обходом: там частичный посев нельзя пропустить.
+    /// </summary>
+    public static bool StopEarlyIfNoSeed(StartListSweepCandidate c, DateTime nowUtc) =>
+        DaysToStart(c.DateStart, nowUtc) > NearDays;
+
+    /// <summary>
     /// Неудачный последний забор — повтор не позже, чем через столько (даже у дальних): сеть
     /// легла на минуту, ждать из-за этого сутки незачем. Не чаще шага ближайших.
     /// </summary>
