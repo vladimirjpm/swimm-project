@@ -1,0 +1,142 @@
+{
+  "note": null,
+  "sets": [
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 4,
+          "distance": 75,
+          "text": "25 חתירה רגיל + 25 חתירה נשימה כל 7 + 25 גב או חזה",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 6,
+          "distance": 50,
+          "text": "זומרס שנורקל (25 רגליים רוטציה + 25 חתירה דגש על רוטציה)",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :10",
+              "reps": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "מרכזי",
+      "repeat": 3,
+      "level_ids": [
+        37
+      ],
+      "main": true,
+      "lines": [
+        {
+          "reps": 7,
+          "distance": 100,
+          "text": "קצב 3V יציב. סט 1 –⁠ פולי, סט 2 –⁠ בלי ציוד, סט 3 –⁠ כפות. רמה 4 –⁠ 6 חזרות, יציאה 2:10",
+          "intensity": "3V",
+          "per_level": {
+            "37": {
+              "send_off": "1:50",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "קל",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": "מרכזי",
+      "repeat": 3,
+      "level_ids": [
+        38
+      ],
+      "main": true,
+      "lines": [
+        {
+          "reps": 5,
+          "distance": 100,
+          "text": "קצב 3V יציב. סט 1 –⁠ פולי, סט 2 –⁠ בלי ציוד, סט 3 –⁠ כפות",
+          "intensity": "3V",
+          "per_level": {
+            "38": {
+              "send_off": "2:20",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "קל",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": "מרכזי",
+      "repeat": 3,
+      "level_ids": [
+        39,
+        36
+      ],
+      "main": true,
+      "lines": [
+        {
+          "reps": 8,
+          "distance": 50,
+          "text": "קצב 3V יציב. סט 1 –⁠ פולי, סט 2 –⁠ בלי ציוד, סט 3 –⁠ כפות",
+          "intensity": "3V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :20",
+              "reps": 6
+            },
+            "39": {
+              "send_off": "1:20",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "קל",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    }
+  ]
+}
