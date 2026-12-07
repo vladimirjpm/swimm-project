@@ -57,6 +57,7 @@
     let dashJobs = null;    // ответ GET /jobs/monitor — отдельным живым запросом (buildJobsBlock)
     let dashJobKey = null;  // служба, подсвеченная кликом по квадратику «карты служб»
     let dashAi;             // сводка App Insights: undefined — грузится, null — упала; отдельный запрос (buildAppInsightsBlock)
+    let dashAp;             // защита читающего API за 24 ч: undefined — грузится, null — упала; отдельный запрос (buildApiProtectionBlock)
     // Свежесть источников рекордов из журнала проверок (records-freshness-plan U4) — тоже
     // своим запросом: сбой журнала не роняет блок «Рекорды».
     let recFresh = null;
@@ -149,7 +150,51 @@
             buildCacheBlock(dashCache),
             buildJobsBlock(dashJobs),
             buildAppInsightsBlock(dashAi),
+            buildApiProtectionBlock(dashAp),
         ];
+    }
+
+    // Блок «API protection» (docs/admin-pages/index.md п. 11): кто читает сайт и API за 24 ч — тот же ответ,
+    // что у страницы, GET /api/admin/apiprotection/overview?range=24h (Log Analytics, кэш 2 мин).
+    // Главная цифра — подозрительные клиенты; жёлтый — есть подозрительные или отказы 429.
+    function buildApiProtectionBlock(d) {
+        const base = { key: 'apiprotection', title: 'API protection', href: '/Admin/ApiProtection', metrics: [] };
+        if (d === undefined) return { ...base, heroValue: '…', heroSubs: 'Загрузка…' };
+        if (!d) return { ...base, heroValue: '—', heroSubs: 'сводка защиты API не загрузилась' };
+
+        const c = d.connection || {};
+        if (c.state !== 'ok') {
+            return { ...base, heroValue: '—', heroSubs: c.title || 'нет данных',
+                extraDetailHtml: `<div class="mt-3 px-2 text-[12px] text-admin-text-muted leading-relaxed">
+                    <div class="text-admin-text font-semibold">${esc(c.title)}</div>
+                    <div>${esc(c.text)}</div>
+                    ${c.hint ? `<pre class="mt-2 mb-0 overflow-x-auto rounded-md border border-admin-border bg-admin-bg p-2 text-[11px]"><code>${esc(c.hint)}</code></pre>` : ''}
+                </div>` };
+        }
+
+        const t = d.totals;
+        const hero = t.suspects > 0
+            ? `<span class="text-admin-warning">${fmtN(t.suspects)}</span>`
+            : '<span class="text-admin-success">✓</span>';
+        const subs = t.summaries === 0
+            ? 'сводок за 24 ч нет: читающих запросов не было или учёт выключен'
+            : `${t.suspects > 0 ? 'подозрительных клиентов за 24 ч' : 'подозрительных нет'} · запросов ${fmtN(t.requests)} · клиентов в пике ${fmtN(t.peakKeys)}`;
+        const l = d.limits;
+        const last = (d.suspects || [])[0];
+        const detail = last
+            ? `<div class="mt-3 px-2 text-[12px] text-admin-warning">Последний подозрительный: ${esc(fmtDT(last.at))} · ${esc(last.ip || last.key)}${last.userId ? ` · пользователь ${esc(last.userId)}` : ''}${last.country ? ` · ${esc(last.country)}` : ''}</div>`
+            : '<div class="mt-3 px-2 text-[12px] text-admin-text-muted">Подозрительных за 24 ч нет.</div>';
+        return {
+            ...base,
+            heroValue: hero,
+            heroSubs: subs,
+            rowNote: l ? `лимит ${fmtN(l.perMinute)}/мин · ${fmtN(l.perDay)}/сутки` : '',
+            metrics: [
+                { v: t.suspects, label: 'Подозрительные клиенты', sub: 'пробили порог за час', tone: 'warn', href: '/Admin/ApiProtection' },
+                { v: t.rejected, label: 'Отказы 429', sub: 'сработал лимит частоты', tone: 'warn', href: '/Admin/ApiProtection' },
+            ],
+            extraDetailHtml: detail,
+        };
     }
 
     // Блок «App Insights» (docs/admin-pages/index.md п. 10): сводка телеметрии прод-сайта из
@@ -826,6 +871,7 @@
         // App Insights — ОТДЕЛЬНО от Promise.all: ответ идёт до 15 с (таймаут Azure) и не должен
         // задерживать остальные блоки. Блок сначала рисуется как «Загрузка…», по ответу — перерисовка.
         loadAppInsights();
+        loadApiProtection(); // тоже Log Analytics — так же отдельно
         // Сводка кэша — своим запросом: сбой её не роняет остальные блоки.
         [dashStatus, dashCache, dashJobs, recFresh] = await Promise.all([
             api(`${API}/dashboard/status`),
@@ -839,6 +885,11 @@
     async function loadAppInsights() {
         dashAi = await api(`${API}/appinsights/summary`).catch(() => null);
         if (dashStatus) renderRows(); // если основной запрос ещё идёт — блок возьмёт готовое при его отрисовке
+    }
+
+    async function loadApiProtection() {
+        dashAp = await api(`${API}/apiprotection/overview?range=24h`).catch(() => null);
+        if (dashStatus) renderRows();
     }
 
     async function reloadCache() {
