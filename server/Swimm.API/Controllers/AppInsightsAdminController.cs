@@ -15,7 +15,8 @@ namespace Swimm.API.Controllers;
 [Route("api/admin/appinsights")]
 [Authorize(Roles = "Admin")]
 [AutoValidateAntiforgeryToken]
-public class AppInsightsAdminController(IAppInsightsReader reader, ILogligPaceStatsReader logligPace) : ControllerBase
+public class AppInsightsAdminController(
+    IAppInsightsReader reader, ILogligPaceStatsReader logligPace, IVisitorStatsReader visitors) : ControllerBase
 {
     /// <summary>Плитки и таблицы страницы. <c>range</c> — 1h | 24h | 7d (умолчание 24h), <c>role</c> — web | prodadmin (умолчание web).</summary>
     /// <param name="refresh">true — мимо двухминутного кэша (кнопка «Обновить»).</param>
@@ -41,4 +42,12 @@ public class AppInsightsAdminController(IAppInsightsReader reader, ILogligPaceSt
     [HttpGet("loglig-pace")]
     public async Task<IActionResult> LogligPace([FromQuery] bool refresh, CancellationToken ct) =>
         Ok(await logligPace.GetAsync(refresh, ct));
+
+    /// <summary>
+    /// Неделя посетителей прод-сайта: живые (страница выполнила скрипт), вошедшие, открытия страниц людьми и
+    /// роботами, страны и города — блок «Посетители» на /Admin/AppInsights.
+    /// </summary>
+    [HttpGet("visitors")]
+    public async Task<IActionResult> Visitors([FromQuery] bool refresh, CancellationToken ct) =>
+        Ok(await visitors.GetAsync(refresh, ct));
 }

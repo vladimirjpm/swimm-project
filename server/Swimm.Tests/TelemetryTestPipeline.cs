@@ -38,7 +38,8 @@ internal sealed class TelemetryTestPipeline : IAsyncDisposable
     /// true — выключить встроенную вычистку инструментария ПОСЛЕ наших настроек, как это делает
     /// <c>UseAzureMonitor()</c>, если ему не мешать. Проверяет, что наша вычистка держит одна.
     /// </param>
-    public static async Task<TelemetryTestPipeline> StartAsync(bool builtInRedactionOff = false)
+    /// <param name="forwardedHeaders">true — X-Forwarded-For переписывает адрес соединения, как на проде (Program.cs).</param>
+    public static async Task<TelemetryTestPipeline> StartAsync(bool builtInRedactionOff = false, bool forwardedHeaders = false)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
         builder.WebHost.UseTestServer();
@@ -58,7 +59,18 @@ internal sealed class TelemetryTestPipeline : IAsyncDisposable
             .AddAspNetCoreInstrumentation()
             .AddProcessor(new SimpleActivityExportProcessor(exporter)));
 
+        if (forwardedHeaders)
+        {
+            builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o =>
+            {
+                o.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor;
+                o.KnownIPNetworks.Clear();
+                o.KnownProxies.Clear();
+            });
+        }
+
         var app = builder.Build();
+        if (forwardedHeaders) app.UseForwardedHeaders();
         // Как на проде (Program.cs): ответ без тела с кодом ошибки перерисовывается через /error.
         app.UseStatusCodePagesWithReExecute("/error", "?code={0}");
         app.Map("/error", (RequestDelegate)(ctx => ctx.Response.WriteAsync("error page")));

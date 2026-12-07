@@ -42,6 +42,8 @@ public class DirectMemoryCacheTests
             "телеметрия прод-сайта из Azure Log Analytics (/Admin/AppInsights) — внешний источник, не наша база; 2 мин",
         ["Swimm.Infrastructure/Services/AppInsights/LogligPaceStatsReader.cs"] =
             "статистика запросов к loglig из Azure Log Analytics (/Admin/Jobs) — внешний источник, не наша база; 2 мин",
+        ["Swimm.Infrastructure/Services/AppInsights/VisitorStatsReader.cs"] =
+            "посетители прод-сайта из Azure Log Analytics (/Admin/AppInsights) — внешний источник, не наша база; 2 мин",
         ["Swimm.API/Controllers/AdminController.cs"] =
             "состояние сценария «превью PDF → импорт» (15 мин), не кэш данных",
     };

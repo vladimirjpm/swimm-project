@@ -21,6 +21,7 @@ public static class AppInsightsServiceCollectionExtensions
         services.AddSingleton<IAppInsightsQueryRunner, AzureLogsQueryRunner>();
         services.AddSingleton<IAppInsightsReader, AppInsightsReader>();
         services.AddSingleton<ILogligPaceStatsReader, LogligPaceStatsReader>();
+        services.AddSingleton<IVisitorStatsReader, VisitorStatsReader>();
         return services;
     }
 }

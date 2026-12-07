@@ -133,6 +133,12 @@ public static class ApiCatalog
                 "Сводка прод-сайта за 24 ч для блока «App Insights» дашборда: ошибки 5xx, тон, подпись, метрики.",
                 AuthBadge: "Admin"),
 
+            new("GET", "/api/admin/appinsights/visitors",
+                "Посетители прод-сайта за 7 дней для блока «Посетители» на /Admin/AppInsights: живые (страница "
+                + "выполнила скрипт), вошедшие, открытия страниц людьми и роботами, страны и города. Кэш 2 мин.",
+                [new ApiParam("refresh", "bool", "query", "Мимо двухминутного кэша", BoolFalseFirst: true)],
+                AuthBadge: "Admin"),
+
             new("GET", "/api/admin/clearable-tables",
                 "Список таблиц, очищаемых при вызове import/clear. Источник: <code>JsonImportService.ClearableTables</code>.",
                 AuthBadge: "Admin"),
