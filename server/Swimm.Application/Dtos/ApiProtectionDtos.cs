@@ -13,6 +13,7 @@ namespace Swimm.Application.Dtos;
 /// <param name="Clients">Клиенты из десятки сводок (самые активные), не более 30, частые первыми.</param>
 /// <param name="Suspects">Записи «подозрительный клиент», свежие первыми, не более 50.</param>
 /// <param name="Timeline">График: запросы и отказы 429 по интервалам.</param>
+/// <param name="Degrades">Записи «ступень поднялась» (З3а): кого замедляли и блокировали, свежие первыми, не более 50.</param>
 public sealed record ApiProtectionOverview(
     AppInsightsConnection Connection,
     string Range,
@@ -23,7 +24,8 @@ public sealed record ApiProtectionOverview(
     string BucketLabel,
     IReadOnlyList<ApiProtectionClient> Clients,
     IReadOnlyList<ApiProtectionSuspect> Suspects,
-    IReadOnlyList<ApiProtectionBucket> Timeline);
+    IReadOnlyList<ApiProtectionBucket> Timeline,
+    IReadOnlyList<ApiProtectionDegrade> Degrades);
 
 /// <summary>Итоги периода по сводкам.</summary>
 /// <param name="Requests">Читающих запросов всего (API + страницы).</param>
@@ -34,15 +36,22 @@ public sealed record ApiProtectionOverview(
 /// <param name="Summaries">Сколько сводок пришло; 0 — учёта не было (читающих запросов нет или он выключен).</param>
 /// <param name="Suspects">Записей «подозрительный клиент» за период.</param>
 /// <param name="LastSummaryAt">Время последней сводки; null — сводок нет.</param>
+/// <param name="Slowed">Разных клиентов на ступенях 1–2 (замедляли) — по записям <c>read-api-degrade</c>.</param>
+/// <param name="Blocked">Разных клиентов на ступени 3 (429 ступени) — оттуда же.</param>
 public sealed record ApiProtectionTotals(
     long Requests, long ApiRequests, long PageRequests, long Rejected, long PeakKeys, long Summaries, long Suspects,
-    DateTime? LastSummaryAt);
+    DateTime? LastSummaryAt, long Slowed, long Blocked);
 
 /// <summary>Лимиты З1 из последней сводки — настоящие прод-значения (анониму; вошедшему вдвое больше).</summary>
 public sealed record ApiProtectionLimits(long PerMinute, long PerDay);
 
-/// <summary>Пороги «подозрительного» за час. Это умолчания кода: на проде их может переопределять <c>ReadApi__Watch__*</c>.</summary>
-public sealed record ApiProtectionThresholds(int SuspectPerHour, int SuspectSwimmersPerHour, int SuspectCompetitionsPerHour);
+/// <summary>
+/// Пороги за час: «подозрительного» и ступеней З3а (анониму; вошедшему вдвое выше). Это умолчания кода: на проде
+/// их может переопределять <c>ReadApi__Watch__*</c> / <c>ReadApi__Degrade__*</c>.
+/// </summary>
+public sealed record ApiProtectionThresholds(
+    int SuspectPerHour, int SuspectSwimmersPerHour, int SuspectCompetitionsPerHour,
+    int Stage1PerHour, int Stage2PerHour, int Stage3PerHour);
 
 /// <summary>
 /// Клиент из десятки сводок. Ключ — суточный хэш (соль меняется каждые сутки по Израилю), поэтому на периоде
@@ -68,6 +77,16 @@ public sealed record ApiProtectionClient(
 public sealed record ApiProtectionSuspect(
     DateTime At, string Key, string Reason, long Requests, long Rejected, long Swimmers, long Competitions,
     string UserAgentClass, bool SignedIn, string TopPaths, string UserId, string Ip, string Country, string City);
+
+/// <summary>Запись «ступень поднялась» (З3а): одна на клиента на ступень в час.</summary>
+/// <param name="Stage">1 — задержка, 2 — без наших выводов (в З3а тоже задержка), 3 — 429.</param>
+/// <param name="Reason">threshold (порог за час) | force-stage2 | force-stage3 (ручной список).</param>
+/// <param name="Requests">Запросов клиента за час на момент записи (0 — учёт З2а выключен).</param>
+/// <param name="UserId">Id вошедшего; пусто у анонима.</param>
+/// <param name="Ip">Адрес запроса, поднявшего ступень (как у подозрительных — решение Влада 07.12.2026).</param>
+public sealed record ApiProtectionDegrade(
+    DateTime At, string Key, long Stage, string Reason, long Requests, string UserAgentClass, bool SignedIn,
+    string UserId, string Ip, string Country, string City);
 
 /// <summary>Один интервал графика.</summary>
 public sealed record ApiProtectionBucket(DateTime At, long Requests, long Rejected, long PeakKeys);

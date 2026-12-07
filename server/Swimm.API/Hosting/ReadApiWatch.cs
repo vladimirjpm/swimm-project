@@ -30,6 +30,16 @@ public sealed record ReadApiWatchOptions(
 }
 
 /// <summary>
+/// Что учёт знает о клиенте после учёта запроса — вход лестницы ступеней З3а (<see cref="ReadApiDegrade"/>).
+/// </summary>
+/// <param name="Key">Ключ лимитера: <c>u:{userId}</c> / <c>ip:{адрес}</c>.</param>
+/// <param name="Hash">Суточный хэш ключа — тот же, что в записях учёта.</param>
+/// <param name="HourRequests">Запросов ключа за текущий час, ВКЛЮЧАЯ этот.</param>
+/// <param name="UserAgentClass">Класс User-Agent первого запроса часа.</param>
+/// <param name="SignedIn">Ключ вошедшего.</param>
+public readonly record struct ReadApiTally(string Key, string Hash, int HourRequests, string UserAgentClass, bool SignedIn);
+
+/// <summary>
 /// Учёт читающих клиентов за час и две записи в лог — этап З2а защиты от выкачки
 /// (<c>docs/plans/api-scrape-protection-plan.md</c>): «подозрительный клиент» (раз в час на ключ) и
 /// сводка раз в несколько минут. Считаются ровно те запросы, у которых
@@ -97,6 +107,8 @@ public sealed class ReadApiWatch
         public readonly Dictionary<string, int> Paths = [];
         public string UserAgentClass = "";
         public bool Flagged;
+        // Наивысшая ступень, о которой в этом часу уже есть запись read-api-degrade (З3а).
+        public int LoggedStage;
 
         // За интервал сводки.
         public int IntervalId = -1;
@@ -125,12 +137,14 @@ public sealed class ReadApiWatch
     /// <summary>
     /// Учитывает запрос. <paramref name="rejected"/> — запрос отбит лимитером (429): он и запрос, и отказ.
     /// Не читающий запрос (статика, POST, прогрев) — выход без аллокаций.
+    /// Возвращает счётчик клиента для ступеней З3а; <c>null</c> — запрос не учтён (не чтение, учёт выключен,
+    /// потолок ключей).
     /// </summary>
-    public void Record(HttpContext http, bool rejected)
+    public ReadApiTally? Record(HttpContext http, bool rejected)
     {
-        if (!_options.Enabled) return;
+        if (!_options.Enabled) return null;
         var key = ReadApiRateLimiter.PartitionKey(http);
-        if (key is null) return;
+        if (key is null) return null;
 
         var request = http.Request;
         var path = request.Path.Value ?? "";
@@ -139,7 +153,7 @@ public sealed class ReadApiWatch
 
         if (!_keys.TryGetValue(key, out var state))
         {
-            if (_keys.Count >= _maxKeys) return; // потолок: новый ключ сверх него не учитываем
+            if (_keys.Count >= _maxKeys) return null; // потолок: новый ключ сверх него не учитываем
             state = _keys.GetOrAdd(key, k => new KeyState(k) { LastSeen = now }); // LastSeen сразу: вычистка сводки не тронет свежий ключ
         }
 
@@ -167,7 +181,7 @@ public sealed class ReadApiWatch
 
         // Сводка — ДО учёта этого запроса: она читает счётчики старого интервала, а запрос идёт в новый.
         if (due is { } snapshot) WriteSummary(snapshot, dueStart, dueInterval, now);
-        var suspect = Account(state, request, path, isApi, rejected, now, interval);
+        var suspect = Account(state, request, path, isApi, rejected, now, interval, out var tally);
 
         if (suspect is not null)
         {
@@ -175,6 +189,43 @@ public sealed class ReadApiWatch
             _log.LogWarning(SuspectEvent, SuspectTemplate,
                 suspect.Key, suspect.Reason, suspect.Requests, suspect.Rejected, suspect.Swimmers,
                 suspect.Competitions, suspect.UserAgentClass, suspect.SignedIn, suspect.TopPaths, suspect.UserId, suspect.Ip);
+        }
+        return tally;
+    }
+
+    /// <summary>
+    /// Ступень З3а поднялась до <paramref name="stage"/>: <c>true</c> — о ней в этом часу ещё не писали, пора
+    /// записать <c>read-api-degrade</c>. Не чаще одной записи на ключ на ступень в час; переход сразу 0 → 2 —
+    /// одна запись, о ступени 2. Ключа в учёте нет — <c>false</c>.
+    /// </summary>
+    public bool TryRaiseStage(string key, int stage)
+    {
+        if (!_keys.TryGetValue(key, out var state)) return false;
+        lock (state)
+        {
+            if (stage <= state.LoggedStage) return false;
+            state.LoggedStage = stage;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Запрос, уже учтённый как обычный, отбит ступенью З3а (429): прибавляем отказ клиенту и сводке. В сводке
+    /// он неотличим от отказа лимита — как и снаружи.
+    /// </summary>
+    public void CountRejected(string key)
+    {
+        if (!_options.Enabled || !_keys.TryGetValue(key, out var state)) return;
+        int interval;
+        lock (_gate)
+        {
+            _totals.Rejected++;
+            interval = _intervalId;
+        }
+        lock (state)
+        {
+            state.Rejected++;
+            if (state.IntervalId == interval) state.IntervalRejected++;
         }
     }
 
@@ -184,7 +235,8 @@ public sealed class ReadApiWatch
 
     /// <summary>Обновляет состояние ключа под его замком; возвращает запись «подозрительный», если порог пересечён сейчас.</summary>
     private SuspectRecord? Account(
-        KeyState state, HttpRequest request, string path, bool isApi, bool rejected, DateTimeOffset now, int interval)
+        KeyState state, HttpRequest request, string path, bool isApi, bool rejected, DateTimeOffset now, int interval,
+        out ReadApiTally tally)
     {
         var hour = now.UtcTicks / TimeSpan.TicksPerHour;
         var hashed = Salt(now);
@@ -203,6 +255,7 @@ public sealed class ReadApiWatch
                 state.Competitions.Clear();
                 state.Paths.Clear();
                 state.Flagged = false;
+                state.LoggedStage = 0;
                 var ua = request.Headers.UserAgent.ToString();
                 state.UserAgentClass = string.IsNullOrEmpty(ua) ? "empty" : RequestSource.Classify(ua, false, null);
             }
@@ -230,6 +283,8 @@ public sealed class ReadApiWatch
 
             if (state.Paths.TryGetValue(template, out var count)) state.Paths[template] = count + 1;
             else if (state.Paths.Count < ReadApiRules.MaxPathTemplatesPerKey) state.Paths[template] = 1;
+
+            tally = new ReadApiTally(state.RawKey, state.Hash, state.Requests, state.UserAgentClass, state.SignedIn);
 
             if (state.Flagged) return null;
             var reason =

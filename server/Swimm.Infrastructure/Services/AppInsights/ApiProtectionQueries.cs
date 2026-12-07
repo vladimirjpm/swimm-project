@@ -16,10 +16,12 @@ internal static class ApiProtectionQueries
     public const string ClientsName = "clients";
     public const string TimelineName = "timeline";
     public const string SuspectsName = "suspects";
+    public const string DegradesName = "degrades";
 
     /// <summary>Сколько строк в таблицах страницы.</summary>
     public const int TopClients = 30;
     public const int TopSuspects = 50;
+    public const int TopDegrades = 50;
 
     /// <summary>Категория логгера, которой сайт пишет записи (<c>Swimm.API/Hosting/ReadApiWatch.cs</c>).</summary>
     public const string Category = "Swimm.ReadApiWatch";
@@ -31,6 +33,7 @@ internal static class ApiProtectionQueries
         new(ClientsName, Clients(range)),
         new(TimelineName, Timeline(range)),
         new(SuspectsName, Suspects(range)),
+        new(DegradesName, Degrades(range)),
     ];
 
     /// <summary>Общая голова: записи учёта сайта за период, <c>Ev</c> — имя события.</summary>
@@ -40,13 +43,20 @@ internal static class ApiProtectionQueries
         + $"| where tostring(Properties['CategoryName']) == '{Category}' "
         + "| extend Ev=tostring(Properties['EventName'])";
 
-    /// <summary>Итоги: одна строка всегда (<c>summarize</c> без <c>by</c>); <c>maxif</c> по пустому — null.</summary>
+    /// <summary>
+    /// Итоги: одна строка всегда (<c>summarize</c> без <c>by</c>); <c>maxif</c> по пустому — null. Замедлённые и
+    /// заблокированные (З3а) — разные клиенты по записям <c>read-api-degrade</c>: ступени 1–2 и ступень 3; клиент —
+    /// суточный хэш, на 7 днях один и тот же считается по разу в сутки.
+    /// </summary>
     public static string Totals(TimeSpan range) =>
         Source(range)
-        + " | extend IsSum = Ev == 'read-api-summary' | summarize Requests=sumif(tolong(Properties['Requests']), IsSum), "
+        + " | extend IsSum = Ev == 'read-api-summary', IsDeg = Ev == 'read-api-degrade', DegKey = tostring(Properties['Key']), "
+        + "DegStage = tolong(Properties['Stage']) "
+        + "| summarize Requests=sumif(tolong(Properties['Requests']), IsSum), "
         + "ApiRequests=sumif(tolong(Properties['ApiRequests']), IsSum), PageRequests=sumif(tolong(Properties['PageRequests']), IsSum), "
         + "Rejected=sumif(tolong(Properties['Rejected']), IsSum), PeakKeys=maxif(tolong(Properties['Keys']), IsSum), "
-        + "Summaries=countif(IsSum), Suspects=countif(Ev == 'scrape-suspect'), LastSummaryAt=maxif(TimeGenerated, IsSum)";
+        + "Summaries=countif(IsSum), Suspects=countif(Ev == 'scrape-suspect'), LastSummaryAt=maxif(TimeGenerated, IsSum), "
+        + "Slowed=dcountif(DegKey, IsDeg and DegStage < 3), Blocked=dcountif(DegKey, IsDeg and DegStage == 3)";
 
     /// <summary>Лимиты З1 последней сводки.</summary>
     public static string Limits(TimeSpan range) =>
@@ -85,6 +95,20 @@ internal static class ApiProtectionQueries
         + $"| join kind=leftouter (AppRequests | where TimeGenerated > ago({AppInsightsQueries.Span(range)}) "
         + "| summarize Country=take_any(ClientCountryOrRegion), City=take_any(ClientCity) by OperationId) on OperationId "
         + $"| top {TopSuspects} by TimeGenerated desc";
+
+    /// <summary>
+    /// Записи «ступень поднялась» (З3а, <c>read-api-degrade</c>): кого замедляли и блокировали, свежие первыми.
+    /// Страна и город — как у подозрительных, от запроса по <c>OperationId</c>.
+    /// </summary>
+    public static string Degrades(TimeSpan range) =>
+        Source(range)
+        + " | where Ev == 'read-api-degrade' | project TimeGenerated, OperationId, Key=tostring(Properties['Key']), "
+        + "Stage=tolong(Properties['Stage']), Reason=tostring(Properties['Reason']), Requests=tolong(Properties['Requests']), "
+        + "Ua=tostring(Properties['UserAgentClass']), SignedIn=tostring(Properties['SignedIn']), "
+        + "UserId=tostring(Properties['UserId']), Ip=tostring(Properties['Ip']) "
+        + $"| join kind=leftouter (AppRequests | where TimeGenerated > ago({AppInsightsQueries.Span(range)}) "
+        + "| summarize Country=take_any(ClientCountryOrRegion), City=take_any(ClientCity) by OperationId) on OperationId "
+        + $"| top {TopDegrades} by TimeGenerated desc";
 
     /// <summary>Шаг графика литералом KQL: 1 ч → 5 минут, 24 ч → 1 час, 7 дней → 6 часов.</summary>
     public static string Bin(TimeSpan range) => AppInsightsRanges.Key(range) switch

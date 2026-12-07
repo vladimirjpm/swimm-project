@@ -53,6 +53,20 @@ public static class ReadApiRateLimiter
         return "ip:" + (VisitorTelemetry.Normalize(ip) ?? "unknown");
     }
 
+    /// <summary>
+    /// Ответ 429 — один на всех: <c>OnRejected</c> лимитера и ступень 3 (<see cref="ReadApiDegrade"/>) пишут его
+    /// этой функцией, поэтому отказ ступени снаружи неотличим от отказа лимита (статус, <c>Retry-After</c>,
+    /// тело <c>{ error }</c>, заголовки).
+    /// </summary>
+    public static Task WriteRejectionAsync(HttpContext http, TimeSpan? retryAfter, CancellationToken ct)
+    {
+        http.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        if (retryAfter is { } wait)
+            http.Response.Headers.RetryAfter =
+                ((int)Math.Ceiling(wait.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return http.Response.WriteAsJsonAsync(new { error = HubGroupQuotaRules.RateLimitedError }, ct);
+    }
+
     /// <summary>Собирает лимитер для <c>RateLimiterOptions.GlobalLimiter</c>.</summary>
     public static PartitionedRateLimiter<HttpContext> Create(ReadApiLimits limits)
     {
