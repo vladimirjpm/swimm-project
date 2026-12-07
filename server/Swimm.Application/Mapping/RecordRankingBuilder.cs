@@ -68,6 +68,9 @@ public static class RecordRankingBuilder
                 IssueReason = row.IssueReason,
                 BehindWorldMs = world is null ? null : row.TimeMs - world.TimeMs,
                 BehindWorldPercent = BehindPercent(row.TimeMs, world),
+                // «Update pending» (07.12.2026): мировой держит эта страна, а её NR медленнее.
+                PendingUpdate = world is not null
+                    && CountryRecordBehindOwnWorld.IsBehind(row.RegionCode, row.TimeMs, world.HolderCountry, world.TimeMs),
             });
         }
 

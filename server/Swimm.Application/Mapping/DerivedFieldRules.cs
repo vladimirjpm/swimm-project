@@ -18,7 +18,8 @@ namespace Swimm.Application.Mapping;
 /// <c>false</c> или <c>null</c> страница переживает как «нет данных»; отсутствующее поле — нет.</para>
 /// <para><b>Уровень</b> считает клиент из таблицы нормативов (<c>/api/normative-standards</c>), бейдж SB у строки
 /// протокола — из <c>/api/season-best/table</c>: эти ответы пустеют целиком, иначе урезание строк ничего не дало бы.
-/// Справочник рекордов (<c>/api/records</c>) — данные федерации, не наши: остаётся.</para>
+/// Справочник рекордов (<c>/api/records</c>) — данные федерации, не наши: остаётся; уходит только наш флаг
+/// <c>pending_update</c> («Update pending», 07.12.2026).</para>
 /// Тест <c>DerivedFieldRulesTests</c> сверяет каждый путь с полями DTO: опечатка или переименование поля — красный тест.
 /// </summary>
 public static class DerivedFieldRules
@@ -121,6 +122,8 @@ public static class DerivedFieldRules
         new("/api/season-best/list", "data", Neutral.Empty, typeof(SeasonBestListDto), "рейтинг сезона (места, отставание)"),
         new("/api/season-best/list", "total", Neutral.Empty, typeof(SeasonBestListDto), "рейтинг сезона"),
         new("/api/records/ranking", "rows", Neutral.Empty, typeof(RecordRankingDto), "рейтинг стран по рекорду, отставание от мирового"),
+        new("/api/records", "[].pending_update", Neutral.Empty, typeof(IReadOnlyList<RecordDto>),
+            "«Update pending»: национальный медленнее мирового своего пловца (сам справочник — данные федерации, остаётся)"),
         new("/api/records/compare", "rows", Neutral.Empty, typeof(RecordCompareDto), "сравнение рекордов двух стран"),
         .. Each("/api/records/compare", typeof(RecordCompareDto), "счёт сравнения рекордов",
             "score.compared", "score.a", "score.b", "score.tie", "score.a_only", "score.b_only"),

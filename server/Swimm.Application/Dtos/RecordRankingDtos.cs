@@ -98,6 +98,14 @@ public sealed class RecordRankingRowDto
     /// <summary>Отставание в процентах от мирового, округлённое до сотых. Знак — как у мс.</summary>
     [JsonPropertyName("behind_world_percent")]
     public double? BehindWorldPercent { get; set; }
+
+    /// <summary>
+    /// Национальный рекорд медленнее мирового, который держит пловец (команда) этой же страны:
+    /// World Aquatics обновил мировые, а национальные списки — ещё нет (решение Влада
+    /// 07.12.2026, витрина — чип «Update pending»). Правило — <c>CountryRecordBehindOwnWorld</c>.
+    /// </summary>
+    [JsonPropertyName("pending_update")]
+    public bool PendingUpdate { get; set; }
 }
 
 /// <summary>Мировой рекорд дисциплины — эталон, от которого считается отставание.</summary>
@@ -114,6 +122,10 @@ public sealed class RecordRankingWorldDto
 
     [JsonPropertyName("record_date")]
     public string? RecordDate { get; set; }
+
+    /// <summary>Страна держателя мирового (alpha-3) — по ней строка своей страны получает «Update pending».</summary>
+    [JsonPropertyName("holder_country")]
+    public string? HolderCountry { get; set; }
 
     /// <summary>
     /// Претензия к САМОМУ мировому рекорду (инвариант И11: показал время — покажи и его

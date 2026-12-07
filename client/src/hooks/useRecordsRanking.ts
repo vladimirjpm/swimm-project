@@ -25,6 +25,9 @@ export interface RecordsRankingRow {
    *  ⚠ Может быть ОТРИЦАТЕЛЬНЫМ: рекорд страны быстрее мирового (аномалия источника). */
   behind_world_ms?: number | null;
   behind_world_percent?: number | null;
+  /** Национальный медленнее мирового, который держит пловец этой же страны: World Aquatics
+   *  ещё не обновил национальные списки — чип «Update pending» (сервер, CountryRecordBehindOwnWorld). */
+  pending_update?: boolean;
 }
 
 export interface RecordsRankingWorld {
@@ -32,6 +35,8 @@ export interface RecordsRankingWorld {
   time_ms: number;
   holder_name?: string | null;
   record_date?: string | null;
+  /** Страна держателя мирового (alpha-3). */
+  holder_country?: string | null;
   issue_reason?: string | null;
 }
 

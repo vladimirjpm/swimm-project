@@ -1,7 +1,8 @@
 import React from 'react';
 import UI_FlagEmoji from '../../components/mix/flag-icon/flag-icon';
+import UI_RecordPendingChip from '../../components/mix/record-pending-chip/record-pending-chip';
 import UI_SwimTime, { swimFlaggedRowProps } from '../../components/mix/swim-time/swim-time';
-import type { RecordsRankingRow } from '../../../hooks/useRecordsRanking';
+import type { RecordsRankingRow, RecordsRankingWorld } from '../../../hooks/useRecordsRanking';
 import { HOME_REGION, behindLabel, relayTeamLabel } from '../rk-disciplines';
 
 /**
@@ -18,6 +19,8 @@ interface Props {
   distance?: string | null;
   /** Страна из адреса — подсвечивается дополнительно к домашней. */
   highlight?: string | null;
+  /** Мировой рекорд дисциплины — в подсказку чипа «Update pending». */
+  world?: RecordsRankingWorld | null;
 }
 
 /**
@@ -37,7 +40,7 @@ const AHEAD_TITLE =
   + 'has only ratified 4×50 relay records since 2013, so the best swim ever can be older than '
   + 'the record list. We publish both rows exactly as the source gives them.';
 
-const RkTable: React.FC<Props> = ({ rows, distance, highlight }) => (
+const RkTable: React.FC<Props> = ({ rows, distance, highlight, world }) => (
   <div className="rk-table" role="table" aria-label="Country records ranking">
     <div className="rk-row rk-row--head" role="row">
       <span role="columnheader">#</span>
@@ -88,7 +91,15 @@ const RkTable: React.FC<Props> = ({ rows, distance, highlight }) => (
               chipSize="sm"
               className="rk-time src-rk-table"
             />
-            {behindLabel(row.behind_world_ms) && (
+            {/* «Update pending» (07.12.2026): мировой держит эта страна, а её NR медленнее —
+                разрыв «+0.18» здесь врал бы; решает сервер (pending_update). */}
+            {row.pending_update ? (
+              <UI_RecordPendingChip
+                worldTime={world?.time}
+                worldHolder={world?.holder_name}
+                worldDate={world?.record_date}
+              />
+            ) : behindLabel(row.behind_world_ms) && (
               <span
                 className={`rk-behind${ahead ? ' rk-behind--ahead' : ''}`}
                 title={ahead ? AHEAD_TITLE : 'Behind the world record'}

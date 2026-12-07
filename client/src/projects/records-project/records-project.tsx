@@ -446,7 +446,7 @@ function RecordsProject() {
                       </span>
                     )}
                   </div>
-                  <RkTable rows={data.rows} distance={data.distance} highlight={filters.highlight} />
+                  <RkTable rows={data.rows} distance={data.distance} highlight={filters.highlight} world={data.world} />
                 </>
               )}
               </>

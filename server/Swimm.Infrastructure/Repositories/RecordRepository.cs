@@ -84,9 +84,41 @@ public class RecordRepository : IRecordRepository
         foreach (var (index, reason) in reasons)
             records[index].IssueReason = reason;
 
+        await MarkPendingUpdateAsync(records);
+
         if (withHolderDetails) await FillHolderDetailsAsync(records);
 
         return records;
+    }
+
+    /// <summary>
+    /// «Update pending» у страновых open-рекордов (решение Влада 07.12.2026): национальный
+    /// медленнее мирового, который держит пловец этой же страны, — правило
+    /// <see cref="CountryRecordBehindOwnWorld"/>. Мировых open около 120 строк — один лёгкий
+    /// запрос, и только когда в ответе есть страновые open.
+    /// </summary>
+    private async Task MarkPendingUpdateAsync(List<RecordDto> records)
+    {
+        var national = records.Where(r => r.RegionType == "country" && r.Category == "open").ToList();
+        if (national.Count == 0) return;
+
+        var world = await _db.Records.AsNoTracking()
+            .Where(r => r.RegionType == "world" && r.Category == "open" && r.HolderCountry != null)
+            .Select(r => new CountryRecordBehindOwnWorld.Row(
+                r.Id, r.RegionCode, r.AgeKey, r.Gender, r.PoolType, r.Style, r.Distance,
+                r.Time, r.HolderName, r.HolderCountry, r.RecordDate))
+            .ToListAsync();
+
+        var behind = CountryRecordBehindOwnWorld.Find(
+                national.Select(r => new CountryRecordBehindOwnWorld.Row(
+                    r.Id, r.RegionCode, r.AgeKey, r.Gender, r.PoolType, r.Style, r.Distance,
+                    r.Time, r.HolderName, r.HolderCountry, r.RecordDate)),
+                world)
+            .Select(b => b.RecordId)
+            .ToHashSet();
+
+        foreach (var r in national)
+            r.PendingUpdate = behind.Contains(r.Id);
     }
 
     /// <summary>
@@ -150,7 +182,7 @@ public class RecordRepository : IRecordRepository
             {
                 r.RegionType, r.RegionCode, r.Category, r.AgeKey, r.Gender,
                 r.PoolType, r.Style, r.Distance,
-                r.Time, TimeMs = r.TimeMs!.Value, r.HolderName, r.HolderNameEn, r.RecordDate,
+                r.Time, TimeMs = r.TimeMs!.Value, r.HolderName, r.HolderNameEn, r.RecordDate, r.HolderCountry,
             })
             .FirstOrDefaultAsync();
 
@@ -181,6 +213,7 @@ public class RecordRepository : IRecordRepository
             TimeMs = worldRow.TimeMs,
             HolderName = LatinFirst(worldRow.HolderNameEn, worldRow.HolderName, latin),
             RecordDate = worldRow.RecordDate,
+            HolderCountry = worldRow.HolderCountry,
             IssueReason = reasons.TryGetValue(rows.Count, out var worldReason) ? worldReason : null,
         };
 
