@@ -651,6 +651,19 @@
         countries: 'Прогон по странам',
     };
     let currentDiffId = null;
+    let currentDiffSource = null;
+
+    // Мировые (источник worldrecords) и национальные рекорды стран обновляются РАЗНЫМИ прогонами.
+    // После записи мировых напоминаем про второй — иначе на витрине мировой рекорд окажется
+    // быстрее национального у того же пловца (07.12.2026: мир 22.57, США 22.75 у Kate Douglass).
+    const COUNTRY_RUN_REMINDER = 'Мировые рекорды обновлены — национальные рекорды стран обновляет ' +
+        'отдельный прогон: «Прогнать все страны» ниже на этой странице (около часа).';
+    function remindCountryRun() {
+        const hint = document.getElementById('cr-hint');
+        if (!hint) return;
+        hint.textContent = '⚠ мировые только что обновлены — запусти этот прогон, иначе у стран останутся прежние рекорды';
+        hint.classList.add('text-admin-warning');
+    }
 
     function fmtDate(iso) {
         if (!iso) return '—';
@@ -822,6 +835,10 @@
                 if (data.warning) lines.push(`⚠ ${data.warning}`);
                 if (data.sources.some(s => s.skippedSuspicious > 0))
                     lines.push('Сомнительные остались в диффе: открой карточку источника (Fetch) и реши глазами');
+                if (data.sources.some(s => s.source === 'worldrecords' && s.applied > 0)) {
+                    lines.push(`➡ ${COUNTRY_RUN_REMINDER}`);
+                    remindCountryRun();
+                }
             }
             // textContent у каждой строки — текст из ответа экранируется браузером.
             status.textContent = '';
@@ -920,6 +937,7 @@
 
     function showRecordsDiff(source, data) {
         currentDiffId = data.diffId;
+        currentDiffSource = source;
         recordsDiffSource.textContent = SOURCE_LABELS[source] || source;
 
         // Сторож правдоподобия (docs/data-integrity.md И-20): Apply такие строки НЕ отбрасывает —
@@ -1030,6 +1048,7 @@
         crMismatch.classList.add('hidden');
         crArchive.classList.add('hidden');
         crHint.textContent = '';
+        crHint.classList.remove('text-admin-warning');
         crLastFull = !(codes && codes.length);
         try {
             const data = await api('/api/admin/records/countries/run', {
@@ -1179,7 +1198,10 @@
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
 
-            toast(data.message || 'Применено', 3000);
+            const worldApplied = currentDiffSource === 'worldrecords' && (data.applied || 0) > 0;
+            toast(worldApplied ? `${data.message || 'Применено'}. ${COUNTRY_RUN_REMINDER}` : (data.message || 'Применено'),
+                worldApplied ? 9000 : 3000);
+            if (worldApplied) remindCountryRun();
             recordsDiff.classList.add('hidden');
             currentDiffId = null;
             loadRecordSourceStatus();
