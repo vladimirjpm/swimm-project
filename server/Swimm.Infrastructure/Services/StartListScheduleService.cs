@@ -66,18 +66,21 @@ public sealed class StartListScheduleService : IStartListScheduleService
             .Where(d => d.Verdict is not (StartListSweepVerdict.OutOfWindow or StartListSweepVerdict.WaitingLogligId))
             .ToList();
         var due = decisions.Where(d => d.Verdict == StartListSweepVerdict.Due)
-            .Select(d => d.Candidate.OrgCompId).ToList();
+            .Select(d => d.Candidate).ToList();
 
         var pulled = 0;
-        foreach (var orgCompId in due)
+        foreach (var candidate in due)
         {
+            var orgCompId = candidate.OrgCompId;
             ct.ThrowIfCancellationRequested();
 
             await using var scope = _scopeFactory.CreateAsyncScope();
             var startList = scope.ServiceProvider.GetRequiredService<IStartListPullService>();
             try
             {
-                var pull = await startList.PullAsync(orgCompId, ct);
+                // Дальнему старту — проба первых заплывов: пусто — остальные не спрашиваем.
+                var pull = await startList.PullAsync(
+                    orgCompId, StartListSweepRules.StopEarlyIfNoSeed(candidate, now), ct);
                 pulled++;
                 _logger.LogInformation(
                     "Стартовый протокол (фон) compID={OrgCompId}: {Status}, новых {Added}, снялись {Removed}",

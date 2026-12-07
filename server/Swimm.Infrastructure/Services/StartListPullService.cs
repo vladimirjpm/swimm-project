@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Constants;
 using Swimm.Application.Dtos;
+using Swimm.Application.Mapping;
 using Swimm.Domain.Entities;
 using Swimm.Infrastructure.Data;
 
@@ -62,7 +63,10 @@ public sealed class StartListPullService : IStartListPullService
         _logger = logger;
     }
 
-    public async Task<StartListPullReport> PullAsync(int orgCompId, CancellationToken ct = default)
+    public Task<StartListPullReport> PullAsync(int orgCompId, CancellationToken ct = default) =>
+        PullAsync(orgCompId, stopEarlyIfNoSeed: false, ct);
+
+    public async Task<StartListPullReport> PullAsync(int orgCompId, bool stopEarlyIfNoSeed, CancellationToken ct)
     {
         var discovered = await _db.DiscoveredCompetitions
             .FirstOrDefaultAsync(d => d.OrgCompId == orgCompId, ct);
@@ -111,9 +115,22 @@ public sealed class StartListPullService : IStartListPullService
         var fetchedDisciplines = new List<int>();
         var failed = 0;
 
-        foreach (var ev in grid)
+        // Ранняя остановка (дальние старты фонового обхода): личные заплывы первыми — эстафеты
+        // сеют позже; первые ProbeDisciplines прочитались и все пусты — посева ещё нет, остальные
+        // не спрашиваем. Сбой хоть одного запроса пробу отменяет: идём полным обходом.
+        IReadOnlyList<LogligDisciplineGridRowDto> order =
+            stopEarlyIfNoSeed ? grid.OrderBy(e => e.IsRelay).ToList() : grid;
+        var stoppedEarly = false;
+
+        foreach (var ev in order)
         {
             ct.ThrowIfCancellationRequested();
+            if (stopEarlyIfNoSeed && raw.Count == 0 && failed == 0
+                && fetchedDisciplines.Count >= StartListSweepRules.ProbeDisciplines)
+            {
+                stoppedEarly = true;
+                break;
+            }
             try
             {
                 var startList = await _provider.FetchStartListAsync(ev.DisciplineId, ct);
@@ -135,8 +152,11 @@ public sealed class StartListPullService : IStartListPullService
             return await FinishAsync(
                 Empty(orgCompId, logligId,
                     $"Посев ещё не сделан: программа ({grid.Count} заплывов) выложена, записалось " +
-                    $"{grid.Sum(e => e.Registered)} (графа «נרשמים»), но «Start list» у всех заплывов " +
-                    "пуст. Заявки без заплыва и дорожки не тянем (решение В4) — повторите ближе к старту.")
+                    $"{grid.Sum(e => e.Registered)} (графа «נרשמים»), но «Start list» " +
+                    (stoppedEarly
+                        ? $"у первых {fetchedDisciplines.Count} заплывов пуст — остальные не спрашивали (дальний старт, ранняя остановка). "
+                        : "у всех заплывов пуст. ") +
+                    "Заявки без заплыва и дорожки не тянем (решение В4) — повторите ближе к старту.")
                     with { Events = grid.Count, EventsFetched = fetchedDisciplines.Count }, ct);
 
         // ── Фаза B: справочники. Пловцы и стили могут создаваться, клубы — нет ──
