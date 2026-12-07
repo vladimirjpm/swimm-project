@@ -300,7 +300,7 @@ public static class CompetitionRowStateRules
         return input.AutoPullVerdict switch
         {
             ResultsAutoVerdicts.WouldTake => Make(CompetitionRowState.ReadyToPull),
-            ResultsAutoVerdicts.Blocked => Make(CompetitionRowState.ReadyToPull, needsYou: true),
+            ResultsAutoVerdicts.Blocked or ResultsAutoVerdicts.ImportFailed => Make(CompetitionRowState.ReadyToPull, needsYou: true),
             ResultsAutoVerdicts.NotFinished => Make(CompetitionRowState.WaitingProtocol, WaitingProtocolReason.Incomplete),
             ResultsAutoVerdicts.Empty => Make(CompetitionRowState.WaitingProtocol, WaitingProtocolReason.NoProtocol),
             ResultsAutoVerdicts.Failed => Make(CompetitionRowState.WaitingProtocol, WaitingProtocolReason.ParseFailed, parseFailed: true),

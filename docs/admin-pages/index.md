@@ -33,11 +33,13 @@
    `swimmers.clubFromMasters`.
 2. Клубы → `/Admin/Clubs`
 3. Соревнования → `/Admin/Competitions`. Метрики **«Results-auto: ждут тебя»** и **«Results-auto:
-   взяла бы сама»** (П5, 20.11.2026): строки «Входящих», которые задача `results-auto` проверила за
+   взяла / затянула сама»** (П5, 20.11.2026; П6 07.12.2026): строки «Входящих», которые задача `results-auto` проверила за
    последние сутки (`AutoPullCheckedAt`), по вердикту; «ждут тебя» — только ещё не затянутые. Ссылки —
    `?filter=autopull-blocked` / `?filter=autopull-would-take` ([competitions.md](competitions.md)).
    Поля `competitions.autoPullBlocked24h` / `autoPullWouldTake24h` (`DashboardStatusService`). Режим
-   `report` — задача сама не импортирует; письмо и проверка «закончилось и не затянуто» — П6.
+   `report` — задача сама не импортирует; в `import` (П6) «взяла» считает и затянутые сама (`imported`,
+   `import-mismatch`), «ждут тебя» — и `import-failed`. Письмо — задача `results-auto-mail`, проверка
+   `discovery.finished-not-pulled` — блок проверок данных ([jobs.md](jobs.md), [health.md](health.md)).
 3.5. **Клубные очки** → [`/Admin/PointsRules`](pointsrules.md) — итоги ручной
    сверки зачёта с официальным. Метрики: расхождения, из них **без
    пояснения** (бейдж «★ расхождение» на витрине без объяснения = утверждение

@@ -244,7 +244,7 @@ public static class JobsMonitorBuilder
                 // затянутое неполным — прямо на Edit соревнования, к блоку «Результаты неполные».
                 w.Verdict == PartialResultsWaiting.Verdict && w.CompetitionId is int cid
                     ? PartialResultsWaiting.Href(cid)
-                    : w.Verdict == ResultsAutoVerdicts.Blocked
+                    : w.Verdict is ResultsAutoVerdicts.Blocked or ResultsAutoVerdicts.ImportFailed
                     ? $"/Admin/Competitions?filter={AutoPullFilters.Blocked}&q={Uri.EscapeDataString(w.Name)}"
                     : $"/Admin/Competitions?q={Uri.EscapeDataString(w.Name)}")));
         return list;
@@ -265,6 +265,8 @@ public static class JobsMonitorBuilder
             ResultsAutoVerdicts.Empty =>
                 $"{head} прошёл {w.DateEnd:dd.MM}, а протокола результатов до сих пор нет: {reason}",
             PartialResultsWaiting.Verdict => PartialResultsWaiting.Text(w),
+            ResultsAutoVerdicts.ImportFailed =>
+                $"{head}: автоимпорт ничего не записал — затяни руками или пометь: {reason}",
             _ => $"{head} не взят автоматически: {reason}",
         };
     }

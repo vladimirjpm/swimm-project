@@ -291,6 +291,8 @@ public static class DependencyInjection
         services.AddScoped<IDataCheck, SeriesUnboundMatchCheck>();
         services.AddScoped<IDataCheck, SeriesPartMismatchCheck>();
         services.AddScoped<IDataCheck, SeriesRegulationUncheckedCheck>();
+        // П6 (prod-auto-pull-plan §4.5): старт прошёл полтора суток назад, а результатов в базе нет.
+        services.AddScoped<IDataCheck, FinishedNotPulledCheck>();
         services.AddScoped<ICategoryRepository, CategoryRepository>();
 
         // Открытие для поиска (A10): заголовки страниц, sitemap.xml, «скрыть пловца из поиска».
@@ -396,6 +398,9 @@ public static class DependencyInjection
 
         // results-auto (П5): тик фоновой задачи — тот же путь, что строка пачки, плюс гейты §4.4
         services.AddScoped<IResultsAutoService, ResultsAutoService>();
+        // П6: письма results-auto Владу (сразу — «не сошлось», раз в сутки — сводка). Импортёр
+        // (IResultsAutoImporter) регистрирует API: ему нужно имя фонового актора аудита.
+        services.AddScoped<IResultsAutoMailer, ResultsAutoMailer>();
 
         // Ленивая сверка подозрительных заплывов превью с карточками loglig
         services.AddScoped<IPreviewRecordCheckService, PreviewRecordCheckService>();

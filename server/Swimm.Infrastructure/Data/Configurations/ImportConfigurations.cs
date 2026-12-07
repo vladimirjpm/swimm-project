@@ -13,7 +13,7 @@ internal sealed class DiscoveredCompetitionConfiguration : IEntityTypeConfigurat
         // коде не должна молча завести «новый» вердикт, который не видят фильтр и отчёт.
         entity.ToTable("Sys_DiscoveredCompetitions", t => t.HasCheckConstraint(
             "CK_Sys_DiscoveredCompetitions_AutoPullVerdict",
-            @"""AutoPullVerdict"" IS NULL OR ""AutoPullVerdict"" IN ('would-take', 'blocked', 'not-finished', 'failed', 'empty')"));
+            @"""AutoPullVerdict"" IS NULL OR ""AutoPullVerdict"" IN ('would-take', 'blocked', 'not-finished', 'failed', 'empty', 'imported', 'import-mismatch', 'import-failed')"));
     }
 }
 

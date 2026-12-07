@@ -256,9 +256,11 @@ public class CompetitionAdminRepository : ICompetitionAdminRepository
                 u.Db.Single != null ? u.Db.Single.ResultCount == 0 : u.Db.TotalResultCount == 0)).ToList(),
             // results-auto (П5): «ждут тебя» — незатянутые строки, которые задача не взяла; «взяла бы
             // сама» — с любой стадией: после ручного затягивания строка остаётся видна для сверки.
+            // П6: «импорт не удался» — тоже «ждёт тебя»; «затянула сама» и «не сошлось» — рядом с «взяла бы».
             AutoPullFilters.Blocked => unified.Where(u => u.Db == null
-                && u.Site?.AutoPullVerdict == ResultsAutoVerdicts.Blocked).ToList(),
-            AutoPullFilters.WouldTake => unified.Where(u => u.Site?.AutoPullVerdict == ResultsAutoVerdicts.WouldTake).ToList(),
+                && u.Site?.AutoPullVerdict is ResultsAutoVerdicts.Blocked or ResultsAutoVerdicts.ImportFailed).ToList(),
+            AutoPullFilters.WouldTake => unified.Where(u => u.Site?.AutoPullVerdict
+                is ResultsAutoVerdicts.WouldTake or ResultsAutoVerdicts.Imported or ResultsAutoVerdicts.ImportMismatch).ToList(),
             _ => unified
         };
 

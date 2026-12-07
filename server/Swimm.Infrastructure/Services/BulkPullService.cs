@@ -22,7 +22,7 @@ namespace Swimm.Infrastructure.Services;
 public sealed class BulkPullService : IBulkPullService
 {
     /// <summary>Категория, которую получают все импортируемые пачкой (решение Влада 2026-08-23).</summary>
-    public const string DefaultCategoryKey = "results-8-99";
+    public const string DefaultCategoryKey = BulkPullImportOptions.CategoryKey;
 
     public int MaxBatchSize => BulkPullLimits.MaxBatchSize;
 
@@ -282,16 +282,8 @@ public sealed class BulkPullService : IBulkPullService
 
             // Флаги соревнования едут ТЕМ ЖЕ путём, что и у одиночного превью — опциями
             // импорта. Перезапись и удаление лишнего не применяются НИКОГДА: массового
-            // удаления результатов одной кнопкой мы не даём.
-            var options = new ImportEventOptions(
-                EventId: null,
-                NewEventName: row.DayCount > 1 ? row.Name : null,
-                OverwriteExisting: false,
-                DeleteMissing: false,
-                PointRuleClubsId: row.PointRuleClubsId,
-                IsAward: row.HasMedals,
-                IsChampionship: row.IsChampionship,
-                PoolType: row.PoolType);
+            // удаления результатов одной кнопкой мы не даём. Те же опции у results-auto (П6).
+            var options = BulkPullImportOptions.For(row, row.PoolType);
 
             var jobId = jobs.Enqueue(
                 Encoding.UTF8.GetBytes(entry.Parsed.ResultsJson),

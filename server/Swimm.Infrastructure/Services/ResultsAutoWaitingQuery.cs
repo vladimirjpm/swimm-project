@@ -25,6 +25,7 @@ public sealed class ResultsAutoWaitingQuery(SwimmDbContext db) : IResultsAutoWai
         var candidates = await db.DiscoveredCompetitions.AsNoTracking()
             .Where(d => d.Status == DiscoveredCompetitionStatus.New
                         && ((d.AutoPullVerdict == ResultsAutoVerdicts.Blocked && d.AutoPullCheckedAt >= since)
+                            || d.AutoPullVerdict == ResultsAutoVerdicts.ImportFailed
                             || ((d.AutoPullVerdict == ResultsAutoVerdicts.NotFinished
                                  || d.AutoPullVerdict == ResultsAutoVerdicts.Empty)
                                 && d.DateEnd <= stuckUntil && d.DateEnd > stuckFrom)))
@@ -41,7 +42,8 @@ public sealed class ResultsAutoWaitingQuery(SwimmDbContext db) : IResultsAutoWai
                        || ResultsAutoWaiting.IsStuck(d.AutoPullVerdict, d.DateEnd, d.Status, inDb, now);
             })
             // Сперва «ждёт тебя» (решение уже сформулировано), потом застрявшие — старые первыми.
-            .OrderBy(d => d.AutoPullVerdict == ResultsAutoVerdicts.Blocked ? 0 : 1)
+            .OrderBy(d => d.AutoPullVerdict == ResultsAutoVerdicts.ImportFailed ? 0
+                : d.AutoPullVerdict == ResultsAutoVerdicts.Blocked ? 1 : 2)
             .ThenBy(d => d.DateEnd)
             .ThenByDescending(d => d.AutoPullCheckedAt)
             .Select(d => new ResultsAutoWaitingRow(

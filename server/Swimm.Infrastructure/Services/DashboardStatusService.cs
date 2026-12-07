@@ -397,7 +397,9 @@ public class DashboardStatusService(
         // Правило «ждёт тебя» — одно с мониторингом /Admin/Jobs (ResultsAutoWaiting).
         var now = DateTime.UtcNow;
         var since = ResultsAutoWaiting.Since(now);
-        var wouldTake = discoveryRows.Count(r => r.AutoPullCheckedAt >= since && r.AutoPullVerdict == ResultsAutoVerdicts.WouldTake);
+        // П6: в режиме import «взяла бы» сразу становится «затянула» (или «не сошлось») — считаем вместе.
+        var wouldTake = discoveryRows.Count(r => r.AutoPullCheckedAt >= since
+            && r.AutoPullVerdict is ResultsAutoVerdicts.WouldTake or ResultsAutoVerdicts.Imported or ResultsAutoVerdicts.ImportMismatch);
         var blocked = discoveryRows.Count(r => ResultsAutoWaiting.IsWaiting(
             r.AutoPullVerdict, r.AutoPullCheckedAt, r.Status, matches.GetValueOrDefault(r.Id) is not null, now));
 
