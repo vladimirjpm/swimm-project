@@ -36,6 +36,7 @@ public class ApiProtectionReaderTests
                     {
                         ["Requests"] = 1200L, ["ApiRequests"] = 900L, ["PageRequests"] = 300L, ["Rejected"] = 7L,
                         ["PeakKeys"] = 16L, ["Summaries"] = 12L, ["Suspects"] = 1L, ["LastSummaryAt"] = T0,
+                        ["Slowed"] = 2L, ["Blocked"] = 1L,
                     }]),
                 [ApiProtectionQueries.LimitsName] = new(Empty
                     ? []
@@ -60,6 +61,14 @@ public class ApiProtectionReaderTests
                         ["SignedIn"] = "True", ["TopPaths"] = "/api/swimmers/N=120;/api/clubs/N=5",
                         ["UserId"] = "42", ["Ip"] = "203.0.113.7", ["Country"] = "Israel", ["City"] = "Haifa",
                     }]),
+                [ApiProtectionQueries.DegradesName] = new(Empty
+                    ? []
+                    : [new Dictionary<string, object?>
+                    {
+                        ["TimeGenerated"] = T0, ["Key"] = "ab12cd34", ["Stage"] = 3L, ["Reason"] = "threshold",
+                        ["Requests"] = 5001L, ["Ua"] = "script", ["SignedIn"] = "False", ["UserId"] = "",
+                        ["Ip"] = "203.0.113.7", ["Country"] = "Israel", ["City"] = null,
+                    }]),
             };
             if (Drop is not null) answer.Remove(Drop);
             return Task.FromResult<IReadOnlyDictionary<string, AppInsightsRows>>(answer);
@@ -78,18 +87,18 @@ public class ApiProtectionReaderTests
     private static readonly TimeSpan Day = TimeSpan.FromHours(24);
 
     [Fact]
-    public async Task Maps_all_five_tables()
+    public async Task Maps_all_six_tables()
     {
         var (reader, runner) = Make();
 
         var o = await reader.GetOverviewAsync(Day);
 
-        Assert.Equal(5, runner.Last.Count);
+        Assert.Equal(6, runner.Last.Count);
         Assert.Equal(AppInsightsStates.Ok, o.Connection.State);
         Assert.Equal("24h", o.Range);
-        Assert.Equal(new ApiProtectionTotals(1200, 900, 300, 7, 16, 12, 1, T0), o.Totals);
+        Assert.Equal(new ApiProtectionTotals(1200, 900, 300, 7, 16, 12, 1, T0, 2, 1), o.Totals);
         Assert.Equal(new ApiProtectionLimits(300, 15000), o.Limits);
-        Assert.Equal(new ApiProtectionThresholds(1500, 200, 100), o.Thresholds);
+        Assert.Equal(new ApiProtectionThresholds(1500, 200, 100, 1000, 2000, 5000), o.Thresholds);
         Assert.Equal("1 час", o.BucketLabel);
 
         var client = Assert.Single(o.Clients);
@@ -99,6 +108,9 @@ public class ApiProtectionReaderTests
         var s = Assert.Single(o.Suspects);
         Assert.Equal(new ApiProtectionSuspect(T0, "ab12cd34", "swimmers", 700, 0, 200, 4, "browser", true,
             "/api/swimmers/N=120;/api/clubs/N=5", "42", "203.0.113.7", "Israel", "Haifa"), s);
+
+        Assert.Equal(new ApiProtectionDegrade(T0, "ab12cd34", 3, "threshold", 5001, "script", false, "", "203.0.113.7",
+            "Israel", ""), Assert.Single(o.Degrades));
     }
 
     [Fact]
@@ -121,7 +133,7 @@ public class ApiProtectionReaderTests
         var o = await reader.GetOverviewAsync(Day);
 
         Assert.Equal(AppInsightsStates.Ok, o.Connection.State);
-        Assert.Equal(new ApiProtectionTotals(0, 0, 0, 0, 0, 0, 0, null), o.Totals);
+        Assert.Equal(new ApiProtectionTotals(0, 0, 0, 0, 0, 0, 0, null, 0, 0), o.Totals);
         Assert.Empty(o.Clients);
         Assert.Empty(o.Suspects);
         Assert.Empty(o.Timeline);
@@ -176,6 +188,7 @@ public class ApiProtectionReaderTests
     [InlineData("clients")]
     [InlineData("timeline")]
     [InlineData("suspects")]
+    [InlineData("degrades")]
     public async Task Missing_table_is_no_data_and_not_cached(string dropped)
     {
         var (reader, runner) = Make();

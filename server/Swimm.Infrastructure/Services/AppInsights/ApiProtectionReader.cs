@@ -21,9 +21,10 @@ internal sealed class ApiProtectionReader(
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
-    /// <summary>Пороги подозрения — умолчания кода (прод в сводке их не присылает, решение 7 задания З2б).</summary>
+    /// <summary>Пороги подозрения и ступеней — умолчания кода (прод в сводке их не присылает, решение 7 задания З2б).</summary>
     private static readonly ApiProtectionThresholds Defaults = new(
-        ReadApiRules.SuspectPerHour, ReadApiRules.SuspectSwimmersPerHour, ReadApiRules.SuspectCompetitionsPerHour);
+        ReadApiRules.SuspectPerHour, ReadApiRules.SuspectSwimmersPerHour, ReadApiRules.SuspectCompetitionsPerHour,
+        ReadApiRules.Stage1PerHour, ReadApiRules.Stage2PerHour, ReadApiRules.Stage3PerHour);
 
     public async Task<ApiProtectionOverview> GetOverviewAsync(
         TimeSpan range, bool refresh = false, CancellationToken ct = default)
@@ -46,13 +47,14 @@ internal sealed class ApiProtectionReader(
                 || !rows.TryGetValue(ApiProtectionQueries.LimitsName, out var limits)
                 || !rows.TryGetValue(ApiProtectionQueries.ClientsName, out var clients)
                 || !rows.TryGetValue(ApiProtectionQueries.TimelineName, out var timeline)
-                || !rows.TryGetValue(ApiProtectionQueries.SuspectsName, out var suspects))
+                || !rows.TryGetValue(ApiProtectionQueries.SuspectsName, out var suspects)
+                || !rows.TryGetValue(ApiProtectionQueries.DegradesName, out var degrades))
                 return Empty(range, AppInsightsConnections.NoData());
 
             var overview = new ApiProtectionOverview(AppInsightsConnections.Ok(), rangeKey, Now(),
                 MapTotals(totals), MapLimits(limits), Defaults, ApiProtectionQueries.BucketLabel(range),
                 clients.Rows.Select(Client).ToList(), suspects.Rows.Select(Suspect).ToList(),
-                timeline.Rows.Select(Bucket).ToList());
+                timeline.Rows.Select(Bucket).ToList(), degrades.Rows.Select(Degrade).ToList());
             cache.Set(cacheKey, overview, AppInsightsReader.CacheFor);
             return overview;
         }
@@ -65,8 +67,8 @@ internal sealed class ApiProtectionReader(
     }
 
     private ApiProtectionOverview Empty(TimeSpan range, AppInsightsConnection connection) =>
-        new(connection, AppInsightsRanges.Key(range), Now(), new ApiProtectionTotals(0, 0, 0, 0, 0, 0, 0, null),
-            null, Defaults, ApiProtectionQueries.BucketLabel(range), [], [], []);
+        new(connection, AppInsightsRanges.Key(range), Now(), new ApiProtectionTotals(0, 0, 0, 0, 0, 0, 0, null, 0, 0),
+            null, Defaults, ApiProtectionQueries.BucketLabel(range), [], [], [], []);
 
     /// <summary>Итоги — одна строка; пустой ответ — как «ничего не было».</summary>
     private static ApiProtectionTotals MapTotals(AppInsightsRows rows)
@@ -76,7 +78,8 @@ internal sealed class ApiProtectionReader(
             AppInsightsRowMapper.Long(r, "Requests"), AppInsightsRowMapper.Long(r, "ApiRequests"),
             AppInsightsRowMapper.Long(r, "PageRequests"), AppInsightsRowMapper.Long(r, "Rejected"),
             AppInsightsRowMapper.Long(r, "PeakKeys"), AppInsightsRowMapper.Long(r, "Summaries"),
-            AppInsightsRowMapper.Long(r, "Suspects"), AppInsightsRowMapper.Date(r, "LastSummaryAt"));
+            AppInsightsRowMapper.Long(r, "Suspects"), AppInsightsRowMapper.Date(r, "LastSummaryAt"),
+            AppInsightsRowMapper.Long(r, "Slowed"), AppInsightsRowMapper.Long(r, "Blocked"));
     }
 
     /// <summary>Нет строк — нет сводок — нет лимитов.</summary>
@@ -100,6 +103,14 @@ internal sealed class ApiProtectionReader(
         AppInsightsRowMapper.Long(r, "Competitions"), AppInsightsRowMapper.Text(r, "Ua"),
         string.Equals(AppInsightsRowMapper.Text(r, "SignedIn"), "true", StringComparison.OrdinalIgnoreCase),
         AppInsightsRowMapper.Text(r, "TopPaths"), AppInsightsRowMapper.Text(r, "UserId"), AppInsightsRowMapper.Text(r, "Ip"),
+        AppInsightsRowMapper.Text(r, "Country"), AppInsightsRowMapper.Text(r, "City"));
+
+    private static ApiProtectionDegrade Degrade(IReadOnlyDictionary<string, object?> r) => new(
+        AppInsightsRowMapper.Date(r, "TimeGenerated") ?? default, AppInsightsRowMapper.Text(r, "Key"),
+        AppInsightsRowMapper.Long(r, "Stage"), AppInsightsRowMapper.Text(r, "Reason"), AppInsightsRowMapper.Long(r, "Requests"),
+        AppInsightsRowMapper.Text(r, "Ua"),
+        string.Equals(AppInsightsRowMapper.Text(r, "SignedIn"), "true", StringComparison.OrdinalIgnoreCase),
+        AppInsightsRowMapper.Text(r, "UserId"), AppInsightsRowMapper.Text(r, "Ip"),
         AppInsightsRowMapper.Text(r, "Country"), AppInsightsRowMapper.Text(r, "City"));
 
     private static ApiProtectionBucket Bucket(IReadOnlyDictionary<string, object?> r) => new(

@@ -68,6 +68,136 @@ public static class ReadApiRules
     /// <summary>Потолок шаблонов пути на ключ: путей у сайта десятки, 50 хватает с запасом.</summary>
     public const int MaxPathTemplatesPerKey = 50;
 
+    // ---- Этап З3а: лестница ступеней (ReadApiDegrade) ----
+
+    /// <summary>Раздел конфигурации ступеней (<c>Enabled</c>, <c>Stage1PerHour</c>, списки, …).</summary>
+    public const string DegradeConfigSection = "ReadApi:Degrade";
+
+    /// <summary>
+    /// Ступень клиента. Считается по часовому счётчику учёта З2а; «тихая»: наружу ступень не видна
+    /// ничем — ни заголовком, ни полем (план §6).
+    /// </summary>
+    public enum Stage
+    {
+        /// <summary>Норма.</summary>
+        Normal = 0,
+        /// <summary>«Медленно»: случайная задержка ответа.</summary>
+        Slow = 1,
+        /// <summary>
+        /// «Без наших выводов». В З3а ведёт себя как <see cref="Slow"/>; урезание расчётных полей — этап З3б
+        /// (читает ступень через <c>ReadApiDegrade.StageOf(HttpContext)</c>).
+        /// </summary>
+        NoDerived = 2,
+        /// <summary>Отказ 429 — такой же, как у лимита частоты.</summary>
+        Blocked = 3,
+    }
+
+    /// <summary>
+    /// Ступень 1 — больше стольких запросов в час. Обычный пик ВСЕГО сайта по З0 — 300–400 в час: общий
+    /// Wi-Fi бассейна (20 человек по 50 запросов) сюда ещё не попадает.
+    /// </summary>
+    public const int Stage1PerHour = 1000;
+
+    /// <summary>Ступень 2 — больше стольких запросов в час.</summary>
+    public const int Stage2PerHour = 2000;
+
+    /// <summary>Ступень 3 (429) — больше стольких запросов в час.</summary>
+    public const int Stage3PerHour = 5000;
+
+    /// <summary>Нижняя граница случайной задержки ступеней 1–2, мс.</summary>
+    public const int DelayMinMs = 1000;
+
+    /// <summary>Верхняя граница случайной задержки ступеней 1–2, мс.</summary>
+    public const int DelayMaxMs = 3000;
+
+    /// <summary>
+    /// Сколько запросов одного ключа может одновременно «спать» в задержке; сверх — сразу 429. Браузер на
+    /// одну загрузку страницы шлёт до ~20 запросов разом (HTTP/2), общий Wi-Fi — несколько браузеров; 32 —
+    /// запас. Без потолка вор сотнями параллельных запросов превратил бы нашу задержку в сотни открытых
+    /// соединений и памяти под них.
+    /// </summary>
+    public const int MaxSleepingPerKey = 32;
+
+    /// <summary>Сколько запросов всего может одновременно «спать»: страховка от наплыва с многих адресов.</summary>
+    public const int MaxSleepingTotal = 1000;
+
+    /// <summary>Сколько помним проверенного поискового робота (адрес у Google/Bing меняется редко).</summary>
+    public static readonly TimeSpan SearchBotVerifiedTtl = TimeSpan.FromHours(24);
+
+    /// <summary>Сколько помним неудачную проверку (поддельный робот, сбой DNS).</summary>
+    public static readonly TimeSpan SearchBotRejectedTtl = TimeSpan.FromHours(1);
+
+    /// <summary>Потолок проверки DNS: дольше — «не робот».</summary>
+    public static readonly TimeSpan SearchBotDnsTimeout = TimeSpan.FromSeconds(2);
+
+    /// <summary>Потолок записей кэша проверок роботов.</summary>
+    public const int MaxSearchBotEntries = 10_000;
+
+    /// <summary>
+    /// Ступень по счётчику часа. Пороги строгие («больше 1 000»): 1 000-й запрос ещё норма, 1 001-й — ступень 1.
+    /// Вошедшему все пороги умножаются на <paramref name="signedInMultiplier"/> (§5 п.2: вдвое выше, деградация есть).
+    /// </summary>
+    public static Stage DegradeStage(
+        int hourRequests, bool signedIn, int stage1PerHour, int stage2PerHour, int stage3PerHour, int signedInMultiplier)
+    {
+        long k = signedIn && signedInMultiplier > 1 ? signedInMultiplier : 1;
+        return hourRequests > stage3PerHour * k ? Stage.Blocked
+            : hourRequests > stage2PerHour * k ? Stage.NoDerived
+            : hourRequests > stage1PerHour * k ? Stage.Slow
+            : Stage.Normal;
+    }
+
+    /// <summary>Поисковик, которым клиент представился в User-Agent.</summary>
+    public enum SearchEngine
+    {
+        /// <summary>Не представился поисковым роботом.</summary>
+        None,
+        Google,
+        Bing,
+    }
+
+    // Подстроки User-Agent роботов Google и Bing (их официальные имена).
+    private static readonly string[] GoogleAgents =
+        ["Googlebot", "Google-InspectionTool", "GoogleOther", "AdsBot-Google", "Mediapartners-Google", "Storebot-Google"];
+    private static readonly string[] BingAgents = ["bingbot", "BingPreview", "adidxbot", "msnbot"];
+
+    /// <summary>
+    /// Кем клиент НАЗВАЛСЯ. Это не проверка — User-Agent подделывается; проверка — обратный и прямой DNS
+    /// (<see cref="IsSearchEngineHost"/>).
+    /// </summary>
+    public static SearchEngine ClaimedSearchEngine(string? userAgent)
+    {
+        if (string.IsNullOrEmpty(userAgent)) return SearchEngine.None;
+        foreach (var a in GoogleAgents)
+            if (userAgent.Contains(a, StringComparison.OrdinalIgnoreCase)) return SearchEngine.Google;
+        foreach (var a in BingAgents)
+            if (userAgent.Contains(a, StringComparison.OrdinalIgnoreCase)) return SearchEngine.Bing;
+        return SearchEngine.None;
+    }
+
+    /// <summary>
+    /// Имя из обратного DNS принадлежит поисковику: Google — <c>*.googlebot.com</c> / <c>*.google.com</c>,
+    /// Bing — <c>*.search.msn.com</c> (так велят их справки). ⚠ <c>*.googleusercontent.com</c> НЕ берём:
+    /// такое имя у любой арендованной виртуалки Google Cloud — вор получил бы пропуск за $5.
+    /// </summary>
+    public static bool IsSearchEngineHost(SearchEngine engine, string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host)) return false;
+        var h = host.Trim().TrimEnd('.');
+        return engine switch
+        {
+            SearchEngine.Google => EndsWithLabel(h, "googlebot.com") || EndsWithLabel(h, "google.com"),
+            SearchEngine.Bing => EndsWithLabel(h, "search.msn.com"),
+            _ => false,
+        };
+    }
+
+    /// <summary>Имя кончается доменом <paramref name="domain"/> с точкой перед ним (не <c>evilgoogle.com</c>).</summary>
+    private static bool EndsWithLabel(string host, string domain) =>
+        host.Length > domain.Length + 1
+        && host.EndsWith(domain, StringComparison.OrdinalIgnoreCase)
+        && host[host.Length - domain.Length - 1] == '.';
+
     /// <summary>
     /// Путь, где каждый сегмент из одних цифр заменён на <c>N</c>
     /// (<c>/api/swimmers/123/swims</c> → <c>/api/swimmers/N/swims</c>). Без строки запроса.

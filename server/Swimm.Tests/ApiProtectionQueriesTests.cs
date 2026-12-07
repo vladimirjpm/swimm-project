@@ -12,7 +12,7 @@ public class ApiProtectionQueriesTests
     {
         var all = ApiProtectionQueries.All(TimeSpan.FromHours(24));
 
-        Assert.Equal(["totals", "limits", "clients", "timeline", "suspects"], all.Select(q => q.Name));
+        Assert.Equal(["totals", "limits", "clients", "timeline", "suspects", "degrades"], all.Select(q => q.Name));
         foreach (var q in all)
         {
             Assert.StartsWith("AppTraces | where TimeGenerated > ago(1440m)", q.Kql);
@@ -47,6 +47,23 @@ public class ApiProtectionQueriesTests
         var day = TimeSpan.FromHours(24);
         Assert.Contains("top 30 by Requests desc", ApiProtectionQueries.Clients(day));
         Assert.Contains("top 50 by TimeGenerated desc", ApiProtectionQueries.Suspects(day));
+        Assert.Contains("top 50 by TimeGenerated desc", ApiProtectionQueries.Degrades(day));
+    }
+
+    [Fact]
+    public void Degrades_read_stage_records_and_totals_count_slowed_and_blocked_clients()
+    {
+        var day = TimeSpan.FromHours(24);
+        var degrades = ApiProtectionQueries.Degrades(day);
+        Assert.Contains("where Ev == 'read-api-degrade'", degrades);
+        Assert.Contains("Stage=tolong(Properties['Stage'])", degrades);
+        Assert.Contains("Ip=tostring(Properties['Ip'])", degrades);
+        Assert.Contains("join kind=leftouter (AppRequests", degrades);
+
+        var totals = ApiProtectionQueries.Totals(day);
+        Assert.Contains("IsDeg = Ev == 'read-api-degrade'", totals);
+        Assert.Contains("Slowed=dcountif(DegKey, IsDeg and DegStage < 3)", totals);
+        Assert.Contains("Blocked=dcountif(DegKey, IsDeg and DegStage == 3)", totals);
     }
 
     [Fact]

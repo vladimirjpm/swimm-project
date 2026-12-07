@@ -184,6 +184,11 @@ var readApiLimits = ReadApiLimits.FromConfiguration(builder.Configuration);
 builder.Services.AddSingleton(sp => new ReadApiWatch(
     ReadApiWatchOptions.FromConfiguration(builder.Configuration), readApiLimits, TimeProvider.System,
     sp.GetRequiredService<ILoggerFactory>()));
+// Лестница ступеней (З3а): задержка → (З3б: без наших выводов) → 429 по счётчику часа учёта З2а.
+builder.Services.AddSingleton(sp => new SearchBotVerifier(sp.GetRequiredService<ISearchBotDns>(), TimeProvider.System));
+builder.Services.AddSingleton(sp => new ReadApiDegrade(
+    ReadApiDegradeOptions.FromConfiguration(builder.Configuration), sp.GetRequiredService<ReadApiWatch>(),
+    sp.GetRequiredService<SearchBotVerifier>(), TimeProvider.System, sp.GetRequiredService<ILoggerFactory>()));
 
 // Rate limiting для чувствительных к перебору auth-эндпоинтов (login/register/forgot/reset).
 // Фиксированное окно по IP: 10 запросов в минуту, лишнее — 429.
@@ -284,11 +289,9 @@ builder.Services.AddRateLimiter(options =>
     {
         // Отказ — тоже запрос клиента: до middleware учёта он не дойдёт (З2а).
         context.HttpContext.RequestServices.GetRequiredService<ReadApiWatch>().Record(context.HttpContext, rejected: true);
-        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
-            context.HttpContext.Response.Headers.RetryAfter =
-                ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        await context.HttpContext.Response.WriteAsJsonAsync(
-            new { error = HubGroupQuotaRules.RateLimitedError }, ct);
+        // Тот же ответ пишет ступень 3 (З3а) — отказы снаружи неотличимы.
+        await ReadApiRateLimiter.WriteRejectionAsync(context.HttpContext,
+            context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter) ? retryAfter : null, ct);
     };
 });
 // Antiforgery: header-based (double-submit) для защиты admin-мутаций.
@@ -458,9 +461,14 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 // Учёт читающих клиентов за час (З2а): считает прошедшие лимитер запросы; отбитые — в OnRejected.
+// Сразу за учётом — ступени (З3а): они видят уже учтённый запрос (счётчик часа включает его) и ключ
+// вошедшего (стоят после UseAuthorization). Отказ ступени 3 учёт получает как отказ (CountRejected).
+var readApiWatch = app.Services.GetRequiredService<ReadApiWatch>();
+var readApiDegrade = app.Services.GetRequiredService<ReadApiDegrade>();
 app.Use(async (context, next) =>
 {
-    context.RequestServices.GetRequiredService<ReadApiWatch>().Record(context, rejected: false);
+    var tally = readApiWatch.Record(context, rejected: false);
+    if (!await readApiDegrade.ApplyAsync(context, tally)) return;
     await next();
 });
 

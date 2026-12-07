@@ -120,6 +120,9 @@ public static class DependencyInjection
             logger: sp.GetService<ILogger<AdminSettingsService>>()));
         services.AddScoped<IDebugOptionsService, DebugOptionsService>();
 
+        // DNS проверки поисковых роботов для ступеней защиты читающего API (З3а, ReadApiDegrade).
+        services.AddSingleton<ISearchBotDns, SystemSearchBotDns>();
+
         // Scoped services
         services.AddScoped<IImportService, JsonImportService>();
         services.AddScoped<ISchemaService, DbSchemaService>();

@@ -89,11 +89,13 @@
 
     function tiles(d) {
         const t = d.totals;
-        return `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+        return `<div class="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-6">
             ${tile('Запросов', fmtN(t.requests), `API ${fmtN(t.apiRequests)} · страницы ${fmtN(t.pageRequests)}`, false)}
-            ${tile('Отказов 429', fmtN(t.rejected), 'сработал лимит частоты', t.rejected > 0)}
+            ${tile('Отказов 429', fmtN(t.rejected), 'лимит частоты и ступень 3', t.rejected > 0)}
             ${tile('Подозрительных', fmtN(t.suspects), 'записей «подозрительный клиент»', t.suspects > 0)}
             ${tile('Клиентов в пике', fmtN(t.peakKeys), 'разных за 5 минут, максимум', false)}
+            ${tile('Замедляли', fmtN(t.slowed), 'разных клиентов на ступенях 1–2', t.slowed > 0)}
+            ${tile('Блокировали', fmtN(t.blocked), 'разных клиентов на ступени 3 (429)', t.blocked > 0)}
         </div>`;
     }
 
@@ -109,7 +111,10 @@
             <p class="m-0 mt-2 text-sm text-admin-text">${esc(limit)} <span class="text-admin-text-muted">${esc(last)}</span></p>
             <p class="m-0 mt-1 text-sm text-admin-text">Клиент «подозрительный», когда за час набрал ${fmtN(th.suspectPerHour)} запросов,
                 ${fmtN(th.suspectSwimmersPerHour)} разных пловцов или ${fmtN(th.suspectCompetitionsPerHour)} разных соревнований.</p>
-            <p class="m-0 mt-0.5 text-[11px] text-admin-text-muted">Пороги — умолчания кода; на проде могут быть переопределены настройкой <code>ReadApi__Watch__*</code>. Сейчас подозрение — только запись и строка ниже, замедления нет.</p>
+            <p class="m-0 mt-1 text-sm text-admin-text">Ступени за час: больше ${fmtN(th.stage1PerHour)} запросов — задержка 1–3 с,
+                больше ${fmtN(th.stage2PerHour)} — ступень 2 (пока тоже задержка), больше ${fmtN(th.stage3PerHour)} — 429. Вошедшему вдвое выше;
+                проверенных Googlebot и Bingbot пороги не касаются.</p>
+            <p class="m-0 mt-0.5 text-[11px] text-admin-text-muted">Пороги — умолчания кода; на проде могут быть переопределены настройками <code>ReadApi__Watch__*</code> и <code>ReadApi__Degrade__*</code>. Подозрение — только запись; замедляют и блокируют ступени.</p>
         </div>`;
     }
 
@@ -187,13 +192,30 @@
             rows, 'Подозрительных за период нет.');
     }
 
+    const STAGES = { 1: '1 · задержка', 2: '2 · задержка (без выводов — З3б)', 3: '3 · 429' };
+    const DEGRADE_REASONS = { threshold: 'порог за час', 'force-stage2': 'ручной список → 2', 'force-stage3': 'ручной список → 3' };
+
+    function degrades(d) {
+        const rows = (d.degrades || []).map(g => `<tr>
+            ${when(g.at)}
+            <td class="text-xs ${g.stage >= 3 ? 'text-admin-danger font-semibold' : 'text-admin-warning'}">${esc(STAGES[g.stage] || String(g.stage))}</td>
+            <td class="font-mono text-xs">${esc(g.key || '—')}</td>
+            <td class="text-xs"><span class="font-mono">${esc(g.ip || '—')}</span>${place(g)}${g.userId ? `<br>пользователь <span class="font-mono">${esc(g.userId)}</span>` : ''}</td>
+            <td class="text-right font-semibold">${fmtN(g.requests)}</td>
+            <td class="text-xs">${esc(DEGRADE_REASONS[g.reason] || g.reason)}</td>
+            <td class="text-xs">${esc(g.userAgentClass || '—')}${g.signedIn ? ' · вошёл' : ''}</td></tr>`);
+        return section('Кого замедляли и блокировали', 'Запись — когда клиент поднялся на ступень (не чаще раза на ступень в час), свежие первыми, до 50. «Запросов в час» — счёт на момент записи. Своего (бассейн, школа) — в ReadApi__Degrade__AlwaysAllow, см. «ⓘ».',
+            ['Когда', 'Ступень', 'Клиент', 'Кто', 'Запросов в час', 'Причина', 'User-Agent'],
+            rows, 'За период никого не замедляли и не блокировали.');
+    }
+
     function render(d) {
         renderHead(d);
         if (d.connection?.state !== 'ok') { els.body.innerHTML = stateCard(d.connection || {}); return; }
         const none = d.totals.summaries === 0
             ? `<div class="admin-card mb-4 px-4 py-3 text-sm text-admin-text-muted">Сводок за период нет: читающих запросов не было или учёт выключен (<code>ReadApi:Watch:Enabled</code>).</div>`
             : '';
-        els.body.innerHTML = tiles(d) + none + rules(d) + chart(d) + clients(d) + suspects(d);
+        els.body.innerHTML = tiles(d) + none + rules(d) + chart(d) + clients(d) + degrades(d) + suspects(d);
     }
 
     async function load(refresh) {
