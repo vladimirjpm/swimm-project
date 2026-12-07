@@ -322,6 +322,45 @@ public class RecordImportPlausibilityTests
     }
 
     [Fact]
+    public async Task Apply_SkipSuspicious_DoesNotWriteSuspiciousRowNorFileCandidate()
+    {
+        using var db = CreateDb(nameof(Apply_SkipSuspicious_DoesNotWriteSuspiciousRowNorFileCandidate));
+        await SeedWorldAsync(db);
+        var service = Diff(db);
+
+        var diff = await service.BuildDiffAsync("worldrecords", WaSeptember);
+        var result = await service.ApplyAsync(new RecordDiffApplyRequest(
+            diff.DiffId, ApplyAdded: true, ApplyChanged: true, SkipSuspicious: true));
+
+        Assert.True(result.Success);
+        Assert.Equal(1, result.SkippedSuspicious);
+        Assert.Equal(0, result.CandidatesCreated);
+        Assert.Equal(3, result.AppliedCount);                 // все, кроме сомнительной 40.11
+
+        // Сомнительная строка осталась прежней, честные — записаны.
+        Assert.Equal("51.68", (await db.Records.SingleAsync(r =>
+            r.RegionType == "world" && r.PoolType == "50m" && r.Style == "freestyle" && r.Distance == "100m")).Time);
+        Assert.Equal("23.19", (await db.Records.SingleAsync(r =>
+            r.RegionType == "world" && r.PoolType == "50m" && r.Style == "freestyle" && r.Distance == "50m")).Time);
+        Assert.Empty(db.RecordIssues);
+    }
+
+    [Fact]
+    public async Task Apply_WithoutSkipSuspicious_BehavesAsBefore()
+    {
+        using var db = CreateDb(nameof(Apply_WithoutSkipSuspicious_BehavesAsBefore));
+        await SeedWorldAsync(db);
+        var service = Diff(db);
+
+        var diff = await service.BuildDiffAsync("worldrecords", WaSeptember);
+        var result = await service.ApplyAsync(new RecordDiffApplyRequest(diff.DiffId, true, true));
+
+        Assert.Equal(0, result.SkippedSuspicious);
+        Assert.Equal(4, result.AppliedCount);
+        Assert.Equal(1, result.CandidatesCreated);
+    }
+
+    [Fact]
     public async Task Apply_DoesNotResurrectIssueRejectedByHuman()
     {
         using var db = CreateDb(nameof(Apply_DoesNotResurrectIssueRejectedByHuman));

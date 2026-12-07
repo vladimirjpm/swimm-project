@@ -135,6 +135,46 @@ public class RecordsImportController : ControllerBase
         }));
     }
 
+    /// <summary>
+    /// «Применить все (кроме сомнительных)»: проверка всех источников, затем применение по порядку
+    /// World Aquatics → федерация. Сомнительные строки не пишутся (остаются в диффе до ручного
+    /// Apply). Хоть один источник не скачался — ничего не применяется (<c>aborted</c>). Запрос долгий,
+    /// как <see cref="CheckAll"/>.
+    /// </summary>
+    [HttpPost("apply-all")]
+    public async Task<IActionResult> ApplyAll(
+        [FromServices] IJobRunStore jobRuns, [FromServices] ILogger<RecordsImportController> logger)
+    {
+        var startedAt = DateTime.UtcNow;
+        var result = await _checks.ApplyAllAsync(HttpContext.RequestAborted);
+
+        var skipped = result.Sources.Sum(s => s.SkippedSuspicious);
+        var summary = result.Aborted
+            ? "прервано: не скачался " + string.Join(", ", result.Sources.Where(s => s.Outcome == "failed").Select(s => s.Source))
+            : "применено: " + string.Join(", ", result.Sources.Select(s => $"{s.Source} {s.Applied}"))
+              + (skipped > 0 ? $"; сомнительных пропущено {skipped}" : "")
+              + (result.Warning != null ? "; " + result.Warning : "");
+
+        // Проверка состоялась — пишем под records-check, чтобы ночной джоб не повторял её сразу.
+        await jobRuns.RecordAsync(new JobRunRecord(JobNames.RecordsCheck, JobTriggers.Manual, startedAt,
+            DateTime.UtcNow, Success: !result.Aborted, summary, null, null),
+            HttpContext.RequestAborted);
+
+        logger.LogInformation("Records apply-all by {Admin}: {Summary}",
+            User.Identity?.Name ?? "unknown", summary);
+
+        return Ok(new
+        {
+            aborted = result.Aborted,
+            warning = result.Warning,
+            sources = result.Sources.Select(s => new
+            {
+                s.Source, s.Outcome, s.Error, s.Added, s.Changed, s.Applied,
+                s.SkippedSuspicious, s.CandidatesCreated, s.ProtectedCount,
+            }),
+        });
+    }
+
     /// <summary>Свежесть по каждому источнику: проверено / исход / ждёт Apply / пора проверить.</summary>
     [HttpGet("freshness")]
     public async Task<IActionResult> GetFreshness()

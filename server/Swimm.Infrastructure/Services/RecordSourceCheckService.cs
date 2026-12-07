@@ -170,6 +170,76 @@ public class RecordSourceCheckService : IRecordSourceCheckService
         return result;
     }
 
+    /// <summary>Федеральные источники: их дифф устаревает, когда worldrecords пишет country/ISR/open.</summary>
+    private static readonly HashSet<string> FederationSources =
+        new(StringComparer.OrdinalIgnoreCase) { RecordSources.IsrOrgAge, RecordSources.IsrOrgMasters };
+
+    public async Task<RecordApplyAllResult> ApplyAllAsync(CancellationToken ct = default)
+    {
+        // Проход 1: проверить всё. Применить World Aquatics без федерации — откатить
+        // израильские рекорды (И-13), поэтому один упавший источник останавливает прогон целиком.
+        var checks = await CheckAllAsync(ct);
+
+        var failedCheck = checks.FirstOrDefault(c => c.Diff == null);
+        if (failedCheck != null)
+        {
+            var aborted = checks.Select(c => c.Diff == null
+                ? new RecordApplyAllSourceResult(c.Source, "failed", c.Error, 0, 0, 0, 0, 0, 0)
+                : new RecordApplyAllSourceResult(c.Source, "not-applied", null,
+                    c.Diff.AddedCount, c.Diff.ChangedCount, 0, 0, 0, 0)).ToList();
+            return new RecordApplyAllResult(true, null, aborted);
+        }
+
+        // Проход 2: применение по порядку RecordSources.Order (checks уже в нём).
+        var results = new List<RecordApplyAllSourceResult>();
+        string? warning = null;
+        var worldApplied = false;
+
+        foreach (var check in checks)
+        {
+            var source = check.Source;
+            var diff = check.Diff!;
+
+            // Дифф федерации из прохода 1 устарел, если worldrecords что-то записал.
+            if (worldApplied && FederationSources.Contains(source))
+            {
+                var fresh = await CheckAsync(source, ct: ct);
+                if (fresh.Diff == null)
+                {
+                    results.Add(new RecordApplyAllSourceResult(source, "failed", fresh.Error, 0, 0, 0, 0, 0, 0));
+                    warning = "World Aquatics применён, федерация не скачалась — израильские рекорды " +
+                              "могли откатиться, повторите.";
+                    continue;
+                }
+                diff = fresh.Diff;
+            }
+
+            if (diff.AddedCount + diff.ChangedCount == 0)
+            {
+                results.Add(new RecordApplyAllSourceResult(source, "nothing", null, 0, 0, 0, 0, 0, diff.ProtectedCount));
+                continue;
+            }
+
+            var applied = await ApplyAsync(
+                new RecordDiffApplyRequest(diff.DiffId, true, true, SkipSuspicious: true), ct);
+            if (!applied.Success)
+            {
+                results.Add(new RecordApplyAllSourceResult(source, "failed", applied.Error,
+                    diff.AddedCount, diff.ChangedCount, 0, 0, 0, 0));
+                continue;
+            }
+
+            if (source.Equals(RecordSources.WorldRecords, StringComparison.OrdinalIgnoreCase) && applied.AppliedCount > 0)
+                worldApplied = true;
+
+            results.Add(new RecordApplyAllSourceResult(source, applied.AppliedCount > 0 ? "applied" : "nothing", null,
+                diff.AddedCount, diff.ChangedCount, applied.AppliedCount, applied.SkippedSuspicious,
+                applied.CandidatesCreated, applied.ProtectedCount));
+        }
+
+        return new RecordApplyAllResult(false, warning, results);
+    }
+
     public async Task<IReadOnlyList<RecordSourceFreshnessDto>> GetFreshnessAsync(CancellationToken ct = default)
     {
         var now = _now();

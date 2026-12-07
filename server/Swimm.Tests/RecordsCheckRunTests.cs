@@ -38,6 +38,9 @@ public class RecordsCheckRunTests
         public Task<RecordDiffApplyResult> ApplyAsync(RecordDiffApplyRequest request, CancellationToken ct = default) =>
             throw new NotSupportedException("Джоб ничего не применяет");
 
+        public Task<RecordApplyAllResult> ApplyAllAsync(CancellationToken ct = default) =>
+            throw new NotSupportedException("Джоб ничего не применяет");
+
         public Task LogRunAsync(string source, RecordDiffResult? diff, string? error, CancellationToken ct = default) =>
             Task.CompletedTask;
 

@@ -100,7 +100,13 @@ public sealed record RecordSuspiciousEntry(
     string Reason,
     string Note);
 
-public sealed record RecordDiffApplyRequest(string DiffId, bool ApplyAdded, bool ApplyChanged);
+/// <param name="SkipSuspicious">
+/// Не писать строки диффа, помеченные сторожем правдоподобия (<c>Suspicious</c>), и кандидатами
+/// не заводить: они остаются в базе прежними (кнопка «Применить все», 07.12.2026). Обычный
+/// Apply с карточки источника флаг не ставит и пишет их, как раньше.
+/// </param>
+public sealed record RecordDiffApplyRequest(string DiffId, bool ApplyAdded, bool ApplyChanged,
+    bool SkipSuspicious = false);
 
 /// <param name="CandidatesCreated">
 /// Сколько подозрительных значений Apply завёл в реестр кандидатами (статус <c>candidate</c>).
@@ -109,7 +115,25 @@ public sealed record RecordDiffApplyRequest(string DiffId, bool ApplyAdded, bool
 public sealed record RecordDiffApplyResult(bool Success, string? Error, int AppliedCount,
     int CandidatesCreated = 0,
     /// <summary>Сколько значений источника Apply не взял из-за претензии в реестре (И-25).</summary>
-    int ProtectedCount = 0);
+    int ProtectedCount = 0,
+    /// <summary>Сколько сомнительных строк не записано из-за <c>SkipSuspicious</c>.</summary>
+    int SkippedSuspicious = 0);
+
+/// <summary>
+/// Итог «Применить все» по одному источнику. <paramref name="Outcome"/>: <c>applied</c> — что-то
+/// записано; <c>nothing</c> — применять было нечего; <c>failed</c> — сбой (проверки или применения),
+/// текст в <paramref name="Error"/>; <c>not-applied</c> — прогон прерван до применения.
+/// </summary>
+public sealed record RecordApplyAllSourceResult(string Source, string Outcome, string? Error,
+    int Added, int Changed, int Applied, int SkippedSuspicious, int CandidatesCreated, int ProtectedCount);
+
+/// <summary>
+/// Итог «Применить все». <paramref name="Aborted"/> — какой-то источник не скачался в первом проходе,
+/// ничего не применено. <paramref name="Warning"/> — применено не всё чисто (например, федерация не
+/// перепроверилась после World Aquatics).
+/// </summary>
+public sealed record RecordApplyAllResult(bool Aborted, string? Warning,
+    IReadOnlyList<RecordApplyAllSourceResult> Sources);
 
 /// <summary>Статус источника для карточки в UI: когда последний раз реально обновлялись его рекорды.</summary>
 public sealed record RecordSourceStatusDto(string Source, DateTime? LastUpdatedAt);
