@@ -1,0 +1,61 @@
+using Swimm.Application.Dtos;
+using Swimm.Infrastructure.Services.AppInsights;
+using Xunit;
+
+namespace Swimm.Tests;
+
+/// <summary>KQL страницы /Admin/ApiProtection (З2б): роль, категория, период, шаг графика, длина таблиц.</summary>
+public class ApiProtectionQueriesTests
+{
+    [Fact]
+    public void Every_query_reads_site_role_category_and_period()
+    {
+        var all = ApiProtectionQueries.All(TimeSpan.FromHours(24));
+
+        Assert.Equal(["totals", "limits", "clients", "timeline", "suspects"], all.Select(q => q.Name));
+        foreach (var q in all)
+        {
+            Assert.StartsWith("AppTraces | where TimeGenerated > ago(1440m)", q.Kql);
+            Assert.Contains($"AppRoleName == '{AppInsightsRoles.WebRoleName}'", q.Kql);
+            Assert.Contains("tostring(Properties['CategoryName']) == 'Swimm.ReadApiWatch'", q.Kql);
+            Assert.Contains("extend Ev=tostring(Properties['EventName'])", q.Kql);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, "ago(60m)")]
+    [InlineData(24, "ago(1440m)")]
+    [InlineData(168, "ago(10080m)")]
+    public void Period_is_substituted_as_minutes(int hours, string expected) =>
+        Assert.All(ApiProtectionQueries.All(TimeSpan.FromHours(hours)), q => Assert.Contains(expected, q.Kql));
+
+    [Theory]
+    [InlineData(1, "5m", "5 минут")]
+    [InlineData(24, "1h", "1 час")]
+    [InlineData(168, "6h", "6 часов")]
+    public void Chart_step_follows_the_period(int hours, string bin, string label)
+    {
+        var range = TimeSpan.FromHours(hours);
+        Assert.Equal(bin, ApiProtectionQueries.Bin(range));
+        Assert.Equal(label, ApiProtectionQueries.BucketLabel(range));
+        Assert.Contains($"by Bucket=bin(TimeGenerated, {bin})", ApiProtectionQueries.Timeline(range));
+    }
+
+    [Fact]
+    public void Tables_are_capped()
+    {
+        var day = TimeSpan.FromHours(24);
+        Assert.Contains("top 30 by Requests desc", ApiProtectionQueries.Clients(day));
+        Assert.Contains("top 50 by TimeGenerated desc", ApiProtectionQueries.Suspects(day));
+    }
+
+    [Fact]
+    public void Each_query_filters_its_event()
+    {
+        var day = TimeSpan.FromHours(24);
+        Assert.Contains("Ev == 'scrape-suspect'", ApiProtectionQueries.Suspects(day));
+        Assert.Contains("Suspects=countif(Ev == 'scrape-suspect')", ApiProtectionQueries.Totals(day));
+        foreach (var kql in new[] { ApiProtectionQueries.Limits(day), ApiProtectionQueries.Clients(day), ApiProtectionQueries.Timeline(day) })
+            Assert.Contains("where Ev == 'read-api-summary'", kql);
+    }
+}

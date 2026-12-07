@@ -19,10 +19,10 @@ public class AppInsightsOverviewBuilderTests
         long dbCalls = 500, double? dbP95 = 30, long dbFailed = 0, long exceptions = 0, long background = 0,
         long admin = 0, DateTime? last = null, double ingestedMb = 10, bool noLast = false,
         long visitors = 70, long bots = 25, long internalReqs = 5, long cold = 0, long starts = 1,
-        long probeHits = 0, string probeHitPaths = "") =>
+        long probeHits = 0, string probeHitPaths = "", long scrapeSuspects = 0) =>
         new(requests, errors, p50, p95, slow, dbCalls, dbP95, dbFailed, exceptions, background, admin,
             noLast ? null : last ?? Now.AddMinutes(-2), ingestedMb, visitors, bots, internalReqs, cold, starts,
-            probeHits, probeHitPaths);
+            probeHits, probeHitPaths, scrapeSuspects);
 
     [Fact]
     public void Scanner_got_2xx_is_red_with_paths()
@@ -33,6 +33,30 @@ public class AppInsightsOverviewBuilderTests
         Assert.Equal("сканер получил ответ 2xx: 2 — /.env · /.git/config; проверить, что отдано", reasons[0]);
         Assert.Equal("danger", AppInsightsOverviewBuilder.Summary(new AppInsightsConnection("ok", "", "", null),
             Totals(probeHits: 1, probeHitPaths: "/.env"), CapMb, Now).Tone);
+    }
+
+    [Fact]
+    public void Scrape_suspects_make_the_block_yellow_with_a_reason_and_a_metric()
+    {
+        var (tone, reasons) = AppInsightsOverviewBuilder.Health(Totals(scrapeSuspects: 3), true, true, CapMb, Now);
+        Assert.Equal("warning", tone);
+        Assert.Equal("Подозрительных клиентов API: 3 — см. /Admin/ApiProtection", Assert.Single(reasons));
+
+        var s = AppInsightsOverviewBuilder.Summary(AppInsightsConnections.Ok(), Totals(scrapeSuspects: 3), CapMb, Now);
+        Assert.Equal("warning", s.Tone);
+        var metric = s.Metrics.Single(m => m.Key == "scrape");
+        Assert.Equal(("Подозрительные клиенты API", "3", "warning"), (metric.Label, metric.Value, metric.Tone));
+    }
+
+    [Fact]
+    public void No_scrape_suspects_means_no_reason_and_an_ok_metric()
+    {
+        var (tone, reasons) = AppInsightsOverviewBuilder.Health(Totals(), true, true, CapMb, Now);
+        Assert.Equal("ok", tone);
+        Assert.DoesNotContain(reasons, r => r.Contains("ApiProtection"));
+
+        var metric = AppInsightsOverviewBuilder.Summary(AppInsightsConnections.Ok(), Totals(), CapMb, Now).Metrics.Single(m => m.Key == "scrape");
+        Assert.Equal(("0", "ok"), (metric.Value, metric.Tone));
     }
 
     private static readonly AppInsightsProcessInfo Process = new(false, "swimhub-dev");
@@ -244,7 +268,7 @@ public class AppInsightsOverviewBuilderTests
         Assert.Equal("ok", s.ValueTone);
         Assert.Equal("ok", s.Tone);
         Assert.Equal("1234 запроса · p95 320 мс · телеметрия 2 мин назад", s.Caption);
-        Assert.Equal(["errors", "exceptions", "background", "slow", "ingestion"], s.Metrics.Select(m => m.Key));
+        Assert.Equal(["errors", "exceptions", "background", "slow", "scrape", "ingestion"], s.Metrics.Select(m => m.Key));
     }
 
     [Theory]
