@@ -656,13 +656,22 @@
     // Мировые (источник worldrecords) и национальные рекорды стран обновляются РАЗНЫМИ прогонами.
     // После записи мировых напоминаем про второй — иначе на витрине мировой рекорд окажется
     // быстрее национального у того же пловца (07.12.2026: мир 22.57, США 22.75 у Kate Douglass).
+    // Тост — в момент Apply; постоянная полоса над кнопкой прогона — из свежести
+    // (behindWorldSince, правило на сервере), см. showCountriesBehind.
     const COUNTRY_RUN_REMINDER = 'Мировые рекорды обновлены — национальные рекорды стран обновляет ' +
         'отдельный прогон: «Прогнать все страны» ниже на этой странице (около часа).';
-    function remindCountryRun() {
-        const hint = document.getElementById('cr-hint');
-        if (!hint) return;
-        hint.textContent = '⚠ мировые только что обновлены — запусти этот прогон, иначе у стран останутся прежние рекорды';
-        hint.classList.add('text-admin-warning');
+
+    // Полоса «мировые свежее национальных» (решение Влада 07.12.2026): видна, пока после
+    // применения мировых прогон по странам не сверен (без изменений или применён).
+    function showCountriesBehind(f) {
+        const el = document.getElementById('cr-behind');
+        if (!el) return;
+        const since = f && f.behindWorldSince;
+        el.classList.toggle('hidden', !since);
+        el.textContent = since
+            ? `⚠ Мировые рекорды применены ${fmtDate(since)}, а страны после этого не сверялись — ` +
+              'у части стран национальный рекорд медленнее мирового. Запусти «Прогнать все страны» и примени дифф.'
+            : '';
     }
 
     function fmtDate(iso) {
@@ -775,6 +784,7 @@
                         el.classList.toggle('text-admin-warning', !!f.needsCheck);
                     });
                 });
+                showCountriesBehind((list || []).find(f => f.source === 'worldrecords-countries'));
             })
             .catch(() => {});
     }
@@ -835,10 +845,8 @@
                 if (data.warning) lines.push(`⚠ ${data.warning}`);
                 if (data.sources.some(s => s.skippedSuspicious > 0))
                     lines.push('Сомнительные остались в диффе: открой карточку источника (Fetch) и реши глазами');
-                if (data.sources.some(s => s.source === 'worldrecords' && s.applied > 0)) {
+                if (data.sources.some(s => s.source === 'worldrecords' && s.applied > 0))
                     lines.push(`➡ ${COUNTRY_RUN_REMINDER}`);
-                    remindCountryRun();
-                }
             }
             // textContent у каждой строки — текст из ответа экранируется браузером.
             status.textContent = '';
@@ -1048,7 +1056,6 @@
         crMismatch.classList.add('hidden');
         crArchive.classList.add('hidden');
         crHint.textContent = '';
-        crHint.classList.remove('text-admin-warning');
         crLastFull = !(codes && codes.length);
         try {
             const data = await api('/api/admin/records/countries/run', {
@@ -1201,7 +1208,6 @@
             const worldApplied = currentDiffSource === 'worldrecords' && (data.applied || 0) > 0;
             toast(worldApplied ? `${data.message || 'Применено'}. ${COUNTRY_RUN_REMINDER}` : (data.message || 'Применено'),
                 worldApplied ? 9000 : 3000);
-            if (worldApplied) remindCountryRun();
             recordsDiff.classList.add('hidden');
             currentDiffId = null;
             loadRecordSourceStatus();

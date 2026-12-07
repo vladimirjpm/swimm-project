@@ -542,11 +542,19 @@
                 ? `<a href="/Admin/Import?diff=records" class="text-admin-warning text-[12px] font-semibold no-underline hover:underline">Найдено изменений: ${recCheck.total} → дифф в /Admin/Import</a>`
                 : `<span class="text-admin-success text-[12px]">Изменений нет — рекорды актуальны.</span>`)
             : '';
+        // «Мировые свежее национальных» (решение Влада 07.12.2026): правило на сервере
+        // (CountryRunBehindWorld), здесь только показ. Прогон по странам «Проверить апдейты»
+        // не запускает — ссылка ведёт туда, где его кнопка.
+        const behind = fresh['worldrecords-countries']?.behindWorldSince;
+        const behindHtml = behind
+            ? `<a href="/Admin/Import?diff=records" class="block mt-1.5 text-admin-warning text-[12px] font-semibold no-underline hover:underline"
+                 title="Мировые применены ${esc(fmtDT(behind))}">⚠ Мировые свежее национальных: страны не сверялись после применения мировых → «Прогнать все страны» в /Admin/Import</a>`
+            : '';
         return `<div class="mt-3">
             <button id="btn-check-records" ${running ? 'disabled aria-busy="true"' : ''}
                 class="admin-btn admin-btn-primary text-sm">${running ? 'Проверяю…' : 'Проверить апдейты'}</button>
             ${recCheck.status !== 'idle' || recFresh ? `<div class="mt-2">${rows}</div>` : ''}
-            ${summary ? `<div class="mt-1.5">${summary}</div>` : ''}</div>`;
+            ${summary ? `<div class="mt-1.5">${summary}</div>` : ''}${behindHtml}</div>`;
     }
 
     // --- Качество рекордов: сверка с протоколами + реестр спорных записей ---

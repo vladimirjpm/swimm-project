@@ -479,8 +479,13 @@
                 источник только за остальными (И-68).
             </div>
 
+            @* «Мировые свежее национальных» — постоянное напоминание (решение Влада 07.12.2026):
+               видно, пока после применения мировых страны не сверены. Правило — на сервере
+               (CountryRunBehindWorld), JS только показывает поле behindWorldSince. *@
+            <div id="cr-behind" class="hidden text-[11px] text-admin-warning font-semibold mb-3 leading-relaxed"></div>
+
             <div class="flex flex-wrap items-center gap-3">
-                <button id="cr-run-all" class="admin-btn admin-btn-primary py-2 px-5 text-sm">
+                <button id="cr-run-all"class="admin-btn admin-btn-primary py-2 px-5 text-sm">
                     ▶ Прогнать все страны
                 </button>
                 <button id="cr-toggle-subset" class="admin-btn admin-btn-ghost py-1.5 px-3 text-xs">

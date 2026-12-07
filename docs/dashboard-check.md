@@ -118,6 +118,7 @@ FROM "Sys_DataCheckStates" s WHERE s."Total" > 0 OR s."Failed" ORDER BY s."Sever
 | кандидаты смены клуба `archive` / другой клуб / нет loglig-id | до 10 пловцов на причину, ссылка `/Admin/Swimmers?club=<id>` |
 | жалобы на медиа (`Sys_MediaReports` открытые) | сколько, ссылка `/Admin/MediaReports` — решает только человек |
 | рекорды «ждёт Apply» | дифф из журнала; Apply — на «да», и тогда по правилу 11 [pre-push-rules.md](pre-push-rules.md) (архив источника, `SHA256SUMS.txt`, итог в data-integrity) |
+| «⚠ Мировые свежее национальных» (блок «Рекорды») | с какой даты мировые применены, страны не сверены; «Прогнать все страны» запускает только Влад в ProdAdmin (около 2 ч) — агент не запускает и не напоминает отдельно, одной строкой в списке |
 | сайт отстал от `origin/master` | список коммитов `git log --oneline <prod SHA>..origin/master`, есть ли миграции; выкат — на «да» по [deploy.md](deploy.md) |
 | службы просрочены / падают | ProdAdmin выключен → одной строкой; падает → причина из `Error` и что предлагаю |
 | `swimmers.orphans`, `competitions.empty` | число; удаление — кнопками в ProdAdmin, только на «да» |

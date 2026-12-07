@@ -574,6 +574,11 @@ public sealed class BackgroundJobsStatusService(
                 "failed" => $"сбой: {check.LastError}",
                 var other => other,
             }, check.LastOutcome == "failed" ? "danger" : null));
+            // «Мировые свежее национальных» (решение Влада 07.12.2026) — правило в CountryRunBehindWorld.
+            if (check.BehindWorldSince is { } behind)
+                facts.Add(new("Отстают от мировых",
+                    $"мировые применены {JobTimeText.When(behind, now)}, страны после этого не сверялись — «Прогнать все страны»",
+                    "warning"));
         }
 
         var badge = !AdminEnabled ? new JobBadge("не в этом процессе", "neutral")
