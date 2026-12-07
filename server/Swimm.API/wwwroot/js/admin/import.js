@@ -787,6 +787,36 @@
                 showCountriesBehind((list || []).find(f => f.source === 'worldrecords-countries'));
             })
             .catch(() => {});
+        loadCountriesBehindWorld();
+    }
+
+    // Национальный рекорд медленнее мирового своего пловца — по самим данным (решение Влада
+    // 07.12.2026). Правило — сервер (CountryRecordBehindOwnWorld), тот же запрос даёт проверку
+    // данных records.country-slower-than-own-wr на /Admin/Health. Пусто — блока нет.
+    function loadCountriesBehindWorld() {
+        const el = document.getElementById('cr-behind-world');
+        if (!el) return;
+        fetch('/api/admin/records/countries/behind-world', { credentials: 'same-origin' })
+            .then(r => r.ok ? r.json() : [])
+            .then(rows => {
+                el.classList.toggle('hidden', !rows.length);
+                if (!rows.length) { el.innerHTML = ''; return; }
+                const body = rows.map(r => `<tr class="border-b border-admin-border">
+                    <td class="py-1 pr-2">${esc(r.country)} · ${esc(r.gender)} ${esc(r.poolType)} ${esc(r.style)} ${esc(r.distance)}</td>
+                    <td class="py-1 pr-2 text-admin-warning" title="${esc(`${r.nationalHolder || '—'}, ${r.nationalDate || '—'}`)}">${esc(r.nationalTime)}</td>
+                    <td class="py-1 pr-2" title="${esc(`${r.worldHolder || '—'}, ${r.worldDate || '—'}`)}">${esc(r.worldTime)} · ${esc(r.worldHolder || '—')} · ${esc(r.worldDate || '—')}</td>
+                    <td class="py-1 pr-2 text-admin-warning">+${esc(r.gap)}</td></tr>`).join('');
+                el.innerHTML = `<div class="text-[11px] text-admin-warning font-semibold mb-1 leading-relaxed">
+                        ⚠ Национальных рекордов медленнее мирового своего пловца: ${rows.length}. Так быть не может —
+                        World Aquatics обновил мировые, а национальные списки ещё нет. В базе не правим (копия = источник):
+                        прогнать страны, когда источник обновится. Те же находки — на /Admin/Health.</div>
+                    <div class="overflow-auto max-h-[320px]"><table class="w-full text-xs">
+                        <thead><tr class="text-left text-admin-text-muted border-b border-admin-border">
+                            <th class="py-1 pr-2">Дисциплина</th><th class="py-1 pr-2">NR</th>
+                            <th class="py-1 pr-2">WR · держатель · дата</th><th class="py-1 pr-2">Разница</th></tr></thead>
+                        <tbody>${body}</tbody></table></div>`;
+            })
+            .catch(() => {});
     }
 
     document.getElementById('rs-check-all-btn').addEventListener('click', async (e) => {

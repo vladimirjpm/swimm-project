@@ -181,6 +181,15 @@ public class RecordsImportController : ControllerBase
         => Ok(await _checks.GetFreshnessAsync(HttpContext.RequestAborted));
 
     /// <summary>
+    /// Национальные рекорды медленнее мирового своего же пловца (решение Влада 07.12.2026) —
+    /// список под «Прогнать все страны». Тот же запрос, что проверка данных
+    /// <c>records.country-slower-than-own-wr</c>, только живой, без ожидания прогона реестра.
+    /// </summary>
+    [HttpGet("countries/behind-world")]
+    public async Task<IActionResult> GetCountriesBehindWorld([FromServices] ICountryRecordsBehindWorldQuery query)
+        => Ok(await query.ListAsync(HttpContext.RequestAborted));
+
+    /// <summary>
     /// Страны источника для выбора в админке (11.1.1): 235 реальных, псевдо-сборные отсеяны.
     /// Ходит в сеть, поэтому недоступность источника — мягкий ответ с текстом ошибки, как у
     /// ссылок isr.org.il: список стран не должен ронять страницу целиком.

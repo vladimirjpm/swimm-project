@@ -17,4 +17,12 @@ internal static class PublicRoutes
     public static string Competition(int id) => $"/competitions/{id}";
     public static string Swimmer(int id) => $"/swimmers/{id}";
     public static string Club(int id) => $"/clubs/{id}";
+
+    /// <summary>
+    /// Национальные рекорды страны против мировых — таб World records страницы <c>/records</c>
+    /// с регионом (<c>routes.records({ tab: 'world', region, … })</c>). Вид — в query.
+    /// </summary>
+    public static string RecordsRegion(string country, string gender, string poolType, string style, string distance) =>
+        $"/records?tab=world&region={Uri.EscapeDataString(country)}&gender={Uri.EscapeDataString(gender)}" +
+        $"&pool={Uri.EscapeDataString(poolType)}&stroke={Uri.EscapeDataString(style)}&distance={Uri.EscapeDataString(distance)}";
 }

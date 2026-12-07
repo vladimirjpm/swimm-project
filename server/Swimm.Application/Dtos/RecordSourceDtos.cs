@@ -234,6 +234,18 @@ public sealed record RecordSourceCheckResultDto(
 /// нашедшая неприменённые изменения, витринную дату НЕ сдвигает: иначе сайт писал «checked
 /// today», когда мы знаем, что справочник отстал. Админке — <see cref="CheckedAt"/>.
 /// </param>
+/// <summary>
+/// Национальный рекорд страны медленнее мирового, который держит пловец (команда) этой же
+/// страны — правило <see cref="Swimm.Application.Mapping.CountryRecordBehindOwnWorld"/>.
+/// </summary>
+/// <param name="RecordId">Id странового рекорда (<c>Records.Id</c>).</param>
+/// <param name="Gap">На сколько национальный медленнее мирового, «0.18».</param>
+public sealed record CountryRecordBehindWorldDto(
+    int RecordId, string Country, string Gender, string PoolType, string Style, string Distance,
+    string NationalTime, string? NationalHolder, string? NationalDate,
+    string WorldTime, string? WorldHolder, string? WorldDate,
+    string Gap);
+
 /// <param name="BehindWorldSince">
 /// Только у строки <c>worldrecords-countries</c>: с какого момента (применение мировых) страны
 /// отстают от мировых и пора «Прогнать все страны»; null — не отстают. Правило —
