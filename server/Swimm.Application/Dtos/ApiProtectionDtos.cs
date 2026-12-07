@@ -38,9 +38,10 @@ public sealed record ApiProtectionOverview(
 /// <param name="LastSummaryAt">Время последней сводки; null — сводок нет.</param>
 /// <param name="Slowed">Разных клиентов на ступенях 1–2 (замедляли) — по записям <c>read-api-degrade</c>.</param>
 /// <param name="Blocked">Разных клиентов на ступени 3 (429 ступени) — оттуда же.</param>
+/// <param name="Stripped">Ответов, отданных урезанными на ступени 2 (З3б, сумма <c>Stripped</c> сводок).</param>
 public sealed record ApiProtectionTotals(
     long Requests, long ApiRequests, long PageRequests, long Rejected, long PeakKeys, long Summaries, long Suspects,
-    DateTime? LastSummaryAt, long Slowed, long Blocked);
+    DateTime? LastSummaryAt, long Slowed, long Blocked, long Stripped);
 
 /// <summary>Лимиты З1 из последней сводки — настоящие прод-значения (анониму; вошедшему вдвое больше).</summary>
 public sealed record ApiProtectionLimits(long PerMinute, long PerDay);
@@ -63,9 +64,10 @@ public sealed record ApiProtectionThresholds(
 /// <param name="Flagged">Хотя бы раз помечен подозрительным.</param>
 /// <param name="Swimmers">Разных пловцов (максимум по сводкам).</param>
 /// <param name="Competitions">Разных соревнований (максимум по сводкам).</param>
+/// <param name="Stripped">Ответов клиенту, отданных урезанными (ступень 2, З3б).</param>
 public sealed record ApiProtectionClient(
     string Key, long Requests, long Rejected, long PeakHour, string UserAgentClass, bool SignedIn, bool Flagged,
-    long Swimmers, long Competitions, DateTime FirstSeen, DateTime LastSeen);
+    long Swimmers, long Competitions, long Stripped, DateTime FirstSeen, DateTime LastSeen);
 
 /// <summary>Запись «подозрительный клиент».</summary>
 /// <param name="Reason">requests | swimmers | competitions — какой порог пробит.</param>
@@ -79,7 +81,7 @@ public sealed record ApiProtectionSuspect(
     string UserAgentClass, bool SignedIn, string TopPaths, string UserId, string Ip, string Country, string City);
 
 /// <summary>Запись «ступень поднялась» (З3а): одна на клиента на ступень в час.</summary>
-/// <param name="Stage">1 — задержка, 2 — без наших выводов (в З3а тоже задержка), 3 — 429.</param>
+/// <param name="Stage">1 — задержка, 2 — задержка и урезание наших выводов (З3б), 3 — 429.</param>
 /// <param name="Reason">threshold (порог за час) | force-stage2 | force-stage3 (ручной список).</param>
 /// <param name="Requests">Запросов клиента за час на момент записи (0 — учёт З2а выключен).</param>
 /// <param name="UserId">Id вошедшего; пусто у анонима.</param>

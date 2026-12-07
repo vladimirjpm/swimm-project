@@ -313,12 +313,20 @@ public static class SeoPages
         var key = $"{file.PhysicalPath}|{file.LastModified.UtcTicks}";
         var html = HtmlCache.GetOrAdd(key, _ => File.ReadAllText(file.PhysicalPath, Encoding.UTF8));
 
+        // Ступень 2 защиты от выкачки (З3б): тело — те же таблицы (PB, рекорды, зачёт), что и API, без JS. Урезанному
+        // клиенту — только голова; браузер всё равно рисует страницу из API (там урезает ReadApiStripFilter).
+        // Проверенных поисковых роботов ступени не касаются — SEO не страдает.
+        var strip = ReadApiDegrade.StripsDerived(context);
+        var body = strip ? null : page.Body;
+        if (strip && page.Body is not null)
+            context.RequestServices.GetRequiredService<ReadApiWatch>().CountStripped(ReadApiRateLimiter.PartitionKey(context) ?? "");
+
         var config = context.RequestServices.GetRequiredService<IConfiguration>();
-        var result = Inject(html, page.Head, page.NoIndex, config[BaseUrlKey] ?? DefaultBaseUrl, page.Body);
+        var result = Inject(html, page.Head, page.NoIndex, config[BaseUrlKey] ?? DefaultBaseUrl, body);
 
         context.Response.ContentType = "text/html; charset=utf-8";
         // Голова зависит от данных — браузер переспрашивает документ каждый раз (он маленький).
-        context.Response.Headers.CacheControl = "no-cache";
+        context.Response.Headers.CacheControl = strip ? ReadApiStripFilter.NoStore : "no-cache";
         if (page.NoIndex) context.Response.Headers["X-Robots-Tag"] = "noindex";
         await context.Response.WriteAsync(result, context.RequestAborted);
         return true;

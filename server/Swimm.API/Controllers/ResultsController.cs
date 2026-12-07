@@ -117,7 +117,7 @@ public class ResultsController : ControllerBase
 
         var (items, hasMore, total) = await _results.GetPagedAsync(filter, page, pageSize);
 
-        return Ok(new { page, pageSize, hasMore, total, data = items });
+        return Ok(new ResultsPageDto(page, pageSize, hasMore, total, items));
     }
 
     // Публичный аналог админского /api/admin/results/filter-hints: в paged-режиме клиент

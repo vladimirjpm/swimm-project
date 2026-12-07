@@ -63,7 +63,7 @@ public sealed class ReadApiWatch
         "scrape-suspect {Key} reason={Reason} requests={Requests} rejected={Rejected} swimmers={Swimmers} competitions={Competitions} ua={UserAgentClass} signedIn={SignedIn} paths={TopPaths} user={UserId} ip={Ip}";
 
     private const string SummaryTemplate =
-        "read-api-summary minutes={Minutes} requests={Requests} api={ApiRequests} pages={PageRequests} rejected={Rejected} keys={Keys} suspects={Suspects} perMinute={PerMinute} perDay={PerDay} top={Top}";
+        "read-api-summary minutes={Minutes} requests={Requests} api={ApiRequests} pages={PageRequests} rejected={Rejected} keys={Keys} suspects={Suspects} perMinute={PerMinute} perDay={PerDay} top={Top} stripped={Stripped}";
 
     private static readonly TimeSpan IdleKeyLifetime = TimeSpan.FromHours(2);
 
@@ -90,6 +90,8 @@ public sealed class ReadApiWatch
     private struct Totals
     {
         public int Requests, Api, Pages, Rejected, Suspects;
+        // Ответов, отданных урезанными (ступень 2, З3б).
+        public int Stripped;
     }
 
     private sealed class KeyState(string hashKey)
@@ -112,7 +114,7 @@ public sealed class ReadApiWatch
 
         // За интервал сводки.
         public int IntervalId = -1;
-        public int IntervalRequests, IntervalRejected;
+        public int IntervalRequests, IntervalRejected, IntervalStripped;
 
         public DateTimeOffset LastSeen;
     }
@@ -229,6 +231,25 @@ public sealed class ReadApiWatch
         }
     }
 
+    /// <summary>
+    /// Ответ клиенту отдан урезанным — ступень 2 «без наших выводов» (З3б): прибавляем сводке (<c>stripped</c>) и
+    /// клиенту (<c>st</c> в десятке сводки). По ним /Admin/ApiProtection видит, что урезание сработало.
+    /// </summary>
+    public void CountStripped(string key)
+    {
+        if (!_options.Enabled || !_keys.TryGetValue(key, out var state)) return;
+        int interval;
+        lock (_gate)
+        {
+            _totals.Stripped++;
+            interval = _intervalId;
+        }
+        lock (state)
+        {
+            if (state.IntervalId == interval) state.IntervalStripped++;
+        }
+    }
+
     private sealed record SuspectRecord(
         string Key, string Reason, int Requests, int Rejected, int Swimmers, int Competitions,
         string UserAgentClass, bool SignedIn, string TopPaths, string UserId, string Ip);
@@ -267,7 +288,7 @@ public sealed class ReadApiWatch
             if (state.IntervalId != interval)
             {
                 state.IntervalId = interval;
-                state.IntervalRequests = state.IntervalRejected = 0;
+                state.IntervalRequests = state.IntervalRejected = state.IntervalStripped = 0;
             }
 
             state.LastSeen = now;
@@ -316,7 +337,8 @@ public sealed class ReadApiWatch
         [property: JsonPropertyName("s")] bool SignedIn,
         [property: JsonPropertyName("f")] bool Flagged,
         [property: JsonPropertyName("sw")] int Swimmers,
-        [property: JsonPropertyName("c")] int Competitions);
+        [property: JsonPropertyName("c")] int Competitions,
+        [property: JsonPropertyName("st")] int Stripped);
 
     private void WriteSummary(Totals totals, DateTimeOffset start, int intervalId, DateTimeOffset now)
     {
@@ -327,7 +349,8 @@ public sealed class ReadApiWatch
             {
                 if (state.IntervalId != intervalId || state.IntervalRequests == 0) continue;
                 items.Add(new TopItem(state.Hash, state.IntervalRequests, state.IntervalRejected, state.Requests,
-                    state.UserAgentClass, state.SignedIn, state.Flagged, state.Swimmers.Count, state.Competitions.Count));
+                    state.UserAgentClass, state.SignedIn, state.Flagged, state.Swimmers.Count, state.Competitions.Count,
+                    state.IntervalStripped));
             }
         }
 
@@ -335,7 +358,7 @@ public sealed class ReadApiWatch
         var minutes = Math.Round((now - start).TotalMinutes, 1);
         _log.LogInformation(SummaryEvent, SummaryTemplate,
             minutes, totals.Requests, totals.Api, totals.Pages, totals.Rejected, items.Count, totals.Suspects,
-            _limits.PerMinute, _limits.PerDay, JsonSerializer.Serialize(top));
+            _limits.PerMinute, _limits.PerDay, JsonSerializer.Serialize(top), totals.Stripped);
 
         // Ключи, не появлявшиеся 2 часа, выбрасываем — иначе память растёт весь срок жизни процесса.
         var cutoff = now - IdleKeyLifetime;

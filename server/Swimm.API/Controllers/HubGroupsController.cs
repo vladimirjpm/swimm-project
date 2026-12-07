@@ -250,7 +250,7 @@ public class HubGroupsController : ControllerBase
 
         var rosterIds = await _groups.GetRosterSwimmerIdsAsync(slug);
         if (rosterIds is null) return NotFound();
-        if (rosterIds.Count == 0) return Ok(new { page, pageSize, hasMore = false, total = 0, data = Array.Empty<object>() });
+        if (rosterIds.Count == 0) return Ok(new ResultsPageDto(page, pageSize, false, 0, []));
 
         (int? positionMax, var positionKeepUnranked) = position?.ToLowerInvariant() switch
         {
@@ -279,7 +279,7 @@ public class HubGroupsController : ControllerBase
         };
 
         var (items, hasMore, total) = await _results.GetPagedAsync(filter, page, pageSize);
-        return Ok(new { page, pageSize, hasMore, total, data = items });
+        return Ok(new ResultsPageDto(page, pageSize, hasMore, total, items));
     }
 
     /// <summary>

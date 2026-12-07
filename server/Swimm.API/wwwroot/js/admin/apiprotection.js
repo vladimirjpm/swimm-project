@@ -96,6 +96,7 @@
             ${tile('Клиентов в пике', fmtN(t.peakKeys), 'разных за 5 минут, максимум', false)}
             ${tile('Замедляли', fmtN(t.slowed), 'разных клиентов на ступенях 1–2', t.slowed > 0)}
             ${tile('Блокировали', fmtN(t.blocked), 'разных клиентов на ступени 3 (429)', t.blocked > 0)}
+            ${tile('Урезали', fmtN(t.stripped), 'ответов без наших выводов (ступень 2)', t.stripped > 0)}
         </div>`;
     }
 
@@ -112,7 +113,7 @@
             <p class="m-0 mt-1 text-sm text-admin-text">Клиент «подозрительный», когда за час набрал ${fmtN(th.suspectPerHour)} запросов,
                 ${fmtN(th.suspectSwimmersPerHour)} разных пловцов или ${fmtN(th.suspectCompetitionsPerHour)} разных соревнований.</p>
             <p class="m-0 mt-1 text-sm text-admin-text">Ступени за час: больше ${fmtN(th.stage1PerHour)} запросов — задержка 1–3 с,
-                больше ${fmtN(th.stage2PerHour)} — ступень 2 (пока тоже задержка), больше ${fmtN(th.stage3PerHour)} — 429. Вошедшему вдвое выше;
+                больше ${fmtN(th.stage2PerHour)} — задержка и ответы без наших выводов (уровни, PB/SB, рекорды, рейтинги; протокол остаётся), больше ${fmtN(th.stage3PerHour)} — 429. Вошедшему вдвое выше;
                 проверенных Googlebot и Bingbot пороги не касаются.</p>
             <p class="m-0 mt-0.5 text-[11px] text-admin-text-muted">Пороги — умолчания кода; на проде могут быть переопределены настройками <code>ReadApi__Watch__*</code> и <code>ReadApi__Degrade__*</code>. Подозрение — только запись; замедляют и блокируют ступени.</p>
         </div>`;
@@ -166,10 +167,11 @@
             <td class="text-right">${fmtN(c.peakHour)}</td>
             <td class="text-right">${fmtN(c.swimmers)}</td>
             <td class="text-right">${fmtN(c.competitions)}</td>
+            <td class="text-right ${c.stripped > 0 ? 'text-admin-warning font-semibold' : 'text-admin-text-muted'}">${fmtN(c.stripped)}</td>
             ${when(c.firstSeen)}${when(c.lastSeen)}</tr>`);
         return section('Top API clients',
             'Клиент — суточный хэш адреса (у вошедшего — пользователя): соль меняется каждые сутки по Израилю, поэтому на периоде в несколько дней один и тот же клиент — разные строки. Здесь только те, кто попадал в десятку сводки.',
-            ['Клиент', 'User-Agent', 'Вошёл', 'Запросов', '429', 'Пик за час', 'Пловцов', 'Соревнований', 'Первый раз', 'Последний раз'],
+            ['Клиент', 'User-Agent', 'Вошёл', 'Запросов', '429', 'Пик за час', 'Пловцов', 'Соревнований', 'Урезано', 'Первый раз', 'Последний раз'],
             rows, 'Клиентов в сводках за период нет.');
     }
 
@@ -192,7 +194,7 @@
             rows, 'Подозрительных за период нет.');
     }
 
-    const STAGES = { 1: '1 · задержка', 2: '2 · задержка (без выводов — З3б)', 3: '3 · 429' };
+    const STAGES = { 1: '1 · задержка', 2: '2 · задержка + урезание', 3: '3 · 429' };
     const DEGRADE_REASONS = { threshold: 'порог за час', 'force-stage2': 'ручной список → 2', 'force-stage3': 'ручной список → 3' };
 
     function degrades(d) {
