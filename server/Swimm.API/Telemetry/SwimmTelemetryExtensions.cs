@@ -59,6 +59,9 @@ public static class SwimmTelemetryExtensions
         // В Azure — только Warning и выше (А2.5). Правило для провайдера важнее общих правил
         // Logging:LogLevel, поэтому Information категорий не просочится. Консоль — как была.
         builder.Logging.AddFilter<OpenTelemetryLoggerProvider>(null, LogLevel.Warning);
+        // Исключение для учёта читающих клиентов (З2а): его сводка — Information, а в Azure нужна. Правило
+        // с категорией точнее общего «null», поэтому остальной Information по-прежнему не уходит.
+        builder.Logging.AddFilter<OpenTelemetryLoggerProvider>(ReadApiWatch.LoggerCategory, LogLevel.Information);
 
         return builder;
     }
