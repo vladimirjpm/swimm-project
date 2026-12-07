@@ -76,7 +76,7 @@ public class SeoRepository : ISeoRepository
         {
             var c = await _db.Competitions.AsNoTracking()
                 .Where(x => x.Id == id)
-                .Select(x => new { x.Id, x.Name, x.SubName, x.Date, PoolType = (x.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : x.PoolType) })
+                .Select(x => new { x.Id, x.Name, x.SubName, x.Date, x.EventId, PoolType = (x.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : x.PoolType) })
                 .FirstOrDefaultAsync(ct);
             if (c is null) return null;
 
@@ -84,7 +84,21 @@ public class SeoRepository : ISeoRepository
             var swims = await results.CountAsync(ct);
             var swimmers = swims == 0 ? 0 : await results.Select(r => r.SwimmerId).Distinct().CountAsync(ct);
 
-            return new SeoCompetitionFacts(c.Id, c.Name, c.SubName, c.Date, c.PoolType, swims, swimmers);
+            // Номер дня — по порядку дней события (DayNumber, затем дата): так он верен и там,
+            // где DayNumber не заполнен или с пропуском.
+            int? day = null, days = null;
+            if (c.EventId is { } eventId)
+            {
+                var siblings = await _db.Competitions.AsNoTracking().Where(x => x.EventId == eventId)
+                    .Select(x => new { x.Id, x.DayNumber, x.Date }).ToListAsync(ct);
+                var order = siblings
+                    .OrderBy(x => x.DayNumber ?? int.MaxValue)
+                    .ThenBy(x => SeoText.ParseCompetitionDate(x.Date) ?? DateOnly.MaxValue).ThenBy(x => x.Id)
+                    .Select(x => x.Id).ToList();
+                if (order.Count > 1) (day, days) = (order.IndexOf(c.Id) + 1, order.Count);
+            }
+
+            return new SeoCompetitionFacts(c.Id, c.Name, c.SubName, c.Date, c.PoolType, swims, swimmers, day, days);
         }, CacheTtl);
 
     public Task<IReadOnlyList<SeoSitemapEntry>> GetSitemapAsync(CancellationToken ct = default) =>
