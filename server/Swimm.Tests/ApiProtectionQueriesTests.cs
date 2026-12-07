@@ -64,6 +64,8 @@ public class ApiProtectionQueriesTests
         Assert.Contains("IsDeg = Ev == 'read-api-degrade'", totals);
         Assert.Contains("Slowed=dcountif(DegKey, IsDeg and DegStage < 3)", totals);
         Assert.Contains("Blocked=dcountif(DegKey, IsDeg and DegStage == 3)", totals);
+        Assert.Contains("Stripped=sumif(tolong(Properties['Stripped']), IsSum)", totals);
+        Assert.Contains("Stripped=sum(tolong(T.st))", ApiProtectionQueries.Clients(day));
     }
 
     [Fact]

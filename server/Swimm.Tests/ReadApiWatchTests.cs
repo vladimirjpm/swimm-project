@@ -235,6 +235,34 @@ public class ReadApiWatchTests
         Assert.Equal(2, second.Get<int>("Keys"));
     }
 
+    /// <summary>З3б: урезанные ответы — в сводке (<c>Stripped</c>) и у клиента в десятке (<c>st</c>), за свой интервал.</summary>
+    [Fact]
+    public void Summary_CountsStrippedResponses()
+    {
+        var rig = new Rig(new ReadApiWatchOptions(true, 1500, 200, 100, 5));
+        Hit(rig, 4, ip: "203.0.113.7");
+        Hit(rig, 2, ip: "198.51.100.1");
+        rig.Watch.CountStripped("ip:203.0.113.7");
+        rig.Watch.CountStripped("ip:203.0.113.7");
+        rig.Watch.CountStripped("ip:192.0.2.99"); // ключа в учёте нет — не считается
+
+        rig.Clock.Advance(TimeSpan.FromMinutes(5));
+        Hit(rig, 1, ip: "198.51.100.200");
+
+        var summary = Assert.Single(rig.Summaries);
+        Assert.Equal(2, summary.Get<int>("Stripped"));
+        using var doc = JsonDocument.Parse(summary.Get<string>("Top"));
+        var top = doc.RootElement.EnumerateArray().ToDictionary(t => t.GetProperty("n").GetInt32(), t => t.GetProperty("st").GetInt32());
+        Assert.Equal(2, top[4]);
+        Assert.Equal(0, top[2]);
+
+        // Следующий интервал начинается с нуля.
+        Hit(rig, 1, ip: "203.0.113.7");
+        rig.Clock.Advance(TimeSpan.FromMinutes(5));
+        Hit(rig, 1, ip: "198.51.100.200");
+        Assert.Equal(0, rig.Summaries[1].Get<int>("Stripped"));
+    }
+
     [Fact]
     public void Summary_CountsSuspects()
     {

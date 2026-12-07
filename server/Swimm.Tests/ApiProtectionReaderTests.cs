@@ -36,7 +36,7 @@ public class ApiProtectionReaderTests
                     {
                         ["Requests"] = 1200L, ["ApiRequests"] = 900L, ["PageRequests"] = 300L, ["Rejected"] = 7L,
                         ["PeakKeys"] = 16L, ["Summaries"] = 12L, ["Suspects"] = 1L, ["LastSummaryAt"] = T0,
-                        ["Slowed"] = 2L, ["Blocked"] = 1L,
+                        ["Slowed"] = 2L, ["Blocked"] = 1L, ["Stripped"] = 40L,
                     }]),
                 [ApiProtectionQueries.LimitsName] = new(Empty
                     ? []
@@ -46,7 +46,7 @@ public class ApiProtectionReaderTests
                     : [new Dictionary<string, object?>
                     {
                         ["Key"] = "ab12cd34", ["Requests"] = 800L, ["Rejected"] = 5L, ["PeakHour"] = 600L, ["Ua"] = "script",
-                        ["SignedIn"] = false, ["Flagged"] = true, ["Swimmers"] = 210L, ["Competitions"] = 12L,
+                        ["SignedIn"] = false, ["Flagged"] = true, ["Swimmers"] = 210L, ["Competitions"] = 12L, ["Stripped"] = 33L,
                         ["FirstSeen"] = T0.AddHours(-3), ["LastSeen"] = T0,
                     }]),
                 [ApiProtectionQueries.TimelineName] = new(Empty
@@ -96,13 +96,13 @@ public class ApiProtectionReaderTests
         Assert.Equal(6, runner.Last.Count);
         Assert.Equal(AppInsightsStates.Ok, o.Connection.State);
         Assert.Equal("24h", o.Range);
-        Assert.Equal(new ApiProtectionTotals(1200, 900, 300, 7, 16, 12, 1, T0, 2, 1), o.Totals);
+        Assert.Equal(new ApiProtectionTotals(1200, 900, 300, 7, 16, 12, 1, T0, 2, 1, 40), o.Totals);
         Assert.Equal(new ApiProtectionLimits(300, 15000), o.Limits);
         Assert.Equal(new ApiProtectionThresholds(1500, 200, 100, 1000, 2000, 5000), o.Thresholds);
         Assert.Equal("1 час", o.BucketLabel);
 
         var client = Assert.Single(o.Clients);
-        Assert.Equal(new ApiProtectionClient("ab12cd34", 800, 5, 600, "script", false, true, 210, 12, T0.AddHours(-3), T0), client);
+        Assert.Equal(new ApiProtectionClient("ab12cd34", 800, 5, 600, "script", false, true, 210, 12, 33, T0.AddHours(-3), T0), client);
         Assert.Equal(new ApiProtectionBucket(T0, 300, 2, 9), Assert.Single(o.Timeline));
 
         var s = Assert.Single(o.Suspects);
@@ -133,7 +133,7 @@ public class ApiProtectionReaderTests
         var o = await reader.GetOverviewAsync(Day);
 
         Assert.Equal(AppInsightsStates.Ok, o.Connection.State);
-        Assert.Equal(new ApiProtectionTotals(0, 0, 0, 0, 0, 0, 0, null, 0, 0), o.Totals);
+        Assert.Equal(new ApiProtectionTotals(0, 0, 0, 0, 0, 0, 0, null, 0, 0, 0), o.Totals);
         Assert.Empty(o.Clients);
         Assert.Empty(o.Suspects);
         Assert.Empty(o.Timeline);

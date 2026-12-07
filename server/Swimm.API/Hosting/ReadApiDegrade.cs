@@ -16,13 +16,14 @@ public sealed record ReadApiDegradeOptions(
     int MaxSleepingTotal,
     ReadApiAccessList AlwaysAllow,
     ReadApiAccessList ForceStage2,
-    ReadApiAccessList ForceStage3)
+    ReadApiAccessList ForceStage3,
+    bool StripDerived)
 {
     /// <summary>Умолчания кода, списки пустые.</summary>
     public static ReadApiDegradeOptions Default { get; } = new(true,
         ReadApiRules.Stage1PerHour, ReadApiRules.Stage2PerHour, ReadApiRules.Stage3PerHour, ReadApiRules.SignedInMultiplier,
         ReadApiRules.DelayMinMs, ReadApiRules.DelayMaxMs, ReadApiRules.MaxSleepingPerKey, ReadApiRules.MaxSleepingTotal,
-        ReadApiAccessList.Empty, ReadApiAccessList.Empty, ReadApiAccessList.Empty);
+        ReadApiAccessList.Empty, ReadApiAccessList.Empty, ReadApiAccessList.Empty, true);
 
     /// <summary>
     /// Читает раздел один раз при старте; число ≤ 0 — умолчание. Списки — массивы строк
@@ -42,7 +43,9 @@ public sealed record ReadApiDegradeOptions(
             min, Math.Max(min, max),
             Positive(s.GetValue<int?>("MaxSleepingPerKey"), ReadApiRules.MaxSleepingPerKey),
             Positive(s.GetValue<int?>("MaxSleepingTotal"), ReadApiRules.MaxSleepingTotal),
-            List(s, "AlwaysAllow"), List(s, "ForceStage2"), List(s, "ForceStage3"));
+            List(s, "AlwaysAllow"), List(s, "ForceStage2"), List(s, "ForceStage3"),
+            // З3б: выключатель урезания без выката — ступень 2 тогда снова только задержка, как в З3а.
+            s.GetValue("StripDerived", true));
     }
 
     private static int Positive(int? value, int fallback) => value is > 0 ? value.Value : fallback;
@@ -62,8 +65,9 @@ public sealed record ReadApiDegradeOptions(
 /// <list type="bullet">
 /// <item>0 — норма;</item>
 /// <item>1 «медленно» (&gt; 1 000/час) — случайная задержка 1–3 с;</item>
-/// <item>2 (&gt; 2 000/час) — в З3а как ступень 1; ступень доступна коду через <see cref="StageOf"/> — на неё
-///   обопрётся З3б (урезание наших расчётных полей после кэша в <c>CachedJson</c>);</item>
+/// <item>2 «без наших выводов» (&gt; 2 000/час) — задержка, как ступень 1, и урезание ответа (З3б): из JSON уходят
+///   поля реестра <see cref="DerivedFieldRules"/>, у страниц — SEO-тело. Урезает <see cref="ReadApiStripFilter"/> ПОСЛЕ
+///   кэша, по флагу <see cref="StripsDerived"/>; выключатель — <see cref="ReadApiDegradeOptions.StripDerived"/>;</item>
 /// <item>3 (&gt; 5 000/час) — 429, тот же ответ, что у лимитера (<see cref="ReadApiRateLimiter.WriteRejectionAsync"/>).</item>
 /// </list>
 /// Вошедшему пороги × <see cref="ReadApiDegradeOptions.SignedInMultiplier"/>. Ручные списки: <c>AlwaysAllow</c>
@@ -86,6 +90,9 @@ public sealed class ReadApiDegrade
 
     /// <summary>Ключ <c>HttpContext.Items</c> со ступенью запроса (только ступени ≥ 1).</summary>
     private static readonly object StageItem = new();
+
+    /// <summary>Ключ <c>HttpContext.Items</c>: ответ этого запроса урезать (ступень 2 и урезание включено).</summary>
+    private static readonly object StripItem = new();
 
     /// <summary>Причины записи <c>read-api-degrade</c>.</summary>
     public const string ReasonThreshold = "threshold";
@@ -134,6 +141,12 @@ public sealed class ReadApiDegrade
         http.Items.TryGetValue(StageItem, out var v) && v is ReadApiRules.Stage s ? s : ReadApiRules.Stage.Normal;
 
     /// <summary>
+    /// Урезать ли ответ этого запроса (З3б): ступень 2 «без наших выводов» и <see cref="ReadApiDegradeOptions.StripDerived"/>.
+    /// Читают <see cref="ReadApiStripFilter"/> (JSON), <c>CachedJson</c> (не отвечать 304 на полный ETag) и SEO-страницы.
+    /// </summary>
+    public static bool StripsDerived(HttpContext http) => http.Items.ContainsKey(StripItem);
+
+    /// <summary>
     /// Применяет ступень к уже учтённому запросу. <c>true</c> — пропускать дальше (возможно, после задержки);
     /// <c>false</c> — ответ уже написан (429) или клиент ушёл, дальше не идти.
     /// <paramref name="tally"/> — итог <see cref="ReadApiWatch.Record"/>; <c>null</c> (учёт выключен или забит)
@@ -174,6 +187,7 @@ public sealed class ReadApiDegrade
         if (stage == ReadApiRules.Stage.Normal) return ValueTask.FromResult(true);
 
         http.Items[StageItem] = stage;
+        if (stage == ReadApiRules.Stage.NoDerived && _options.StripDerived) http.Items[StripItem] = true;
         if (_watch.TryRaiseStage(key, (int)stage))
             WriteRecord(key, stage, reason, requests, tally, ip);
 

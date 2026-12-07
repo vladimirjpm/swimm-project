@@ -108,7 +108,9 @@ builder.Services.AddCors(options =>
 });
 
 builder.Services.AddProblemDetails();
-builder.Services.AddControllers();
+// ReadApiStripFilter — ступень 2 защиты от выкачки (З3б): урезает наши выводы в JSON ПОСЛЕ кэша; на ступенях 0–1
+// не делает ничего (флаг запроса ставит ReadApiDegrade).
+builder.Services.AddControllers(o => o.Filters.Add<ReadApiStripFilter>());
 builder.Services.AddRazorPages();
 // Часы — инъекцией, чтобы «сегодня» (состояния /Admin/Competitions) подменялось в тестах.
 // Сервисы с необязательным TimeProvider (ResultsAutoService, AppInsightsReader) получат тот же System.

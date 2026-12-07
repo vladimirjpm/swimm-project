@@ -67,7 +67,7 @@ internal sealed class ApiProtectionReader(
     }
 
     private ApiProtectionOverview Empty(TimeSpan range, AppInsightsConnection connection) =>
-        new(connection, AppInsightsRanges.Key(range), Now(), new ApiProtectionTotals(0, 0, 0, 0, 0, 0, 0, null, 0, 0),
+        new(connection, AppInsightsRanges.Key(range), Now(), new ApiProtectionTotals(0, 0, 0, 0, 0, 0, 0, null, 0, 0, 0),
             null, Defaults, ApiProtectionQueries.BucketLabel(range), [], [], [], []);
 
     /// <summary>Итоги — одна строка; пустой ответ — как «ничего не было».</summary>
@@ -79,7 +79,8 @@ internal sealed class ApiProtectionReader(
             AppInsightsRowMapper.Long(r, "PageRequests"), AppInsightsRowMapper.Long(r, "Rejected"),
             AppInsightsRowMapper.Long(r, "PeakKeys"), AppInsightsRowMapper.Long(r, "Summaries"),
             AppInsightsRowMapper.Long(r, "Suspects"), AppInsightsRowMapper.Date(r, "LastSummaryAt"),
-            AppInsightsRowMapper.Long(r, "Slowed"), AppInsightsRowMapper.Long(r, "Blocked"));
+            AppInsightsRowMapper.Long(r, "Slowed"), AppInsightsRowMapper.Long(r, "Blocked"),
+            AppInsightsRowMapper.Long(r, "Stripped"));
     }
 
     /// <summary>Нет строк — нет сводок — нет лимитов.</summary>
@@ -93,6 +94,7 @@ internal sealed class ApiProtectionReader(
         AppInsightsRowMapper.Long(r, "PeakHour"), AppInsightsRowMapper.Text(r, "Ua"),
         AppInsightsRowMapper.Bool(r, "SignedIn"), AppInsightsRowMapper.Bool(r, "Flagged"),
         AppInsightsRowMapper.Long(r, "Swimmers"), AppInsightsRowMapper.Long(r, "Competitions"),
+        AppInsightsRowMapper.Long(r, "Stripped"),
         AppInsightsRowMapper.Date(r, "FirstSeen") ?? default, AppInsightsRowMapper.Date(r, "LastSeen") ?? default);
 
     /// <summary><c>SignedIn</c> у записи — строка «True»/«False» (все свойства лога — строки), регистр не важен.</summary>

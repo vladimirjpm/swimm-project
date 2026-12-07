@@ -46,7 +46,8 @@ internal static class ApiProtectionQueries
     /// <summary>
     /// Итоги: одна строка всегда (<c>summarize</c> без <c>by</c>); <c>maxif</c> по пустому — null. Замедлённые и
     /// заблокированные (З3а) — разные клиенты по записям <c>read-api-degrade</c>: ступени 1–2 и ступень 3; клиент —
-    /// суточный хэш, на 7 днях один и тот же считается по разу в сутки.
+    /// суточный хэш, на 7 днях один и тот же считается по разу в сутки. Урезанных ответов (З3б) — сумма <c>Stripped</c>
+    /// сводок; у сводок до З3б поля нет, <c>sumif</c> пропускает пустое.
     /// </summary>
     public static string Totals(TimeSpan range) =>
         Source(range)
@@ -56,7 +57,8 @@ internal static class ApiProtectionQueries
         + "ApiRequests=sumif(tolong(Properties['ApiRequests']), IsSum), PageRequests=sumif(tolong(Properties['PageRequests']), IsSum), "
         + "Rejected=sumif(tolong(Properties['Rejected']), IsSum), PeakKeys=maxif(tolong(Properties['Keys']), IsSum), "
         + "Summaries=countif(IsSum), Suspects=countif(Ev == 'scrape-suspect'), LastSummaryAt=maxif(TimeGenerated, IsSum), "
-        + "Slowed=dcountif(DegKey, IsDeg and DegStage < 3), Blocked=dcountif(DegKey, IsDeg and DegStage == 3)";
+        + "Slowed=dcountif(DegKey, IsDeg and DegStage < 3), Blocked=dcountif(DegKey, IsDeg and DegStage == 3), "
+        + "Stripped=sumif(tolong(Properties['Stripped']), IsSum)";
 
     /// <summary>Лимиты З1 последней сводки.</summary>
     public static string Limits(TimeSpan range) =>
@@ -70,7 +72,8 @@ internal static class ApiProtectionQueries
         + " | where Ev == 'read-api-summary' | mv-expand T=parse_json(tostring(Properties['Top'])) "
         + "| summarize Requests=sum(tolong(T.n)), Rejected=sum(tolong(T.r)), PeakHour=max(tolong(T.h)), "
         + "Ua=take_any(tostring(T.ua)), SignedIn=countif(tobool(T.s)) > 0, Flagged=countif(tobool(T.f)) > 0, "
-        + "Swimmers=max(tolong(T.sw)), Competitions=max(tolong(T.c)), FirstSeen=min(TimeGenerated), LastSeen=max(TimeGenerated) "
+        + "Swimmers=max(tolong(T.sw)), Competitions=max(tolong(T.c)), Stripped=sum(tolong(T.st)), "
+        + "FirstSeen=min(TimeGenerated), LastSeen=max(TimeGenerated) "
         + $"by Key=tostring(T.k) | top {TopClients} by Requests desc";
 
     /// <summary>График: запросы, отказы и число клиентов по интервалам <see cref="Bin"/>.</summary>
