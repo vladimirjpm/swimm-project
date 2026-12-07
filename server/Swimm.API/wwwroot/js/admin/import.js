@@ -789,6 +789,56 @@
         }
     });
 
+    // «Применить все (кроме сомнительных)»: проверка всех источников + применение по порядку.
+    // Долгий синхронный запрос (до 7 минут), сомнительные строки сервер не пишет.
+    document.getElementById('rs-apply-all-btn').addEventListener('click', async () => {
+        if (!confirm('Скачать все источники и применить изменения по порядку: World Aquatics, затем федерация. ' +
+            'Сомнительные строки не применяются. До 7 минут. Продолжить?')) return;
+        const checkBtn = document.getElementById('rs-check-all-btn');
+        const applyBtn = document.getElementById('rs-apply-all-btn');
+        const status = document.getElementById('rs-check-all-status');
+        adminBusy(checkBtn, true);
+        adminBusy(applyBtn, true);
+        adminWait(status, 'применяю…');
+        try {
+            const res = await fetch('/api/admin/records/apply-all', {
+                method: 'POST', credentials: 'same-origin', headers: { 'X-XSRF-TOKEN': _csrfToken }
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+            const lines = [];
+            if (data.aborted) {
+                const bad = data.sources.find(s => s.outcome === 'failed');
+                lines.push(`Ничего не применено: ${bad ? bad.source : 'источник'} не скачался — ${bad ? bad.error : ''}`);
+            } else {
+                data.sources.forEach(s => {
+                    if (s.outcome === 'failed') { lines.push(`${s.source}: ✗ ${s.error}`); return; }
+                    let line = `${s.source}: применено ${s.applied}`;
+                    if (s.skippedSuspicious > 0) line += `, пропущено сомнительных ${s.skippedSuspicious}`;
+                    if (s.protectedCount > 0) line += `, защищено ${s.protectedCount}`;
+                    lines.push(line);
+                });
+                if (data.warning) lines.push(`⚠ ${data.warning}`);
+                if (data.sources.some(s => s.skippedSuspicious > 0))
+                    lines.push('Сомнительные остались в диффе: открой карточку источника (Fetch) и реши глазами');
+            }
+            // textContent у каждой строки — текст из ответа экранируется браузером.
+            status.textContent = '';
+            lines.forEach(t => {
+                const div = document.createElement('div');
+                div.textContent = t;
+                status.appendChild(div);
+            });
+        } catch (err) {
+            status.textContent = `Ошибка: ${err.message}`;
+        } finally {
+            adminBusy(checkBtn, false);
+            adminBusy(applyBtn, false);
+            loadRecordSourceFreshness();
+        }
+    });
+
     function loadRecordSourceStatus() {
         fetch('/api/admin/records/source-status', { credentials: 'same-origin' })
             .then(r => r.ok ? r.json() : [])

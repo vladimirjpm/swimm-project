@@ -228,10 +228,23 @@ public class RecordDiffService : IRecordDiffService
             toApply = toApply.Where(p => !IsProtected(p, cached.ProtectedKeys)).ToList();
         }
 
+        // «Применить все»: сомнительные строки (сторож И-20) не пишем и кандидатами не заводим —
+        // их решает человек с карточки источника обычным Apply.
+        var skippedSuspicious = 0;
+        if (request.SkipSuspicious && cached.Suspicious.Count > 0)
+        {
+            var suspiciousKeys = cached.Suspicious.Select(IssueKey).ToHashSet();
+            var before = toApply.Count;
+            toApply = toApply.Where(p => !suspiciousKeys.Contains(IssueKey(p.RegionType, p.RegionCode,
+                p.Category, p.AgeKey, p.Gender, p.PoolType, p.Style, p.Distance, p.Time))).ToList();
+            skippedSuspicious = before - toApply.Count;
+        }
+
         if (toApply.Count == 0)
         {
             _memoryCache.Remove(DiffCacheKey(request.DiffId));
-            return new RecordDiffApplyResult(true, null, 0, ProtectedCount: protectedCount);
+            return new RecordDiffApplyResult(true, null, 0, ProtectedCount: protectedCount,
+                SkippedSuspicious: skippedSuspicious);
         }
 
         var categories = toApply.Select(p => p.Category).Distinct().ToHashSet();
@@ -286,7 +299,7 @@ public class RecordDiffService : IRecordDiffService
         await _db.SaveChangesAsync(ct);
         _memoryCache.Remove(DiffCacheKey(request.DiffId));
 
-        return new RecordDiffApplyResult(true, null, toApply.Count, candidates, protectedCount);
+        return new RecordDiffApplyResult(true, null, toApply.Count, candidates, protectedCount, skippedSuspicious);
     }
 
     /// <summary>

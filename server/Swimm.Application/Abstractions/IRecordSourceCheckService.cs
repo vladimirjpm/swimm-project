@@ -32,6 +32,14 @@ public interface IRecordSourceCheckService
     Task<RecordDiffApplyResult> ApplyAsync(RecordDiffApplyRequest request, CancellationToken ct = default);
 
     /// <summary>
+    /// «Применить все (кроме сомнительных)»: проход 1 — проверить все источники (хоть один не
+    /// скачался — ничего не применять, <c>Aborted</c>); проход 2 — применить по порядку
+    /// <c>RecordSources.Order</c>. Федеральные источники перепроверяются, если World Aquatics
+    /// что-то записал (он меняет общую клетку country/ISR/open). Сомнительные строки не пишутся.
+    /// </summary>
+    Task<RecordApplyAllResult> ApplyAllAsync(CancellationToken ct = default);
+
+    /// <summary>
     /// Записать в журнал проверку, которую сделал НЕ провайдер, а собственный прогон —
     /// сейчас это прогон по странам (<c>RecordSources.WorldRecordsCountries</c>). Дифф он
     /// строит сам, и качать источник второй раз ради журнала незачем: сюда приходит уже
