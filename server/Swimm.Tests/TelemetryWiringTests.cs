@@ -91,9 +91,20 @@ public class TelemetryWiringTests
     {
         await using var app = Build("Production");
         var rules = app.Services.GetRequiredService<IOptions<LoggerFilterOptions>>().Value.Rules;
-        var rule = Assert.Single(rules, r => r.ProviderName == typeof(OpenTelemetryLoggerProvider).FullName);
-        Assert.Null(rule.CategoryName);
+        var rule = Assert.Single(rules, r =>
+            r.ProviderName == typeof(OpenTelemetryLoggerProvider).FullName && r.CategoryName is null);
         Assert.Equal(LogLevel.Warning, rule.LogLevel);
+    }
+
+    [Fact]
+    public async Task Logs_ToAzure_ReadApiWatchSummaryAllowedAtInformation()
+    {
+        // З2а: сводка учёта читающих клиентов — Information, но в Azure она нужна.
+        await using var app = Build("Production");
+        var rules = app.Services.GetRequiredService<IOptions<LoggerFilterOptions>>().Value.Rules;
+        var rule = Assert.Single(rules, r =>
+            r.ProviderName == typeof(OpenTelemetryLoggerProvider).FullName && r.CategoryName == "Swimm.ReadApiWatch");
+        Assert.Equal(LogLevel.Information, rule.LogLevel);
     }
 
     [Fact]

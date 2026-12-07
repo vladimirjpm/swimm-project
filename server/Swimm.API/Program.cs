@@ -179,6 +179,12 @@ var pushRemindersEnabled = HostingMode.PushRemindersEnabled(builder.Configuratio
 if (pushRemindersEnabled)
     builder.Services.AddHostedService<TrainingReminderBackgroundService>();
 
+// Одни и те же лимиты отдаём и лимитеру, и учёту читающих клиентов (З2а).
+var readApiLimits = ReadApiLimits.FromConfiguration(builder.Configuration);
+builder.Services.AddSingleton(sp => new ReadApiWatch(
+    ReadApiWatchOptions.FromConfiguration(builder.Configuration), readApiLimits, TimeProvider.System,
+    sp.GetRequiredService<ILoggerFactory>()));
+
 // Rate limiting для чувствительных к перебору auth-эндпоинтов (login/register/forgot/reset).
 // Фиксированное окно по IP: 10 запросов в минуту, лишнее — 429.
 builder.Services.AddRateLimiter(options =>
@@ -186,7 +192,7 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     // Глобальный лимит на чтение (GET/HEAD API и страниц): минута + сутки на посетителя.
     // Защита от выкачки базы, этап З1 — docs/plans/api-scrape-protection-plan.md.
-    options.GlobalLimiter = ReadApiRateLimiter.Create(ReadApiLimits.FromConfiguration(builder.Configuration));
+    options.GlobalLimiter = ReadApiRateLimiter.Create(readApiLimits);
     options.AddPolicy("auth", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -276,6 +282,8 @@ builder.Services.AddRateLimiter(options =>
     // вход (login-modal) смотрит только на статус 429, тело ему не мешает.
     options.OnRejected = async (context, ct) =>
     {
+        // Отказ — тоже запрос клиента: до middleware учёта он не дойдёт (З2а).
+        context.HttpContext.RequestServices.GetRequiredService<ReadApiWatch>().Record(context.HttpContext, rejected: true);
         if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
             context.HttpContext.Response.Headers.RetryAfter =
                 ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -448,6 +456,13 @@ app.UseAuthorization();
 // Лимитер — ПОСЛЕ аутентификации: иначе httpContext.User пуст и ключ «по userId» (глобальный
 // лимит чтения, reactions, media, группы, push) всегда падает на IP.
 app.UseRateLimiter();
+
+// Учёт читающих клиентов за час (З2а): считает прошедшие лимитер запросы; отбитые — в OnRejected.
+app.Use(async (context, next) =>
+{
+    context.RequestServices.GetRequiredService<ReadApiWatch>().Record(context, rejected: false);
+    await next();
+});
 
 // Maintenance mode — если MaintenanceMode = true, пускаем только админов
 app.Use(async (context, next) =>
