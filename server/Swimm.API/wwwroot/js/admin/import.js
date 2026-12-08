@@ -801,6 +801,10 @@
             .then(rows => {
                 el.classList.toggle('hidden', !rows.length);
                 if (!rows.length) { el.innerHTML = ''; return; }
+                // «Только ожидающие» (решение Влада 08.12.2026): коды стран — из этих же строк, запуск —
+                // обычный прогон подмножеством (startCountryRun). Израиль прогон исключает сам (И-13),
+                // поэтому в кнопку он не попадает: иначе она обещала бы то, чего прогон не сделает.
+                const pendingCodes = [...new Set(rows.map(r => r.country))].filter(c => c && c !== 'ISR').sort();
                 const body = rows.map(r => `<tr class="border-b border-admin-border">
                     <td class="py-1 pr-2">${esc(r.country)} · ${esc(r.gender)} ${esc(r.poolType)} ${esc(r.style)} ${esc(r.distance)}</td>
                     <td class="py-1 pr-2 text-admin-warning" title="${esc(`${r.nationalHolder || '—'}, ${r.nationalDate || '—'}`)}">${esc(r.nationalTime)}</td>
@@ -814,7 +818,18 @@
                         <thead><tr class="text-left text-admin-text-muted border-b border-admin-border">
                             <th class="py-1 pr-2">Дисциплина</th><th class="py-1 pr-2">NR</th>
                             <th class="py-1 pr-2">WR · держатель · дата</th><th class="py-1 pr-2">Разница</th></tr></thead>
-                        <tbody>${body}</tbody></table></div>`;
+                        <tbody>${body}</tbody></table></div>
+                    ${pendingCodes.length ? `<div class="flex flex-wrap items-center gap-2 mt-2">
+                        <button id="cr-run-pending" class="admin-btn admin-btn-ghost py-1.5 px-3 text-xs">
+                            ▶ Прогнать только ожидающие (${pendingCodes.length})</button>
+                        <span class="text-[11px] text-admin-text-muted">${esc(pendingCodes.join(', '))} — несколько минут;
+                            дату «checked» не сдвигает и в архив не пишется, как любой прогон по кодам</span></div>` : ''}`;
+                const pendingBtn = document.getElementById('cr-run-pending');
+                if (pendingBtn) {
+                    // Таблица перерисовывается и посреди прогона (после Apply) — кнопка не должна ожить.
+                    pendingBtn.disabled = !!document.getElementById('cr-run-all')?.disabled;
+                    pendingBtn.onclick = () => startCountryRun(pendingCodes);
+                }
             })
             .catch(() => {});
     }
@@ -1078,6 +1093,8 @@
     function crBusy(busy) {
         crRunAll.disabled = busy;
         crRunSubset.disabled = busy;
+        const pendingBtn = document.getElementById('cr-run-pending');
+        if (pendingBtn) pendingBtn.disabled = busy;
     }
 
     async function startCountryRun(codes) {
