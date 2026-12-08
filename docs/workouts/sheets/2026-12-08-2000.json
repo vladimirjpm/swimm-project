@@ -1,0 +1,387 @@
+{
+  "note": null,
+  "sets": [
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        37
+      ],
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 400,
+          "text": "חימום (75 חתירה + 25 לא חתירה)",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        38,
+        39
+      ],
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 300,
+          "text": "חימום (75 חתירה + 25 לא חתירה)",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        36
+      ],
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "חימום חופשי",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        37
+      ],
+      "lines": [
+        {
+          "reps": 8,
+          "distance": 50,
+          "text": "זומרס (25 צלילה רגליים פרפר + 25 חתירה או גב)",
+          "intensity": null,
+          "per_level": {
+            "37": {
+              "send_off": "1:00",
+              "reps": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        38,
+        39
+      ],
+      "lines": [
+        {
+          "reps": 6,
+          "distance": 50,
+          "text": "זומרס (25 חתירה בלי נשימה + 25 חתירה או גב קל)",
+          "intensity": null,
+          "per_level": {
+            "38": {
+              "send_off": "1:10",
+              "reps": null
+            },
+            "39": {
+              "send_off": "1:10",
+              "reps": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        36
+      ],
+      "lines": [
+        {
+          "reps": 6,
+          "distance": 50,
+          "text": "סנפירים (25 יד מחכה ליד + 25 חתירה מינימום תנועות)",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        37,
+        38,
+        39
+      ],
+      "lines": [
+        {
+          "reps": 4,
+          "distance": 50,
+          "text": "פולי בקרסוליים + שנורקל (25 תחושת מים או חזה + 25 חתירה)",
+          "intensity": null,
+          "per_level": {
+            "37": {
+              "send_off": "rest :05",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :05",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :05",
+              "reps": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        36
+      ],
+      "lines": [
+        {
+          "reps": 4,
+          "distance": 50,
+          "text": "פולי בקרסוליים + שנורקל חתירה דגש על החזקת גוף ורוטציה",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        37
+      ],
+      "lines": [
+        {
+          "reps": 3,
+          "distance": 200,
+          "text": "חתירה 2V. רמה 4 –⁠ 2 חזרות, יציאה 3:50",
+          "intensity": "2V",
+          "per_level": {
+            "37": {
+              "send_off": "3:20",
+              "reps": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        38,
+        39
+      ],
+      "lines": [
+        {
+          "reps": 2,
+          "distance": 200,
+          "text": "חתירה",
+          "intensity": "2V",
+          "per_level": {
+            "38": {
+              "send_off": "3:20",
+              "reps": null
+            },
+            "39": {
+              "send_off": "3:50",
+              "reps": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        36
+      ],
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "חתירה פולי + כפות קצב יציב",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        37
+      ],
+      "lines": [
+        {
+          "reps": 8,
+          "distance": 100,
+          "text": "1-1V + 1-3V. רמה 4 –⁠ יציאה 2:00",
+          "intensity": null,
+          "per_level": {
+            "37": {
+              "send_off": "1:45",
+              "reps": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        38,
+        39
+      ],
+      "lines": [
+        {
+          "reps": 6,
+          "distance": 100,
+          "text": "1-1V + 1-3V",
+          "intensity": null,
+          "per_level": {
+            "38": {
+              "send_off": "1:45",
+              "reps": null
+            },
+            "39": {
+              "send_off": "2:00",
+              "reps": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        36
+      ],
+      "lines": [
+        {
+          "reps": 3,
+          "distance": 100,
+          "text": "רק כפות קצב יציב",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        37
+      ],
+      "lines": [
+        {
+          "reps": 8,
+          "distance": 50,
+          "text": "כפות 1-4V, 1-1V. רמה 4 –⁠ 6 חזרות, יציאה 1:10",
+          "intensity": null,
+          "per_level": {
+            "37": {
+              "send_off": "1:00",
+              "reps": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        38,
+        39
+      ],
+      "lines": [
+        {
+          "reps": 8,
+          "distance": 50,
+          "text": "כפות 1-4V, 1-1V",
+          "intensity": null,
+          "per_level": {
+            "38": {
+              "send_off": "1:00",
+              "reps": null
+            },
+            "39": {
+              "send_off": "1:10",
+              "reps": 6
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        36
+      ],
+      "lines": [
+        {
+          "reps": 6,
+          "distance": 50,
+          "text": "סנפירים: 1 רגוע, 1 קצב אירובי גבוה (3V)",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        37,
+        38,
+        39
+      ],
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 100,
+          "text": "קל",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": [
+        36
+      ],
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 100,
+          "text": "שחרור גב קלאסי",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    }
+  ]
+}
