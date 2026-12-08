@@ -12,6 +12,7 @@
     let lastHtml = '';        // не перерисовывать то же самое при опросе
     let onAction = null;      // колбэк страницы: перечитать данные после POST
     const actionStatus = {};  // текст статуса кнопок, переживает перерисовку: url → строка
+    const settingStatus = {}; // «сохранено» / ошибка у параметра, переживает перерисовку: key → строка
 
     const panel = () => document.getElementById('job-detail');
     const body = () => document.getElementById('job-detail-body');
@@ -82,16 +83,68 @@
             </tr>`).join('')}</tbody></table></div>`);
     }
 
+    // Параметры правятся на месте (08.12.2026): тот же PUT /api/admin/settings/{key}, что на /Admin/Settings,
+    // те же проверки границ. Описание — из реестра настроек; «изменено» — значение не равно умолчанию кода.
+    function settingRow(s) {
+        const key = esc(s.key);
+        const value = s.value == null ? (s.defaultValue ?? '') : s.value;
+        const changed = s.defaultValue != null && s.value != null && String(s.value) !== String(s.defaultValue);
+        const control = s.dataType === 'bool'
+            ? `<input type="checkbox" data-setting="${key}" data-type="bool" ${String(value).toLowerCase() === 'true' ? 'checked' : ''} aria-label="${key}">`
+            : s.dataType === 'int' || s.dataType === 'string'
+                ? `<input class="admin-input w-24 px-2 py-1 font-mono text-xs" data-setting="${key}" data-type="${esc(s.dataType)}" value="${esc(value)}" aria-label="${key}">
+                   <button type="button" data-setting-save="${key}" class="admin-btn admin-btn-primary px-2.5 py-1">Сохранить</button>`
+                : `<span class="font-mono text-xs">${esc(value)}</span>`;
+        const def = s.defaultValue == null ? ''
+            : `<span class="text-[11px] ${changed ? 'text-admin-warning' : 'text-admin-text-muted'}">${changed ? 'изменено · ' : ''}умолчание ${esc(s.defaultValue)}</span>`;
+        return `<div class="border-b border-admin-border pb-2.5 last:border-b-0 last:pb-0">
+            <div class="flex flex-wrap items-center gap-2">
+                <code class="min-w-0 font-mono text-xs text-white">${key}</code>
+                ${control}
+                ${def}
+                <span role="status" aria-live="polite" data-setting-status="${key}" class="text-[11px] text-admin-text-muted">${esc(settingStatus[s.key] || '')}</span>
+            </div>
+            ${s.description ? `<p class="m-0 mt-1 text-xs leading-snug text-admin-text-muted">${esc(s.description)}</p>` : ''}
+        </div>`;
+    }
+
     function settingsBlock(j) {
         const rows = [];
-        if (j.toggle) rows.push({ key: j.toggle.key, value: String(j.toggle.value), isDefault: j.toggle.isDefault });
+        if (j.toggle) rows.push({ key: j.toggle.key, value: String(j.toggle.value), isDefault: j.toggle.isDefault, dataType: 'bool' });
         for (const s of j.settings || []) rows.push(s);
         if (!rows.length) return '';
-        return section('Параметры и настройки (Admin/Settings)', `<dl class="m-0 grid grid-cols-[minmax(8rem,max-content)_1fr] gap-x-4 gap-y-1 text-[13px]">
-            ${rows.map(s => `<dt class="font-mono text-xs text-admin-text-muted">${esc(s.key)}</dt>
-                <dd class="m-0 font-mono text-xs">${s.value == null ? '<span class="text-admin-text-muted">умолчание</span>' : esc(s.value)}${s.isDefault ? ' <span class="text-admin-text-muted">(ключа нет — умолчание)</span>' : ''}</dd>`).join('')}
-        </dl>`);
+        return section('Параметры (Admin/Settings) — правятся здесь', `<div class="flex flex-col gap-2.5 text-[13px]">
+            ${rows.map(settingRow).join('')}
+            <p class="m-0 text-[11px] text-admin-text-muted">Новое значение действует со следующего тика, деплой не нужен. Все настройки — <a href="/Admin/Settings" class="text-admin-accent">/Admin/Settings</a>.</p>
+        </div>`);
     }
+
+    async function saveSetting(key, value) {
+        const st = () => body().querySelector(`[data-setting-status="${CSS.escape(key)}"]`);
+        settingStatus[key] = 'Сохраняю…';
+        if (st()) st().textContent = settingStatus[key];
+        try {
+            const res = await fetch('/api/admin/settings/' + encodeURIComponent(key), {
+                method: 'PUT', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': _csrfToken },
+                body: JSON.stringify({ value: String(value) }),
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(() => null);
+                throw new Error(res.status === 400 ? 'значение вне границ или не того типа' : (err && err.error) || `HTTP ${res.status}`);
+            }
+            settingStatus[key] = `✓ ${key} = ${value} (${M.hms(Date.now())})`;
+            delete dirty[key];
+            if (onAction) await onAction();
+        } catch (err) {
+            settingStatus[key] = `Ошибка: ${err.message}`;
+        } finally {
+            if (st()) st().textContent = settingStatus[key];
+        }
+    }
+
+    // Набранное, но не сохранённое: опрос раз в 30 с перерисовывает панель — значение и фокус не теряем.
+    const dirty = {};
 
     function actionsBlock(j) {
         if (!j.actions.length) return '';
@@ -174,11 +227,17 @@
         // Перерисовка при опросе: сохранить прокрутку и фокус (по data-атрибуту элемента).
         const scroll = b.scrollTop;
         const f = document.activeElement && b.contains(document.activeElement) ? document.activeElement : null;
-        const fSel = f ? (f.dataset.run ? `[data-run="${f.dataset.run}"]` : f.dataset.post ? `[data-post="${f.dataset.post}"]` : f.dataset.noteBtn ? `[data-note-btn="${CSS.escape(f.dataset.noteBtn)}"]` : f.hasAttribute('data-close-detail') ? '[data-close-detail]' : null) : null;
+        const fSel = f && f.dataset.setting ? `[data-setting="${CSS.escape(f.dataset.setting)}"]`
+            : f && f.dataset.settingSave ? `[data-setting-save="${CSS.escape(f.dataset.settingSave)}"]`
+            : f ? (f.dataset.run ? `[data-run="${f.dataset.run}"]` : f.dataset.post ? `[data-post="${f.dataset.post}"]` : f.dataset.noteBtn ? `[data-note-btn="${CSS.escape(f.dataset.noteBtn)}"]` : f.hasAttribute('data-close-detail') ? '[data-close-detail]' : null) : null;
         b.innerHTML = html;
         lastHtml = html;
         // Значок справки «ⓘ» — сразу, а не наблюдателем: чтобы фокус вернулся и на него (admin-notes.js).
         if (window.AdminNotes) window.AdminNotes.scan(b);
+        for (const [k, v] of Object.entries(dirty)) {
+            const inp = b.querySelector(`input[data-setting="${CSS.escape(k)}"]`);
+            if (inp && inp.type !== 'checkbox') inp.value = v;
+        }
         b.scrollTop = scroll;
         if (fSel) { const el = b.querySelector(fSel); if (el) el.focus({ preventScroll: true }); }
     }
@@ -298,7 +357,24 @@
             const run = e.target.closest('[data-run]');
             if (run) { openRun(run.dataset.run, run); return; }
             const pb = e.target.closest('[data-post]');
-            if (pb) post(pb);
+            if (pb) { post(pb); return; }
+            const sb = e.target.closest('[data-setting-save]');
+            if (sb) {
+                const inp = body().querySelector(`input[data-setting="${CSS.escape(sb.dataset.settingSave)}"]`);
+                if (inp) saveSetting(sb.dataset.settingSave, inp.value.trim());
+            }
+        });
+        p.addEventListener('input', e => {
+            const inp = e.target.closest('input[data-setting]');
+            if (inp && inp.type !== 'checkbox') dirty[inp.dataset.setting] = inp.value;
+        });
+        p.addEventListener('change', e => {
+            const inp = e.target.closest('input[data-setting][type="checkbox"]');
+            if (inp) saveSetting(inp.dataset.setting, inp.checked ? 'true' : 'false');
+        });
+        p.addEventListener('keydown', e => {
+            const inp = e.target.closest('input[data-setting]');
+            if (inp && e.key === 'Enter' && inp.type !== 'checkbox') { e.preventDefault(); saveSetting(inp.dataset.setting, inp.value.trim()); }
         });
         const dlg = document.getElementById('run-changes');
         dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-close-run]')) dlg.close(); });

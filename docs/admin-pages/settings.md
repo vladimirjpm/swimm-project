@@ -15,7 +15,11 @@ isr.org.il, одна на весь процесс (обработчик `Outboun
 [prod-auto-pull-plan.md](../plans/prod-auto-pull-plan.md) «Темп запросов к loglig».
 `StartListIntervalHours` (с 20.11.2026, П3, дефолт **3**) — шаг обхода стартовых протоколов, раньше
 был общий с `DiscoveryIntervalHours`; частоту одного старта решает правило по близости старта
-([jobs.md](jobs.md) «Частота стартовых протоколов»).
+([jobs.md](jobs.md) «Частота стартовых протоколов»). С 08.12.2026 и сами шаги — настройки:
+`StartListNearDays` (2), `StartListFarIntervalHours` (24), `StartListNearNoSeedIntervalHours` (3),
+`StartListNearSeededIntervalHours` (6), `StartListStartDayIntervalHours` (3), `StartListRetryAfterErrorHours` (3),
+тихие часы `StartListQuietFromHour` / `StartListQuietToHour` (0 / 6, по Израилю). Те же ключи правятся в
+карточке службы на /Admin/Jobs; границы — `StartListSweepOptions.Keys`.
 `ResultsAutoMode` (с 20.11.2026, П5, дефолт **off**) — задача `results-auto`: `off` / `report` (разбирает
 прошедшие старты и пишет вердикт «взяла бы сама» / «ждёт тебя», НЕ импортирует) / `import` (П6, 07.12.2026: зелёную
 строку затягивает сама, расхождение — письмо сразу); незнакомое значение = off.

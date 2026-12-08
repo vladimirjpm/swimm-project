@@ -99,7 +99,10 @@ App Insights); его запросы в телеметрии помечены `s
   справа поверх страницы 560 px, на узком — во всю ширину. Внутри: статус и `statusText`, «что
   делает», брошенная/живая заявка, прогресс, **полный текст ошибки** (`lastError`), факты (`facts`),
   у `records-check` — «Рекорды · источники» (`recordsSources`), параметры и настройки (`toggle`,
-  `settings`), действия и ссылки (`actions`: `post` — кнопка с `X-XSRF-TOKEN`, после ответа данные
+  `settings`; **правятся на месте** с 08.12.2026 — поле + «Сохранить» / Enter, у bool — галочка,
+  тот же `PUT /api/admin/settings/{key}` с `X-XSRF-TOKEN` и те же границы, что на /Admin/Settings; под ключом —
+  описание из реестра настроек, рядом «умолчание N», жёлтым «изменено», если значение не равно умолчанию
+  кода; набранное и фокус переживают опрос раз в 30 с), действия и ссылки (`actions`: `post` — кнопка с `X-XSRF-TOKEN`, после ответа данные
   перечитываются; «Проверить сейчас» у рекордов), у очередей — прогоны с запуска процесса, у импорта —
   «Последние импорты» (`recentImports`), у расписаний — история (Начало / Кто / Откуда / Длилось /
   Что сделала). Дата прогона с `hasDetails` открывает окно `GET runs/{id}`: у discovery — «Что
@@ -224,10 +227,16 @@ loglig.com / isr.org.il (`LogligRequestGapMs`), остановка после о
 
 - **Шаг тика** — своя настройка `StartListIntervalHours` (3 ч; раньше общий `DiscoveryIntervalHours`,
   24 ч). `ScheduledJob` по-прежнему решает только «пора ли тик» и держит заявку П1 на весь тик.
+- **Времена — настройки (решение Влада 08.12.2026):** `StartListSweepOptions` (`Swimm.Application/Mapping`) —
+  `StartListNearDays` (2), `StartListFarIntervalHours` (24), `StartListNearNoSeedIntervalHours` (3),
+  `StartListNearSeededIntervalHours` (6), `StartListStartDayIntervalHours` (3), `StartListRetryAfterErrorHours` (3),
+  `StartListQuietFromHour` / `StartListQuietToHour` (0 / 6). Читаются каждый тик (`StartListSweepOptions.From`),
+  значение вне границ в базе — умолчание; правятся в карточке start-list (блок «Параметры») и на /Admin/Settings.
+  Таблица шагов ниже — умолчания.
 - **Тихие часы 00:00–06:00 по Израилю (решение Влада 08.12.2026).** `StartListSweepRules.InQuietHours` —
   правило до заявки в `CompetitionDiscoveryBackgroundService`, как окно ночи у `loglig-rows-night`: ночью
   задача даже не «пора», первый тик после 06:00 идёт сразу. Причина — 08.12 ~325 запросов к полудню и
-  429 на адрес прода (страница из браузера открывалась). Ручной «Запустить», кнопка во «Входящих» и CLI
+  429 на адрес прода (страница из браузера открывалась). Кнопка во «Входящих» и CLI
   часы не проверяют. «Следующий» на карточке часов не учитывает (как и прежде — ориентир).
 - **Кого смотреть в тик** — чистая `StartListSweepRules.Decide` (`Swimm.Application/Mapping`, тесты
   `StartListSweepRulesTests`) по журналу заборов `Sys_StartListPulls` и дате старта (по Израилю):
@@ -522,7 +531,7 @@ JSON — camelCase, время — UTC ISO 8601 (`2026-11-20T14:20:00Z`); фор
 | `what`, `service` | «что делает» и имя класса службы |
 | `intervalSeconds`, `intervalKey` | интервал (расписания — из Admin/Settings; напоминания 300, пинг 30, сверка с продом 900; очереди и мост — null) |
 | `toggle` | выключатель расписания: `key`, `value`, `isDefault` (ключа в Admin/Settings нет); у очередей/служебных null — их включают флаги процесса |
-| `settings[]` | параметры: `key`, `value` (как хранится; null — умолчание), `isDefault` — интервал, `ResultsAutoMode` у results-auto, `StartListDaysAhead`, `LogligBatchPerRun` |
+| `settings[]` | параметры: `key`, `value` (как хранится; null — умолчание), `isDefault`, `dataType`, `description` (из реестра настроек), `defaultValue` (умолчание кода, `BackgroundJobsStatusService.DefaultOf`; null — не известно) — интервал, `ResultsAutoMode` у results-auto, `StartListDaysAhead` и восемь времён `StartListSweepOptions` у start-list, `LogligBatchPerRun` |
 | `lastRunAt`, `lastSuccessAt` | последняя попытка/тик/пинг/сверка и последний успех |
 | `lastRun`, `lastDurationSeconds` | последняя строка истории (форма — как `history[]`) и её длительность. У напоминаний это последний **непустой** тик |
 | `nextAt`, `nextIsRetry`, `nextApprox` | когда станет пора (то же правило, что `JobSchedule.IsDue`); повтор после ошибки (через 1 ч); план приблизителен (`start-list`: шаг — тик, частоту стартов решает правило близости) |

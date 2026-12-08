@@ -51,6 +51,9 @@ public sealed record StartListSweepCandidate(
 /// Теперь обход тикает часто (<c>StartListIntervalHours</c>, 3 ч), а частоту для каждого старта
 /// решает таблица:
 ///
+/// Числа таблицы — умолчания <see cref="StartListSweepOptions"/> (настройки /Admin/Settings с 08.12.2026,
+/// правятся и в карточке службы на /Admin/Jobs).
+///
 /// | До старта (дни, по Израилю)  | Как часто                                   |
 /// |------------------------------|---------------------------------------------|
 /// | 3 … окно                     | раз в сутки (программа, loglig-id)          |
@@ -63,31 +66,28 @@ public sealed record StartListSweepCandidate(
 /// </summary>
 public static class StartListSweepRules
 {
-    /// <summary>«Ближайшие» старты — до стольких дней (включительно) до старта.</summary>
-    public const int NearDays = 2;
-
-    public static readonly TimeSpan FarInterval = TimeSpan.FromHours(24);
-    public static readonly TimeSpan NearNoSeedInterval = TimeSpan.FromHours(3);
-    public static readonly TimeSpan NearSeededInterval = TimeSpan.FromHours(6);
-    public static readonly TimeSpan StartDayInterval = TimeSpan.FromHours(3);
+    // Умолчания — для тестов и чтения; действующие значения приходят в StartListSweepOptions.
+    public static int NearDays => StartListSweepOptions.Default.NearDays;
+    public static TimeSpan FarInterval => StartListSweepOptions.Default.FarInterval;
+    public static TimeSpan NearNoSeedInterval => StartListSweepOptions.Default.NearNoSeedInterval;
+    public static TimeSpan NearSeededInterval => StartListSweepOptions.Default.NearSeededInterval;
+    public static TimeSpan StartDayInterval => StartListSweepOptions.Default.StartDayInterval;
 
     /// <summary>
-    /// Тихие часы (решение Влада 08.12.2026): с <see cref="QuietFromLocalHour"/> до
-    /// <see cref="QuietToLocalHour"/> по Израилю фоновый обход не запускается — ночью посев не
+    /// Тихие часы (решение Влада 08.12.2026): с <see cref="StartListSweepOptions.QuietFromLocalHour"/> до
+    /// <see cref="StartListSweepOptions.QuietToLocalHour"/> по Израилю (умолчание 00–06) фоновый обход не запускается — ночью посев не
     /// меняют, а каждый прогон — 80–90 запросов к loglig, которые съедают дневной запас адреса прода
     /// (08.12: ~325 запросов к полудню, потом 429). Ночь отдана loglig-rows-night (01–06).
     /// Ручной «Запустить» в /Admin/Jobs часы не проверяет.
     /// </summary>
-    public const int QuietFromLocalHour = 0;
-
-    /// <summary>Конец тихих часов (не включительно): с 06:00 по Израилю обход снова идёт.</summary>
-    public const int QuietToLocalHour = 6;
-
-    /// <summary>Сейчас тихие часы старт-листов (по Израилю)?</summary>
-    public static bool InQuietHours(DateTime nowUtc)
+    /// Окно через полночь (22 → 6) работает; начало = конец — тихих часов нет.
+    public static bool InQuietHours(DateTime nowUtc, StartListSweepOptions? options = null)
     {
+        var o = options ?? StartListSweepOptions.Default;
+        int from = o.QuietFromLocalHour, to = o.QuietToLocalHour;
+        if (from == to) return false;
         var hour = IsraelTime.ToLocal(nowUtc).Hour;
-        return hour >= QuietFromLocalHour && hour < QuietToLocalHour;
+        return from < to ? hour >= from && hour < to : hour >= from || hour < to;
     }
 
     /// <summary>
@@ -102,14 +102,14 @@ public static class StartListSweepRules
     /// выкладывают за 12–36 ч, и до того каждый заплыв отвечает пусто. Ближайшие и день старта —
     /// всегда полным обходом: там частичный посев нельзя пропустить.
     /// </summary>
-    public static bool StopEarlyIfNoSeed(StartListSweepCandidate c, DateTime nowUtc) =>
-        DaysToStart(c.DateStart, nowUtc) > NearDays;
+    public static bool StopEarlyIfNoSeed(StartListSweepCandidate c, DateTime nowUtc, StartListSweepOptions? options = null) =>
+        DaysToStart(c.DateStart, nowUtc) > (options ?? StartListSweepOptions.Default).NearDays;
 
     /// <summary>
     /// Неудачный последний забор — повтор не позже, чем через столько (даже у дальних): сеть
     /// легла на минуту, ждать из-за этого сутки незачем. Не чаще шага ближайших.
     /// </summary>
-    public static readonly TimeSpan RetryAfterError = TimeSpan.FromHours(3);
+    public static TimeSpan RetryAfterError => StartListSweepOptions.Default.RetryAfterError;
 
     /// <summary>
     /// Допуск к интервалу. Тик идёт раз в 3 ч, а забор старта случается не в начале тика, а через
@@ -140,18 +140,20 @@ public static class StartListSweepRules
     /// Шаг для старта по таблице (без допуска). null — старт не смотрим вовсе (прошёл, за окном,
     /// уже начался).
     /// </summary>
-    public static TimeSpan? Interval(StartListSweepCandidate c, DateTime nowUtc, int daysAhead)
+    public static TimeSpan? Interval(StartListSweepCandidate c, DateTime nowUtc, int daysAhead, StartListSweepOptions? options = null)
     {
+        var o = options ?? StartListSweepOptions.Default;
         var days = DaysToStart(c.DateStart, nowUtc);
         if (days < 0 || days > Math.Max(1, daysAhead)) return null;
-        if (days == 0) return HasStarted(c, nowUtc) ? null : StartDayInterval;
-        if (days <= NearDays) return IsSeeded(c.Pulls) ? NearSeededInterval : NearNoSeedInterval;
-        return FarInterval;
+        if (days == 0) return HasStarted(c, nowUtc) ? null : o.StartDayInterval;
+        if (days <= o.NearDays) return IsSeeded(c.Pulls) ? o.NearSeededInterval : o.NearNoSeedInterval;
+        return o.FarInterval;
     }
 
     /// <summary>Решение по одному старту в момент <paramref name="nowUtc"/>.</summary>
-    public static StartListSweepVerdict Decide(StartListSweepCandidate c, DateTime nowUtc, int daysAhead)
+    public static StartListSweepVerdict Decide(StartListSweepCandidate c, DateTime nowUtc, int daysAhead, StartListSweepOptions? options = null)
     {
+        var o = options ?? StartListSweepOptions.Default;
         var days = DaysToStart(c.DateStart, nowUtc);
         if (days < 0 || days > Math.Max(1, daysAhead)) return StartListSweepVerdict.OutOfWindow;
         if (days == 0 && HasStarted(c, nowUtc)) return StartListSweepVerdict.Started;
@@ -159,14 +161,14 @@ public static class StartListSweepRules
         // Дальнему старту без loglig-id тянуть нечем — его дочитает суточная догрузка деталей.
         // Ближайшему — тянем: забор сам дочитает comp.asp (И-54) и запишет в журнал «пусто»,
         // а журнал задаст ему 3-часовой шаг. Иначе loglig-id ближайших ждал бы суток.
-        if (!c.HasLogligId && days > NearDays) return StartListSweepVerdict.WaitingLogligId;
+        if (!c.HasLogligId && days > o.NearDays) return StartListSweepVerdict.WaitingLogligId;
 
-        var interval = Interval(c, nowUtc, daysAhead)!.Value;
+        var interval = Interval(c, nowUtc, daysAhead, o)!.Value;
         var last = c.Pulls.MaxBy(p => p.PulledAt);
         if (last is null) return StartListSweepVerdict.Due;
 
-        if (last.Status == StartListPullStatus.Error && RetryAfterError < interval)
-            interval = RetryAfterError;
+        if (last.Status == StartListPullStatus.Error && o.RetryAfterError < interval)
+            interval = o.RetryAfterError;
 
         return nowUtc - last.PulledAt >= interval - Slack
             ? StartListSweepVerdict.Due
