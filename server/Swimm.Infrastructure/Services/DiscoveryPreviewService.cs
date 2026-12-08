@@ -135,7 +135,7 @@ public class DiscoveryPreviewService : IDiscoveryPreviewService
             // Это не сбой, который стоит повторить, а факт «тянуть нечего» — помечаем строку,
             // чтобы её не пробовали затянуть снова и снова.
             if (sibling == null && LooksLikeEmptySource(ex.Message))
-                await _discovery.SetEmptySourceAsync(discoveredId, true, "auto", ct);
+                await _discovery.SetEmptySourceAsync(discoveredId, true, UnifiedSiteInfo.EmptySourceByParse, ct);
             return DiscoveryPreviewResult.Failed(ex.Message);
         }
 
@@ -155,7 +155,7 @@ public class DiscoveryPreviewService : IDiscoveryPreviewService
         // сама, когда при следующем «Затянуть» в файле появится хоть одно время.
         if (NoStartProtocol.AllNoStart(parsed.ResultsJson))
         {
-            if (sibling == null) await _discovery.SetEmptySourceAsync(discoveredId, true, "auto", ct);
+            if (sibling == null) await _discovery.SetEmptySourceAsync(discoveredId, true, UnifiedSiteInfo.EmptySourceByParse, ct);
             return DiscoveryPreviewResult.Failed(NoStartProtocol.Message(parsed.ResultCount));
         }
 
@@ -163,7 +163,7 @@ public class DiscoveryPreviewService : IDiscoveryPreviewService
         // (файл могли выложить позже, и строка не должна оставаться зачёркнутой навсегда).
         if (sibling == null)
         {
-            await _discovery.SetEmptySourceAsync(discoveredId, false, "auto", ct);
+            await _discovery.SetEmptySourceAsync(discoveredId, false, UnifiedSiteInfo.EmptySourceByParse, ct);
             await _discovery.AddLanguagesAsync(discoveredId, languages, ct);
         }
 

@@ -76,8 +76,10 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                 // это шаг тика, а кого смотреть в тик, решает StartListSweepRules по близости
                 // старта и журналу заборов. ScheduledJob по-прежнему решает только «пора ли тик»
                 // и держит заявку (П1) на весь тик.
+                // Тихие часы 00–06 по Израилю (08.12.2026): правилом до заявки, как у ночной службы —
+                // ночью задача даже не «пора», первый тик после 06:00 идёт сразу.
                 var startListJob = JobNames.Get(JobNames.StartList);
-                if (startListJob.IsEnabled(settings))
+                if (startListJob.IsEnabled(settings) && !StartListSweepRules.InQuietHours(DateTime.UtcNow))
                 {
                     await ScheduledJob.RunIfDueAsync(_scopeFactory, JobNames.StartList, startListJob.Interval(settings), async ct =>
                     {

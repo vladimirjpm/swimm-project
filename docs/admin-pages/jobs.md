@@ -224,6 +224,11 @@ loglig.com / isr.org.il (`LogligRequestGapMs`), остановка после о
 
 - **Шаг тика** — своя настройка `StartListIntervalHours` (3 ч; раньше общий `DiscoveryIntervalHours`,
   24 ч). `ScheduledJob` по-прежнему решает только «пора ли тик» и держит заявку П1 на весь тик.
+- **Тихие часы 00:00–06:00 по Израилю (решение Влада 08.12.2026).** `StartListSweepRules.InQuietHours` —
+  правило до заявки в `CompetitionDiscoveryBackgroundService`, как окно ночи у `loglig-rows-night`: ночью
+  задача даже не «пора», первый тик после 06:00 идёт сразу. Причина — 08.12 ~325 запросов к полудню и
+  429 на адрес прода (страница из браузера открывалась). Ручной «Запустить», кнопка во «Входящих» и CLI
+  часы не проверяют. «Следующий» на карточке часов не учитывает (как и прежде — ориентир).
 - **Кого смотреть в тик** — чистая `StartListSweepRules.Decide` (`Swimm.Application/Mapping`, тесты
   `StartListSweepRulesTests`) по журналу заборов `Sys_StartListPulls` и дате старта (по Израилю):
 

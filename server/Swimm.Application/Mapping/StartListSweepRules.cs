@@ -72,6 +72,25 @@ public static class StartListSweepRules
     public static readonly TimeSpan StartDayInterval = TimeSpan.FromHours(3);
 
     /// <summary>
+    /// Тихие часы (решение Влада 08.12.2026): с <see cref="QuietFromLocalHour"/> до
+    /// <see cref="QuietToLocalHour"/> по Израилю фоновый обход не запускается — ночью посев не
+    /// меняют, а каждый прогон — 80–90 запросов к loglig, которые съедают дневной запас адреса прода
+    /// (08.12: ~325 запросов к полудню, потом 429). Ночь отдана loglig-rows-night (01–06).
+    /// Ручной «Запустить» в /Admin/Jobs часы не проверяет.
+    /// </summary>
+    public const int QuietFromLocalHour = 0;
+
+    /// <summary>Конец тихих часов (не включительно): с 06:00 по Израилю обход снова идёт.</summary>
+    public const int QuietToLocalHour = 6;
+
+    /// <summary>Сейчас тихие часы старт-листов (по Израилю)?</summary>
+    public static bool InQuietHours(DateTime nowUtc)
+    {
+        var hour = IsraelTime.ToLocal(nowUtc).Hour;
+        return hour >= QuietFromLocalHour && hour < QuietToLocalHour;
+    }
+
+    /// <summary>
     /// Ранняя остановка у дальних стартов (07.12.2026): сколько заплывов спросить, прежде чем
     /// решить «посева ещё нет» и остальные не трогать. То же число, что у промежуточных
     /// (<c>LogligSplitSourceProvider.ProbeDisciplines</c>).

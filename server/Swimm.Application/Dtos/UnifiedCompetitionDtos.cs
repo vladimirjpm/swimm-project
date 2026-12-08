@@ -100,6 +100,15 @@ public sealed class UnifiedSiteInfo
     /// факт «тянуть нечего», поэтому строка помечается, а не прячется.</summary>
     public DateTime? EmptySourceAt { get; set; }
 
+    /// <summary>Кто поставил «∅»: имя админа или <see cref="EmptySourceByParse"/> — разбор сам.</summary>
+    public string? EmptySourceBy { get; set; }
+
+    /// <summary>Значение <see cref="EmptySourceBy"/>, когда «∅» поставил разбор (пустой PDF / одни NS).</summary>
+    public const string EmptySourceByParse = "auto";
+
+    /// <summary>«∅» стоит и поставил его разбор, а не человек — results-auto его перепроверяет.</summary>
+    public bool EmptySourceIsParse => EmptySourceAt != null && EmptySourceBy == EmptySourceByParse;
+
     public int? LogligId { get; set; }
 
     /// <summary>

@@ -74,7 +74,11 @@ public static class CompetitionStateFilters
 /// <param name="FirstDay">Первый день старта (местная дата); null — дата не читается.</param>
 /// <param name="LastDay">Последний день; null — тот же, что первый.</param>
 /// <param name="AutoPullVerdict">Вердикт results-auto (<see cref="ResultsAutoVerdicts"/>); null — задача строку не смотрела.</param>
-/// <param name="NoProtocolMark">Отметка «∅ нет протокола» (<c>EmptySourceAt</c>).</param>
+/// <param name="NoProtocolMark">Отметка «∅ нет протокола» (<c>EmptySourceAt</c>), кто бы её ни поставил.</param>
+/// <param name="NoProtocolByParse">Отметку поставил разбор сам (<c>EmptySourceBy = "auto"</c>): PDF был пуст
+/// или в нём одни неявки. Пока results-auto строку перепроверяет (день старта и
+/// <see cref="ResultsAutoRules.WindowDays"/> после), она не закрывает строку — 08.12.2026 Dolphin Netanya
+/// стал «закрыто» в свой же день, потому что в 12:45 протокол ещё был пустым.</param>
 /// <param name="ResultsNotPublished">
 /// Ошибка забора «результаты на странице не опубликованы»: детали страницы читались, а
 /// loglig-iframe нет (<c>LastError</c> стоит при пустом <c>LogligId</c>). Пустой <c>LogligId</c>
@@ -100,7 +104,8 @@ public sealed record CompetitionRowStateInput(
     int DbDayCount = 0,
     int? SiteDayCount = null,
     bool MissingDaysAccepted = false,
-    bool TwinInDb = false);
+    bool TwinInDb = false,
+    bool NoProtocolByParse = false);
 // DbDayCount — разных дней старта в базе (одиночное — 1, событие — его дни; 0 — строки базы нет).
 // SiteDayCount — дней в диапазоне сайта (DateStart..DateEnd строки «Входящих»); null — сайта нет.
 // MissingDaysAccepted — «затянуто меньше дней, чем по сайту» принято как есть на Edit.
@@ -254,6 +259,19 @@ public static class CompetitionRowStateRules
         };
     }
 
+    /// <summary>
+    /// «∅ нет протокола» закрывает строку. Исключение — пометка разбора, пока results-auto ещё смотрит
+    /// строку (до <see cref="ResultsAutoRules.WindowDays"/> дней после последнего дня): файл выкладывают
+    /// позже, и пустой PDF в день старта — это «ещё не выложили», а не «тянуть нечего».
+    /// Без даты — закрыта, как раньше: окна не посчитать.
+    /// </summary>
+    public static bool ClosedByNoProtocol(CompetitionRowStateInput input, DateOnly? lastDay, DateOnly today)
+    {
+        if (!input.NoProtocolMark) return false;
+        if (!input.NoProtocolByParse || lastDay is not { } last) return true;
+        return today.DayNumber - last.DayNumber > ResultsAutoRules.WindowDays;
+    }
+
     private static CompetitionRowStatus EvaluateState(CompetitionRowStateInput input, DateOnly today)
     {
         var first = input.FirstDay;
@@ -283,7 +301,7 @@ public static class CompetitionRowStateRules
                         with { PulledDays = input.DbDayCount, SiteDays = input.SiteDayCount };
                 return Make(CompetitionRowState.Closed);
             }
-            case CompetitionStage.OnSite when input.NoProtocolMark || input.MarkedImported || input.TwinInDb:
+            case CompetitionStage.OnSite when ClosedByNoProtocol(input, last, today) || input.MarkedImported || input.TwinInDb:
                 return Make(CompetitionRowState.Closed, nothing: true);
         }
 
@@ -304,7 +322,7 @@ public static class CompetitionRowStateRules
             ResultsAutoVerdicts.NotFinished => Make(CompetitionRowState.WaitingProtocol, WaitingProtocolReason.Incomplete),
             ResultsAutoVerdicts.Empty => Make(CompetitionRowState.WaitingProtocol, WaitingProtocolReason.NoProtocol),
             ResultsAutoVerdicts.Failed => Make(CompetitionRowState.WaitingProtocol, WaitingProtocolReason.ParseFailed, parseFailed: true),
-            _ when input.ResultsNotPublished => Make(CompetitionRowState.WaitingProtocol, WaitingProtocolReason.NoProtocol),
+            _ when input.ResultsNotPublished || input.NoProtocolMark => Make(CompetitionRowState.WaitingProtocol, WaitingProtocolReason.NoProtocol),
             _ => Make(CompetitionRowState.ReadyToPull),
         };
     }

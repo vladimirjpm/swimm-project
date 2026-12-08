@@ -83,7 +83,7 @@ public sealed class ResultsAutoService(
                     AlreadyInDb: r.MatchedCompetitionId is not null || twinOf.ContainsKey(r.Id),
                     // «Нет протокола» от разбора («auto») перепроверяем — файл выкладывают позже;
                     // поставленную человеком пометку — нет.
-                    ManualEmpty: s.EmptySourceAt is not null && s.EmptySourceBy != "auto",
+                    ManualEmpty: s.EmptySourceAt is not null && s.EmptySourceBy != UnifiedSiteInfo.EmptySourceByParse,
                     s.MissingSince, s.AutoPullCheckedAt, s.AutoPullVerdict);
             })
             .ToList();
