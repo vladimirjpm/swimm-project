@@ -155,6 +155,15 @@ public static class ReadApiRules
     /// столько не открывает. Вошедшему пороги × <paramref name="signedInMultiplier"/>, как у ступеней по запросам.
     /// Порог нестрогий («100 разных — уже»), как у подозрения: запись и ступень срабатывают на одном запросе.
     /// </summary>
+    /// <summary>Параметр /Admin/Settings: ступень 2 по разнообразию включена (умолчание true). Читается на каждый запрос.</summary>
+    public const string DiversityStage2Key = "ReadApiDiversityStage2";
+
+    /// <summary>Параметр /Admin/Settings: порог разных пловцов за час (умолчание <see cref="SuspectSwimmersPerHour"/>).</summary>
+    public const string DiversitySwimmersKey = "ReadApiDiversitySwimmersPerHour";
+
+    /// <summary>Параметр /Admin/Settings: порог разных соревнований за час (умолчание <see cref="SuspectCompetitionsPerHour"/>).</summary>
+    public const string DiversityCompetitionsKey = "ReadApiDiversityCompetitionsPerHour";
+
     public static bool DiversityStage2(
         int hourSwimmers, int hourCompetitions, bool signedIn, int swimmersPerHour, int competitionsPerHour, int signedInMultiplier)
     {

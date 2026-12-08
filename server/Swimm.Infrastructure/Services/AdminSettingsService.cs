@@ -138,6 +138,19 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             new("RecordTickerEnabled", "false", "bool", "livesite",
                 "Бегущая лента внизу главной, /competitions и /groups: true — показывать. Пока в ней " +
                 "ВЫДУМАННЫЕ имена и времена (заглушка до реальных данных), поэтому на проде её нет и при true"),
+            // Защита читающего API, ступень 2 по разнообразию (З3в, ReadApiRules; 08.12.2026). Читает сайт
+            // на каждый запрос — правка из ProdAdmin доходит до прода мостом кэша, без перезапуска.
+            new(ReadApiRules.DiversityStage2Key, "true", "bool", "livesite",
+                "Защита API от выкачки: клиент (адрес или аккаунт), открывший за час столько разных пловцов или " +
+                "соревнований (пороги ниже), сразу получает ступень 2 — задержку 1–3 с и ответы без наших " +
+                "выводов (PB, рекорды, уровни) — до конца часа. false — только ступени по числу запросов. " +
+                "Подробности — /Admin/ApiProtection"),
+            new(ReadApiRules.DiversitySwimmersKey, ReadApiRules.SuspectSwimmersPerHour.ToString(), "int", "livesite",
+                "Порог ступени 2 по разнообразию: разных пловцов за час с одного клиента, 1..100000 (вошедшему вдвое больше). " +
+                "Живой человек за час открывает единицы-десятки карточек"),
+            new(ReadApiRules.DiversityCompetitionsKey, ReadApiRules.SuspectCompetitionsPerHour.ToString(), "int", "livesite",
+                "Порог ступени 2 по разнообразию: разных соревнований за час с одного клиента, 1..100000 (вошедшему " +
+                "вдвое больше). Выкачка 07.12.2026 — 140 соревнований за 6 минут"),
             // Темп запросов к loglig / isr.org.il (OutboundPaceRules, 06.12.2026).
             new(OutboundPaceRules.GapKey, OutboundPaceRules.DefaultGapMs.ToString(), "int", "admin",
                 "Пауза между запросами к loglig.com и isr.org.il в миллисекундах, 0..60000 — ОДНА на весь " +
@@ -424,6 +437,9 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             && !HubGroupQuotaRules.IsValidLimit(int.Parse(newValue)))
             return false;
         if (key == OutboundPaceRules.GapKey && !OutboundPaceRules.IsValidGap(int.Parse(newValue)))
+            return false;
+        if (key is ReadApiRules.DiversitySwimmersKey or ReadApiRules.DiversityCompetitionsKey
+            && int.Parse(newValue) is < 1 or > 100_000)
             return false;
         if (key == OutboundPaceRules.BlockPauseKey && !OutboundPaceRules.IsValidBlockPause(int.Parse(newValue)))
             return false;

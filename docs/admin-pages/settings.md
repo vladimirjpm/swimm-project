@@ -29,6 +29,11 @@ isr.org.il, одна на весь процесс (обработчик `Outboun
 `LogligStampOnImport` (loglig-id по имени после импорта) снят тем же изменением — привязку делает Р132.
 `LogligRowPlayersOnImport` / `LogligGenderOnImport` теперь включают эти шаги в results-auto; у ночной задачи
 свой выключатель, пол она берёт только при `LogligGenderOnImport = true`.
+`ReadApiDiversityStage2` (с 08.12.2026, дефолт **true**) / `ReadApiDiversitySwimmersPerHour` (**200**) /
+`ReadApiDiversityCompetitionsPerHour` (**100**), scope livesite — защита API от выкачки: клиент, открывший за час столько
+разных пловцов или соревнований (вошедшему вдвое больше), сразу получает ступень 2 (задержка + ответы без наших выводов)
+до конца часа. Сайт читает их на каждый запрос — правка из ProdAdmin действует без перезапуска. Остальные параметры
+защиты — в App Service; полный список — блок «Параметры защиты» на [/Admin/ApiProtection](apiprotection.md).
 Ключевые ключи: DiscoveryEnabled/DiscoveryIntervalHours (дефолт ВЫКЛ/**24ч** — с 19.10.2026, было 12),
 LogligVerifyEnabled/LogligVerifyIntervalHours (дефолт вкл/24ч),
 LogligBatchEnabled/LogligBatchPerRun/LogligBatchIntervalHours (дефолт ВЫКЛ/50/24ч),

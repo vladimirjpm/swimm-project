@@ -1,4 +1,5 @@
 using System.Net;
+using Swimm.Application.Abstractions;
 using Swimm.Application.Mapping;
 
 namespace Swimm.API.Hosting;
@@ -17,17 +18,13 @@ public sealed record ReadApiDegradeOptions(
     ReadApiAccessList AlwaysAllow,
     ReadApiAccessList ForceStage2,
     ReadApiAccessList ForceStage3,
-    bool StripDerived,
-    bool DiversityStage2,
-    int DiversitySwimmersPerHour,
-    int DiversityCompetitionsPerHour)
+    bool StripDerived)
 {
     /// <summary>Умолчания кода, списки пустые.</summary>
     public static ReadApiDegradeOptions Default { get; } = new(true,
         ReadApiRules.Stage1PerHour, ReadApiRules.Stage2PerHour, ReadApiRules.Stage3PerHour, ReadApiRules.SignedInMultiplier,
         ReadApiRules.DelayMinMs, ReadApiRules.DelayMaxMs, ReadApiRules.MaxSleepingPerKey, ReadApiRules.MaxSleepingTotal,
-        ReadApiAccessList.Empty, ReadApiAccessList.Empty, ReadApiAccessList.Empty, true,
-        true, ReadApiRules.SuspectSwimmersPerHour, ReadApiRules.SuspectCompetitionsPerHour);
+        ReadApiAccessList.Empty, ReadApiAccessList.Empty, ReadApiAccessList.Empty, true);
 
     /// <summary>
     /// Читает раздел один раз при старте; число ≤ 0 — умолчание. Списки — массивы строк
@@ -49,11 +46,7 @@ public sealed record ReadApiDegradeOptions(
             Positive(s.GetValue<int?>("MaxSleepingTotal"), ReadApiRules.MaxSleepingTotal),
             List(s, "AlwaysAllow"), List(s, "ForceStage2"), List(s, "ForceStage3"),
             // З3б: выключатель урезания без выката — ступень 2 тогда снова только задержка, как в З3а.
-            s.GetValue("StripDerived", true),
-            // З3в: выключатель ступени 2 по разнообразию (ReadApi__Degrade__DiversityStage2=false) — без выката.
-            s.GetValue("DiversityStage2", true),
-            Positive(s.GetValue<int?>("DiversitySwimmersPerHour"), ReadApiRules.SuspectSwimmersPerHour),
-            Positive(s.GetValue<int?>("DiversityCompetitionsPerHour"), ReadApiRules.SuspectCompetitionsPerHour));
+            s.GetValue("StripDerived", true));
     }
 
     private static int Positive(int? value, int fallback) => value is > 0 ? value.Value : fallback;
@@ -80,7 +73,9 @@ public sealed record ReadApiDegradeOptions(
 /// </list>
 /// <para><b>Разнообразие (З3в).</b> Клиент, обошедший за час 200 разных пловцов или 100 разных соревнований
 /// (<see cref="ReadApiRules.DiversityStage2"/>), получает ступень 2 сразу, при любом числе запросов; причина записи —
-/// <see cref="ReasonDiversity"/>. Выключатель — <see cref="ReadApiDegradeOptions.DiversityStage2"/>.</para>
+/// <see cref="ReasonDiversity"/>. Выключатель и пороги — параметры /Admin/Settings (<see cref="ReadApiRules.DiversityStage2Key"/>,
+/// <see cref="ReadApiRules.DiversitySwimmersKey"/>, <see cref="ReadApiRules.DiversityCompetitionsKey"/>): читаются на каждый
+/// запрос из памяти процесса, правка из ProdAdmin доходит мостом кэша без перезапуска сайта.</para>
 /// Вошедшему пороги × <see cref="ReadApiDegradeOptions.SignedInMultiplier"/>. Ручные списки: <c>AlwaysAllow</c>
 /// снимает ступени (лимит З1 — нет), <c>ForceStage2</c>/<c>ForceStage3</c> поднимают ступень не ниже своей.
 /// Проверенные поисковые роботы (<see cref="SearchBotVerifier"/>) порогами не деградируются.
@@ -117,19 +112,24 @@ public sealed class ReadApiDegrade
     private readonly TimeProvider _time;
     private readonly ILogger _log;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private readonly ISettingsService? _settings;
 
     private readonly Lock _sleepGate = new();
     private readonly Dictionary<string, int> _sleeping = new(StringComparer.Ordinal);
     private int _sleepingTotal;
 
     public ReadApiDegrade(ReadApiDegradeOptions options, ReadApiWatch watch, SearchBotVerifier bots, TimeProvider time,
-        ILoggerFactory loggers)
-        : this(options, watch, bots, time, loggers, null) { }
+        ILoggerFactory loggers, ISettingsService settings)
+        : this(options, watch, bots, time, loggers, null, settings) { }
 
-    /// <summary><paramref name="delay"/> — подмена задержки для тестов (иначе <c>Task.Delay</c> на часах <paramref name="time"/>).</summary>
+    /// <summary>
+    /// <paramref name="delay"/> — подмена задержки для тестов (иначе <c>Task.Delay</c> на часах <paramref name="time"/>);
+    /// <paramref name="settings"/> null — параметры разнообразия по умолчанию кода.
+    /// </summary>
     internal ReadApiDegrade(ReadApiDegradeOptions options, ReadApiWatch watch, SearchBotVerifier bots, TimeProvider time,
-        ILoggerFactory loggers, Func<TimeSpan, CancellationToken, Task>? delay)
+        ILoggerFactory loggers, Func<TimeSpan, CancellationToken, Task>? delay, ISettingsService? settings = null)
     {
+        _settings = settings;
         _options = options;
         _watch = watch;
         _bots = bots;
@@ -181,9 +181,7 @@ public sealed class ReadApiDegrade
         var stage = ReadApiRules.DegradeStage(requests, signedIn, _options.Stage1PerHour, _options.Stage2PerHour,
             _options.Stage3PerHour, _options.SignedInMultiplier);
         var reason = ReasonThreshold;
-        if (stage < ReadApiRules.Stage.NoDerived && _options.DiversityStage2 && tally is { } t
-            && ReadApiRules.DiversityStage2(t.HourSwimmers, t.HourCompetitions, signedIn,
-                _options.DiversitySwimmersPerHour, _options.DiversityCompetitionsPerHour, _options.SignedInMultiplier))
+        if (stage < ReadApiRules.Stage.NoDerived && tally is { } t && DiversityReached(t, signedIn))
         {
             stage = ReadApiRules.Stage.NoDerived;
             reason = ReasonDiversity;
@@ -213,6 +211,20 @@ public sealed class ReadApiDegrade
         if (stage == ReadApiRules.Stage.Blocked) return RejectAsync(http, key);
         return SleepAsync(http, key);
     }
+
+    /// <summary>
+    /// Ступень 2 по разнообразию (З3в): параметры /Admin/Settings на этот запрос. Значение ≤ 0 — умолчание кода.
+    /// </summary>
+    private bool DiversityReached(ReadApiTally t, bool signedIn)
+    {
+        if (t.HourSwimmers == 0 && t.HourCompetitions == 0) return false; // нечего сравнивать — настройки не трогаем
+        if (!(_settings?.GetValue(ReadApiRules.DiversityStage2Key, true) ?? true)) return false;
+        var swimmers = Positive(_settings?.GetValue(ReadApiRules.DiversitySwimmersKey, 0) ?? 0, ReadApiRules.SuspectSwimmersPerHour);
+        var competitions = Positive(_settings?.GetValue(ReadApiRules.DiversityCompetitionsKey, 0) ?? 0, ReadApiRules.SuspectCompetitionsPerHour);
+        return ReadApiRules.DiversityStage2(t.HourSwimmers, t.HourCompetitions, signedIn, swimmers, competitions, _options.SignedInMultiplier);
+    }
+
+    private static int Positive(int value, int fallback) => value > 0 ? value : fallback;
 
     /// <summary>
     /// Ручные списки. Запись о пользователе точнее записи об адресе, поэтому проверяется первой: вошедший

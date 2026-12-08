@@ -49,7 +49,8 @@ public class AdminSettingsServiceTests
         // + LogligRequestGapMs/LogligBlockPauseMinutes (темп запросов к loglig, 06.12.2026)
         // + ResultsAutoMailEnabled/ResultsAutoMailIntervalHours/ResultsAutoMailTo (сводка results-auto, П6, 07.12.2026)
         // − LogligStampOnImport, + LogligRowsNightEnabled/LogligRowsNightIntervalHours (игроки loglig ночью, 08.12.2026)
-        Assert.Equal(52, all.Count);
+        // + ReadApiDiversityStage2/SwimmersPerHour/CompetitionsPerHour (защита API, ступень по разнообразию, 08.12.2026)
+        Assert.Equal(55, all.Count);
     }
 
     [Fact]
