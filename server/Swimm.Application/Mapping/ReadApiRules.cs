@@ -147,6 +147,21 @@ public static class ReadApiRules
             : Stage.Normal;
     }
 
+    /// <summary>
+    /// Разнообразие за час (З3в, решение Влада 08.12.2026): клиент, обошедший столько разных пловцов или соревнований,
+    /// сразу получает ступень 2 «без наших выводов», сколько бы запросов он ни сделал. Повод — выкачка 07.12.2026:
+    /// 232 запроса на 140 соревнований прошли ниже порогов по числу запросов. Пороги — те же, что у подозрения
+    /// (<see cref="SuspectSwimmersPerHour"/>, <see cref="SuspectCompetitionsPerHour"/>): живой человек за час
+    /// столько не открывает. Вошедшему пороги × <paramref name="signedInMultiplier"/>, как у ступеней по запросам.
+    /// Порог нестрогий («100 разных — уже»), как у подозрения: запись и ступень срабатывают на одном запросе.
+    /// </summary>
+    public static bool DiversityStage2(
+        int hourSwimmers, int hourCompetitions, bool signedIn, int swimmersPerHour, int competitionsPerHour, int signedInMultiplier)
+    {
+        long k = signedIn && signedInMultiplier > 1 ? signedInMultiplier : 1;
+        return hourSwimmers >= swimmersPerHour * k || hourCompetitions >= competitionsPerHour * k;
+    }
+
     /// <summary>Поисковик, которым клиент представился в User-Agent.</summary>
     public enum SearchEngine
     {

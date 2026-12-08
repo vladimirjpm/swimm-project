@@ -37,7 +37,10 @@ public sealed record ReadApiWatchOptions(
 /// <param name="HourRequests">Запросов ключа за текущий час, ВКЛЮЧАЯ этот.</param>
 /// <param name="UserAgentClass">Класс User-Agent первого запроса часа.</param>
 /// <param name="SignedIn">Ключ вошедшего.</param>
-public readonly record struct ReadApiTally(string Key, string Hash, int HourRequests, string UserAgentClass, bool SignedIn);
+/// <param name="HourSwimmers">Разных пловцов за текущий час, включая этот запрос (ступень по разнообразию, З3в).</param>
+/// <param name="HourCompetitions">Разных соревнований за текущий час, включая этот запрос.</param>
+public readonly record struct ReadApiTally(string Key, string Hash, int HourRequests, string UserAgentClass, bool SignedIn,
+    int HourSwimmers = 0, int HourCompetitions = 0);
 
 /// <summary>
 /// Учёт читающих клиентов за час и две записи в лог — этап З2а защиты от выкачки
@@ -305,7 +308,8 @@ public sealed class ReadApiWatch
             if (state.Paths.TryGetValue(template, out var count)) state.Paths[template] = count + 1;
             else if (state.Paths.Count < ReadApiRules.MaxPathTemplatesPerKey) state.Paths[template] = 1;
 
-            tally = new ReadApiTally(state.RawKey, state.Hash, state.Requests, state.UserAgentClass, state.SignedIn);
+            tally = new ReadApiTally(state.RawKey, state.Hash, state.Requests, state.UserAgentClass, state.SignedIn,
+                state.Swimmers.Count, state.Competitions.Count);
 
             if (state.Flagged) return null;
             var reason =

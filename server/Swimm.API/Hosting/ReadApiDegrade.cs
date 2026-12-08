@@ -17,13 +17,17 @@ public sealed record ReadApiDegradeOptions(
     ReadApiAccessList AlwaysAllow,
     ReadApiAccessList ForceStage2,
     ReadApiAccessList ForceStage3,
-    bool StripDerived)
+    bool StripDerived,
+    bool DiversityStage2,
+    int DiversitySwimmersPerHour,
+    int DiversityCompetitionsPerHour)
 {
     /// <summary>Умолчания кода, списки пустые.</summary>
     public static ReadApiDegradeOptions Default { get; } = new(true,
         ReadApiRules.Stage1PerHour, ReadApiRules.Stage2PerHour, ReadApiRules.Stage3PerHour, ReadApiRules.SignedInMultiplier,
         ReadApiRules.DelayMinMs, ReadApiRules.DelayMaxMs, ReadApiRules.MaxSleepingPerKey, ReadApiRules.MaxSleepingTotal,
-        ReadApiAccessList.Empty, ReadApiAccessList.Empty, ReadApiAccessList.Empty, true);
+        ReadApiAccessList.Empty, ReadApiAccessList.Empty, ReadApiAccessList.Empty, true,
+        true, ReadApiRules.SuspectSwimmersPerHour, ReadApiRules.SuspectCompetitionsPerHour);
 
     /// <summary>
     /// Читает раздел один раз при старте; число ≤ 0 — умолчание. Списки — массивы строк
@@ -45,7 +49,11 @@ public sealed record ReadApiDegradeOptions(
             Positive(s.GetValue<int?>("MaxSleepingTotal"), ReadApiRules.MaxSleepingTotal),
             List(s, "AlwaysAllow"), List(s, "ForceStage2"), List(s, "ForceStage3"),
             // З3б: выключатель урезания без выката — ступень 2 тогда снова только задержка, как в З3а.
-            s.GetValue("StripDerived", true));
+            s.GetValue("StripDerived", true),
+            // З3в: выключатель ступени 2 по разнообразию (ReadApi__Degrade__DiversityStage2=false) — без выката.
+            s.GetValue("DiversityStage2", true),
+            Positive(s.GetValue<int?>("DiversitySwimmersPerHour"), ReadApiRules.SuspectSwimmersPerHour),
+            Positive(s.GetValue<int?>("DiversityCompetitionsPerHour"), ReadApiRules.SuspectCompetitionsPerHour));
     }
 
     private static int Positive(int? value, int fallback) => value is > 0 ? value.Value : fallback;
@@ -70,6 +78,9 @@ public sealed record ReadApiDegradeOptions(
 ///   кэша, по флагу <see cref="StripsDerived"/>; выключатель — <see cref="ReadApiDegradeOptions.StripDerived"/>;</item>
 /// <item>3 (&gt; 5 000/час) — 429, тот же ответ, что у лимитера (<see cref="ReadApiRateLimiter.WriteRejectionAsync"/>).</item>
 /// </list>
+/// <para><b>Разнообразие (З3в).</b> Клиент, обошедший за час 200 разных пловцов или 100 разных соревнований
+/// (<see cref="ReadApiRules.DiversityStage2"/>), получает ступень 2 сразу, при любом числе запросов; причина записи —
+/// <see cref="ReasonDiversity"/>. Выключатель — <see cref="ReadApiDegradeOptions.DiversityStage2"/>.</para>
 /// Вошедшему пороги × <see cref="ReadApiDegradeOptions.SignedInMultiplier"/>. Ручные списки: <c>AlwaysAllow</c>
 /// снимает ступени (лимит З1 — нет), <c>ForceStage2</c>/<c>ForceStage3</c> поднимают ступень не ниже своей.
 /// Проверенные поисковые роботы (<see cref="SearchBotVerifier"/>) порогами не деградируются.
@@ -96,6 +107,7 @@ public sealed class ReadApiDegrade
 
     /// <summary>Причины записи <c>read-api-degrade</c>.</summary>
     public const string ReasonThreshold = "threshold";
+    public const string ReasonDiversity = "diversity";
     public const string ReasonForceStage2 = "force-stage2";
     public const string ReasonForceStage3 = "force-stage3";
 
@@ -169,6 +181,13 @@ public sealed class ReadApiDegrade
         var stage = ReadApiRules.DegradeStage(requests, signedIn, _options.Stage1PerHour, _options.Stage2PerHour,
             _options.Stage3PerHour, _options.SignedInMultiplier);
         var reason = ReasonThreshold;
+        if (stage < ReadApiRules.Stage.NoDerived && _options.DiversityStage2 && tally is { } t
+            && ReadApiRules.DiversityStage2(t.HourSwimmers, t.HourCompetitions, signedIn,
+                _options.DiversitySwimmersPerHour, _options.DiversityCompetitionsPerHour, _options.SignedInMultiplier))
+        {
+            stage = ReadApiRules.Stage.NoDerived;
+            reason = ReasonDiversity;
+        }
         if (forced >= stage && forced > ReadApiRules.Stage.Normal)
         {
             stage = forced;
