@@ -301,6 +301,8 @@ public class TrainingRsvpTests
         Assert.Equal(
             [("Anna", "yes", "female", true), ("Boris", "maybe", "male", false), ("Vera", null, null, false)],
             dto.People!.Select(p => (p.Name, p.Answer, p.Gender, p.SetByCoach)));
+        // Ряд «кто идёт» шапки (08.12.2026) — имя без фамилии: у аккаунта-пловца — имя пловца.
+        Assert.Equal(["Anna", "Boris", "Vera"], dto.People!.Select(p => p.FirstName));
 
         // Анна видит у себя, что ответ поставил тренер.
         var anna = await service.GetAsync(s.GroupId, TueKey, s.Anna, false, MondayNoon);
@@ -403,6 +405,7 @@ public class TrainingRsvpTests
         Assert.Equal((1, 4), (dto.Yes, dto.Total));
         var row = dto.People!.Single(p => p.SwimmerId == gal);
         Assert.Equal(("G Gal", "yes", "late", "male", false), (row.Name, row.Answer, row.Note, row.Gender, row.SetByCoach));
+        Assert.Equal("Gal", row.FirstName);                               // без фамилии — шапка и дорожка
         var stored = await db.HubGroupTrainingRsvps.SingleAsync();
         Assert.Equal((null, gal, s.Coach), (stored.UserId, stored.SwimmerId, stored.SetByUserId));
 
@@ -410,6 +413,7 @@ public class TrainingRsvpTests
         var anna = await service.GetAsync(s.GroupId, TueKey, s.Anna, false, MondayNoon);
         var inPool = anna!.LaneView!.Lanes.SelectMany(l => l.People).Concat(anna.LaneView.NoLane).Single();
         Assert.Equal((null, gal, "G Gal", false), (inPool.UserId, inPool.SwimmerId, inPool.Name, inPool.IsMe));
+        Assert.Equal("Gal", inPool.FirstName);
         Assert.Equal(1, anna.Yes);
 
         // Повторный тап снимает ответ.

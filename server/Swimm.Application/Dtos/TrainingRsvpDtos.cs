@@ -238,6 +238,14 @@ public sealed class TrainingRsvpPersonDto
     [JsonPropertyName("name")]
     public string Name { get; set; } = "";
 
+    /// <summary>
+    /// Имя без фамилии — подпись в ряду «кто идёт» шапки (решение Влада 08.12.2026). Аккаунт, который
+    /// стоит пловцом, — имя пловца (иврит по умолчанию), иначе первое слово имени аккаунта.
+    /// </summary>
+    [JsonPropertyName("first_name")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FirstName { get; set; }
+
     /// <summary>male | female | null — по привязанному пловцу, для цвета аватара.</summary>
     [JsonPropertyName("gender")]
     public string? Gender { get; set; }

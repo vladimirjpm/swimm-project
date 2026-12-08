@@ -660,7 +660,7 @@ public class TrainingRsvpService : ITrainingRsvpService
         _db.HubGroupUserMembers.AnyAsync(m =>
             m.HubGroupId == hubGroupId && m.UserId == userId && m.Status == HubGroupUserMemberStatus.Active);
 
-    private sealed record GroupSwimmer(int SwimmerId, string Name, string? Gender);
+    private sealed record GroupSwimmer(int SwimmerId, string Name, string? Gender, string? FirstName);
 
     /// <summary>
     /// Пловцы без аккаунта, за которых отвечает тренер (Р73, расширено решением 14 плана
@@ -678,12 +678,17 @@ public class TrainingRsvpService : ITrainingRsvpService
                 m.SwimmerId,
                 Name = (m.Swimmer!.LastName + " " + m.Swimmer.FirstName).Trim(),
                 NameEn = (m.Swimmer.LastNameEn + " " + m.Swimmer.FirstNameEn).Trim(),
+                m.Swimmer.FirstName,
+                m.Swimmer.LastName,
+                m.Swimmer.FirstNameEn,
+                m.Swimmer.LastNameEn,
                 m.Swimmer.Gender,
             })
             .ToListAsync();
         return rows
             .Where(r => !claimed.Contains(r.SwimmerId))
-            .Select(r => new GroupSwimmer(r.SwimmerId, string.IsNullOrEmpty(r.Name) ? r.NameEn : r.Name, r.Gender))
+            .Select(r => new GroupSwimmer(r.SwimmerId, string.IsNullOrEmpty(r.Name) ? r.NameEn : r.Name, r.Gender,
+                TrainingLaneView.FirstNameOf(r.FirstName, r.LastName, r.FirstNameEn, r.LastNameEn)))
             .ToList();
     }
 
@@ -801,6 +806,18 @@ public class TrainingRsvpService : ITrainingRsvpService
             members.ToDictionary(m => m.UserId, m => (m.Name, m.Gender)), resolved, answers, swimmerAnswers,
             viewerUserId, isManager, plan?.Status == LanePlanStatus.Published ? plan : null, memberPast);
 
+        // Имя без фамилии для ряда «кто идёт» (08.12.2026): аккаунт, который стоит пловцом, — имя пловца.
+        var accountFirstNames = new Dictionary<int, string?>();
+        if (isManager)
+        {
+            var standIds = resolved.Values.Where(v => v != null).Select(v => v!.Value).Distinct().ToList();
+            accountFirstNames = (await _db.Swimmers.AsNoTracking()
+                    .Where(s => standIds.Contains(s.Id))
+                    .Select(s => new { s.Id, s.FirstName, s.LastName, s.FirstNameEn, s.LastNameEn })
+                    .ToListAsync())
+                .ToDictionary(s => s.Id, s => TrainingLaneView.FirstNameOf(s.FirstName, s.LastName, s.FirstNameEn, s.LastNameEn));
+        }
+
         var dto = new TrainingRsvpDto
         {
             SessionId = TrainingRsvpRules.SessionKey(date, start),
@@ -837,6 +854,9 @@ public class TrainingRsvpService : ITrainingRsvpService
                     {
                         UserId = m.UserId,
                         Name = m.Name,
+                        FirstName = resolved.GetValueOrDefault(m.UserId) is int sid && accountFirstNames.GetValueOrDefault(sid) is { } swimmerFirst
+                            ? swimmerFirst
+                            : TrainingLaneView.FirstWordOf(m.Name),
                         Gender = m.Gender is "male" or "female" ? m.Gender : null,
                         Answer = a?.Answer,
                         Note = a?.Note,
@@ -854,6 +874,7 @@ public class TrainingRsvpService : ITrainingRsvpService
                     {
                         SwimmerId = s.SwimmerId,
                         Name = s.Name,
+                        FirstName = s.FirstName,
                         Gender = s.Gender is "male" or "female" ? s.Gender : null,
                         Answer = a?.Answer,
                         Note = a?.Note,

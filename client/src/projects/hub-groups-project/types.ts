@@ -802,6 +802,8 @@ export interface TrainingRsvpPerson {
   /** Пловец группы — за него отвечает только тренер. */
   swimmer_id?: number | null;
   name: string;
+  /** Имя без фамилии — подпись в ряду «кто идёт» шапки (08.12.2026); нет — `name`. */
+  first_name?: string | null;
   gender?: 'male' | 'female' | null;
   /** null — не ответил. */
   answer: RsvpAnswer | null;
