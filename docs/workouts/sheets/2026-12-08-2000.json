@@ -266,11 +266,11 @@
           "intensity": null,
           "per_level": {
             "38": {
-              "send_off": "1:45",
+              "send_off": "2:15",
               "reps": null
             },
             "39": {
-              "send_off": "2:00",
+              "send_off": "2:30",
               "reps": null
             }
           }
@@ -334,11 +334,11 @@
           "intensity": null,
           "per_level": {
             "38": {
-              "send_off": "1:00",
+              "send_off": "1:15",
               "reps": null
             },
             "39": {
-              "send_off": "1:10",
+              "send_off": "1:30",
               "reps": 6
             }
           }
