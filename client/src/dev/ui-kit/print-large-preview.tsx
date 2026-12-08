@@ -12,7 +12,7 @@ import type { PrintSheetFit, WorkoutPrintSource } from '../../projects/hub-group
 import { LargeSheet } from '../../projects/hub-groups-project/components/trainings/workout/print/views/large-view';
 import type { Workout } from '../../projects/hub-groups-project/types';
 import {
-  ENGLISH, FIXTURE_GROUP, FIXTURE_LEVEL, FIXTURE_LEVEL_ID, HUGE_224, LONG_40, SHEET_2211, SHEET_2411, SHEET_2611, withMain,
+  ENGLISH, FIXTURE_GROUP, FIXTURE_LEVEL, FIXTURE_LEVEL_ID, HUGE_224, LONG_40, REPS_PRINT, SHEET_2211, SHEET_2411, SHEET_2611, withMain,
 } from './print-fixtures';
 
 export const PRINT_FIXTURES: Record<string, { label: string; workout: Workout }> = {
@@ -24,6 +24,8 @@ export const PRINT_FIXTURES: Record<string, { label: string; workout: Workout }>
   'long-40': { label: '40 lines · main ⑤', workout: LONG_40 },
   huge: { label: '224 lines · overflow', workout: HUGE_224 },
   english: { label: 'English · ltr', workout: ENGLISH },
+  // Повторы диапазоном: «(2-3)×200», «(6-8)×50» в главном сете; метры — по числу повторов.
+  'reps-print': { label: 'Reps as a range · (2-3)×200 · main ②', workout: REPS_PRINT },
 };
 
 const btn = 'rounded-md border border-white/40 px-3 py-1.5 text-sm font-semibold text-white hover:bg-white/10';

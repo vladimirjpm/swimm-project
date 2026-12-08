@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Swimm.Application.Dtos;
 using Swimm.Application.Mapping;
@@ -190,6 +191,92 @@ public class WorkoutTests
         var stored = WorkoutRules.Serialize(WithMain());
         Assert.Contains("\"main\":true", stored);
         Assert.Equal([true, false, true], WorkoutRules.Parse(stored)!.Sets.Select(s => s.Main));
+    }
+
+    // ── Подпись повторов для печати (reps_print, 08.12.2026) ────────────────
+
+    private static WorkoutDto WithRepsPrint(string? repsPrint, int? ownReps = null) => new()
+    {
+        Sets =
+        [
+            new WorkoutSetDto
+            {
+                Lines =
+                [
+                    new WorkoutLineDto
+                    {
+                        Reps = 3, Distance = 200, RepsPrint = repsPrint,
+                        PerLevel = new() { [Int] = new() { SendOff = "3:30", Reps = ownReps } },
+                    },
+                ],
+            },
+        ],
+    };
+
+    [Theory]
+    [InlineData(" 2-3 ", "2-3")]
+    [InlineData("6–8", "6–8")]
+    [InlineData("10 - 12", "10 - 12")]
+    [InlineData("  ", null)]
+    [InlineData(null, null)]
+    public void RepsPrint_Normalize_TrimsAndEmptyIsNull(string? input, string? expected)
+    {
+        var (w, error) = WorkoutRules.Normalize(WithRepsPrint(input));
+
+        Assert.Null(error);
+        var line = w!.Sets[0].Lines[0];
+        Assert.Equal(expected, line.RepsPrint);
+        // Число повторов подпись не трогает: метры считаются по нему.
+        Assert.Equal(3, line.Reps);
+    }
+
+    [Theory]
+    [InlineData("2-3x")]
+    [InlineData("(2-3)")]
+    [InlineData("2—3")]          // длинное тире — не из разрешённых
+    [InlineData("2/3")]
+    [InlineData("1234567890123")] // 13 знаков
+    public void RepsPrint_Normalize_RejectsOtherCharsAndTooLong(string input)
+    {
+        var (w, error) = WorkoutRules.Normalize(WithRepsPrint(input));
+
+        Assert.Null(w);
+        Assert.StartsWith("Set 1: \"print as\"", error);
+    }
+
+    [Fact]
+    public void RepsPrint_NullNotWritten_OldJsonReadsAsNull_ValueRoundTrips()
+    {
+        Assert.DoesNotContain("reps_print", WorkoutRules.Serialize(Sample()));
+
+        // Документ, сохранённый до появления поля, читается без подписи.
+        var old = """{"note":null,"sets":[{"title":"סט","repeat":1,"level_ids":null,"lines":[{"reps":3,"distance":200,"text":null,"intensity":null,"per_level":null}]}]}""";
+        Assert.Null(WorkoutRules.Parse(old)!.Sets[0].Lines[0].RepsPrint);
+
+        // Путь сохранения целиком: тело запроса → Normalize → строка в базе → чтение.
+        var body = JsonSerializer.Deserialize<WorkoutDto>(
+            """{"sets":[{"repeat":1,"lines":[{"reps":3,"distance":200,"reps_print":" 2-3 "}]}]}""")!;
+        var (clean, error) = WorkoutRules.Normalize(body);
+        Assert.Null(error);
+        var stored = WorkoutRules.Serialize(clean!);
+        Assert.Contains("\"reps_print\":\"2-3\"", stored);
+        Assert.Equal("2-3", WorkoutRules.Parse(stored)!.Sets[0].Lines[0].RepsPrint);
+    }
+
+    [Fact]
+    public void RepsPrint_ForLevel_KeepsLabel_AlsoWithOwnReps()
+    {
+        // Версия уровня (то, что получает участник и печать): подпись общая у строки.
+        var mine = WorkoutRules.ForLevel(WithRepsPrint("2-3"), Int)!.Sets[0].Lines[0];
+        Assert.Equal(("2-3", 3), (mine.RepsPrint, mine.Reps));
+
+        // Своё число повторов уровня подпись не отменяет.
+        var own = WorkoutRules.ForLevel(WithRepsPrint("2-3", ownReps: 2), Int)!.Sets[0].Lines[0];
+        Assert.Equal(("2-3", (int?)2), (own.RepsPrint, own.PerLevel![Int].Reps));
+
+        // Дорожка без уровня и уровень без своей ячейки — подпись тоже на месте.
+        Assert.Equal("2-3", WorkoutRules.ForLevel(WithRepsPrint("2-3"), null)!.Sets[0].Lines[0].RepsPrint);
+        Assert.Equal("2-3", WorkoutRules.ForLevel(WithRepsPrint("2-3"), Adv)!.Sets[0].Lines[0].RepsPrint);
     }
 
     [Fact]

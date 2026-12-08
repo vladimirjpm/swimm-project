@@ -13,7 +13,8 @@ import { NumbersTwoSidesSheet } from '../../projects/hub-groups-project/componen
 import { WorkoutPrintDialog } from '../../projects/hub-groups-project/components/trainings/workout/print/workout-print-dialog';
 import type { Workout } from '../../projects/hub-groups-project/types';
 import {
-  ENGLISH, FIXTURE_GROUP, FIXTURE_LEVEL, FIXTURE_LEVEL_ID, HUGE_224, SHEET_2211, SHEET_2911_TIMED, SHEET_2911_TWO_PART_MAIN, SHEET_2411, SHEET_2611, withMain,
+  ENGLISH, FIXTURE_GROUP, FIXTURE_LEVEL, FIXTURE_LEVEL_ID, HUGE_224, REPS_PRINT, SHEET_2211, SHEET_2911_TIMED, SHEET_2911_TWO_PART_MAIN, SHEET_2411, SHEET_2611,
+  withMain,
 } from './print-fixtures';
 
 type Level = { rank: number; name: string };
@@ -24,6 +25,8 @@ export const NUMBERS_FIXTURES: Record<string, { label: string; workout: Workout;
   'mid-main': { label: '26.11 · Intermediate · main ④', workout: withMain(SHEET_2611, [4]) },
   // Ячейки Advanced (id 37) и Intermediate в листе 24.11 одинаковые — подпись уровня как в макете.
   'long-main': { label: '24.11 · Advanced · main ④', workout: withMain(SHEET_2411, [4]), level: { rank: 1, name: 'Advanced' } },
+  // Повторы диапазоном: «(2-3)×200», «(6-8)×50» в главном сете; метры — по числу повторов.
+  'reps-print': { label: 'Reps as a range · (2-3)×200 · main ②', workout: REPS_PRINT },
   short: { label: '22.11 · no main', workout: SHEET_2211 },
   english: { label: 'English · ltr · main ④', workout: withMain(ENGLISH, [4]), group: 'Dolphin Masters' },
   'english-two-main': { label: 'English · ltr · main ③④', workout: withMain(ENGLISH, [3, 4]), group: 'Dolphin Masters' },

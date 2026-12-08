@@ -108,6 +108,32 @@ export const LONG_40 = synthetic(8, 5, 5);
 /** Огромный: 16 сетов × 14 = 224 строки — не влезает и на полу (предупреждение, В13). */
 export const HUGE_224 = synthetic(16, 14);
 
+/**
+ * Повторы диапазоном (`reps_print`, 08.12.2026): тренер пишет «200X2-3» и «50X6-8» на группу уровней.
+ * Лист печатает запись тренера в скобках — «(2-3)×200», «(6-8)×50», — а метры считаются по `reps`
+ * (3 и 8). Рядом обычные строки и строка со своим числом повторов уровня — подпись у неё та же.
+ */
+export const REPS_PRINT: Workout = {
+  note: null,
+  sets: [
+    { title: null, repeat: 1, level_ids: null, lines: [line(1, 300, 'חימום חופשי', null), line(4, 50, 'רגליים עם קרש', 'rest :15', 'V1')] },
+    {
+      title: 'מרכזי',
+      repeat: 1,
+      level_ids: null,
+      main: true,
+      lines: [
+        { ...line(3, 200, 'חתירה קצב', '3:30', '3V'), reps_print: '2-3' },
+        { ...line(8, 50, 'גב', '1:05', '2V'), reps_print: '6-8' },
+        line(4, 100, 'מעורב', '1:55'),
+        { reps: 4, reps_print: '3-4', distance: 25, text: 'ספרינט', intensity: '5V', per_level: { '37': { send_off: 'rest :30', reps: 3 } } },
+      ],
+    },
+    { title: 'כפות', repeat: 1, level_ids: null, lines: [{ ...line(2, 100, 'ידיים עם מצוף', 'rest :20'), reps_print: '1-2' }] },
+    { title: null, repeat: 1, level_ids: null, lines: [line(1, 200, 'שחרור', null)] },
+  ],
+};
+
 /** Английский лист: змейка кубов от верхнего левого угла. */
 export const ENGLISH: Workout = {
   note: 'Easy pace on the warm-up, hold the times on the main set.',

@@ -21,6 +21,8 @@ public static class WorkoutRules
     public const int TextMaxLength = 500;
     public const int IntensityMaxLength = 12;
     public const int SendOffMaxLength = 24;
+    /// <summary>Подпись повторов для печати (<see cref="WorkoutLineDto.RepsPrint"/>): «2-3», «10 - 12».</summary>
+    public const int RepsPrintMaxLength = 12;
     public const int MaxStreams = 6;
     public const int StreamKeyMaxLength = 24;
     /// <summary>Заплывов у потока «заплывы» — не больше (зеркало CHECK <c>CK_LanePlanSwimmers_HeatNo</c>).</summary>
@@ -170,6 +172,11 @@ public static class WorkoutRules
         if (text?.Length > TextMaxLength) return (null, $"{label}: a line is longer than {TextMaxLength} characters.");
         var intensity = Clean(line.Intensity);
         if (intensity?.Length > IntensityMaxLength) return (null, $"{label}: intensity is longer than {IntensityMaxLength} characters.");
+        // Подпись повторов для печати — диапазон тренера без скобок: цифры, пробел, дефис или тире.
+        var repsPrint = Clean(line.RepsPrint);
+        if (repsPrint?.Length > RepsPrintMaxLength) return (null, $"{label}: \"print as\" is longer than {RepsPrintMaxLength} characters.");
+        if (repsPrint != null && !repsPrint.All(IsRepsPrintChar))
+            return (null, $"{label}: \"print as\" takes only digits, spaces and a dash.");
 
         Dictionary<int, WorkoutCellDto>? perLevel = null;
         foreach (var (levelId, cell) in line.PerLevel ?? [])
@@ -186,6 +193,7 @@ public static class WorkoutRules
         return (new WorkoutLineDto
         {
             Reps = line.Reps,
+            RepsPrint = repsPrint,
             Distance = line.Distance == 0 ? null : line.Distance,
             Text = text,
             Intensity = intensity,
@@ -248,6 +256,8 @@ public static class WorkoutRules
                 Lines = x.Set.Lines.Select(l => new WorkoutLineDto
                 {
                     Reps = l.Reps,
+                    // Подпись для печати — общая у строки: своё число повторов уровня её не отменяет.
+                    RepsPrint = l.RepsPrint,
                     Distance = l.Distance,
                     Text = l.Text,
                     Intensity = l.Intensity,
@@ -260,6 +270,9 @@ public static class WorkoutRules
 
         return sets.Count == 0 && workout.Note == null ? null : new WorkoutDto { Note = workout.Note, Sets = sets };
     }
+
+    /// <summary>Знак подписи повторов для печати: ASCII-цифра, пробел, дефис «-» или тире «–».</summary>
+    private static bool IsRepsPrintChar(char c) => c is (>= '0' and <= '9') or ' ' or '-' or '–';
 
     private static string? Clean(string? value)
     {

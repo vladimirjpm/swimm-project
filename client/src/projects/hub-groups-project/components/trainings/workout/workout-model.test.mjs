@@ -7,7 +7,9 @@ import assert from 'node:assert/strict';
 const { fillByStep, formatSendOff, parseSendOff } = await import('./workout-time.ts');
 const { formatKm, kmRange, laneMeters, levelMeters, planKmRange } = await import('./workout-totals.ts');
 const { laneStreamKey, setSwumBy, workoutForLevel, workoutForStream } = await import('./workout-for-level.ts');
-const { cellLabel, intensityKeys, levelAbbr, lineDir, lineSummary, parseCellLabel, parseRepsDistance, setAudience } = await import('./workout-format.ts');
+const {
+  cellLabel, intensityKeys, levelAbbr, lineDir, lineSummary, parseCellLabel, parseRepsDistance, parseRepsPrint, printRepsDistanceLabel, setAudience,
+} = await import('./workout-format.ts');
 
 const ADV = 1, INT = 2, DEV = 3, BEG = 4;
 
@@ -112,6 +114,38 @@ test('поле «повторы × дистанция» и ячейка уров
   assert.deepEqual(parseCellLabel(' 1:40 '), { reps: null, send_off: '1:40' });
   assert.equal(cellLabel({ reps: 3, send_off: '2:10' }), '3× 2:10');
   assert.equal(lineSummary({ reps: 4, distance: 100, text: 'free', intensity: '2-3V' }), '4×100 free · 2-3V');
+});
+
+test('подпись повторов для печати (reps_print): голова листа, поле «Print as», метры и версия уровня', () => {
+  // Голова печатного листа: запись тренера в скобках, порядок «повторы×дистанция» тот же.
+  assert.equal(printRepsDistanceLabel(3, 200, '2-3'), '(2-3)×200');
+  assert.equal(printRepsDistanceLabel(1, 200, '1-2'), '(1-2)×200', 'и при одном повторе');
+  assert.equal(printRepsDistanceLabel(8, 50, ' 6–8 '), '(6–8)×50');
+  // Подписи нет — как на сайте; нет дистанции — подпись игнорируется.
+  assert.equal(printRepsDistanceLabel(3, 200, null), '3×200');
+  assert.equal(printRepsDistanceLabel(3, 200, '  '), '3×200');
+  assert.equal(printRepsDistanceLabel(3, null, '2-3'), '3×');
+  assert.equal(printRepsDistanceLabel(1, null, '2-3'), '');
+
+  // Поле редактора: пусто — null, годное — без краевых пробелов, негодное — undefined (остаётся прежнее).
+  assert.equal(parseRepsPrint(' 2-3 '), '2-3');
+  assert.equal(parseRepsPrint('10 – 12'), '10 – 12');
+  assert.equal(parseRepsPrint('   '), null);
+  assert.equal(parseRepsPrint('2-3x'), undefined);
+  assert.equal(parseRepsPrint('(2-3)'), undefined);
+  assert.equal(parseRepsPrint('1234567890123'), undefined, 'длиннее 12 знаков');
+  assert.equal(parseRepsPrint('123456789012'), '123456789012');
+
+  // На сайте подписи нет нигде: сводка строки — числом.
+  const ranged = { reps: 3, reps_print: '2-3', distance: 200, text: 'free', intensity: null, per_level: { [String(INT)]: { reps: 2, send_off: '3:30' } } };
+  assert.equal(lineSummary(ranged), '3×200 free');
+  // Метры считаются по reps (и по своим повторам уровня), подпись их не меняет.
+  const workout = { note: null, sets: [{ title: 'x', repeat: 1, level_ids: null, lines: [ranged] }] };
+  assert.equal(levelMeters(workout, ADV), 600);
+  assert.equal(levelMeters(workout, INT), 400);
+  // Версия уровня несёт подпись дальше — до модели листа.
+  assert.equal(workoutForLevel(workout, INT).sets[0].lines[0].reps_print, '2-3');
+  assert.equal(workoutForLevel(workout, null).sets[0].lines[0].reps_print, '2-3');
 });
 
 test('подписи уровней и сетов', () => {

@@ -4,7 +4,7 @@ import type { WorkoutSet, WorkoutStream } from '../../../types';
 import { setAudience, setSummary } from './workout-format';
 import { LevelTag, levelCellStyle, type WorkoutLevel } from './workout-level-tag';
 import WorkoutLineLabel from './workout-line-label';
-import WorkoutLineRow, { lineGrid } from './workout-line-row';
+import WorkoutLineRow, { REPS_PRINT_HINT, REPS_PRINT_LABEL, lineGrid } from './workout-line-row';
 import { isRaceStream, setStream, streamLabel } from './workout-streams';
 import { metersRange, setMeters } from './workout-totals';
 
@@ -212,7 +212,11 @@ function WorkoutSetCard({
 
       {levels.length > 0 && (desktop ? (
         <div className="grid items-center gap-1.5" style={{ gridTemplateColumns: lineGrid(levels.length) }}>
-          <span className="col-span-2 text-right text-[11px] font-bold" style={{ color: 'var(--t-text-3)' }}>
+          <span />
+          <span className="whitespace-nowrap text-center text-[11px] font-extrabold" style={{ color: 'var(--t-text-3)' }} title={REPS_PRINT_HINT}>
+            {REPS_PRINT_LABEL}
+          </span>
+          <span className="text-right text-[11px] font-bold" style={{ color: 'var(--t-text-3)' }}>
             Send-off by level · untick a level that skips this set
           </span>
           <span className="text-center text-[11px] font-extrabold" style={{ color: 'var(--t-text-3)' }}>V</span>

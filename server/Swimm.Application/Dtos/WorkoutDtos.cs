@@ -113,6 +113,17 @@ public sealed class WorkoutLineDto
     [JsonPropertyName("reps")]
     public int Reps { get; set; } = 1;
 
+    /// <summary>
+    /// Как печатать повторы на листе (08.12.2026): тренер пишет их диапазоном на группу уровней
+    /// («200X2-3»). <see cref="Reps"/> остаётся числом — по нему считаются метры, — а здесь запись
+    /// тренера без скобок («2-3»): печатный лист ставит её вместо числа — «(2-3)×200». На сайте число остаётся:
+    /// «3×200», запись — серой подписью рядом, «3×200 (2-3)». null — печатать число (в JSON не пишется, старые
+    /// документы не меняются).
+    /// </summary>
+    [JsonPropertyName("reps_print")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RepsPrint { get; set; }
+
     /// <summary>Метров в одном повторе; null — строка без дистанции (отдых, пояснение).</summary>
     [JsonPropertyName("distance")]
     public int? Distance { get; set; }
