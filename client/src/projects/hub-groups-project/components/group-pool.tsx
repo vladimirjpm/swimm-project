@@ -31,9 +31,16 @@ function personTitle(p: TrainingLanePerson): string {
 }
 
 /**
- * Кружок 26px (или 20px в мини-бассейне вида Next, `size={20}`): сплошной — идёт, пунктир
- * золотом — не уверен; свой — с кольцом.
+ * Плашка человека высотой 26px (или 20px в мини-бассейне вида Next, `size={20}`): сплошная — идёт,
+ * пунктир золотом — не уверен; своя — с кольцом. Внутри — имя без фамилии (`first_name`, решение Влада
+ * 08.12.2026: «имена полностью, но без фамилий»; раньше была первая буква), полное имя — в подсказке.
+ * Имя скрыто («Who's coming: coach only») — пустой кружок, как раньше.
  */
+/** Подпись плашки: имя без фамилии; сервер его не прислал — полное имя. */
+function shortName(p: TrainingLanePerson): string {
+  return (p.first_name ?? p.name ?? '').trim() || '?';
+}
+
 function PoolCircle({ p, size = 26 }: { p: TrainingLanePerson; size?: 20 | 26 }) {
   const hidden = p.name == null;
   const genderBg = p.gender === 'female' ? 'var(--deep-female)' : p.gender === 'male' ? 'var(--deep-male)' : 'var(--deep-text-mute)';
@@ -55,10 +62,12 @@ function PoolCircle({ p, size = 26 }: { p: TrainingLanePerson; size?: 20 | 26 })
   return (
     <span className="relative flex-none" title={personTitle(p)}>
       <span
-        className={`flex items-center justify-center rounded-full font-extrabold ${size === 20 ? 'h-[20px] w-[20px] text-[9px]' : 'h-[26px] w-[26px] text-[10.5px]'}`}
+        className={`flex items-center justify-center whitespace-nowrap rounded-full font-extrabold ${size === 20
+          ? `h-[20px] text-[10px] ${hidden ? 'w-[20px]' : 'min-w-[20px] px-1.5'}`
+          : `h-[26px] text-[11.5px] ${hidden ? 'w-[26px]' : 'min-w-[26px] px-2'}`}`}
         style={style}
       >
-        {hidden ? '' : (p.name!.trim()[0] ?? '?').toUpperCase()}
+        {!hidden && <bdi>{shortName(p)}</bdi>}
       </span>
       {p.claims > 1 && (
         <span

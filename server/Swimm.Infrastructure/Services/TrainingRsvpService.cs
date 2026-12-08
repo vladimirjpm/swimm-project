@@ -543,6 +543,10 @@ public class TrainingRsvpService : ITrainingRsvpService
                 m.SwimmerId,
                 Name = (m.Swimmer!.LastName + " " + m.Swimmer.FirstName).Trim(),
                 NameEn = (m.Swimmer.LastNameEn + " " + m.Swimmer.FirstNameEn).Trim(),
+                m.Swimmer.FirstName,
+                m.Swimmer.LastName,
+                m.Swimmer.FirstNameEn,
+                m.Swimmer.LastNameEn,
                 m.Swimmer.Gender,
             })
             .ToListAsync();
@@ -584,12 +588,13 @@ public class TrainingRsvpService : ITrainingRsvpService
                     at.r.Gender ?? member.Gender,
                     a.Answer, a.Note,
                     swimmerLevels.TryGetValue(sid, out var sl) ? sl : accountLevels.TryGetValue(userId, out var al) ? al : null,
-                    at.i, claims.GetValueOrDefault(sid, 1));
+                    at.i, claims.GetValueOrDefault(sid, 1),
+                    TrainingLaneView.FirstNameOf(at.r.FirstName, at.r.LastName, at.r.FirstNameEn, at.r.LastNameEn));
             }
             return new TrainingLaneView.Person(
                 userId, null, member.Name, member.Gender, a.Answer, a.Note,
                 accountLevels.TryGetValue(userId, out var level) ? level : null,
-                accountsOrder[userId], 1);
+                accountsOrder[userId], 1, TrainingLaneView.FirstWordOf(member.Name));
         }).ToList();
 
         // Пловцы группы без аккаунта (Р73): за них ответил тренер, стоят пловцом состава.
@@ -604,7 +609,7 @@ public class TrainingRsvpService : ITrainingRsvpService
                     string.IsNullOrEmpty(at.r.Name) ? at.r.NameEn : at.r.Name,
                     at.r.Gender, a.Answer, a.Note,
                     swimmerLevels.TryGetValue(sid, out var sl) ? sl : null,
-                    at.i, 1);
+                    at.i, 1, TrainingLaneView.FirstNameOf(at.r.FirstName, at.r.LastName, at.r.FirstNameEn, at.r.LastNameEn));
             }));
 
         // Прошедшее: зритель, которого план поставил на дорожку, виден на ней и без ответа — «своя
@@ -622,7 +627,8 @@ public class TrainingRsvpService : ITrainingRsvpService
                 viewerAt.r.Gender ?? viewer.Gender,
                 viewerAnswer?.Answer ?? "", null,
                 swimmerLevels.TryGetValue(viewerSid, out var vl) ? vl : accountLevels.TryGetValue(viewerUserId, out var val) ? val : null,
-                viewerAt.i, claims.GetValueOrDefault(viewerSid, 1)));
+                viewerAt.i, claims.GetValueOrDefault(viewerSid, 1),
+                TrainingLaneView.FirstNameOf(viewerAt.r.FirstName, viewerAt.r.LastName, viewerAt.r.FirstNameEn, viewerAt.r.LastNameEn)));
         }
 
         var planModel = plan == null ? null : new TrainingLaneView.Plan(

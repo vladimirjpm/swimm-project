@@ -869,6 +869,8 @@ export interface TrainingLanePerson {
   user_id: number | null;
   swimmer_id: number | null;
   name: string | null;
+  /** Имя без фамилии — подпись плашки на дорожке (08.12.2026); нет — плашка показывает `name`. */
+  first_name?: string | null;
   gender: 'male' | 'female' | null;
   /**
    * «не уверен» тоже занимает место — рисуется пунктиром. Пусто — зритель на своей дорожке
