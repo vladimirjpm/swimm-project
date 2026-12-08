@@ -64,10 +64,11 @@ public sealed class StartListPullService : IStartListPullService
     }
 
     public Task<StartListPullReport> PullAsync(int orgCompId, CancellationToken ct = default) =>
-        PullAsync(orgCompId, stopEarlyIfNoSeed: false, ct);
+        PullAsync(orgCompId, StartListPullOptions.Full, ct);
 
-    public async Task<StartListPullReport> PullAsync(int orgCompId, bool stopEarlyIfNoSeed, CancellationToken ct)
+    public async Task<StartListPullReport> PullAsync(int orgCompId, StartListPullOptions options, CancellationToken ct)
     {
+        var stopEarlyIfNoSeed = options.StopEarlyIfNoSeed;
         var discovered = await _db.DiscoveredCompetitions
             .FirstOrDefaultAsync(d => d.OrgCompId == orgCompId, ct);
 
@@ -108,6 +109,50 @@ public sealed class StartListPullService : IStartListPullService
         {
             _logger.LogWarning(ex, "Стартовый протокол {OrgCompId}: программа дня не прочиталась", orgCompId);
             return await FinishAsync(Fail(orgCompId, logligId, ex.Message), ct);
+        }
+
+        // ── «Сначала SL» (фоновый обход, 08.12.2026): лист дня одним запросом ──
+        string? sheetHash = null;
+        var sheetOutcome = StartListSheetOutcome.NotAsked;
+        if (options.SheetFirst && grid.Count > 0)
+        {
+            var sheet = await ReadSheetAsync(orgCompId, logligId, grid, discovered, ct);
+            if (sheet is null)
+            {
+                // SL не прочитался — обход как без него, с ранней остановкой, если она просилась.
+                sheetOutcome = StartListSheetOutcome.Failed;
+            }
+            else if (sheet.AllEmpty)
+            {
+                return await FinishAsync(
+                    Empty(orgCompId, logligId,
+                        $"Посев ещё не сделан: общий стартовый лист («SL») пуст у всех дней программы " +
+                        $"({grid.Count} заплывов) — заплывы не спрашивали. Повторите ближе к старту.")
+                        with { Events = grid.Count, Sheet = StartListSheetOutcome.Empty }, ct);
+            }
+            else
+            {
+                var last = await _db.StartListPulls.AsNoTracking()
+                    .Where(p => p.OrgCompId == orgCompId && p.Status != StartListPullStatus.Error)
+                    .OrderByDescending(p => p.PulledAt).ThenByDescending(p => p.Id)
+                    .Select(p => new { p.Status, p.SourceHash, p.Events, p.Entries })
+                    .FirstOrDefaultAsync(ct);
+
+                if (last is not null && StartListSheetRules.IsUnchanged(last.Status, last.SourceHash, sheet.Hash))
+                {
+                    // Посев тот же, что при прошлом удачном заборе: заявки в базе уже ему равны.
+                    // Строка журнала — ok с прошлыми числами, чтобы правило частоты видело «посев забран».
+                    return await FinishAsync(new StartListPullReport(
+                        orgCompId, logligId, StartListPullStatus.Ok, null,
+                        last.Events, 0, last.Entries, 0, 0, 0, last.Entries, 0, 0, 0,
+                        DateTime.UtcNow, sheet.Hash, StartListSheetOutcome.Unchanged), ct);
+                }
+
+                // Посев есть и изменился: полный обход, без ранней остановки — SL уже сказал, что сеять есть что.
+                sheetHash = sheet.Hash;
+                sheetOutcome = StartListSheetOutcome.Changed;
+                stopEarlyIfNoSeed = false;
+            }
         }
 
         // ── Фаза A: читаем все заплывы, копим сырые строки ───────────────────
@@ -157,7 +202,7 @@ public sealed class StartListPullService : IStartListPullService
                         ? $"у первых {fetchedDisciplines.Count} заплывов пуст — остальные не спрашивали (дальний старт, ранняя остановка). "
                         : "у всех заплывов пуст. ") +
                     "Заявки без заплыва и дорожки не тянем (решение В4) — повторите ближе к старту.")
-                    with { Events = grid.Count, EventsFetched = fetchedDisciplines.Count }, ct);
+                    with { Events = grid.Count, EventsFetched = fetchedDisciplines.Count, Sheet = sheetOutcome }, ct);
 
         // ── Фаза B: справочники. Пловцы и стили могут создаваться, клубы — нет ──
         var resolution = await ResolveReferencesAsync(raw, ct);
@@ -191,7 +236,36 @@ public sealed class StartListPullService : IStartListPullService
             grid.Count, fetchedDisciplines.Count, drafts.Count,
             match.Added.Count, match.Moved.Count, match.Removed.Count, match.Matched.Count,
             resolution.SwimmersCreated, resolution.SwimmersStamped, resolution.ClubsUnmatched,
-            pulledAt), ct);
+            pulledAt,
+            // Отпечаток — только полному удачному: при partial часть заявок не сверена.
+            status == StartListPullStatus.Ok ? sheetHash : null,
+            sheetOutcome), ct);
+    }
+
+    /// <summary>
+    /// SL каждого дня программы (<see cref="StartListSheetRules.Days"/>) → итог. null — хоть один день не
+    /// прочитался: сравнивать половину посева нельзя, вызывающий идёт обходом как без SL.
+    /// </summary>
+    private async Task<StartListSheetSummary?> ReadSheetAsync(
+        int orgCompId, int logligId, IReadOnlyList<LogligDisciplineGridRowDto> grid,
+        DiscoveredCompetition discovered, CancellationToken ct)
+    {
+        var days = StartListSheetRules.Days(grid, s => TrustedEventStart(s, discovered), discovered.DateStart);
+        var sheets = new List<LogligStartListSheetDto>(days.Count);
+        foreach (var day in days)
+        {
+            try
+            {
+                sheets.Add(await _provider.FetchStartListSheetAsync(logligId, day, ct));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Стартовый протокол {OrgCompId}: общий лист «SL» за {Day} не прочитался",
+                    orgCompId, day);
+                return null;
+            }
+        }
+        return StartListSheetRules.Combine(sheets);
     }
 
     // ── Справка о старте (Т1) ────────────────────────────────────────────────
@@ -613,7 +687,8 @@ public sealed class StartListPullService : IStartListPullService
             Removed = report.Removed,
             Moved = report.Moved,
             Status = report.Status,
-            Error = report.Error
+            Error = report.Error,
+            SourceHash = report.SourceHash
         });
         await _db.SaveChangesAsync(ct);
         return report;

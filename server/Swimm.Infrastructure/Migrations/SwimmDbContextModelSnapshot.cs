@@ -3875,6 +3875,10 @@ namespace Swimm.Infrastructure.Migrations
                     b.Property<int>("Removed")
                         .HasColumnType("integer");
 
+                    b.Property<string>("SourceHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)

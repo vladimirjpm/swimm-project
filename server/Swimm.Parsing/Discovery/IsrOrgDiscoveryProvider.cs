@@ -56,6 +56,14 @@ public partial class IsrOrgDiscoveryProvider : ICompetitionDiscoveryProvider
         "https://loglig.com:2053/LeagueTable/StartList/{0}?isModal=True";
 
     /// <summary>
+    /// Общий стартовый лист дня — кнопка «SL» на странице соревнования loglig (выяснено 08.12.2026 по
+    /// разметке: <c>a.js-all-startlist</c>). Дата — <c>dd/MM/yyyy</c>. Посева нет — 200 с пустым телом
+    /// (16322, 10.12.2026); есть — PDF всего дня (16134: 20 страниц, ~68 КБ).
+    /// </summary>
+    private const string StartListSheetUrlTemplate =
+        "https://loglig.com:2053/LeagueTable/GenerateSwimmingAllStartList?competitionId={0}&SelectedDate={1}";
+
+    /// <summary>
     /// PDF промежуточных одной дисциплины: форма «זמני ביניים» на странице результатов события,
     /// POST с <c>DisciplineCompetitionId</c> (выяснено 19.09.2026 по разметке кнопки).
     /// </summary>
@@ -211,6 +219,14 @@ public partial class IsrOrgDiscoveryProvider : ICompetitionDiscoveryProvider
             .Select(r => DateOnly.FromDateTime(r.StartAtLocal!.Value))
             .Distinct().Order().ToList();
         return new LogligCompetitionSummaryDto(logligId, title, dates);
+    }
+
+    public async Task<LogligStartListSheetDto> FetchStartListSheetAsync(int logligId, DateOnly day, CancellationToken ct = default)
+    {
+        var date = Uri.EscapeDataString(day.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
+        var url = string.Format(CultureInfo.InvariantCulture, StartListSheetUrlTemplate, logligId, date);
+        var bytes = await GetBytesAsync(url, $"loglig-sl-{logligId}-{day:yyyyMMdd}.pdf", ct);
+        return Parsers.Loglig.LogligStartListSheet.Read(day, bytes);
     }
 
     public async Task<LogligStartListDto> FetchStartListAsync(int disciplineId, CancellationToken ct = default)

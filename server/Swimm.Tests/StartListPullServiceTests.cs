@@ -52,6 +52,19 @@ public class StartListPullServiceTests
             return Task.FromResult(startLists[disciplineId]);
         }
 
+        /// <summary>Общий лист дня («SL»): null — провайдер его не умеет (как умолчание интерфейса).</summary>
+        public Func<DateOnly, LogligStartListSheetDto>? Sheet { get; init; }
+
+        public List<DateOnly> SheetCalls { get; } = [];
+
+        public Task<LogligStartListSheetDto> FetchStartListSheetAsync(int logligId, DateOnly day, CancellationToken ct = default)
+        {
+            SheetCalls.Add(day);
+            return Sheet is null
+                ? throw new NotSupportedException("SL не умеем")
+                : Task.FromResult(Sheet(day));
+        }
+
         public Task<IReadOnlyList<DiscoveredListItem>> FetchListAsync(bool finished, int? year = null, CancellationToken ct = default)
             => throw new NotSupportedException();
         public Task<DiscoveredDetails> FetchDetailsAsync(int orgCompId, CancellationToken ct = default)
@@ -145,7 +158,7 @@ public class StartListPullServiceTests
         await using var db = await SeedAsync(nameof(Pull_StopEarly_NoSeed_AsksOnlyFirstThreeIndividualEvents));
         var provider = new FakeProvider(SixEvents(), Lists());
 
-        var report = await Service(db, provider).PullAsync(OrgCompId, stopEarlyIfNoSeed: true, default);
+        var report = await Service(db, provider).PullAsync(OrgCompId, new StartListPullOptions(StopEarlyIfNoSeed: true), default);
 
         // Эстафета №1 отодвинута в конец: личные сеют раньше.
         Assert.Equal([2, 3, 4], provider.StartListCalls);
@@ -161,7 +174,7 @@ public class StartListPullServiceTests
         await using var db = await SeedAsync(nameof(Pull_StopEarly_SeedInProbe_GoesOnToAllEvents));
         var provider = new FakeProvider(SixEvents(), Lists(3, 6));
 
-        var report = await Service(db, provider).PullAsync(OrgCompId, stopEarlyIfNoSeed: true, default);
+        var report = await Service(db, provider).PullAsync(OrgCompId, new StartListPullOptions(StopEarlyIfNoSeed: true), default);
 
         Assert.Equal(6, provider.StartListCalls.Count);
         Assert.Equal(StartListPullStatus.Ok, report.Status);
@@ -175,7 +188,7 @@ public class StartListPullServiceTests
         await using var db = await SeedAsync(nameof(Pull_StopEarly_ProbeRequestFailed_GoesOnToAllEvents));
         var provider = new FakeProvider(SixEvents(), Lists(6), failing: [3]);
 
-        var report = await Service(db, provider).PullAsync(OrgCompId, stopEarlyIfNoSeed: true, default);
+        var report = await Service(db, provider).PullAsync(OrgCompId, new StartListPullOptions(StopEarlyIfNoSeed: true), default);
 
         Assert.Equal(6, provider.StartListCalls.Count);
         Assert.Equal(StartListPullStatus.Partial, report.Status);
@@ -194,6 +207,145 @@ public class StartListPullServiceTests
         Assert.Equal([1, 2, 3, 4, 5, 6], provider.StartListCalls);
         Assert.Equal(StartListPullStatus.Empty, report.Status);
         Assert.Contains("у всех заплывов пуст", report.Error);
+    }
+
+    // ── «Сначала SL» (08.12.2026) ────────────────────────────────────────────
+
+    private static readonly StartListPullOptions SheetFirstFar = new(StopEarlyIfNoSeed: true, SheetFirst: true);
+
+    private static Func<DateOnly, LogligStartListSheetDto> SheetOf(string? fingerprint) =>
+        day => new LogligStartListSheetDto(day, fingerprint is null, fingerprint);
+
+    private static string HashOf(string fingerprint) =>
+        Swimm.Application.Mapping.StartListSheetRules.Combine(
+            [new LogligStartListSheetDto(new DateOnly(2026, 2, 19), false, fingerprint)]).Hash;
+
+    [Fact]
+    public async Task Pull_SheetFirst_SheetEmpty_AsksNoEvents()
+    {
+        await using var db = await SeedAsync(nameof(Pull_SheetFirst_SheetEmpty_AsksNoEvents));
+        var provider = new FakeProvider(SixEvents(), Lists()) { Sheet = SheetOf(null) };
+
+        var report = await Service(db, provider).PullAsync(OrgCompId, SheetFirstFar, default);
+
+        Assert.Equal([new DateOnly(2026, 2, 19)], provider.SheetCalls);
+        Assert.Empty(provider.StartListCalls);
+        Assert.Equal(StartListPullStatus.Empty, report.Status);
+        Assert.Equal(StartListSheetOutcome.Empty, report.Sheet);
+        Assert.Equal(6, report.Events);
+        Assert.Null((await db.StartListPulls.SingleAsync()).SourceHash);
+    }
+
+    [Fact]
+    public async Task Pull_SheetFirst_SameAsLastOk_SkipsEventsAndKeepsCounts()
+    {
+        await using var db = await SeedAsync(nameof(Pull_SheetFirst_SameAsLastOk_SkipsEventsAndKeepsCounts), d =>
+        {
+            d.StartListPulls.Add(new StartListPull
+            {
+                OrgCompId = OrgCompId, PulledAt = DateTime.UtcNow.AddHours(-6), Status = StartListPullStatus.Ok,
+                Events = 6, Entries = 40, SourceHash = HashOf("A")
+            });
+            // Сорвавшийся целиком забор базу не трогал — сравниваем с удачным до него.
+            d.StartListPulls.Add(new StartListPull
+            {
+                OrgCompId = OrgCompId, PulledAt = DateTime.UtcNow.AddHours(-3), Status = StartListPullStatus.Error,
+                Error = "сеть"
+            });
+        });
+        var provider = new FakeProvider(SixEvents(), Lists(2)) { Sheet = SheetOf("A") };
+
+        var report = await Service(db, provider).PullAsync(OrgCompId, SheetFirstFar, default);
+
+        Assert.Empty(provider.StartListCalls);
+        Assert.Equal(StartListPullStatus.Ok, report.Status);
+        Assert.Equal(StartListSheetOutcome.Unchanged, report.Sheet);
+        Assert.Equal((6, 40, 0, 0, 0), (report.Events, report.Entries, report.Added, report.Removed, report.Moved));
+        var row = await db.StartListPulls.OrderByDescending(p => p.Id).FirstAsync();
+        Assert.Equal((StartListPullStatus.Ok, 40, HashOf("A")), (row.Status, row.Entries, row.SourceHash));
+    }
+
+    [Fact]
+    public async Task Pull_SheetFirst_Changed_FullWalkWithoutEarlyStop_StoresHash()
+    {
+        await using var db = await SeedAsync(nameof(Pull_SheetFirst_Changed_FullWalkWithoutEarlyStop_StoresHash), d =>
+            d.StartListPulls.Add(new StartListPull
+            {
+                OrgCompId = OrgCompId, PulledAt = DateTime.UtcNow.AddHours(-6), Status = StartListPullStatus.Ok,
+                Events = 6, Entries = 1, SourceHash = HashOf("A")
+            }));
+        // Посеяна только эстафета №1 — ранняя остановка её бы не дождалась; SL сказал «посев есть», идём до конца.
+        var provider = new FakeProvider(SixEvents(), Lists(1)) { Sheet = SheetOf("B") };
+
+        var report = await Service(db, provider).PullAsync(OrgCompId, SheetFirstFar, default);
+
+        Assert.Equal(6, provider.StartListCalls.Count);
+        Assert.Equal(StartListPullStatus.Ok, report.Status);
+        Assert.Equal(StartListSheetOutcome.Changed, report.Sheet);
+        Assert.Equal(1, report.Entries);
+        var row = await db.StartListPulls.OrderByDescending(p => p.Id).FirstAsync();
+        Assert.Equal(HashOf("B"), row.SourceHash);
+    }
+
+    [Fact]
+    public async Task Pull_SheetFirst_SameHashButLastWasPartial_WalksEvents()
+    {
+        await using var db = await SeedAsync(nameof(Pull_SheetFirst_SameHashButLastWasPartial_WalksEvents), d =>
+            d.StartListPulls.Add(new StartListPull
+            {
+                OrgCompId = OrgCompId, PulledAt = DateTime.UtcNow.AddHours(-6), Status = StartListPullStatus.Partial,
+                Events = 6, Entries = 1, SourceHash = HashOf("A")
+            }));
+        var provider = new FakeProvider(SixEvents(), Lists(2)) { Sheet = SheetOf("A") };
+
+        var report = await Service(db, provider).PullAsync(OrgCompId, SheetFirstFar, default);
+
+        Assert.Equal(6, provider.StartListCalls.Count);
+        Assert.Equal(StartListSheetOutcome.Changed, report.Sheet);
+    }
+
+    [Fact]
+    public async Task Pull_SheetFirst_SheetFails_FallsBackToEarlyStopProbe()
+    {
+        await using var db = await SeedAsync(nameof(Pull_SheetFirst_SheetFails_FallsBackToEarlyStopProbe));
+        var provider = new FakeProvider(SixEvents(), Lists());   // Sheet = null → бросает
+
+        var report = await Service(db, provider).PullAsync(OrgCompId, SheetFirstFar, default);
+
+        Assert.Single(provider.SheetCalls);
+        Assert.Equal([2, 3, 4], provider.StartListCalls);
+        Assert.Equal(StartListPullStatus.Empty, report.Status);
+        Assert.Equal(StartListSheetOutcome.Failed, report.Sheet);
+    }
+
+    [Fact]
+    public async Task Pull_SheetFirst_AsksEveryProgrammeDay()
+    {
+        // Программа на два дня (второй — на день позже «Входящих», Р86): SL спрашиваем за оба.
+        await using var db = await SeedAsync(nameof(Pull_SheetFirst_AsksEveryProgrammeDay));
+        LogligDisciplineGridRowDto[] grid =
+        [
+            Event(1, startAt: new DateTime(2026, 2, 19, 10, 0, 0)),
+            Event(2, number: 2, startAt: new DateTime(2026, 2, 20, 10, 0, 0)),
+        ];
+        var provider = new FakeProvider(grid, Lists()) { Sheet = SheetOf(null) };
+
+        await Service(db, provider).PullAsync(OrgCompId, SheetFirstFar, default);
+
+        Assert.Equal([new DateOnly(2026, 2, 19), new DateOnly(2026, 2, 20)], provider.SheetCalls);
+    }
+
+    [Fact]
+    public async Task Pull_FullMode_NeverAsksSheet()
+    {
+        await using var db = await SeedAsync(nameof(Pull_FullMode_NeverAsksSheet));
+        var provider = new FakeProvider(SixEvents(), Lists(2)) { Sheet = SheetOf("A") };
+
+        var report = await Service(db, provider).PullAsync(OrgCompId);
+
+        Assert.Empty(provider.SheetCalls);
+        Assert.Equal(StartListSheetOutcome.NotAsked, report.Sheet);
+        Assert.Null((await db.StartListPulls.SingleAsync()).SourceHash);
     }
 
     // ── Основной путь ────────────────────────────────────────────────────────

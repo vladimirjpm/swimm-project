@@ -19,12 +19,11 @@ public interface IStartListPullService
     Task<StartListPullReport> PullAsync(int orgCompId, CancellationToken ct = default);
 
     /// <summary>
-    /// То же, но с ранней остановкой (07.12.2026): при <paramref name="stopEarlyIfNoSeed"/> первыми
-    /// спрашиваются <c>StartListSweepRules.ProbeDisciplines</c> личных заплыва; все пусты —
-    /// остальные не запрашиваются, итог «посев ещё не сделан». Так ходит фоновый обход у дальних
-    /// стартов (<c>StartListSweepRules.StopEarlyIfNoSeed</c>): посев выкладывают за 12–36 ч до
-    /// старта, а спрашивать каждую ночь все заплывы каждого старта окна — сотни запросов к loglig
-    /// впустую. Кнопка и CLI ходят полным обходом (перегрузка выше).
+    /// То же, но экономным режимом фонового обхода (<see cref="StartListPullOptions"/>): ранняя остановка
+    /// у дальних стартов (07.12.2026) и «сначала SL» — общий стартовый лист дня одним запросом, по
+    /// заплывам только если он изменился (08.12.2026). Посев выкладывают за 12–36 ч до старта, а
+    /// спрашивать каждый тик все заплывы каждого старта окна — сотни запросов к loglig впустую (429).
+    /// Кнопка и CLI ходят полным обходом (перегрузка выше).
     /// </summary>
-    Task<StartListPullReport> PullAsync(int orgCompId, bool stopEarlyIfNoSeed, CancellationToken ct);
+    Task<StartListPullReport> PullAsync(int orgCompId, StartListPullOptions options, CancellationToken ct);
 }

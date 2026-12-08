@@ -167,7 +167,12 @@ public static class JobRunSummaries
     /// </summary>
     public static string StartList(StartListSweepReport r, int daysAhead) =>
         $"окно {daysAhead} дн.: посмотрели {r.Due} из {r.Total} (рано {r.TooEarly}, уже начались {r.Started}), " +
-        $"забрано {r.Pulled} из {r.Due}; " +
+        $"забрано {r.Pulled} из {r.Due}" +
+        // «Сначала SL» (08.12.2026): сколько заборов обошлись листом дня, без заплывов.
+        (r.SheetEmpty + r.SheetUnchanged + r.SheetFailed > 0
+            ? $" (SL пуст {r.SheetEmpty}, SL без изменений {r.SheetUnchanged}" +
+              (r.SheetFailed > 0 ? $", SL не прочитался {r.SheetFailed}" : "") + ")"
+            : "") + "; " +
         (r.DetailsRan
             ? $"loglig-id добыт у {r.DetailsResolved} из {r.DetailsChecked}"
             : "loglig-id — в суточном тике");

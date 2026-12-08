@@ -29,6 +29,15 @@ public sealed record LogligStartListRowDto(
     string Round,
     string? HeatStartAt);
 
+/// <summary>
+/// Общий стартовый лист дня (кнопка «SL» на странице loglig, <c>GenerateSwimmingAllStartList</c>,
+/// 08.12.2026): одним запросом весь посев дня. Посева нет — loglig отвечает пустым телом
+/// (<paramref name="Empty"/>); есть — PDF, у которого берём только <paramref name="Fingerprint"/> —
+/// SHA-256 текста страниц: изменился посев, дорожка, время заплыва — изменится и он. Ссылок на
+/// карточки игроков в PDF нет, поэтому заявки по-прежнему тянутся со страниц заплывов.
+/// </summary>
+public sealed record LogligStartListSheetDto(DateOnly Day, bool Empty, string? Fingerprint);
+
 /// <summary>Стартовый протокол одного заплыва целиком.</summary>
 public sealed record LogligStartListDto(
     string CompetitionName,
