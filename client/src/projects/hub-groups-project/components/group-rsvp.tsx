@@ -125,12 +125,12 @@ function RsvpButtons({
  */
 function RsvpStaffRow({ onOpen, lead }: { onOpen: () => void; lead?: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
       {lead}
       <button
         type="button"
         onClick={onOpen}
-        className="ml-auto h-[30px] cursor-pointer rounded-[9px] border px-2.5 text-[12px] font-extrabold min-[960px]:h-[34px] min-[960px]:px-3 min-[960px]:text-[12.5px]"
+        className="ml-auto h-[30px] flex-none cursor-pointer whitespace-nowrap rounded-[9px] border px-2.5 text-[12px] font-extrabold min-[960px]:h-[34px] min-[960px]:px-3 min-[960px]:text-[12.5px]"
         style={{ borderColor: 'var(--deep-ow-border)', background: 'var(--deep-ow-chip)', color: 'var(--deep-ow)' }}
       >
         Who&apos;s coming →
