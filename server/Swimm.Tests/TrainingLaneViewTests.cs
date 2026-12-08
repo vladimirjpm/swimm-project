@@ -144,6 +144,36 @@ public class TrainingLaneViewTests
         Assert.Equal((2, "U2", 1), (me.UserId!.Value, me.Name!, me.Claims));   // «2 claim» — только при видимых именах
     }
 
+    /// <summary>
+    /// Плашка на дорожке — имя без фамилии (решение Влада 08.12.2026): ивритское имя, у пловца с
+    /// одним словом — то, что есть, без иврита — английское; у аккаунта — первое слово имени.
+    /// </summary>
+    [Fact]
+    public void FirstName_WithoutSurname_HebrewFirst()
+    {
+        Assert.Equal("ולדימיר", TrainingLaneView.FirstNameOf("ולדימיר", "ברנצב", "Vladimir", "Barentsev"));
+        Assert.Equal("טל", TrainingLaneView.FirstNameOf(null, "טל", null, null));
+        Assert.Equal("טל", TrainingLaneView.FirstNameOf("  ", " טל ", "Tal", null));
+        Assert.Equal("Vladimir", TrainingLaneView.FirstNameOf(null, "", "Vladimir", "Barentsev"));
+        Assert.Null(TrainingLaneView.FirstNameOf(null, null, null, null));
+        Assert.Equal("Vladimir", TrainingLaneView.FirstWordOf("  Vladimir   Barentsev "));
+        Assert.Null(TrainingLaneView.FirstWordOf(" "));
+    }
+
+    [Fact]
+    public void FirstName_ShownWithName_HiddenWithIt()
+    {
+        TrainingLaneView.Person Named(int userId, int swimmerId) =>
+            new(userId, swimmerId, $"ברנצב U{userId}", "male", "yes", null, null, userId, 1, $"U{userId}");
+
+        var open = Auto([Named(1, 11), Named(2, 12)], lanes: 1, viewer: 2);
+        Assert.Equal(["U1", "U2"], open.Lanes[0].People.Select(p => p.FirstName));
+
+        var hidden = Auto([Named(1, 11), Named(2, 12)], lanes: 1, viewer: 2, namesVisible: false);
+        Assert.Null(hidden.Lanes[0].People.Single(p => !p.IsMe).FirstName);
+        Assert.Equal("U2", hidden.Lanes[0].People.Single(p => p.IsMe).FirstName);
+    }
+
     // ── Сборка в ответе RSVP ────────────────────────────────────────────────
 
     private static readonly DateTime MondayNoon = new(2026, 9, 28, 12, 0, 0);

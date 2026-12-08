@@ -432,6 +432,14 @@ public sealed class TrainingLanePersonDto
     [JsonPropertyName("name")]
     public string? Name { get; set; }
 
+    /// <summary>
+    /// Имя без фамилии — подпись плашки на дорожке (решение Влада 08.12.2026: «имена полностью, но
+    /// без фамилий»). null — скрыто или неизвестно; тогда плашка показывает <see cref="Name"/>.
+    /// </summary>
+    [JsonPropertyName("first_name")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FirstName { get; set; }
+
     /// <summary>male | female | null — цвет кружка.</summary>
     [JsonPropertyName("gender")]
     public string? Gender { get; set; }

@@ -28,11 +28,26 @@ public static class TrainingLaneView
     /// Человек в бассейне (ответил «иду» или «не уверен»). <paramref name="UserId"/> null — пловец
     /// группы без аккаунта, за которого ответил тренер (Р73). <paramref name="SortKey"/> — место в
     /// порядке состава (аккаунты без пловца — после состава); <paramref name="Claims"/> — сколько
-    /// аккаунтов группы называют себя тем же пловцом.
+    /// аккаунтов группы называют себя тем же пловцом. <paramref name="FirstName"/> — имя без фамилии
+    /// для плашки на дорожке (решение Влада 08.12.2026); null — плашка покажет полное имя.
     /// </summary>
     public sealed record Person(
         int? UserId, int? SwimmerId, string Name, string? Gender, string Answer, string? Note,
-        int? LevelId, int SortKey, int Claims);
+        int? LevelId, int SortKey, int Claims, string? FirstName = null);
+
+    /// <summary>
+    /// Имя без фамилии: ивритское имя пловца, нет его — ивритская «фамилия» (пловец с одним словом
+    /// хранит его в любом из полей), нет иврита — то же по-английски. Ничего — null.
+    /// </summary>
+    public static string? FirstNameOf(string? first, string? last, string? firstEn, string? lastEn)
+    {
+        static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        return Clean(first) ?? Clean(last) ?? Clean(firstEn) ?? Clean(lastEn);
+    }
+
+    /// <summary>Имя аккаунта без фамилии: первое слово отображаемого имени («Vladimir Barentsev» → «Vladimir»).</summary>
+    public static string? FirstWordOf(string? displayName) =>
+        string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
 
     public sealed record LevelInfo(int Id, int Rank, string Name, string? Color);
 
@@ -72,6 +87,7 @@ public static class TrainingLaneView
                 UserId = shown ? p.UserId : null,
                 SwimmerId = shown ? p.SwimmerId : null,
                 Name = shown ? p.Name : null,
+                FirstName = shown ? p.FirstName : null,
                 Gender = shown && p.Gender is "male" or "female" ? p.Gender : null,
                 Answer = p.Answer,
                 Note = shown ? p.Note : null,
