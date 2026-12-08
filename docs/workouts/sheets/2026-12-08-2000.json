@@ -170,8 +170,9 @@
       "lines": [
         {
           "reps": 3,
+          "reps_print": "2-3",
           "distance": 200,
-          "text": "חתירה 2V. רמה 4 –⁠ 2 חזרות, יציאה 3:50",
+          "text": "חתירה 2V. רמה 4 –⁠ יציאה 3:50",
           "intensity": "2V",
           "per_level": {
             "37": {
@@ -193,6 +194,7 @@
       "lines": [
         {
           "reps": 2,
+          "reps_print": "1-2",
           "distance": 200,
           "text": "חתירה",
           "intensity": "2V",
@@ -302,8 +304,9 @@
       "lines": [
         {
           "reps": 8,
+          "reps_print": "6-8",
           "distance": 50,
-          "text": "כפות 1-4V, 1-1V. רמה 4 –⁠ 6 חזרות, יציאה 1:10",
+          "text": "כפות 1-4V, 1-1V. רמה 4 –⁠ יציאה 1:10",
           "intensity": null,
           "per_level": {
             "37": {
@@ -325,6 +328,7 @@
       "lines": [
         {
           "reps": 8,
+          "reps_print": "6-8",
           "distance": 50,
           "text": "כפות 1-4V, 1-1V",
           "intensity": null,
