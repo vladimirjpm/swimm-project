@@ -12,6 +12,31 @@ export function repsDistanceLabel(reps: number, distance: number | null | undefi
 }
 
 /**
+ * Голова строки на ПЕЧАТНОМ листе: у строки с подписью `reps_print` («2-3») — «(2-3)×200» вместо
+ * «3×200»; порядок «повторы×дистанция» тот же. Подписи нет или у строки нет дистанции — как
+ * `repsDistanceLabel`. На сайте не используется: там повторы всегда числом.
+ */
+export function printRepsDistanceLabel(reps: number, distance: number | null | undefined, repsPrint: string | null | undefined): string {
+  const range = repsPrint?.trim();
+  if (!range || distance == null) return repsDistanceLabel(reps, distance);
+  return `(${range})×${distance}`;
+}
+
+/** Длина подписи повторов для печати — зеркало серверного `WorkoutRules.RepsPrintMaxLength`. */
+export const REPS_PRINT_MAX_LENGTH = 12;
+
+/**
+ * Поле «Print as» редактора: подпись повторов для печати. Пусто — null (подписи нет); годится —
+ * строка без краевых пробелов; не годится (не только цифры, пробел, дефис «-» и тире «–», или
+ * длиннее 12 знаков) — undefined: вызывающий оставляет прежнее. Зеркало серверной проверки.
+ */
+export function parseRepsPrint(raw: string): string | null | undefined {
+  const text = raw.trim();
+  if (text === '') return null;
+  return text.length <= REPS_PRINT_MAX_LENGTH && /^[0-9 \-–]+$/.test(text) ? text : undefined;
+}
+
+/**
  * Поле «повторы × дистанция»: «4x100», «4×100», «100», «100x4» (как на листе — дистанция первой:
  * дистанция — число, кратное 25). Пусто — `{ reps: 1, distance: null }`; не разобрать — null.
  */

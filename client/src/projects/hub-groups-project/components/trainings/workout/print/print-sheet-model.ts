@@ -1,5 +1,5 @@
 import type { Workout, WorkoutLine, WorkoutSet } from '../../../../types';
-import { cellLabel, intensityKeys, lineDir, repsDistanceLabel } from '../workout-format';
+import { cellLabel, intensityKeys, lineDir, printRepsDistanceLabel } from '../workout-format';
 import { setSwumBy } from '../workout-for-level';
 import { formatKm, formatMeters, levelMeters, setMeters } from '../workout-totals';
 import type {
@@ -142,7 +142,8 @@ function sheetLine(line: WorkoutLine, levelKey: string | null, dir: SheetDir): S
   const chips = keys ? keys.map(chipLabel) : null;
   const time = sendOffLabel(own?.send_off);
   return {
-    head: repsDistanceLabel(own?.reps ?? line.reps, line.distance),
+    // Подпись для печати — общая у строки: своё число повторов уровня её не отменяет.
+    head: printRepsDistanceLabel(own?.reps ?? line.reps, line.distance, line.reps_print),
     text,
     textDir: lineDir(text),
     chips,

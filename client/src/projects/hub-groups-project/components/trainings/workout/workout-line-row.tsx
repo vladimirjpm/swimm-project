@@ -2,7 +2,9 @@ import React from 'react';
 import { SHEET_FIELD_BASE_CLS } from '../../../../components/deep/deep-sheet';
 import type { WorkoutCell, WorkoutLine } from '../../../types';
 import CommitInput from './commit-input';
-import { cellLabel, parseCellLabel, parseRepsDistance, repsDistanceLabel } from './workout-format';
+import {
+  REPS_PRINT_MAX_LENGTH, cellLabel, parseCellLabel, parseRepsDistance, parseRepsPrint, repsDistanceLabel,
+} from './workout-format';
 import { LevelTag, levelCellStyle, type WorkoutLevel } from './workout-level-tag';
 import { fillByStep } from './workout-time';
 
@@ -10,6 +12,11 @@ import { fillByStep } from './workout-time';
  * Строка сета в таблице workout (CF6, макеты F6): «повторы × дистанция», текст, интенсивность и
  * ячейки уровней — время выхода строкой, в ней же своё число повторов («3× 2:10»). Ячейки колонки
  * окрашены бледным тоном цвета уровня; уровень сет не плывёт — «off».
+ *
+ * «Print as» — необязательная подпись повторов для печатного листа (`reps_print`): тренер пишет
+ * «200X2-3», число повторов строки остаётся числом, а лист печатает «(2-3)×200». На десктопе — узкая
+ * колонка сразу за повторами (подпись над колонкой — в сете, рядом с «V»), на телефоне — во втором
+ * ряду, под повторами, перед ячейками уровней, с подписью над полем (в первом ряду текст не сужаем).
  *
  * Заполнение по шагу (§3 решение 9): ушли из ячейки, а первые два времени строки введены — пустые
  * ячейки дальше продолжаются тем же шагом (`fillByStep`). Считаются только колонки уровней,
@@ -24,9 +31,13 @@ const MONO = `${SHEET_FIELD_BASE_CLS} h-9 hp-mono font-extrabold text-center`;
 /** Узкие поля: отступ меньше, чем у поля шторки (px-3 класса не перебить порядком утилит). */
 const TIGHT: React.CSSProperties = { paddingInline: 4 };
 
-/** Сетка десктопа: повторы×дистанция · текст · V · уровни · удалить. */
+/** Подпись и подсказка поля «Print as» — одни в строке и над колонкой сета. */
+export const REPS_PRINT_LABEL = 'Print as';
+export const REPS_PRINT_HINT = 'Shown on the printed sheet instead of the number of reps';
+
+/** Сетка десктопа: повторы×дистанция · «Print as» · текст · V · уровни · удалить. */
 export function lineGrid(levelCount: number): string {
-  return `68px minmax(120px, 1fr) 52px repeat(${levelCount}, minmax(52px, 80px)) 28px`;
+  return `68px 54px minmax(120px, 1fr) 52px repeat(${levelCount}, minmax(52px, 80px)) 28px`;
 }
 
 function WorkoutLineRow({
@@ -67,6 +78,26 @@ function WorkoutLineRow({
       }}
       placeholder="4×100"
       aria-label="Reps × distance"
+      className={MONO}
+      style={TIGHT}
+    />
+  );
+  const repsPrint = (
+    <CommitInput
+      value={line.reps_print ?? ''}
+      onCommit={(raw) => {
+        const parsed = parseRepsPrint(raw);
+        // Не диапазон («2-3x», длиннее 12 знаков) — прежнее значение, как у поля повторов.
+        if (parsed === undefined) return;
+        const next = { ...line };
+        // Пустое не храним: поля нет, как у строк до появления подписи.
+        if (parsed == null) delete next.reps_print; else next.reps_print = parsed;
+        onChange(next);
+      }}
+      maxLength={REPS_PRINT_MAX_LENGTH}
+      placeholder="1-2"
+      aria-label={REPS_PRINT_LABEL}
+      title={REPS_PRINT_HINT}
       className={MONO}
       style={TIGHT}
     />
@@ -134,6 +165,7 @@ function WorkoutLineRow({
     return (
       <div className="grid items-center gap-1.5" style={{ gridTemplateColumns: lineGrid(levels.length) }}>
         {repsDistance}
+        {repsPrint}
         {text}
         {intensity}
         {levels.map(cell)}
@@ -150,16 +182,22 @@ function WorkoutLineRow({
         {intensity}
         {remove}
       </div>
-      {levels.length > 0 && (
-        <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${levels.length}, minmax(0, 1fr))` }}>
-          {levels.map((level) => (
-            <div key={level.id} className="flex min-w-0 flex-col items-center gap-0.5">
-              <LevelTag level={level} size={14} />
-              {cell(level)}
-            </div>
-          ))}
-        </div>
-      )}
+      {/*
+        Второй ряд: «Print as» под повторами, дальше ячейки уровней. В первом ряду поля нет, чтобы на
+        телефоне не сужать текст строки. `items-end`: подписи сверху разной высоты, поля — по нижней линии.
+      */}
+      <div className="grid items-end gap-1.5" style={{ gridTemplateColumns: `64px repeat(${Math.max(levels.length, 1)}, minmax(0, 1fr))` }}>
+        <label className="flex min-w-0 flex-col items-center gap-0.5" title={REPS_PRINT_HINT}>
+          <span className="whitespace-nowrap text-[9px] font-bold leading-none" style={{ color: 'var(--t-text-3)' }}>{REPS_PRINT_LABEL}</span>
+          {repsPrint}
+        </label>
+        {levels.map((level) => (
+          <div key={level.id} className="flex min-w-0 flex-col items-center gap-0.5">
+            <LevelTag level={level} size={14} />
+            {cell(level)}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

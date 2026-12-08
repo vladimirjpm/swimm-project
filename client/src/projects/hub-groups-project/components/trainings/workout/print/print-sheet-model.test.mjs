@@ -175,6 +175,33 @@ test('свои повторы уровня (cell.reps): в подписи, в я
   assert.equal(toSheetModel(source(workout, null)).cubes[0].lines[0].cell, '');
 });
 
+test('подпись повторов для печати (reps_print): голова «(2-3)×200», метры и км — по числу повторов', () => {
+  const ranged = { reps: 3, reps_print: '2-3', distance: 200, text: 'חתירה', intensity: null, per_level: { [INT]: { reps: null, send_off: '3:30' }, 1: { reps: 2, send_off: '3:10' } } };
+  const eight = { reps: 8, reps_print: '6-8', distance: 50, text: 'גב', intensity: null, per_level: null };
+  const plain = { reps: 4, distance: 100, text: 'חזה', intensity: null, per_level: null };
+  const noDistance = { reps: 2, reps_print: '1-2', distance: null, text: 'זינוקים', intensity: null, per_level: null };
+  const workout = { sets: [{ title: 'x', repeat: 1, level_ids: null, lines: [ranged, eight, plain, noDistance] }] };
+
+  const m = toSheetModel(source(workout));
+  assert.deepEqual(m.cubes[0].lines.map((l) => l.head), ['(2-3)×200', '(6-8)×50', '4×100', '2×']);
+  assert.equal(m.cubes[0].meters, 1400, '3×200 + 8×50 + 4×100');
+  assert.equal(m.totalMeters, 1400);
+
+  // Своё число повторов уровня: подпись та же (она у строки), метры — по своим повторам.
+  const own = toSheetModel(source(workout, 1));
+  assert.equal(own.cubes[0].lines[0].head, '(2-3)×200');
+  assert.equal(own.cubes[0].meters, 1200, '2×200 + 8×50 + 4×100');
+
+  // Через версию уровня (так лист получает документ) подпись доезжает.
+  const viaLevel = toSheetModel(source(workoutForLevel(workout, INT)));
+  assert.deepEqual(viaLevel.cubes[0].lines.map((l) => l.head), ['(2-3)×200', '(6-8)×50', '4×100', '2×']);
+  assert.equal(viaLevel.totalMeters, 1400);
+
+  // Пустая подпись — как без неё.
+  const blank = toSheetModel(source({ sets: [plainSet('a', false, [{ ...ranged, reps_print: '  ' }])] }));
+  assert.equal(blank.cubes[0].lines[0].head, '3×200');
+});
+
 test('ширина ячейки — по самой длинной ячейке листа после «R:»', () => {
   const mk = (cell) => ({ reps: 1, distance: 50, text: 'x', intensity: null, per_level: { [INT]: cell } });
   const workout = { sets: [plainSet('a', false, [mk({ send_off: 'rest :30' }), mk({ send_off: '1:45' })]), plainSet('b', false, [mk({ reps: 3, send_off: '2:10' })])] };
