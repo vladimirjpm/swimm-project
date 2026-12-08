@@ -14,7 +14,7 @@ export function repsDistanceLabel(reps: number, distance: number | null | undefi
 /**
  * Голова строки на ПЕЧАТНОМ листе: у строки с подписью `reps_print` («2-3») — «(2-3)×200» вместо
  * «3×200»; порядок «повторы×дистанция» тот же. Подписи нет или у строки нет дистанции — как
- * `repsDistanceLabel`. На сайте не используется: там повторы всегда числом.
+ * `repsDistanceLabel`. На сайте так не пишем: там число, а запись — серой подписью рядом (`WorkoutLineLabel`).
  */
 export function printRepsDistanceLabel(reps: number, distance: number | null | undefined, repsPrint: string | null | undefined): string {
   const range = repsPrint?.trim();

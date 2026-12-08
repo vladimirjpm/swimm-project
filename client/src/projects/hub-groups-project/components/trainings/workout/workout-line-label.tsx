@@ -19,9 +19,20 @@ function WorkoutLineLabel({ line, reps = line.reps, dir = lineDir(line.text) }: 
   dir?: 'rtl' | 'ltr';
 }) {
   const head = repsDistanceLabel(reps, line.distance);
+  // Запись тренера диапазоном («2-3») — мелкой серой подписью рядом с числом: «3×200 (2-3)».
+  // Число остаётся главным (по нему метры); на печатном листе запись стоит ВМЕСТО числа.
+  const repsPrint = head && line.distance != null ? line.reps_print?.trim() : null;
   return (
     <span dir={dir} className="min-w-0">
       {head && <bdi dir="ltr" className="hp-mono font-extrabold">{head}</bdi>}
+      {repsPrint && (
+        <>
+          {' '}
+          <bdi dir="ltr" className="hp-mono text-[0.85em] font-semibold" style={{ color: 'var(--t-text-3)' }} title="As written on the coach's sheet">
+            ({repsPrint})
+          </bdi>
+        </>
+      )}
       {head && line.text ? ' ' : ''}
       {/* Текст — в СВОЁМ направлении: «4V+» в ивритской строке иначе стал бы «+4V». */}
       {line.text && <bdi dir={lineDir(line.text)}>{line.text}</bdi>}
