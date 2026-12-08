@@ -3,6 +3,7 @@ import { RsvpBar, RsvpButtons, RsvpStaffRow } from './group-rsvp';
 import type { TrainingRsvpState } from '../use-training-rsvp';
 import { MarkDot } from './trainings/trainings-section';
 import { redMark } from './trainings/use-training-marks';
+import { myLaneLabel } from './trainings/next/my-lane-label';
 import type { GroupTrainingSchedule, NextTraining } from '../types';
 
 /**
@@ -19,6 +20,8 @@ import type { GroupTrainingSchedule, NextTraining } from '../types';
  *   ответы «иду / не иду» (Ш2): полоса со счётчиками; участнику — три кнопки, управляющему —
  *   аватары идущих и «Who's coming →» (в таб Trainings). Управляющий, который сам в
  *   составе, получает и то и другое. Пока ответы не приехали — только строка NEXT.
+ *   Ответил «иду» и уже стоит на дорожке — под кнопками «Your lane: 3 · intermediate» (Влад,
+ *   08.12.2026: «если я отметил, что иду, — покажи дорожку»).
  *
  * Прежде вместо блока стояли четыре отдельных чипа (дни, место, бассейн, Next) и на
  * телефоне занимали два ряда. Расписания нет → блок не рендерится вовсе: пустая рамка
@@ -95,6 +98,7 @@ function GroupTrainingBlock({
     const r = rsvp?.rsvp && rsvp.rsvp.session_id === next.id ? rsvp.rsvp : null;
     const showButtons = !!r && r.is_member && r.can_answer;
     const showStaff = !!r && r.can_manage;
+    const myLane = r?.mine?.answer === 'yes' ? myLaneLabel(r.lane_view) : null;
     // Красная метка (Т8): участнику точка, тренеру пилюля с числом не ответивших.
     const red = redMark(r);
     // Раскладка (хендофф 2a / 4a): телефон — столбиком NEXT → полоса → кнопки → строка
@@ -146,6 +150,14 @@ function GroupTrainingBlock({
         {showButtons && (
           <div className="order-3 min-[960px]:order-2">
             <RsvpButtons current={r.mine?.answer ?? null} onAnswer={(a) => { void rsvp!.answer(a); }} />
+            {myLane && (
+              <div
+                className="mt-2 inline-flex items-center rounded-[9px] px-2.5 py-1 text-[12.5px] font-extrabold"
+                style={{ background: 'var(--deep-live)', color: 'var(--deep-accent-ink)' }}
+              >
+                Your lane: {myLane}
+              </div>
+            )}
           </div>
         )}
 

@@ -118,19 +118,23 @@ function RsvpButtons({
   );
 }
 
-/** Кружок-инициал человека; цвет — по полу привязанного пловца. */
+/**
+ * Плашка человека с именем без фамилии (`first_name`, решение Влада 08.12.2026; раньше — кружок с
+ * первой буквой); цвет — по полу привязанного пловца, полное имя — в подсказке.
+ */
 function RsvpAvatar({ person, size = 24, ring = true }: { person: TrainingRsvpPerson; size?: number; ring?: boolean }) {
   const bg = person.gender === 'female' ? 'var(--deep-female)' : person.gender === 'male' ? 'var(--deep-male)' : 'var(--deep-text-mute)';
+  const label = (person.first_name ?? person.name).trim() || '?';
   return (
     <span
-      aria-hidden="true"
-      className="flex flex-none items-center justify-center rounded-full text-[10px] font-extrabold"
+      title={person.name}
+      className="flex flex-none items-center justify-center whitespace-nowrap rounded-full px-2 text-[11px] font-extrabold"
       style={{
-        width: size, height: size, background: bg, color: 'var(--deep-accent-ink)',
+        minWidth: size, height: size, background: bg, color: 'var(--deep-accent-ink)',
         border: ring ? '2px solid var(--deep-card-bg)' : undefined,
       }}
     >
-      {(person.name.trim()[0] ?? '?').toUpperCase()}
+      <bdi>{label}</bdi>
     </span>
   );
 }
@@ -145,13 +149,11 @@ function RsvpStaffRow({ rsvp, onOpen }: { rsvp: TrainingRsvp; onOpen: () => void
   const shown = going.slice(0, 5);
   return (
     <div className="flex items-center gap-2">
-      <div className="flex">
-        {shown.map((p) => (
-          <span key={rsvpPersonKey(p)} className="-mr-1.5"><RsvpAvatar person={p} /></span>
-        ))}
+      <div className="flex min-w-0 flex-wrap gap-1">
+        {shown.map((p) => <RsvpAvatar key={rsvpPersonKey(p)} person={p} ring={false} />)}
       </div>
       {going.length > shown.length && (
-        <span className="ml-2 text-[11.5px] font-bold" style={{ color: 'var(--deep-text-mute)' }}>
+        <span className="flex-none text-[11.5px] font-bold" style={{ color: 'var(--deep-text-mute)' }}>
           +{going.length - shown.length}
         </span>
       )}
