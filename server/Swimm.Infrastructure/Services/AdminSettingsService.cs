@@ -177,10 +177,34 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
                 "считается «предстоящим» для догрузки деталей/протокола"),
             // П3 (prod-auto-pull-plan §4.3, Р-4): свой шаг, раньше был общий с DiscoveryIntervalHours.
             new("StartListIntervalHours", "3", "int", "admin",
-                "Шаг обхода стартовых протоколов в часах (минимум 1). Это НЕ частота забора одного " +
-                "старта: её решает правило по близости старта — 3–14 дней раз в сутки, ближайшие два дня " +
-                "каждые 3 ч (посев уже есть — 6 ч), день старта каждые 3 ч до первого заплыва. Шаг больше " +
-                "3 ч делает ближайшие старты реже. loglig-id дочитывается раз в сутки (первый тик дня)"),
+                "Шаг обхода стартовых протоколов в часах (минимум 1): как часто служба просыпается. Это НЕ " +
+                "частота забора одного старта — её задают StartList*IntervalHours ниже; шаг больше их делает " +
+                "старты реже. loglig-id дочитывается раз в сутки (первый тик дня)"),
+            // Времена обхода (StartListSweepOptions, решение Влада 08.12.2026) — правятся и на /Admin/Jobs.
+            new(StartListSweepOptions.NearDaysKey, "2", "int", "admin",
+                "Старт-листы: «ближайший» старт — до стольких дней до начала (1..14). Ближайшие тянутся " +
+                "полным обходом и часто; дальние — пробой из 3 заплывов раз в сутки"),
+            new(StartListSweepOptions.FarIntervalKey, "24", "int", "admin",
+                "Старт-листы: дальний старт (дальше StartListNearDays) — раз в столько часов (1..168). Посев " +
+                "выкладывают за 12–36 ч, до того каждый заплыв отвечает «пусто»"),
+            new(StartListSweepOptions.NearNoSeedIntervalKey, "3", "int", "admin",
+                "Старт-листы: ближайший старт, посева ещё нет — раз в столько часов (1..48). Меньше — посев " +
+                "виден раньше, но больше запросов к loglig"),
+            new(StartListSweepOptions.NearSeededIntervalKey, "6", "int", "admin",
+                "Старт-листы: ближайший старт с посевом — раз в столько часов (1..48). Ловит снятия и " +
+                "перестановки по заплывам и дорожкам (16915: 155 перестановок за 2 дня до старта); весь старт " +
+                "перечитывается, ~35 запросов. Больше — меньше запросов, правки видны позже"),
+            new(StartListSweepOptions.StartDayIntervalKey, "3", "int", "admin",
+                "Старт-листы: день старта — раз в столько часов до первого заплыва, потом не трогаем (1..24)"),
+            new(StartListSweepOptions.RetryAfterErrorKey, "3", "int", "admin",
+                "Старт-листы: последний забор старта упал — повтор не позже, чем через столько часов, даже у " +
+                "дальних (1..48)"),
+            new(StartListSweepOptions.QuietFromKey, "0", "int", "admin",
+                "Старт-листы: тихие часы — с этого часа по Израилю служба не запускается (0..23). Ночью посев " +
+                "не меняют, а прогон — 80–90 запросов к loglig (08.12.2026: ~325 к полудню, потом 429)"),
+            new(StartListSweepOptions.QuietToKey, "6", "int", "admin",
+                "Старт-листы: тихие часы — до этого часа по Израилю (0..23, не включительно). Окно через " +
+                "полночь (22 → 6) работает; равен началу — тихих часов нет"),
             // П5 (prod-auto-pull-plan §4.4, Р-2): results-auto — результаты прошедших стартов.
             new(ResultsAutoModes.SettingKey, ResultsAutoModes.Off, "string", "admin",
                 "Результаты прошедших стартов сами (results-auto): off — задача не работает; report — за " +
@@ -435,6 +459,9 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             return false;
         if (HubGroupQuotaRules.LimitKeys.Contains(key)
             && !HubGroupQuotaRules.IsValidLimit(int.Parse(newValue)))
+            return false;
+        if (key.StartsWith("StartList", StringComparison.Ordinal) && StartListSweepOptions.Keys.Any(k => k.Key == key)
+            && !StartListSweepOptions.IsValid(key, int.Parse(newValue)))
             return false;
         if (key == OutboundPaceRules.GapKey && !OutboundPaceRules.IsValidGap(int.Parse(newValue)))
             return false;

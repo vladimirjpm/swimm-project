@@ -212,9 +212,9 @@ public sealed class BackgroundJobsStatusService(
             "5 мин", null),
         [JobNames.StartList] = ("Стартовые протоколы", "CompetitionDiscoveryBackgroundService (второй проход)",
             "Забирает стартовый протокол (CompetitionEntries) будущих стартов в окне StartListDaysAhead. " +
-            "Интервал — шаг тика; кого смотреть в тик, решает правило по близости старта (П3): 3–14 дней " +
-            "раз в сутки, ближайшие два дня каждые 3 ч (посев уже забран — 6 ч), день старта каждые 3 ч до " +
-            "первого заплыва, потом не трогает. Раз в сутки (первый тик дня) дочитывает loglig-id, в том " +
+            "Интервал — шаг тика; кого смотреть в тик, решает правило по близости старта (П3): дальние " +
+            "раз в сутки, ближайшие чаще (посев уже забран — реже), день старта — до первого заплыва; в тихие " +
+            "часы (по Израилю) не запускается. Все эти времена — в блоке «Параметры» ниже. Раз в сутки (первый тик дня) дочитывает loglig-id, в том " +
             "числе прошедшим за 30 дней со статусом new (iframe часто появляется после старта). Итог: " +
             "сколько посмотрели, сколько «рано», сколько уже начались.",
             "5 мин", JobNames.StartListDaysAheadKey),
@@ -280,7 +280,21 @@ public sealed class BackgroundJobsStatusService(
             : null;
 
     private JobSettingValue SettingValue(string key) =>
-        settings.Get(key) is { } s ? new JobSettingValue(key, s.Value, false) : new JobSettingValue(key, null, true);
+        settings.Get(key) is { } s
+            ? new JobSettingValue(key, s.Value, false, s.DataType, s.Description, DefaultOf(key))
+            : new JobSettingValue(key, null, true, DefaultValue: DefaultOf(key));
+
+    /// <summary>Умолчание кода для ключа карточки: интервал задачи, времена старт-листов, окно вперёд.</summary>
+    private static string? DefaultOf(string key)
+    {
+        foreach (var k in StartListSweepOptions.Keys)
+            if (k.Key == key) return k.Default.ToString();
+        if (key == JobNames.StartListDaysAheadKey) return "14";
+        if (key == ResultsAutoModes.SettingKey) return ResultsAutoModes.Off;
+        foreach (var j in JobNames.All)
+            if (j.IntervalKey == key) return j.DefaultIntervalHours.ToString();
+        return null;
+    }
 
     /// <summary>
     /// Напоминания о тренировках (docs/plans/web-push-reminders-plan.md) — ПРОД-РАСПИСАНИЕ: работает
@@ -459,6 +473,10 @@ public sealed class BackgroundJobsStatusService(
                     SettingValue(job.IntervalKey),
                     .. job.Name == JobNames.ResultsAuto ? [SettingValue(ResultsAutoModes.SettingKey)] : Array.Empty<JobSettingValue>(),
                     .. info.SettingsExtra is { } extra ? [SettingValue(extra)] : Array.Empty<JobSettingValue>(),
+                    // Времена обхода старт-листов (08.12.2026) — правятся прямо в карточке.
+                    .. job.Name == JobNames.StartList
+                        ? StartListSweepOptions.Keys.Select(k => SettingValue(k.Key))
+                        : Array.Empty<JobSettingValue>(),
                 ],
                 LastRunAt = state?.LastAttemptAt,
                 LastSuccessAt = state?.LastSuccessAt,

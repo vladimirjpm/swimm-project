@@ -76,10 +76,12 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                 // это шаг тика, а кого смотреть в тик, решает StartListSweepRules по близости
                 // старта и журналу заборов. ScheduledJob по-прежнему решает только «пора ли тик»
                 // и держит заявку (П1) на весь тик.
-                // Тихие часы 00–06 по Израилю (08.12.2026): правилом до заявки, как у ночной службы —
-                // ночью задача даже не «пора», первый тик после 06:00 идёт сразу.
+                // Тихие часы (умолчание 00–06 по Израилю, 08.12.2026): правилом до заявки, как у ночной
+                // службы — ночью задача даже не «пора», первый тик после конца окна идёт сразу. Времена
+                // обхода — настройки (StartListSweepOptions), читаются каждый тик: правка без деплоя.
                 var startListJob = JobNames.Get(JobNames.StartList);
-                if (startListJob.IsEnabled(settings) && !StartListSweepRules.InQuietHours(DateTime.UtcNow))
+                var sweepOptions = StartListSweepOptions.From(settings);
+                if (startListJob.IsEnabled(settings) && !StartListSweepRules.InQuietHours(DateTime.UtcNow, sweepOptions))
                 {
                     await ScheduledJob.RunIfDueAsync(_scopeFactory, JobNames.StartList, startListJob.Interval(settings), async ct =>
                     {
@@ -90,7 +92,7 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                         var previous = await jobScope.ServiceProvider.GetRequiredService<IJobRunStore>()
                             .GetAsync(JobNames.StartList, ct);
                         var sweep = jobScope.ServiceProvider.GetRequiredService<IStartListScheduleService>();
-                        var sweepReport = await sweep.RunAsync(daysAhead, previous.LastSuccessAt, ct);
+                        var sweepReport = await sweep.RunAsync(daysAhead, previous.LastSuccessAt, ct, sweepOptions);
                         var summary = JobRunSummaries.StartList(sweepReport, daysAhead);
                         _logger.LogInformation("Стартовый протокол (фон): {Summary}", summary);
                         return summary;

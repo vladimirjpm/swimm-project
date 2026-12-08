@@ -38,8 +38,10 @@ public sealed class StartListScheduleService : IStartListScheduleService
     }
 
     public async Task<StartListSweepReport> RunAsync(
-        int daysAhead, DateTime? previousRunAt = null, CancellationToken ct = default)
+        int daysAhead, DateTime? previousRunAt = null, CancellationToken ct = default,
+        StartListSweepOptions? options = null)
     {
+        var o = options ?? StartListSweepOptions.Default;
         var window = Math.Max(1, daysAhead);
         var now = DateTime.UtcNow;
         var today = StartListSweepRules.IsraelToday(now);
@@ -62,7 +64,7 @@ public sealed class StartListScheduleService : IStartListScheduleService
         }
 
         var decisions = candidates
-            .Select(c => (Candidate: c, Verdict: StartListSweepRules.Decide(c, now, window)))
+            .Select(c => (Candidate: c, Verdict: StartListSweepRules.Decide(c, now, window, o)))
             .Where(d => d.Verdict is not (StartListSweepVerdict.OutOfWindow or StartListSweepVerdict.WaitingLogligId))
             .ToList();
         var due = decisions.Where(d => d.Verdict == StartListSweepVerdict.Due)
@@ -80,7 +82,7 @@ public sealed class StartListScheduleService : IStartListScheduleService
             {
                 // Дальнему старту — проба первых заплывов: пусто — остальные не спрашиваем.
                 var pull = await startList.PullAsync(
-                    orgCompId, StartListSweepRules.StopEarlyIfNoSeed(candidate, now), ct);
+                    orgCompId, StartListSweepRules.StopEarlyIfNoSeed(candidate, now, o), ct);
                 pulled++;
                 _logger.LogInformation(
                     "Стартовый протокол (фон) compID={OrgCompId}: {Status}, новых {Added}, снялись {Removed}",

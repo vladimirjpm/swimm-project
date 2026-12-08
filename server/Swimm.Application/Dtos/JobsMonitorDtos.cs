@@ -98,8 +98,14 @@ public sealed record JobsCounters(int Failed, int Overdue, int Running, int Wait
 /// <summary>Выключатель задачи в Admin/Settings. <paramref name="IsDefault"/> — ключа в базе нет, взято умолчание.</summary>
 public sealed record JobToggle(string Key, bool Value, bool IsDefault);
 
-/// <summary>Параметр задачи из Admin/Settings (интервал, режим, лимит). Value — как хранится; IsDefault — ключа нет.</summary>
-public sealed record JobSettingValue(string Key, string? Value, bool IsDefault);
+/// <summary>
+/// Параметр задачи из Admin/Settings (интервал, режим, лимит). Value — как хранится; IsDefault — ключа нет.
+/// С 08.12.2026 карточка правит его на месте (PUT /api/admin/settings/{key}): <paramref name="DataType"/> и
+/// <paramref name="Description"/> — из реестра настроек, <paramref name="DefaultValue"/> — умолчание кода
+/// (null — не известно, «изменено» не подсвечивается).
+/// </summary>
+public sealed record JobSettingValue(string Key, string? Value, bool IsDefault,
+    string? DataType = null, string? Description = null, string? DefaultValue = null);
 
 /// <summary>
 /// Заявка на прогон (<c>Sys_JobRuns.ClaimedAt/ClaimedBy</c>, замок П1). <paramref name="Live"/> = false —

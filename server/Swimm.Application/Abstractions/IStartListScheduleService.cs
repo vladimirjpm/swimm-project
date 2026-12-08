@@ -1,4 +1,5 @@
 using Swimm.Application.Dtos;
+using Swimm.Application.Mapping;
 
 namespace Swimm.Application.Abstractions;
 
@@ -24,5 +25,7 @@ public interface IStartListScheduleService
     /// Начало прошлого успешного прогона задачи (<c>Sys_JobRuns</c>): по нему решается, нужна ли в
     /// этот тик суточная догрузка loglig-id. null — нужна.
     /// </param>
-    Task<StartListSweepReport> RunAsync(int daysAhead, DateTime? previousRunAt = null, CancellationToken ct = default);
+    /// <param name="options">Времена обхода (настройки /Admin/Settings); null — умолчания.</param>
+    Task<StartListSweepReport> RunAsync(int daysAhead, DateTime? previousRunAt = null, CancellationToken ct = default,
+        StartListSweepOptions? options = null);
 }
