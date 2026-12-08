@@ -263,8 +263,8 @@ loglig.com / isr.org.il (`LogligRequestGapMs`), остановка после о
   по `BackgroundJobs:Enabled`, но в ProdAdmin — только пока прод сам не забирает. «Прод забирает» ProdAdmin
   узнаёт из закоммиченного `appsettings.Production.json` (`HostingMode.ProdAutoPullEnabled`): поэтому
   включать надо **файлом**, а не переменной App Service — её ProdAdmin не видит.
-- **Сейчас** флаг `true` (П0 пройдена 20.11.2026): `discovery`, `start-list`, `results-auto` ведёт прод,
-  у ProdAdmin этой службы нет. Аварийно вернуть в ProdAdmin — `false` той же строкой файла + деплой.
+- **Сейчас** флаг `true` (П0 пройдена 20.11.2026): `discovery`, `start-list`, `results-auto`,
+  `results-auto-mail` и (с 08.12.2026) `loglig-rows-night` ведёт прод, у ProdAdmin этой службы нет. Аварийно вернуть в ProdAdmin — `false` той же строкой файла + деплой.
 - **Остальные расписания ProdAdmin** (`loglig-verify`, `loglig-batch`, `records-check`,
   `swimmer-club-check`) — в своих службах под одним `BackgroundJobs:Enabled`, флаг их не трогает.
 - **Выключатели в базе главные:** `DiscoveryEnabled` / `StartListEnabled` гасятся в `/Admin/Settings` из
@@ -319,7 +319,8 @@ loglig.com / isr.org.il (`LogligRequestGapMs`), остановка после о
   (данные остаются, Р76); иначе `imported`. Вердикт пишется до шагов после импорта; при
   `import-mismatch` / `import-failed` — письмо сразу (`IResultsAutoMailer`). Потом шаги
   `ImportBackgroundService`: статус `imported` + аудит `competition.auto-import`, клубный зачёт, и по
-  своим выключателям — промежуточные эстафет, штамп loglig-id, игроки строк, пол по карточке (общий
+  своим выключателям — промежуточные эстафет, игроки строк (с привязкой карточек Р132; штампа loglig-id
+  по имени с 08.12.2026 нет), пол по карточке (общий
   потолок 75 мин; упавший шаг пишется в итог, остальные идут). Чемпионаты, рекорды, 🟠 — никогда. Чип и фильтр — `/Admin/Competitions`
   ([competitions.md](competitions.md)), блок — дашборд.
 - **Итог строкой:** «report: в окне 3, пора 1 — «ליגה …» #1234: взяла бы сама, 25m (venue)» / «…: ждёт
@@ -350,6 +351,38 @@ loglig.com / isr.org.il (`LogligRequestGapMs`), остановка после о
 - **Не ушло** (нет адресатов, сбой SMTP) — тик падает: журнал не записывает успех, повтор через час.
 - **Итог строкой:** «сводка ушла 1 адрес.: затянуто 2, проблем 0, ждут 1» / «сводка не отправлена — …».
 - Письма «не сошлось» / «импорт не удался» уходят сразу из `results-auto`, не этой задачей.
+
+## Игроки loglig по строкам ночью (`loglig-rows-night`, 08.12.2026)
+
+План — [prod-auto-pull-plan.md](../plans/prod-auto-pull-plan.md), «Страницы заплывов после импорта»
+(решение Влада 08.12.2026: варианты 1 + 2). Справка «ⓘ» — `docs/admin-notes/job.loglig-rows-night.md`.
+
+- **Зачем.** Импорт из ProdAdmin (домашний адрес Влада, loglig с 03.12 отвечает 429) больше не обходит
+  страницы дисциплин loglig (`AthleticsDisciplineResults`): ~36 запросов на старт. За импортом из админки
+  идут только проба клубного зачёта и доклейка промежуточных. loglig-id по имени (`LogligStampService`)
+  после импорта не идёт вовсе — привязку карточек делает Р132 в шаге игроков.
+- **Где идёт:** пятый проход `CompetitionDiscoveryBackgroundService` — прод-расписание под
+  `AutoPull:Enabled`, как `discovery` / `start-list` / `results-auto`; замок П1 на `Sys_JobRuns`. От
+  `ResultsAutoMode` не зависит. Только с 01:00 до 06:00 по Израилю (`LogligRowsNightRules.InNightWindow`,
+  правило до заявки — днём задача даже не «пора»); `LogligRowsNightEnabled` (true) — выключатель,
+  `LogligRowsNightIntervalHours` (20 ч) — шаг: раз за ночь.
+- **Кого берёт** (`ILogligRowsNightService.PendingDaysAsync`): дни, затянутые за последние 3 суток
+  (`Sys_ImportHistory.ImportDate`, переимпорт тоже считается), с личными строками, у которых ни у одной
+  нет `LogligPlayerId` — то же правило, что у `--stamp-row-players --season`. Дни склеиваются в соревнование
+  по compID (своему или события — день многодневки без штампа, И-60); день-сосед (Р124, «Затянуть этот
+  день») идёт своим днём и номером соседа на loglig — его берём из аудита `competition.pull-sibling-day`
+  (стадия imported, `NewCompetitionId`). Без loglig-id — не обойти, в итоге «без loglig-id N дн.».
+  3 суток — и потолок повторов: старт, у страниц которого нет ссылок на игроков, обходится не больше трёх
+  ночей; старше — CLI `--stamp-row-players <compID>`.
+- **Что делает** (`LogligRowsNightRunner`, каждый шаг в своём скоупе, актор `auto:loglig-rows-night`): по
+  старту — шаг игроков `LogligRowPlayerService` (Р122, trigger `night`, бюджет чтения 20 мин, потолок 25;
+  в конце привязка карточек Р132), за ним пол с карточек `LogligCardGenderService` (Р125, под тумблером
+  `LogligGenderOnImport`, по умолчанию выключен). Сбой старта — «не удалось», следующий идёт. Новое
+  соревнование после 60 минут ночи не начинается (`LogligRowsNightRules.RunBudget`) — «не успели N —
+  следующей ночью»: 60 + 25 мин меньше жизни заявки (2 ч).
+- **Итог строкой:** «к обходу 2: пройдено 2 — запросов 74, игрок записан 412, карточек привязано 9, пол 1»
+  / «стартов без игроков loglig нет». По каждому старту — строка аудита `competition.loglig-row-players`.
+- **results-auto** (импорт с прода) делает игроков и пол сразу, в своём тике: его старты ночь не ждут.
 
 ## Смена клуба пловца ↔ loglig (`swimmer-club-check`, Р98)
 

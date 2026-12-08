@@ -27,6 +27,14 @@ public static class JobNames
     /// </summary>
     public const string ResultsAutoMail = "results-auto-mail";
 
+    /// <summary>
+    /// Ночью: игроки loglig по строкам (Р122, с привязкой карточек Р132) и пол с карточек (Р125) у
+    /// недавно затянутых стартов, где у личных строк игрока ещё нет (решение Влада 08.12.2026,
+    /// prod-auto-pull-plan, «Страницы заплывов после импорта»). Импорт из ProdAdmin страницы дисциплин
+    /// больше не обходит. Пятый проход того же сервиса, окно <see cref="LogligRowsNightRules.InNightWindow"/>.
+    /// </summary>
+    public const string LogligRowsNight = "loglig-rows-night";
+
     /// <summary>Ночная сверка предложенных loglig-id.</summary>
     public const string LogligVerify = "loglig-verify";
 
@@ -76,6 +84,8 @@ public static class JobNames
         // П6: шаг 20 ч, а не 24 — вместе с окном «с 08:00 по Израилю» (ResultsAutoMailRules) письмо
         // каждый день приходит около восьми утра, а не уползает на тик позже каждые сутки.
         new(ResultsAutoMail, "ResultsAutoMailEnabled", true, "ResultsAutoMailIntervalHours", 20),
+        // Шаг 20 ч вместе с окном ночи (LogligRowsNightRules: 01–06 по Израилю) — раз за ночь.
+        new(LogligRowsNight, "LogligRowsNightEnabled", true, "LogligRowsNightIntervalHours", 20),
         // Включена по умолчанию: без неё предложения пользователей зависали бы в Suggested навсегда.
         new(LogligVerify, "LogligVerifyEnabled", true, "LogligVerifyIntervalHours", 24),
         // Выключена по умолчанию: каждый пловец — 1–3 платных запроса Serper.
@@ -187,6 +197,21 @@ public static class JobRunSummaries
         r.Sent
             ? $"сводка ушла {r.Recipients} адрес.: затянуто {r.Imported}, проблем {r.Problems}, ждут {r.Waiting}"
             : $"не отправлена — {r.Skipped ?? "нечего сообщать"}";
+
+    /// <summary>
+    /// «к обходу 2: пройдено 2 — запросов 74, игрок записан 412, карточек привязано 9, пол 1» или
+    /// «стартов без игроков loglig нет».
+    /// </summary>
+    public static string LogligRowsNight(LogligRowsNightReport r)
+    {
+        var noLoglig = r.NoLoglig > 0 ? $"; без loglig-id {r.NoLoglig} дн." : "";
+        if (r.Pending == 0) return "стартов без игроков loglig нет" + noLoglig;
+        return $"к обходу {r.Pending}: пройдено {r.Done}" +
+               (r.Failed > 0 ? $", не удалось {r.Failed}" : "") +
+               (r.NotReached > 0 ? $", не успели {r.NotReached} — следующей ночью" : "") +
+               $" — запросов {r.Requests}, игрок записан {r.RowsWritten}, карточек привязано {r.CardsLinked}, пол {r.GenderSet}" +
+               noLoglig;
+    }
 
     public static string LogligVerify(LogligSuggestionVerifyReport r) =>
         r.Checked == 0

@@ -12,7 +12,8 @@ public class ChecklistStepTimeRulesTests
     [Theory]
     [InlineData(2, "≈ 70 с – 4 мин")]
     [InlineData(5, "≈ 35 с")]
-    [InlineData(9, "≈ 4–7 мин · чемпионат ≈ 23 мин")]
+    // 08.12.2026: страницы заплывов после импорта не читаются (игроки по строкам — ночью на проде).
+    [InlineData(9, "≈ 30 с – 3 мин · чемпионат ≈ 12 мин")]
     public void LogligSteps_AtDefaultPause(int step, string expected) =>
         Assert.Equal(expected, ChecklistStepTimeRules.For(step, OutboundPaceRules.DefaultGapMs));
 
@@ -20,7 +21,7 @@ public class ChecklistStepTimeRulesTests
     public void LongerPause_MakesLogligStepsLonger()
     {
         Assert.Equal("≈ 60 с", ChecklistStepTimeRules.For(5, 10_000));
-        Assert.Equal("≈ 7–11 мин · чемпионат ≈ 38 мин", ChecklistStepTimeRules.For(9, 10_000));
+        Assert.Equal("≈ 50 с – 5 мин · чемпионат ≈ 20 мин", ChecklistStepTimeRules.For(9, 10_000));
     }
 
     [Fact]

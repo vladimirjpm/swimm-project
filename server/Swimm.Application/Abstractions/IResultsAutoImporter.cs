@@ -17,8 +17,9 @@ public interface IResultsAutoImporter
 
     /// <summary>
     /// Шаги после записавшего импорта — как у <c>ImportBackgroundService</c>: статус «imported» строке
-    /// «Входящих», аудит, проба клубного зачёта, промежуточные, loglig-id, игроки по строкам, пол с
-    /// карточек (каждый под своим тумблером Admin/Settings). Сбой шага итог импорта не меняет.
+    /// «Входящих», аудит, проба клубного зачёта, промежуточные; плюс игроки по строкам (с привязкой
+    /// карточек Р132) и пол с карточек — импорт из админки с 08.12.2026 оставляет их ночи, а здесь
+    /// запросы идут с прода (каждый шаг под своим тумблером Admin/Settings). Сбой шага итог импорта не меняет.
     /// </summary>
     /// <returns>По строке на шаг — в журнал тика.</returns>
     Task<IReadOnlyList<string>> AftercareAsync(ResultsAutoImportRequest request, int? competitionId, CancellationToken ct = default);

@@ -11,7 +11,9 @@ namespace Swimm.API.Services;
 /// <c>Sys_ImportHistory</c>, сверка с файлом, сшивка старт-листа, прогон проверок). Шаги после него —
 /// те же сервисы и тумблеры, что у <c>ImportBackgroundService.AfterImportAsync</c> и его петли loglig,
 /// только последовательно в этом вызове: очереди импорта на проде нет (она живёт с админкой), а
-/// в памяти задания терялись бы при деплое.
+/// в памяти задания терялись бы при деплое. Отличие (08.12.2026): игроки по строкам и пол с карточек
+/// здесь идут сразу — запросы уходят с прода; импорт из ProdAdmin их не делает, их доберёт ночь
+/// (<see cref="LogligRowsNightRunner"/>).
 ///
 /// Каждый шаг — в своём скоупе (свой DbContext, свой актор аудита), как у фона импорта: сорвавшийся
 /// посреди записи шаг не должен оставить следующему трекер с недописанным.
@@ -74,9 +76,10 @@ public sealed class ResultsAutoImporter(IServiceScopeFactory scopes, ILogger<Res
                 var o = await sp.GetRequiredService<ISplitAutoAttachService>().AttachAfterImportAsync(compId, Guid.NewGuid(), cts.Token);
                 return SplitAutoAttachRules.Text(o.Kind, o.SwimWrites, o.LegWrites);
             });
-        if (settings.Stamp)
-            await StepAsync(notes, "loglig-id", ActorName, ct, async sp =>
-                (await sp.GetRequiredService<ILogligStampService>().StampFromProtocolAsync(compId, ct)).Message);
+        // loglig-id по имени (LogligStampService) после импорта не идёт с 08.12.2026: те же страницы
+        // дисциплин читает шаг игроков ниже, а его привязка Р132 (заплыв + дорожка + время, плюс имя и
+        // год) повторила 708 из 709 привязок «по имени» (замер 08.12.2026, prod-auto-pull-plan).
+        // Импорт идёт с прода, не из дома, — поэтому игроки и пол здесь сразу, а не ночью.
         if (settings.RowPlayers)
             await StepAsync(notes, "игроки loglig по строкам", LogligRowPlayerRules.ActorName, ct, async sp =>
             {
@@ -94,16 +97,15 @@ public sealed class ResultsAutoImporter(IServiceScopeFactory scopes, ILogger<Res
         return notes;
     }
 
-    private sealed record StepSettings(bool Splits, bool Stamp, bool RowPlayers, bool Gender);
+    private sealed record StepSettings(bool Splits, bool RowPlayers, bool Gender);
 
-    /// <summary>Тумблеры шагов loglig — те же ключи, что читает фон импорта админки.</summary>
+    /// <summary>Тумблеры шагов loglig (Admin/Settings).</summary>
     private StepSettings ReadSettings()
     {
         using var scope = scopes.CreateScope();
         var s = scope.ServiceProvider.GetRequiredService<ISettingsService>();
         return new StepSettings(
             s.GetValue(SplitAutoAttachRules.SettingKey, true),
-            s.GetValue("LogligStampOnImport", true),
             s.GetValue(LogligRowPlayerRules.SettingKey, true),
             s.GetValue(LogligCardGenderRule.SettingKey, true));
     }
