@@ -181,6 +181,9 @@ public class LogligLinkService(
 
         var swimmers = await scope
             .Where(s => db.Results.Any(r => r.SwimmerId == s.Id && r.RelayId == null && r.LogligPlayerId != null))
+            // Старшая карточка первой: две карточки одного игрока — id получает старшая, младшая уходит в
+            // «уже у карточки» и затем в склейку по игроку (Р137), где остаётся привязанная.
+            .OrderBy(s => s.Id)
             .Select(s => new { s.Id, s.FirstName, s.LastName, s.BirthYear })
             .ToListAsync(ct);
         if (swimmers.Count == 0) return new(0, 0, 0, 0, 0, 0, [], []);
