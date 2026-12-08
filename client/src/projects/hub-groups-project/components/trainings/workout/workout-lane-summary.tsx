@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Workout } from '../../../types';
 import { laneStreamKey, setSwumBy } from './workout-for-level';
+import { workoutSetNumbers } from './workout-set-numbers';
 import { streamLabel } from './workout-streams';
 import { formatKm, levelMeters } from './workout-totals';
 
@@ -13,10 +14,11 @@ function WorkoutLaneSummary({ workout, levelId, laneNo }: { workout: Workout; le
   // Потоки (01.12.2026): дорожка получает сеты своего потока — сводка и км считаются по нему.
   const stream = laneStreamKey(workout, laneNo);
   const streamTitle = stream ? streamLabel(workout.streams, stream) : null;
+  const numbers = workoutSetNumbers(workout.sets);
   const sets = workout.sets
     .map((set, i) => ({ set, i }))
     .filter(({ set }) => setSwumBy(set, levelId, stream))
-    .map(({ set, i }) => set.title?.trim() || `Set ${i + 1}`);
+    .map(({ set, i }) => set.title?.trim() || `Set ${numbers[i]}`);
   return (
     <div
       className="flex min-w-0 flex-col gap-0.5 rounded-[8px] px-2 py-1.5"

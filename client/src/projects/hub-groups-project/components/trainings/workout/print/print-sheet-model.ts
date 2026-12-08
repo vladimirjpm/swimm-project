@@ -1,6 +1,7 @@
 import type { Workout, WorkoutLine, WorkoutSet } from '../../../../types';
 import { cellLabel, intensityKeys, lineDir, printRepsDistanceLabel } from '../workout-format';
 import { setSwumBy } from '../workout-for-level';
+import { workoutSetNumbers } from '../workout-set-numbers';
 import { formatKm, formatMeters, levelMeters, setMeters } from '../workout-totals';
 import type {
   MainLayoutModel, SheetCube, SheetDir, SheetLeftItem, SheetLine, SheetModel, SheetRichText, SheetTextPart, SheetTimeKind,
@@ -159,15 +160,17 @@ const hasContent = (l: SheetLine) => !!(l.head || l.text || l.chips || l.intensi
 
 /**
  * Кубы листа по порядку выполнения. Сеты, которых уровень не плывёт, пропускаются, а номера
- * остаются тренерскими (дырка в нумерации, как у «Set N» в `workoutForLevel`).
+ * остаются общими для всех уровней (`workoutSetNumbers`): параллельные сеты делят номер, пропущенный
+ * оставляет дырку — как у «Set N» в `workoutForLevel`.
  */
 function sheetCubes(source: WorkoutPrintSource, dir: SheetDir): SheetCube[] {
-  const { workout, levelId, setNumbers } = source;
+  const { workout, levelId } = source;
+  const setNumbers = source.setNumbers ?? workoutSetNumbers(workout.sets);
   const levelKey = levelId == null ? null : String(levelId);
   const cubes: SheetCube[] = [];
   workout.sets.forEach((set, i) => {
     if (!setSwumBy(set, levelId)) return;
-    const no = setNumbers?.[i] ?? i + 1;
+    const no = setNumbers[i] ?? i + 1;
     const meters = setMeters(set, levelId);
     const title = set.title?.trim() || null;
     // «Set N» подставляет версия уровня вместо пустого названия (`workoutForLevel`, серверный `ForLevel`).

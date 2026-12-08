@@ -134,6 +134,37 @@ public class WorkoutTests
         Assert.Equal(["Set 1", "Set 2", "Set 3"], WorkoutRules.ForLevel(workout, Adv)!.Sets.Select(s => s.Title));
     }
 
+    /// <summary>
+    /// Решение Влада 08.12.2026: «мы плаваем параллельно, сеты должны совпадать». Лист колонками по
+    /// уровням: сеты разных уровней, идущие подряд, — один сет занятия и один номер.
+    /// </summary>
+    [Fact]
+    public void SetNumbers_ParallelSetsOfDifferentLevels_ShareNumber()
+    {
+        WorkoutSetDto Plain(List<int>? levels, string? stream = null) => new()
+        {
+            Repeat = 1, LevelIds = levels, Stream = stream,
+            Lines = [new WorkoutLineDto { Reps = 1, Distance = 100, Text = "x" }],
+        };
+
+        // Три колонки: разминка у каждого уровня своя, заминка — тоже.
+        var columns = new WorkoutDto { Sets = [Plain([Adv]), Plain([Int]), Plain(null), Plain([Adv]), Plain([Int])] };
+        Assert.Equal([1, 1, 2, 3, 3], WorkoutRules.SetNumbers(columns.Sets));
+        Assert.Equal(["Set 1", "Set 2", "Set 3"], WorkoutRules.ForLevel(columns, Adv)!.Sets.Select(s => s.Title));
+        Assert.Equal(["Set 1", "Set 2", "Set 3"], WorkoutRules.ForLevel(columns, Int)!.Sets.Select(s => s.Title));
+
+        // Сет «для всех» ни с кем не параллелен; номер — сразу после последнего сета той же дорожки.
+        Assert.Equal([1, 2, 3], WorkoutRules.SetNumbers([Plain(null), Plain([Adv]), Plain(null)]));
+        Assert.Equal([1, 2, 2], WorkoutRules.SetNumbers([Plain([Adv, Int]), Plain([Int]), Plain([Adv])]));
+        Assert.Equal([1, 1, 2], WorkoutRules.SetNumbers([Plain([Adv]), Plain([Int]), Plain([Adv])]));
+        Assert.Equal([1, 2, 1, 2], WorkoutRules.SetNumbers([Plain([Adv]), Plain([Adv]), Plain([Int]), Plain([Int])]));
+        Assert.Empty(WorkoutRules.SetNumbers([]));
+
+        // Потоки: сеты разных потоков параллельны, сет «всем потокам» — нет.
+        Assert.Equal([1, 2, 2], WorkoutRules.SetNumbers([Plain(null), Plain(null, "race"), Plain(null, "regular")]));
+        Assert.Equal([1, 2, 1, 2], WorkoutRules.SetNumbers([Plain(null, "race"), Plain(null, "race"), Plain(null, "regular"), Plain(null, "regular")]));
+    }
+
     // ── Метка «главный сет» (docs/plans/workout-print-plan.md, §3.1) ───────
 
     /// <summary>Два сета для всех (первый главный) и сет «только Advanced», тоже главный.</summary>

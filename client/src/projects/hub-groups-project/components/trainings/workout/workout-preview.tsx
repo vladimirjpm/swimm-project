@@ -5,6 +5,7 @@ import { SegmentBar } from '../trainings-segments';
 import { PrintButton } from './print/print-button';
 import { levelAbbr } from './workout-format';
 import { setSwumBy, workoutForStream } from './workout-for-level';
+import { workoutSetNumbers } from './workout-set-numbers';
 import type { WorkoutLevel } from './workout-level-tag';
 import WorkoutLevelView from './workout-level-view';
 import { streamLabel } from './workout-streams';
@@ -29,11 +30,16 @@ function WorkoutPreview({ workout, levels, plan }: {
   const stream = streams.length === 0 ? undefined : (streams.find((s) => s.key === pickedStream) ?? streams[0]).key;
   const streamLanes = streams.find((s) => s.key === stream)?.lanes ?? null;
   const version = workoutForStream(workout, levelId, stream);
-  // «Не для этого уровня» — только сеты выбранного потока: чужой поток уровню не «спрятан», он просто не его.
-  const hidden = workout.sets
+  const numbers = workoutSetNumbers(workout.sets);
+  const swum = workout.sets.map((set) => setSwumBy(set, levelId, stream));
+  const ownNumbers = new Set(numbers.filter((_, i) => swum[i]));
+  // «Не для этого уровня» — только сеты выбранного потока: чужой поток уровню не «спрятан», он просто
+  // не его. И только ПРОПУЩЕННЫЕ блоки: параллельный сет другого уровня (номер тот же, что у своего)
+  // пропуском не считается.
+  const hidden = [...new Set(workout.sets
     .map((set, i) => ({ set, i }))
-    .filter(({ set }) => (stream === undefined || set.stream == null || set.stream === stream) && !setSwumBy(set, levelId, stream))
-    .map(({ set, i }) => set.title?.trim() || `Set ${i + 1}`);
+    .filter(({ set, i }) => (stream === undefined || set.stream == null || set.stream === stream) && !swum[i] && !ownNumbers.has(numbers[i]))
+    .map(({ set, i }) => set.title?.trim() || `Set ${numbers[i]}`))];
   const lanes = plan?.lanes
     .filter((l) => l.level?.id === levelId && (streamLanes == null || streamLanes.includes(l.lane_no)))
     .map((l) => l.lane_no) ?? [];
@@ -51,8 +57,8 @@ function WorkoutPreview({ workout, levels, plan }: {
               levelId,
               level: level ? { rank: level.rank, name: level.name } : null,
               groupName: group.name,
-              // Номера сетов — как у тренера: уровень, пропускающий сет, видит дырку в нумерации (план §3.2).
-              setNumbers: workout.sets.map((_, i) => i + 1).filter((_, i) => setSwumBy(workout.sets[i], levelId, stream)),
+              // Номера — общие для всех уровней: параллельные сеты делят номер, пропущенный оставляет дырку (план §3.2).
+              setNumbers: numbers.filter((_, i) => swum[i]),
             }}
           />
         )}
