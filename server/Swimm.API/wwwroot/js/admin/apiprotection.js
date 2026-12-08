@@ -108,7 +108,7 @@
             : 'Лимит неизвестен: сводок за период нет.';
         const last = d.totals.lastSummaryAt ? `Последняя сводка пришла ${stamp(d.totals.lastSummaryAt)}.` : '';
         return `<div class="admin-card mb-4 px-4 py-3">
-            <h2 class="m-0 text-base font-semibold text-admin-accent">Как это работает сейчас</h2>
+            <h2 class="m-0 flex items-center gap-1.5 text-base font-semibold text-admin-accent">Как это работает сейчас <span data-note="apiprotection.tip-rules"></span></h2>
             <p class="m-0 mt-2 text-sm text-admin-text">${esc(limit)} <span class="text-admin-text-muted">${esc(last)}</span></p>
             <p class="m-0 mt-1 text-sm text-admin-text">Клиент «подозрительный», когда за час набрал ${fmtN(th.suspectPerHour)} запросов,
                 ${fmtN(th.suspectSwimmersPerHour)} разных пловцов или ${fmtN(th.suspectCompetitionsPerHour)} разных соревнований.</p>
@@ -118,7 +118,7 @@
             <p class="m-0 mt-1 text-sm text-admin-text">Разнообразие: ${fmtN(th.suspectSwimmersPerHour)} разных пловцов или ${fmtN(th.suspectCompetitionsPerHour)} разных соревнований за час —
                 сразу ступень 2 этому клиенту до конца часа, сколько бы запросов он ни сделал (вошедшему вдвое больше).</p>
             <p class="m-0 mt-0.5 text-[11px] text-admin-text-muted">Пороги — умолчания кода; на проде могут быть переопределены настройками <code>ReadApi__Watch__*</code> и <code>ReadApi__Degrade__*</code>
-                (ступень по разнообразию выключается <code>ReadApi__Degrade__DiversityStage2=false</code>). Подозрение по числу запросов — только запись; замедляют и блокируют ступени.</p>
+                (ступень по разнообразию и её пороги — на <a href="/Admin/Settings">/Admin/Settings</a>, все ключи — в блоке «Параметры защиты» внизу). Подозрение по числу запросов — только запись; замедляют и блокируют ступени.</p>
         </div>`;
     }
 
@@ -146,13 +146,13 @@
     }
 
     // --- Таблицы ---
-    function section(title, hint, headers, rows, empty) {
+    function section(title, hint, headers, rows, empty, note) {
         const table = rows.length
             ? `<div class="overflow-x-auto"><table class="admin-table"><thead><tr>${headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
                <tbody>${rows.join('')}</tbody></table></div>`
             : `<div class="px-4 py-3 text-sm text-admin-text-muted">${esc(empty)}</div>`;
         return `<div class="admin-card mb-4 overflow-hidden">
-            <div class="px-4 pt-3 pb-2"><h2 class="m-0 text-base font-semibold text-admin-accent">${esc(title)}</h2>
+            <div class="px-4 pt-3 pb-2"><h2 class="m-0 flex items-center gap-1.5 text-base font-semibold text-admin-accent">${esc(title)}${note ? ` <span data-note="${note}"></span>` : ""}</h2>
             ${hint ? `<div class="text-[11px] text-admin-text-muted mt-0.5">${esc(hint)}</div>` : ''}</div>
             ${table}</div>`;
     }
@@ -175,7 +175,7 @@
         return section('Top API clients',
             'Клиент — суточный хэш адреса (у вошедшего — пользователя): соль меняется каждые сутки по Израилю, поэтому на периоде в несколько дней один и тот же клиент — разные строки. Здесь только те, кто попадал в десятку сводки.',
             ['Клиент', 'User-Agent', 'Вошёл', 'Запросов', '429', 'Пик за час', 'Пловцов', 'Соревнований', 'Урезано', 'Первый раз', 'Последний раз'],
-            rows, 'Клиентов в сводках за период нет.');
+            rows, 'Клиентов в сводках за период нет.', 'apiprotection.tip-clients');
     }
 
     const place = s => { const p = [s.country, s.city].filter(Boolean).join(', '); return p ? `<br>${esc(p)}` : ''; };
@@ -194,7 +194,7 @@
             <td class="font-mono text-xs text-admin-text-muted">${(s.topPaths ? s.topPaths.split(';') : []).map(esc).join('<br>') || '—'}</td></tr>`);
         return section('Подозрительные клиенты', 'Свежие первыми, до 50. Адрес и id пользователя пишутся только здесь, у подозрительных; страну определяет Azure по адресу. Адрес — это провайдер или прокси, а не человек. Путь — шаблон (числа заменены на N), после «=» — сколько раз.',
             ['Когда', 'Клиент', 'Кто', 'Порог', 'Запросов', '429', 'Пловцов', 'Соревнований', 'User-Agent', 'Топ путей'],
-            rows, 'Подозрительных за период нет.');
+            rows, 'Подозрительных за период нет.', 'apiprotection.tip-suspects');
     }
 
     const STAGES = { 1: '1 · задержка', 2: '2 · задержка + урезание', 3: '3 · 429' };
@@ -209,9 +209,9 @@
             <td class="text-right font-semibold">${fmtN(g.requests)}</td>
             <td class="text-xs">${esc(DEGRADE_REASONS[g.reason] || g.reason)}</td>
             <td class="text-xs">${esc(g.userAgentClass || '—')}${g.signedIn ? ' · вошёл' : ''}</td></tr>`);
-        return section('Кого замедляли и блокировали', 'Запись — когда клиент поднялся на ступень (не чаще раза на ступень в час), свежие первыми, до 50. «Запросов в час» — счёт на момент записи. Своего (бассейн, школа) — в ReadApi__Degrade__AlwaysAllow, см. «ⓘ».',
+        return section('Кого замедляли и блокировали', 'Запись — когда клиент поднялся на ступень (не чаще раза на ступень в час), свежие первыми, до 50. «Запросов в час» — счёт на момент записи. Что делать с записью — «ⓘ» у заголовка.',
             ['Когда', 'Ступень', 'Клиент', 'Кто', 'Запросов в час', 'Причина', 'User-Agent'],
-            rows, 'За период никого не замедляли и не блокировали.');
+            rows, 'За период никого не замедляли и не блокировали.', 'apiprotection.tip-degrades');
     }
 
     function render(d) {

@@ -197,7 +197,9 @@ builder.Services.AddSingleton(sp => new ReadApiWatch(
 builder.Services.AddSingleton(sp => new SearchBotVerifier(sp.GetRequiredService<ISearchBotDns>(), TimeProvider.System));
 builder.Services.AddSingleton(sp => new ReadApiDegrade(
     ReadApiDegradeOptions.FromConfiguration(builder.Configuration), sp.GetRequiredService<ReadApiWatch>(),
-    sp.GetRequiredService<SearchBotVerifier>(), TimeProvider.System, sp.GetRequiredService<ILoggerFactory>()));
+    sp.GetRequiredService<SearchBotVerifier>(), TimeProvider.System, sp.GetRequiredService<ILoggerFactory>(),
+    // З3в: выключатель и пороги ступени по разнообразию — параметры /Admin/Settings, читаются на каждый запрос.
+    sp.GetRequiredService<ISettingsService>()));
 
 // Rate limiting для чувствительных к перебору auth-эндпоинтов (login/register/forgot/reset).
 // Фиксированное окно по IP: 10 запросов в минуту, лишнее — 429.

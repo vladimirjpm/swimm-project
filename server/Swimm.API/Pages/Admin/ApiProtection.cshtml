@@ -27,6 +27,35 @@
     <div class="admin-card p-6 text-admin-text-muted text-sm">Загрузка…</div>
 </div>
 
+@* Параметры защиты — рисует сервер (ApiProtectionParams). Советы «что крутить» — в справках «ⓘ» (docs/admin-notes/apiprotection.*). *@
+<div id="ap-params" class="admin-card mb-4 overflow-hidden scroll-mt-4">
+    <div class="px-4 pt-3 pb-2">
+        <h2 class="m-0 flex items-center gap-1.5 text-base font-semibold text-admin-accent">Параметры защиты <span data-note="apiprotection.params"></span></h2>
+        <div class="text-[11px] text-admin-text-muted mt-0.5">
+            «Settings» — меняется на <a href="/Admin/Settings">/Admin/Settings</a>, действует сразу (прод подхватывает за секунды, не позже 5 минут).
+            «App Service» — Azure Portal → swimhub-web → Environment variables; правка перезапускает сайт, счётчики часа обнуляются.
+            Текущее значение App Service отсюда не видно — показано умолчание кода.
+        </div>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="admin-table">
+            <thead><tr><th>Параметр и что делает</th><th>Где</th><th>Сейчас</th><th>Умолчание</th></tr></thead>
+            <tbody>
+            @foreach (var p in Model.Params)
+            {
+                var changed = p.InSettings && p.Current is not null && p.Current != p.Default.Replace(" ", "");
+                <tr>
+                    <td class="text-xs"><div class="font-mono">@p.Key</div><div class="text-admin-text-muted mt-0.5">@p.What</div></td>
+                    <td class="text-xs whitespace-nowrap">@(p.InSettings ? "Settings" : "App Service")</td>
+                    <td class="text-xs whitespace-nowrap @(changed ? "text-admin-warning font-semibold" : "")">@(p.InSettings ? p.Current ?? "—" : "в Azure")</td>
+                    <td class="text-xs whitespace-nowrap text-admin-text-muted">@p.Default</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
 @section Scripts {
 <script src="~/js/admin/apiprotection.js" asp-append-version="true"></script>
 }

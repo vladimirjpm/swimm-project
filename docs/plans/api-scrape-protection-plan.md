@@ -324,8 +324,11 @@ Top API clients, журнал подозрительных; на дашборд�
 числа, что у подозрения; вошедшему × `SignedInMultiplier`) → ступень 2 сразу (задержка + урезание З3б), до конца
 часа, только этому ключу. Счётчики — те же множества учёта З2а (`ReadApiTally.HourSwimmers/HourCompetitions`).
 Ступень 3 по запросам не понижается; ручные списки и проверенные роботы работают как раньше. Запись
-`read-api-degrade` с причиной `diversity`. Настройки: `ReadApi__Degrade__DiversityStage2` (выключатель, умолчание
-`true`), `DiversitySwimmersPerHour`, `DiversityCompetitionsPerHour`. Тесты — `ReadApiDegradeTests` (`Diversity_*`),
+`read-api-degrade` с причиной `diversity`. Настройки — параметры /Admin/Settings (перенесены из App Service тем же днём по просьбе Влада):
+`ReadApiDiversityStage2` (выключатель, умолчание `true`), `ReadApiDiversitySwimmersPerHour`, `ReadApiDiversityCompetitionsPerHour`;
+сайт читает их на каждый запрос, правка из ProdAdmin действует без перезапуска. На /Admin/ApiProtection — блок
+«Параметры защиты» (все ключи З1–З3в: где менять, умолчание, текущее у Settings) и советы «что крутить» в «ⓘ»
+(`docs/admin-notes/apiprotection.*`). Тесты — `ReadApiDegradeTests` (`Diversity_*`),
 `ReadApiDegradeRulesTests`.
 
 **Риск.** Общий адрес (школа, CGNAT оператора): соревнования всех за ним суммируются. 100 разных за час и там
@@ -370,6 +373,9 @@ Top API clients, журнал подозрительных; на дашборд�
    (миграция, правятся из ProdAdmin без выката) или в конфиге App Service (без миграции,
    правка через портал Azure). Умолчание: первая версия — конфиг и страница только для
    просмотра; в базу переносим, когда понадобится блокировать вручную.
+   **Частично решено 08.12.2026 (Влад):** выключатель и пороги ступени по разнообразию — в /Admin/Settings
+   (`Sys_AdminSettings`, без миграции: реестр параметров в коде). Лимит частоты, пороги ступеней по запросам
+   и ручные списки остаются в App Service; на странице — блок «Параметры защиты» со всеми ключами и советы в «ⓘ».
 
 ## 6. Грабли
 

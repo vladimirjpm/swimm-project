@@ -46,7 +46,7 @@ Azure по адресу. Адрес — это провайдер, прокси 
 соревнований (вошедшему вдвое больше), получает ступень 2 сразу, сколько бы запросов он ни сделал. Повод —
 выкачка 07.12.2026: 232 запроса на 140 соревнований прошли ниже порогов по числу запросов. Касается только этого
 клиента (адреса или аккаунта) и до конца часа. В журнале причина — «разнообразие за час». Выключатель —
-`ReadApi__Degrade__DiversityStage2=false`; числа — `DiversitySwimmersPerHour`, `DiversityCompetitionsPerHour`.
+`ReadApiDiversityStage2=false` на /Admin/Settings; числа — `ReadApiDiversitySwimmersPerHour`, `ReadApiDiversityCompetitionsPerHour` там же (действуют сразу, без перезапуска). Все параметры защиты с умолчаниями — блок «Параметры защиты» внизу страницы; советы «что крутить» — «ⓘ» у заголовков таблиц.
 
 Клиент ничего не видит: ни заголовка, ни текста о ступени. Через час счёт начинается заново. Проверенных
 Googlebot и Bingbot (адрес сверяется по DNS, одному User-Agent не верим) пороги не касаются.
@@ -83,8 +83,7 @@ id вошедшего — как у подозрительных), плитки 
 Настройками App Service, без выката кода: `ReadApi__RateLimit__*` (лимит), `ReadApi__Watch__*` (пороги
 подозрения), `ReadApi__Degrade__*` (`Stage1PerHour`, `Stage2PerHour`, `Stage3PerHour`, `SignedInMultiplier`,
 `DelayMinMs`, `DelayMaxMs`, `MaxSleepingPerKey` — сколько запросов одного клиента может разом ждать в задержке,
-сверх — 429; `MaxSleepingTotal`; `StripDerived` — урезание на ступени 2; `DiversityStage2`,
-`DiversitySwimmersPerHour`, `DiversityCompetitionsPerHour` — ступень 2 по разнообразию). Умолчания — `ReadApiRules` в `Swimm.Application/Mapping`.
+сверх — 429; `MaxSleepingTotal`; `StripDerived` — урезание на ступени 2). Ступень по разнообразию — не здесь, а на /Admin/Settings (`ReadApiDiversity…`). Умолчания — `ReadApiRules` в `Swimm.Application/Mapping`.
 
 ## Как перепроверить
 
