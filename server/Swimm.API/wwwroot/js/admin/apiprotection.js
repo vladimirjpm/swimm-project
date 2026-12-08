@@ -115,7 +115,10 @@
             <p class="m-0 mt-1 text-sm text-admin-text">Ступени за час: больше ${fmtN(th.stage1PerHour)} запросов — задержка 1–3 с,
                 больше ${fmtN(th.stage2PerHour)} — задержка и ответы без наших выводов (уровни, PB/SB, рекорды, рейтинги; протокол остаётся), больше ${fmtN(th.stage3PerHour)} — 429. Вошедшему вдвое выше;
                 проверенных Googlebot и Bingbot пороги не касаются.</p>
-            <p class="m-0 mt-0.5 text-[11px] text-admin-text-muted">Пороги — умолчания кода; на проде могут быть переопределены настройками <code>ReadApi__Watch__*</code> и <code>ReadApi__Degrade__*</code>. Подозрение — только запись; замедляют и блокируют ступени.</p>
+            <p class="m-0 mt-1 text-sm text-admin-text">Разнообразие: ${fmtN(th.suspectSwimmersPerHour)} разных пловцов или ${fmtN(th.suspectCompetitionsPerHour)} разных соревнований за час —
+                сразу ступень 2 этому клиенту до конца часа, сколько бы запросов он ни сделал (вошедшему вдвое больше).</p>
+            <p class="m-0 mt-0.5 text-[11px] text-admin-text-muted">Пороги — умолчания кода; на проде могут быть переопределены настройками <code>ReadApi__Watch__*</code> и <code>ReadApi__Degrade__*</code>
+                (ступень по разнообразию выключается <code>ReadApi__Degrade__DiversityStage2=false</code>). Подозрение по числу запросов — только запись; замедляют и блокируют ступени.</p>
         </div>`;
     }
 
@@ -195,7 +198,7 @@
     }
 
     const STAGES = { 1: '1 · задержка', 2: '2 · задержка + урезание', 3: '3 · 429' };
-    const DEGRADE_REASONS = { threshold: 'порог за час', 'force-stage2': 'ручной список → 2', 'force-stage3': 'ручной список → 3' };
+    const DEGRADE_REASONS = { threshold: 'порог за час', diversity: 'разнообразие за час', 'force-stage2': 'ручной список → 2', 'force-stage3': 'ручной список → 3' };
 
     function degrades(d) {
         const rows = (d.degrades || []).map(g => `<tr>

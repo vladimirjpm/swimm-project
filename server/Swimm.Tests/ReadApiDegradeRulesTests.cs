@@ -11,6 +11,19 @@ public class ReadApiDegradeRulesTests
     private static Stage At(int requests, bool signedIn = false) =>
         DegradeStage(requests, signedIn, Stage1PerHour, Stage2PerHour, Stage3PerHour, SignedInMultiplier);
 
+    // З3в: разнообразие за час → ступень 2 (умолчания 200 пловцов / 100 соревнований, вошедшему ×2).
+    [Theory]
+    [InlineData(0, 0, false, false)]
+    [InlineData(199, 99, false, false)]
+    [InlineData(0, 100, false, true)]   // выкачка 07.12: сотое разное соревнование
+    [InlineData(200, 0, false, true)]
+    [InlineData(0, 199, true, false)]   // вошедшему порог вдвое выше
+    [InlineData(0, 200, true, true)]
+    [InlineData(400, 0, true, true)]
+    public void Diversity_stage2_by_distinct_swimmers_or_competitions(int swimmers, int competitions, bool signedIn, bool expected) =>
+        Assert.Equal(expected, DiversityStage2(swimmers, competitions, signedIn,
+            SuspectSwimmersPerHour, SuspectCompetitionsPerHour, SignedInMultiplier));
+
     [Theory]
     [InlineData(0, Stage.Normal)]
     [InlineData(1000, Stage.Normal)]

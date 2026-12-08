@@ -420,6 +420,107 @@ public class ReadApiDegradeTests
         Assert.False((await rig.Hit(ip: "198.51.100.1")).Passed);
     }
 
+    // ---- З3в: ступень 2 по разнообразию ----
+
+    /// <summary>Пороги по запросам высоко, по разнообразию — 5 соревнований / 4 пловца.</summary>
+    private static ReadApiDegradeOptions Diversity(bool on = true) => ReadApiDegradeOptions.Default with
+    {
+        Stage1PerHour = 1000, Stage2PerHour = 2000, Stage3PerHour = 5000,
+        DiversityStage2 = on, DiversitySwimmersPerHour = 4, DiversityCompetitionsPerHour = 5,
+    };
+
+    private static async Task HitCompetitions(Rig rig, int count, string ip = Thief, string? userId = null)
+    {
+        for (var i = 1; i <= count; i++) await rig.Hit(ip, userId, path: $"/api/competitions/{i}");
+    }
+
+    [Fact]
+    public async Task Diversity_competitions_give_stage2_with_strip_on_the_threshold_request()
+    {
+        var rig = new Rig(Diversity());
+        await HitCompetitions(rig, 4);
+        Assert.Empty(rig.Delays);
+
+        var (passed, http) = await rig.Hit(path: "/api/competitions/5"); // пятое разное
+        Assert.True(passed);
+        Assert.Equal(Stage.NoDerived, ReadApiDegrade.StageOf(http));
+        Assert.True(ReadApiDegrade.StripsDerived(http));
+        Assert.Single(rig.Delays);
+
+        var record = Assert.Single(rig.Records);
+        Assert.Equal(2, record.Get<int>("Stage"));
+        Assert.Equal(ReadApiDegrade.ReasonDiversity, record.Get<string>("Reason"));
+
+        // Дальше в этом часу — ступень 2 и на уже виденном соревновании, без новой записи.
+        var (_, again) = await rig.Hit(path: "/api/competitions/1");
+        Assert.Equal(Stage.NoDerived, ReadApiDegrade.StageOf(again));
+        Assert.Single(rig.Records);
+    }
+
+    [Fact]
+    public async Task Diversity_swimmers_give_stage2()
+    {
+        var rig = new Rig(Diversity());
+        for (var i = 1; i <= 4; i++) await rig.Hit(path: $"/api/swimmers/{i}");
+        var (_, http) = await rig.Hit(path: "/api/swimmers/1");
+        Assert.Equal(Stage.NoDerived, ReadApiDegrade.StageOf(http));
+    }
+
+    [Fact]
+    public async Task Diversity_switch_off_leaves_only_request_thresholds()
+    {
+        var rig = new Rig(Diversity(on: false));
+        await HitCompetitions(rig, 20);
+        var (_, http) = await rig.Hit(path: "/api/competitions/21");
+        Assert.Equal(Stage.Normal, ReadApiDegrade.StageOf(http));
+        Assert.Empty(rig.Delays);
+        Assert.Empty(rig.Records);
+    }
+
+    [Fact]
+    public async Task Diversity_is_per_client_and_doubled_for_signed_in()
+    {
+        var rig = new Rig(Diversity());
+        await HitCompetitions(rig, 5);                                // вор на ступени 2
+        var (_, other) = await rig.Hit(ip: "198.51.100.9", path: "/api/competitions/1");
+        Assert.Equal(Stage.Normal, ReadApiDegrade.StageOf(other));    // сосед — нет
+
+        await HitCompetitions(rig, 9, ip: "198.51.100.20", userId: "42");
+        var (_, member) = await rig.Hit(ip: "198.51.100.20", userId: "42", path: "/api/competitions/9");
+        Assert.Equal(Stage.Normal, ReadApiDegrade.StageOf(member));   // 9 < 5×2
+        var (_, member10) = await rig.Hit(ip: "198.51.100.20", userId: "42", path: "/api/competitions/10");
+        Assert.Equal(Stage.NoDerived, ReadApiDegrade.StageOf(member10));
+    }
+
+    [Fact]
+    public async Task Diversity_resets_next_hour()
+    {
+        var rig = new Rig(Diversity());
+        await HitCompetitions(rig, 5);
+        rig.Clock.Advance(TimeSpan.FromHours(1));
+        var (_, http) = await rig.Hit(path: "/api/competitions/6");
+        Assert.Equal(Stage.Normal, ReadApiDegrade.StageOf(http));
+    }
+
+    [Fact]
+    public async Task Diversity_does_not_lower_stage3()
+    {
+        var rig = new Rig(Diversity() with { Stage3PerHour = 3 });
+        await HitCompetitions(rig, 5); // 4-й и 5-й — сверх 3 запросов в час
+        Assert.Contains(rig.Records, r => r.Get<int>("Stage") == 3);
+    }
+
+    [Fact]
+    public async Task Diversity_skips_verified_search_bot()
+    {
+        var rig = new Rig(Diversity());
+        rig.Dns.Google("66.249.66.1");
+        const string googlebot = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
+        for (var i = 1; i <= 6; i++) await rig.Hit(ip: "66.249.66.1", ua: googlebot, path: $"/api/competitions/{i}");
+        var (_, http) = await rig.Hit(ip: "66.249.66.1", ua: googlebot, path: "/api/competitions/7");
+        Assert.Equal(Stage.Normal, ReadApiDegrade.StageOf(http));
+    }
+
     [Fact]
     public void FromConfiguration_defaults_values_and_flat_lists()
     {
@@ -438,8 +539,13 @@ public class ReadApiDegradeTests
             ["ReadApi:Degrade:AlwaysAllow:0"] = "10.0.0.0/8",
             ["ReadApi:Degrade:AlwaysAllow:1"] = "u:1, u:2",
             ["ReadApi:Degrade:ForceStage3"] = "203.0.113.7;2001:db8::/32",
+            ["ReadApi:Degrade:DiversityStage2"] = "false",
+            ["ReadApi:Degrade:DiversitySwimmersPerHour"] = "300",
+            ["ReadApi:Degrade:DiversityCompetitionsPerHour"] = "0",
         }));
         Assert.False(o.Enabled);
+        Assert.False(o.DiversityStage2);
+        Assert.Equal((300, 100), (o.DiversitySwimmersPerHour, o.DiversityCompetitionsPerHour)); // 0 — умолчание
         Assert.Equal((5, 2000, 5000, 3), (o.Stage1PerHour, o.Stage2PerHour, o.Stage3PerHour, o.SignedInMultiplier));
         Assert.Equal((500, 500), (o.DelayMinMs, o.DelayMaxMs)); // верх ниже низа — поднимается до низа
         Assert.Equal(4, o.MaxSleepingPerKey);
