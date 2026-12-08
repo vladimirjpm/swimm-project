@@ -133,7 +133,7 @@ public class CompetitionAdminRepository : ICompetitionAdminRepository
                 DiscoveredId = d.Id, OrgCompId = d.OrgCompId, Name = d.Name,
                 DateStart = d.DateStart, DateEnd = d.DateEnd, Venue = d.Venue,
                 Status = d.Status, Languages = d.Languages, LastError = d.LastError, LogligId = d.LogligId,
-                EmptySourceAt = d.EmptySourceAt, Discipline = d.Discipline,
+                EmptySourceAt = d.EmptySourceAt, EmptySourceBy = d.EmptySourceBy, Discipline = d.Discipline,
                 AutoPullVerdict = d.AutoPullVerdict, AutoPullBlockedReason = d.AutoPullBlockedReason,
                 AutoPullCheckedAt = d.AutoPullCheckedAt, AutoPullPoolType = d.AutoPullPoolType,
                 PreviousDateStart = d.PreviousDateStart, MissingSince = d.MissingSince,
@@ -619,7 +619,8 @@ public class CompetitionAdminRepository : ICompetitionAdminRepository
             DbDayCount: dbDays,
             SiteDayCount: siteDays,
             MissingDaysAccepted: missingDaysAccepted,
-            TwinInDb: u.Db == null && u.Site?.TwinOfOrgCompId != null);
+            TwinInDb: u.Db == null && u.Site?.TwinOfOrgCompId != null,
+            NoProtocolByParse: u.Site?.EmptySourceIsParse == true);
     }
 
     private static DateOnly? ParseDbDate(string? s) =>

@@ -622,8 +622,11 @@
             Add("bg-admin-warning/15 text-admin-warning", "⏳", "Результаты неполные (Р114/Р115) — подробности в карточке, «Принять как есть» на «Изменить»");
         if (problem.SplitsNeedRetry)
             Add("bg-admin-warning/15 text-admin-warning", "⏱", "Промежуточные не доклеились — повторите кнопкой «Промежуточные» (шаг 9 в карточке)");
-        if (s?.EmptySourceAt != null)
-            Add("bg-white/[.08] text-admin-text-muted", "∅", "Протокола нет: PDF пустой или в нём одни неявки (NS) — тянуть нечего");
+        // «∅» от разбора, пока results-auto его перепроверяет, строку не закрывает (08.12.2026) — подсказка другая.
+        if (s?.EmptySourceAt is { } emptyAt0)
+            Add("bg-white/[.08] text-admin-text-muted", "∅", st is { State: not Swimm.Application.Mapping.CompetitionRowState.Closed } && s.EmptySourceIsParse
+                ? $"Разбор нашёл PDF пустым (или одни NS) {Swimm.Application.Constants.IsraelTime.ToLocal(emptyAt0):dd.MM HH:mm} — results-auto перепроверит; появится протокол — пометка снимется сама"
+                : "Протокола нет: PDF пустой или в нём одни неявки (NS) — тянуть нечего");
         if (u.Stage == CompetitionStage.Ignored)
             Add("bg-white/[.08] text-admin-text-muted", "скрыто");
         return sb.ToString();
@@ -793,7 +796,7 @@
                 if (markedImported) return ("помечено импортированным (вручную)", "«✓ имп.»: строка закрыта без импорта", false);
                 if (s?.TwinOfOrgCompId is int tw) return ($"дубль compID {tw} — тот же loglig уже затянут",
                     $"Страница федерации ведёт на то же соревнование loglig ({s.LogligId}), что compID {tw}: протокол затянут вместе с ним", false);
-                if (s?.EmptySourceAt is { } ea) return ($"протокола нет · с {Swimm.Application.Constants.IsraelTime.ToLocal(ea):dd.MM.yyyy}", "PDF пустой или в нём одни неявки (NS) — тянуть нечего", false);
+                if (s?.EmptySourceAt is { } ea && st.State == Swimm.Application.Mapping.CompetitionRowState.Closed) return ($"протокола нет · с {Swimm.Application.Constants.IsraelTime.ToLocal(ea):dd.MM.yyyy}", "PDF пустой или в нём одни неявки (NS) — тянуть нечего", false);
                 return st.State switch
                 {
                     Swimm.Application.Mapping.CompetitionRowState.Ahead => ("после старта", null, false),

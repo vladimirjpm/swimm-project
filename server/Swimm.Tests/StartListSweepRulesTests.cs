@@ -28,6 +28,27 @@ public class StartListSweepRulesTests
 
     // ── Ни разу не тянули — пора всем в окне ─────────────────────────────
 
+    // ── Тихие часы 00–06 по Израилю (08.12.2026) ─────────────────────────
+    // Декабрь: Израиль UTC+2 → 00:00 местного = 22:00 UTC накануне, 06:00 = 04:00 UTC.
+    [Theory]
+    [InlineData(21, 59, false)] // 23:59 — ещё можно
+    [InlineData(22, 0, true)]   // 00:00 — тихо
+    [InlineData(1, 30, true)]   // 03:30
+    [InlineData(3, 59, true)]   // 05:59
+    [InlineData(4, 0, false)]   // 06:00 — снова идёт
+    [InlineData(10, 0, false)]  // полдень
+    public void QuietHours_MidnightToSixIsrael(int utcHour, int minute, bool quiet) =>
+        Assert.Equal(quiet, StartListSweepRules.InQuietHours(new DateTime(2026, 12, 8, utcHour, minute, 0, DateTimeKind.Utc)));
+
+    // Лето: UTC+3 → 00:00 местного = 21:00 UTC.
+    [Fact]
+    public void QuietHours_FollowIsraelSummerTime()
+    {
+        Assert.True(StartListSweepRules.InQuietHours(new DateTime(2026, 7, 1, 21, 0, 0, DateTimeKind.Utc)));
+        Assert.False(StartListSweepRules.InQuietHours(new DateTime(2026, 7, 1, 3, 0, 0, DateTimeKind.Utc)));
+    }
+
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

@@ -131,6 +131,66 @@ public class CompetitionRowStateRulesTests
         }
     }
 
+    // «∅» от разбора (08.12.2026, Dolphin Netanya): пока results-auto строку смотрит, не закрывает.
+    private static CompetitionRowStatus ParseEmpty(DateOnly today, DateOnly first, DateOnly? last = null, string? verdict = null) =>
+        CompetitionRowStateRules.Evaluate(new CompetitionRowStateInput(
+            CompetitionStage.OnSite, first, last ?? first, verdict, NoProtocolMark: true, NoProtocolByParse: true), today);
+
+    [Fact]
+    public void ParseEmpty_OnTheDay_IsRunning_NotClosed()
+    {
+        Assert.Equal(CompetitionRowState.Ahead, ParseEmpty(Fri.AddDays(-1), Fri).State);
+        Assert.Equal(CompetitionRowState.Running, ParseEmpty(Fri, Fri).State);
+    }
+
+    [Fact]
+    public void ParseEmpty_AfterTheDay_IsWaitingProtocol_NoProtocol()
+    {
+        var s = ParseEmpty(Fri.AddDays(1), Fri);
+        Assert.Equal(CompetitionRowState.WaitingProtocol, s.State);
+        Assert.Equal(WaitingProtocolReason.NoProtocol, s.Reason);
+        Assert.False(s.NothingToPull);
+    }
+
+    [Fact]
+    public void ParseEmpty_VerdictStillWins_FailedIsParseFailed()
+    {
+        var s = ParseEmpty(Fri.AddDays(1), Fri, verdict: ResultsAutoVerdicts.Failed);
+        Assert.Equal(WaitingProtocolReason.ParseFailed, s.Reason);
+        Assert.True(s.ParseFailed);
+    }
+
+    [Fact]
+    public void ParseEmpty_AfterResultsAutoWindow_IsClosed_Grey()
+    {
+        Assert.Equal(CompetitionRowState.WaitingProtocol, ParseEmpty(Fri.AddDays(ResultsAutoRules.WindowDays), Fri).State);
+        var s = ParseEmpty(Fri.AddDays(ResultsAutoRules.WindowDays + 1), Fri);
+        Assert.Equal(CompetitionRowState.Closed, s.State);
+        Assert.True(s.NothingToPull);
+    }
+
+    [Fact]
+    public void ParseEmpty_WindowCountsFromLastDay_OfMultiDay()
+    {
+        var last = Fri.AddDays(2);
+        Assert.Equal(CompetitionRowState.Running, ParseEmpty(Fri.AddDays(1), Fri, last).State);
+        Assert.Equal(CompetitionRowState.WaitingProtocol, ParseEmpty(last.AddDays(ResultsAutoRules.WindowDays), Fri, last).State);
+        Assert.Equal(CompetitionRowState.Closed, ParseEmpty(last.AddDays(ResultsAutoRules.WindowDays + 1), Fri, last).State);
+    }
+
+    [Fact]
+    public void ParseEmpty_WithoutDate_IsClosed_AsBefore() =>
+        Assert.Equal(CompetitionRowState.Closed, CompetitionRowStateRules.Evaluate(new CompetitionRowStateInput(
+            CompetitionStage.OnSite, null, null, NoProtocolMark: true, NoProtocolByParse: true), Fri).State);
+
+    [Fact]
+    public void UnifiedSiteInfo_EmptySourceIsParse_OnlyForAutoMark()
+    {
+        Assert.True(new UnifiedSiteInfo { EmptySourceAt = DateTime.UtcNow, EmptySourceBy = UnifiedSiteInfo.EmptySourceByParse }.EmptySourceIsParse);
+        Assert.False(new UnifiedSiteInfo { EmptySourceAt = DateTime.UtcNow, EmptySourceBy = "Vladimir Barentsev" }.EmptySourceIsParse);
+        Assert.False(new UnifiedSiteInfo { EmptySourceBy = UnifiedSiteInfo.EmptySourceByParse }.EmptySourceIsParse);
+    }
+
     [Fact]
     public void MarkedImportedByHand_IsClosed_Grey_AfterTheDate()
     {

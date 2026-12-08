@@ -766,3 +766,14 @@
   вечер): первая плитка при сезоне показывает рекорды, УСТАНОВЛЕННЫЕ в сезоне, и SB сезона,
   мелко — старты и очки; в золотой строке — рекорды и SB за всё время.
   → [plans/swimmer-hero-kpi-plan.md](plans/swimmer-hero-kpi-plan.md) §2, §10, [swimmer-achievements-tile.md](swimmer-achievements-tile.md), [data-integrity.md](data-integrity.md) Р134.
+- **Защита API: ступень 2 «по разнообразию» включается и выключается в /Admin/Settings** (Влад
+  08.12.2026): `ReadApiDiversityStage2` (вкл), пороги `ReadApiDiversitySwimmersPerHour` (200) и
+  `ReadApiDiversityCompetitionsPerHour` (100) — без деплоя; ключи и советы — блок «Параметры защиты» и «ⓘ»
+  на /Admin/ApiProtection.
+  → [plans/api-scrape-protection-plan.md](plans/api-scrape-protection-plan.md) §З3в, [admin-pages/apiprotection.md](admin-pages/apiprotection.md).
+- **Старт-листы не тянутся с 00:00 до 06:00 по Израилю** (Влад 08.12.2026: ночью посев не меняют).
+  После ~325 запросов к полудню loglig закрывал адрес прода (429). Кнопки и CLI часы не проверяют.
+  → [plans/prod-auto-pull-plan.md](plans/prod-auto-pull-plan.md) «Темп запросов к loglig», [admin-notes/job.start-list.md](admin-notes/job.start-list.md).
+- **«∅ протокола нет» от разбора не закрывает строку, пока её смотрит results-auto** (Влад 08.12.2026):
+  неделю после старта строка «идёт» / «ждём протокол»; «∅» кнопкой закрывает сразу, как раньше.
+  → [admin-pages/competitions.md](admin-pages/competitions.md) «Состояние».
