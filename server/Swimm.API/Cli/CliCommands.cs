@@ -28,6 +28,7 @@ internal static class CliCommands
         (args => args.Contains("--stamp-loglig-ids"), LogligCli.StampLogligIdsAsync),
         (args => args.Contains("--stamp-row-players"), LogligCli.StampRowPlayersAsync),
         (args => args.Contains("--link-row-players"), LogligCli.LinkRowPlayersAsync),
+        (args => args.Contains("--merge-row-player-twins"), LogligCli.MergeRowPlayerTwinsAsync),
         (args => args.Contains("--verify-records"), RecordsCli.VerifyRecordsAsync),
         (args => args.Contains("--seed-records"), RecordsCli.SeedRecordsAsync),
         (args => args.Contains("--seed-dolphin-training"), SeedCli.SeedDolphinTrainingAsync),

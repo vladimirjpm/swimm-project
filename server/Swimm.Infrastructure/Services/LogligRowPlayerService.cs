@@ -16,7 +16,8 @@ public sealed class LogligRowPlayerService(
     ICompetitionDiscoveryProvider provider,
     IAdminAuditService audit,
     ILogger<LogligRowPlayerService> logger,
-    ILogligLinkService? links = null) : ILogligRowPlayerService
+    ILogligLinkService? links = null,
+    IRowPlayerTwinMergeService? twins = null) : ILogligRowPlayerService
 {
     public Task<LogligRowPlayerReport> StampAsync(
         int orgCompId, string trigger, CancellationToken ct = default, TimeSpan? readBudget = null) =>
@@ -137,6 +138,25 @@ public sealed class LogligRowPlayerService(
             }
         }
 
+        // Р137: дубль пловца по игроку — карточка без loglig-id, у строк которой тот же игрок, что у
+        // подтверждённого loglig-id другой карточки (опечатка в имени завела новую). Идёт ПОСЛЕ Р132: та могла
+        // только что привязать старую карточку. Игроки — все, что стоят у строк этого прогона. Сбой шаг не роняет.
+        RowPlayerTwinMergeReport? merged = null;
+        if (twins is not null)
+        {
+            var runPlayers = plan.Matches.Values.Concat(rows.Where(r => r.LogligPlayerId is not null).Select(r => r.LogligPlayerId!.Value))
+                .Distinct().ToList();
+            try
+            {
+                if (runPlayers.Count > 0) merged = await twins.MergeAsync(runPlayers, apply: true, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                db.ChangeTracker.Clear();
+                logger.LogWarning(ex, "Игроки loglig: склейка дублей по игроку сорвалась — id строк записаны");
+            }
+        }
+
         var twoPlayerCards = rows
             .GroupBy(r => r.SwimmerId)
             .Count(g => g.Select(r => plan.Matches.TryGetValue(r.Id, out var p) ? p : r.LogligPlayerId)
@@ -153,11 +173,12 @@ public sealed class LogligRowPlayerService(
             (complete ? "" : " — строки без времени не сопоставлялись, повторите: " + retryHint) +
             $"; {read.Requests} запросов за {read.Elapsed.TotalSeconds:0} с" +
             (link is { Linked: > 0 } ? $"; карточек привязано к loglig по игроку {link.Linked}" : "") +
+            (merged is { Merged.Count: > 0 } ? $"; склеено дублей по игроку {merged.Merged.Count}: {string.Join(", ", merged.Merged)}" : "") +
             (twoPlayerCards > 0 ? $". ⚠ Карточек с двумя игроками loglig: {twoPlayerCards} — см. /Admin/Health" : "");
 
         return (new LogligRowPlayerReport(true, message, read.Events, read.Requests, read.SourceRows, read.NoLink,
             rows.Count, plan.Matches.Count, toWrite.Count, plan.Ambiguous, plan.SourceUnmatched, twoPlayerCards,
-            read.Unreadable, read.NotReached, link?.Linked ?? 0), headDay);
+            read.Unreadable, read.NotReached, link?.Linked ?? 0, merged?.Merged.Count ?? 0), headDay);
     }
 
     private sealed record PagesRead(

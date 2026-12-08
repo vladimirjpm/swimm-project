@@ -343,7 +343,7 @@ loglig.com / isr.org.il (`LogligRequestGapMs`), остановка после о
   (данные остаются, Р76); иначе `imported`. Вердикт пишется до шагов после импорта; при
   `import-mismatch` / `import-failed` — письмо сразу (`IResultsAutoMailer`). Потом шаги
   `ImportBackgroundService`: статус `imported` + аудит `competition.auto-import`, клубный зачёт, и по
-  своим выключателям — промежуточные эстафет, игроки строк (с привязкой карточек Р132; штампа loglig-id
+  своим выключателям — промежуточные эстафет, игроки строк (с привязкой карточек Р132 и склейкой дублей по игроку Р137; штампа loglig-id
   по имени с 08.12.2026 нет), пол по карточке (общий
   потолок 75 мин; упавший шаг пишется в итог, остальные идут). Чемпионаты, рекорды, 🟠 — никогда. Чип и фильтр — `/Admin/Competitions`
   ([competitions.md](competitions.md)), блок — дашборд.
@@ -400,7 +400,7 @@ loglig.com / isr.org.il (`LogligRequestGapMs`), остановка после о
   ночей; старше — CLI `--stamp-row-players <compID>`.
 - **Что делает** (`LogligRowsNightRunner`, каждый шаг в своём скоупе, актор `auto:loglig-rows-night`): по
   старту — шаг игроков `LogligRowPlayerService` (Р122, trigger `night`, бюджет чтения 20 мин, потолок 25;
-  в конце привязка карточек Р132), за ним пол с карточек `LogligCardGenderService` (Р125, под тумблером
+  в конце привязка карточек Р132 и склейка дублей по игроку Р137 — тумблер `RowPlayerTwinAutoMerge`), за ним пол с карточек `LogligCardGenderService` (Р125, под тумблером
   `LogligGenderOnImport`, по умолчанию выключен). Сбой старта — «не удалось», следующий идёт. Новое
   соревнование после 60 минут ночи не начинается (`LogligRowsNightRules.RunBudget`) — «не успели N —
   следующей ночью»: 60 + 25 мин меньше жизни заявки (2 ч).

@@ -293,6 +293,13 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
                 "или одно полнее другого (опечатка — человеку), клуб тот же и loglig-id ровно у одной " +
                 "карточки (она и остаётся). Аудит swimmer.auto-merge-noshow-twin; остальное — в Health, " +
                 "«Заявки без результата»"),
+            // Склейка дублей по игроку loglig (Р137, просьба Влада 09.12.2026).
+            new(RowPlayerTwinRule.SettingKey, "true", "bool", "admin",
+                "В конце шага игроков loglig по строкам склеивать дубль пловца: карточку без loglig-id, у строк " +
+                "которой тот же игрок loglig, что подтверждённый (Verified) loglig-id другой карточки, — опечатка " +
+                "в имени завела новую. Только если год совпал, пол не расходится и в именах есть общее слово; " +
+                "общий заплыв — нет. Остаётся старая карточка. Аудит swimmer.auto-merge-row-player-twin; догон — " +
+                "CLI --merge-row-player-twins"),
             // Сверка смены клуба пловца с loglig (Р98, §6 swimmer-club-change-plan, 18.11.2026).
             new("SwimmerClubCheckEnabled", "true", "bool", "admin",
                 "Сверка кандидатов на смену клуба пловца с карточкой loglig: true — фоновый джоб " +

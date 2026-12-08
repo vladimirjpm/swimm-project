@@ -51,7 +51,8 @@ public class AdminSettingsServiceTests
         // − LogligStampOnImport, + LogligRowsNightEnabled/LogligRowsNightIntervalHours (игроки loglig ночью, 08.12.2026)
         // + ReadApiDiversityStage2/SwimmersPerHour/CompetitionsPerHour (защита API, ступень по разнообразию, 08.12.2026)
         // + ReadApiIpDailyLimits (свой суточный лимит на адрес, З3г, 08.12.2026)
-        Assert.Equal(64, all.Count);
+        // + RowPlayerTwinAutoMerge (склейка дублей по игроку loglig, Р137, 09.12.2026)
+        Assert.Equal(65, all.Count);
     }
 
     [Fact]

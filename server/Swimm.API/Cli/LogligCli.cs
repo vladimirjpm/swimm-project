@@ -89,6 +89,28 @@ internal static class LogligCli
             Console.WriteLine("Раскладка «строка → игрок» — /Admin/Health, проверка «Два игрока loglig на одной карточке» (после --check-data).");
     }
 
+    // Р137: склейка дублей пловца по игроку loglig — догон по всей базе (сам шаг игроков склеивает по игрокам
+    // своего прогона):
+    //   dotnet run -- --merge-row-player-twins [--apply]
+    // Без сети. Без --apply — сухой прогон: пары и причины отказа. С --apply тумблер RowPlayerTwinAutoMerge
+    // уважается (выключен — ничего не склеит).
+    internal static async Task MergeRowPlayerTwinsAsync(WebApplication app, string[] args)
+    {
+        var apply = args.Contains("--apply");
+        using var scope = app.Services.CreateScope();
+        var twins = scope.ServiceProvider.GetRequiredService<IRowPlayerTwinMergeService>();
+        var report = await twins.MergeAsync(null, apply, CancellationToken.None);
+
+        Console.WriteLine(apply ? $"Склеено: {report.Merged.Count}" : $"СУХОЙ ПРОГОН — склеилось бы: {report.Merged.Count}");
+        foreach (var line in report.Merged) Console.WriteLine("  " + line);
+        if (report.Skipped.Count > 0)
+        {
+            Console.WriteLine($"Не склеиваются: {report.Skipped.Count}");
+            foreach (var line in report.Skipped) Console.WriteLine("  " + line);
+        }
+        if (!apply && report.Merged.Count > 0) Console.WriteLine("Склеить: добавить --apply.");
+    }
+
     // Р132: привязка карточек по игроку loglig у их строк — догон стартов, затянутых до 03.12.2026:
     //   dotnet run -- --link-row-players [--competition <id>] [--apply]
     // Без сети: Results.LogligPlayerId (Р122) + имена Sys_LogligPlayers. Без --apply — сухой прогон.
