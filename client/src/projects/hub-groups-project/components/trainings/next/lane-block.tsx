@@ -216,12 +216,14 @@ export function YourLane({ r }: { r: TrainingRsvp }) {
 }
 
 function MiniRow({
-  label, people, mine, first,
+  label, people, mine, first, color = null,
 }: {
   label: string;
   people: TrainingLanePerson[];
   mine: boolean;
   first: boolean;
+  /** Цвет уровня дорожки — заливка плашек; null — уровня нет. */
+  color?: string | null;
 }) {
   return (
     <div
@@ -235,7 +237,7 @@ function MiniRow({
         {label}
       </span>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-        {people.map((p, i) => <PoolCircle key={personKey(p, i)} p={p} size={20} />)}
+        {people.map((p, i) => <PoolCircle key={personKey(p, i)} p={p} size={20} color={color} />)}
       </div>
     </div>
   );
@@ -278,6 +280,7 @@ export function MiniPool({ r, footer, past = false }: { r: TrainingRsvp; footer?
               people={lane.people}
               mine={lane.lane_no === myNo}
               first={i === 0}
+              color={lane.level ? levelColor(lane.level) : null}
             />
           ))
         )}
@@ -318,7 +321,7 @@ const FULL_GRID = '110px 170px minmax(0, 1fr) 40px';
 const FULL_GRID_COACH = '110px 170px minmax(0, 1fr)';
 
 function FullRow({
-  label, workout, people, mine, first, showMe = true,
+  label, workout, people, mine, first, showMe = true, color = null,
 }: {
   label: string;
   workout: string | null;
@@ -326,6 +329,8 @@ function FullRow({
   mine: boolean;
   first: boolean;
   showMe?: boolean;
+  /** Цвет уровня дорожки — заливка плашек; null — уровня нет. */
+  color?: string | null;
 }) {
   return (
     <div
@@ -341,7 +346,7 @@ function FullRow({
         {workout ?? ''}
       </span>
       <div className="flex min-w-0 flex-wrap items-center gap-[5px]">
-        {people.map((p, i) => <PoolCircle key={personKey(p, i)} p={p} size={26} />)}
+        {people.map((p, i) => <PoolCircle key={personKey(p, i)} p={p} size={26} color={color} />)}
       </div>
       {showMe && (
         <span className="text-right text-[10px] font-extrabold" style={{ color: 'var(--deep-accent)' }}>{mine ? 'YOU' : ''}</span>
@@ -406,6 +411,7 @@ export function FullPool({ r, coach = false, past = false }: { r: TrainingRsvp; 
                 mine={lane.lane_no === myNo}
                 first={i === 0}
                 showMe={!coach}
+                color={lane.level ? levelColor(lane.level) : null}
               />
             </div>
           ))
