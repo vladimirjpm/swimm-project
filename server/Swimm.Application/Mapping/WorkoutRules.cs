@@ -241,10 +241,12 @@ public static class WorkoutRules
         var byStream = laneNo != null && workout.Streams is { Count: > 0 };
         var laneStream = byStream ? StreamOfLane(workout, laneNo!.Value)?.Key : null;
 
-        // Сет без названия получает «Set N» по номеру у ТРЕНЕРА: уровень, который пропускает сет 2,
-        // видит дальше «Set 3», а не «Set 2» — номер совпадает с листом и с тем, что говорит тренер.
+        // Сет без названия получает «Set N» по общему номеру (SetNumbers), посчитанному ДО отсева:
+        // параллельные сеты разных уровней делят номер, а уровень, который пропускает сет 2, видит
+        // дальше «Set 3», а не «Set 2» — номер совпадает у всех дорожек и с тем, что говорит тренер.
+        var numbers = SetNumbers(workout.Sets);
         var sets = workout.Sets
-            .Select((s, i) => (Set: s, No: i + 1))
+            .Select((s, i) => (Set: s, No: numbers[i]))
             .Where(x => !byStream || x.Set.Stream == null || x.Set.Stream == laneStream)
             .Where(x => x.Set.LevelIds == null || (levelId is int id && x.Set.LevelIds.Contains(id)))
             .Select(x => new WorkoutSetDto
@@ -269,6 +271,35 @@ public static class WorkoutRules
             .ToList();
 
         return sets.Count == 0 && workout.Note == null ? null : new WorkoutDto { Note = workout.Note, Sets = sets };
+    }
+
+    /// <summary>
+    /// Номера сетов «по параллельным блокам» (решение Влада, 08.12.2026: «мы плаваем параллельно,
+    /// сеты должны совпадать»). Тренер пишет лист колонками по уровням: разминка 400 у сильных, 300 у
+    /// средних, 200 у слабых — это один сет занятия. Номер сета — на единицу больше номера последнего
+    /// сета выше по списку, который плывёт та же дорожка (не параллельного ему); таких нет — 1. Сет
+    /// «для всех» ни с кем не параллелен. У одной дорожки номера растут и не повторяются; общая
+    /// тренировка, где уровень пропускает сет 2, нумеруется как раньше: 1, 3. Зеркало клиентского
+    /// <c>workoutSetNumbers</c> (workout-set-numbers.ts).
+    /// </summary>
+    public static IReadOnlyList<int> SetNumbers(IReadOnlyList<WorkoutSetDto> sets)
+    {
+        var numbers = new int[sets.Count];
+        for (var i = 0; i < sets.Count; i++)
+        {
+            var before = 0;
+            for (var j = 0; j < i; j++)
+                if (numbers[j] > before && !AreParallel(sets[j], sets[i])) before = numbers[j];
+            numbers[i] = before + 1;
+        }
+        return numbers;
+    }
+
+    /// <summary>Ни одна дорожка не плывёт оба сета: разные потоки или непересекающиеся уровни.</summary>
+    private static bool AreParallel(WorkoutSetDto a, WorkoutSetDto b)
+    {
+        if (a.Stream != null && b.Stream != null && a.Stream != b.Stream) return true;
+        return a.LevelIds != null && b.LevelIds != null && !a.LevelIds.Intersect(b.LevelIds).Any();
     }
 
     /// <summary>Знак подписи повторов для печати: ASCII-цифра, пробел, дефис «-» или тире «–».</summary>

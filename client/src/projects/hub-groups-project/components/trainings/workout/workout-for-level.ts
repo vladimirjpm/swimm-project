@@ -1,4 +1,5 @@
 import type { Workout, WorkoutSet } from '../../../types';
+import { workoutSetNumbers } from './workout-set-numbers';
 
 /**
  * «Workout для уровня» (docs/plans/trainings-coach-flow-plan.md, §5.5, CF6) — что получит дорожка
@@ -40,10 +41,11 @@ export function workoutForLevel(workout: Workout | null | undefined, levelId: nu
 export function workoutForStream(workout: Workout | null | undefined, levelId: number | null, stream: string | null | undefined): Workout | null {
   if (!workout) return null;
   const key = levelId == null ? null : String(levelId);
-  // Сет без названия — «Set N» по номеру у ТРЕНЕРА (до отсева): уровень, пропускающий сет 2, видит
-  // дальше «Set 3», как на листе. Зеркало серверного `ForLevel`.
+  // Сет без названия — «Set N» по номеру ДО отсева (`workoutSetNumbers`): параллельные сеты разных
+  // уровней делят номер, а уровень, пропускающий сет 2, видит дальше «Set 3». Зеркало серверного `ForLevel`.
+  const numbers = workoutSetNumbers(workout.sets);
   const sets = workout.sets
-    .map((set, i) => ({ set, no: i + 1 }))
+    .map((set, i) => ({ set, no: numbers[i] }))
     .filter(({ set }) => setSwumBy(set, levelId, stream))
     .map(({ set, no }) => ({
       ...withoutStream(set),

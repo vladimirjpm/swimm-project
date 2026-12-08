@@ -171,7 +171,7 @@ test('строка без слов берёт направление трени�
   assert.equal(lineDir('4V+'), 'ltr', 'без подсказки — как раньше');
 });
 
-test('версия уровня: сет без названия — «Set N» по номеру у тренера, пропуск не сдвигает номера', () => {
+test('версия уровня: сет без названия — «Set N» по общему номеру, пропуск не сдвигает номера', () => {
   const plain = (levelIds) => ({ title: null, repeat: 1, level_ids: levelIds, lines: [line(1, 100, 'x')] });
   const w = { note: null, sets: [plain(null), plain([ADV]), plain(null)] };
   assert.deepEqual(workoutForLevel(w, INT).sets.map((s) => s.title), ['Set 1', 'Set 3']);
@@ -225,7 +225,7 @@ test('потоки: дорожка получает сеты своего пот
   const race = workoutForLevel(sheetRace, null, 4);
   assert.deepEqual(race.sets.map((s) => s.title), ['חימום תחרויות', 'תחרויות']);
   const regular = workoutForLevel(sheetRace, BEG, 1);
-  assert.deepEqual(regular.sets.map((s) => s.title), ['אימון רגיל', 'זומרס', 'Set 5', 'כפות'], 'номер сета — как у тренера');
+  assert.deepEqual(regular.sets.map((s) => s.title), ['אימון רגיל', 'זומרס', 'Set 3', 'כפות'], 'номер сета — третий в своём потоке (заплывы идут параллельно)');
   assert.equal(regular.sets[2].lines[1].per_level[String(BEG)].reps, 2);
   // В версии потоков нет — её метры считаются как у обычного workout (так приходит и level_workout сервера).
   assert.ok(regular.sets.every((s) => !('stream' in s)));
