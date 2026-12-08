@@ -99,16 +99,20 @@
         if (site?.AutoPullVerdict is not { } verdict) return "";
         var cls = verdict switch
         {
-            Swimm.Application.Mapping.ResultsAutoVerdicts.WouldTake => "bg-admin-success/15 text-admin-success",
-            Swimm.Application.Mapping.ResultsAutoVerdicts.Blocked => "bg-admin-warning/15 text-admin-warning",
-            Swimm.Application.Mapping.ResultsAutoVerdicts.Failed => "bg-admin-danger/15 text-admin-danger",
+            Swimm.Application.Mapping.ResultsAutoVerdicts.WouldTake or Swimm.Application.Mapping.ResultsAutoVerdicts.Imported
+                => "bg-admin-success/15 text-admin-success",
+            Swimm.Application.Mapping.ResultsAutoVerdicts.Blocked or Swimm.Application.Mapping.ResultsAutoVerdicts.ImportMismatch
+                => "bg-admin-warning/15 text-admin-warning",
+            Swimm.Application.Mapping.ResultsAutoVerdicts.Failed or Swimm.Application.Mapping.ResultsAutoVerdicts.ImportFailed
+                => "bg-admin-danger/15 text-admin-danger",
             _ => "bg-white/[.08] text-admin-text-muted",
         };
         var label = "auto: " + Swimm.Application.Mapping.ResultsAutoVerdicts.Label(verdict)
-            + (verdict == Swimm.Application.Mapping.ResultsAutoVerdicts.WouldTake && site.AutoPullPoolType is { } pool ? $" · {pool}" : "");
+            + (verdict is Swimm.Application.Mapping.ResultsAutoVerdicts.WouldTake or Swimm.Application.Mapping.ResultsAutoVerdicts.Imported
+               && site.AutoPullPoolType is { } pool ? $" · {pool}" : "");
         var when = site.AutoPullCheckedAt is { } at ? at.ToLocalTime().ToString("dd.MM HH:mm") : "?";
         var title = System.Net.WebUtility.HtmlEncode(
-            $"results-auto (режим report — сама не импортирует), проверила {when}" +
+            $"results-auto, проверила {when}" +
             (site.AutoPullBlockedReason is { } r ? $"\n{r}" : ""));
         return $"<span class=\"ml-1 inline-block whitespace-nowrap py-0.5 px-1.5 rounded text-[10px] font-bold {cls}\" title=\"{title}\">{System.Net.WebUtility.HtmlEncode(label)}</span>";
     }
@@ -236,7 +240,7 @@
                     results-auto:
                     <a class="ml-1 text-admin-accent hover:underline" href="@Url.Page("Index", new { filter = Swimm.Application.Mapping.AutoPullFilters.Blocked })">ждут тебя</a>
                     ·
-                    <a class="text-admin-accent hover:underline" href="@Url.Page("Index", new { filter = Swimm.Application.Mapping.AutoPullFilters.WouldTake })">взяла бы сама</a>
+                    <a class="text-admin-accent hover:underline" href="@Url.Page("Index", new { filter = Swimm.Application.Mapping.AutoPullFilters.WouldTake })">взяла бы / затянула сама</a>
                 </div>
                 <div class="flex items-center gap-2 border-t border-admin-border pt-3">
                     <button type="submit" class="admin-btn admin-btn-primary">Найти</button>
@@ -314,7 +318,7 @@
         "no-org-comp-id" => "без OrgCompId",
         "no-results" => "без результатов",
         Swimm.Application.Mapping.AutoPullFilters.Blocked => "results-auto: ждут тебя",
-        Swimm.Application.Mapping.AutoPullFilters.WouldTake => "results-auto: взяла бы сама",
+        Swimm.Application.Mapping.AutoPullFilters.WouldTake => "results-auto: взяла бы / затянула сама",
         Swimm.Application.Mapping.CompetitionProblemRules.Filter => "с ошибками (Health, ⚑, неполный, промежуточные) — все сезоны",
         _ => Model.QualityFilter
     };

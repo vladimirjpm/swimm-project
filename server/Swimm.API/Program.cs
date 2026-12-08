@@ -124,6 +124,10 @@ builder.Services.AddSingleton(new Swimm.Application.Abstractions.JobRunOrigin(
 // Аудит админки (фаза 7.4): actor берётся из HTTP-контекста через ICurrentActor.
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentActor, Swimm.API.Services.HttpCurrentActor>();
+// results-auto в режиме import (П6): тот же IImportService, что «Затянуть», и шаги после импорта —
+// прямо в тике, без очереди импорта (её на проде нет). Здесь, а не в AddInfrastructure: актор аудита
+// фона ставится через HttpCurrentActor.BackgroundName, как у ImportBackgroundService.
+builder.Services.AddScoped<Swimm.Application.Abstractions.IResultsAutoImporter, Swimm.API.Services.ResultsAutoImporter>();
 
 // Фоновые службы — два сорта (В10, docs/plans/competitions-home-plan.md, часть В).
 // ОЧЕРЕДИ исполняют то, что поставила админка, — живут вместе с ней (adminEnabled): без них

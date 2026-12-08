@@ -17,9 +17,13 @@ public static class ResultsAutoWaiting
     public static DateTime Since(DateTime now) => now - Window;
 
     /// <param name="alreadyInDb">Строка связана с соревнованием в базе (матч имя+дата, <c>DiscoveryCompetitionMatcher</c>).</param>
+    /// <remarks>
+    /// П6: «импорт не удался» (<see cref="ResultsAutoVerdicts.ImportFailed"/>) ждёт без окна суток —
+    /// задача его не перепроверяет, время проверки стареет, а решение по-прежнему за Владом.
+    /// </remarks>
     public static bool IsWaiting(string? verdict, DateTime? checkedAt, string status, bool alreadyInDb, DateTime now) =>
-        verdict == ResultsAutoVerdicts.Blocked
-        && checkedAt is { } at && at >= Since(now)
+        (verdict == ResultsAutoVerdicts.ImportFailed
+         || (verdict == ResultsAutoVerdicts.Blocked && checkedAt is { } at && at >= Since(now)))
         && status == DiscoveredCompetitionStatus.New
         && !alreadyInDb;
 

@@ -331,12 +331,33 @@ public class ResultsAutoRulesTests
     }
 
     [Fact]
-    public void Summary_blocked_and_import_note()
+    public void Summary_blocked_in_import_mode()
     {
         var s = JobRunSummaries.ResultsAuto(new ResultsAutoTickReport("import", 2, 1,
-            Row(ResultsAutoVerdicts.Blocked, ["места «X» нет в справочнике бассейнов"]), ImportNotImplemented: true));
-        Assert.StartsWith("import (импорт ещё не реализован — П6", s);
-        Assert.Contains("ждёт тебя — места «X» нет в справочнике бассейнов", s);
+            Row(ResultsAutoVerdicts.Blocked, ["места «X» нет в справочнике бассейнов"])));
+        Assert.Equal("import: в окне 2, пора 1 — «ליגה מס 3» #16999: ждёт тебя — места «X» нет в справочнике бассейнов", s);
+    }
+
+    [Fact]
+    public void Summary_imported_names_competition_and_rows()
+    {
+        var row = Row(ResultsAutoVerdicts.Imported, pool: "25m") with
+        {
+            Import = new ResultsAutoImportSummary(1923, 176, "сошлось", "Проверки данных: чисто.", 0, 0, []),
+        };
+        var s = JobRunSummaries.ResultsAuto(new ResultsAutoTickReport("import", 1, 1, row));
+        Assert.Equal("import: в окне 1, пора 1 — «ליגה מס 3» #16999: затянула сама → #1923, 176 строк, 25m (venue)", s);
+    }
+
+    [Fact]
+    public void Summary_mismatch_says_mail_went()
+    {
+        var row = Row(ResultsAutoVerdicts.ImportMismatch, ["сверка с файлом: не сошлось заплывов — 2"], "25m") with
+        {
+            Import = new ResultsAutoImportSummary(1923, 170, "расхождение", "…", 0, 0, [], Alerted: true),
+        };
+        var s = JobRunSummaries.ResultsAuto(new ResultsAutoTickReport("import", 1, 1, row));
+        Assert.EndsWith("затянула, не сошлось → #1923, 170 строк — сверка с файлом: не сошлось заплывов — 2; письмо ушло", s);
     }
 
     [Fact]
@@ -361,5 +382,6 @@ public class ResultsAutoRulesTests
 
     [Fact]
     public void Verdict_list_matches_check_constraint_order() =>
-        Assert.Equal(["would-take", "blocked", "not-finished", "failed", "empty"], ResultsAutoVerdicts.All);
+        Assert.Equal(["would-take", "blocked", "not-finished", "failed", "empty",
+            "imported", "import-mismatch", "import-failed"], ResultsAutoVerdicts.All);
 }

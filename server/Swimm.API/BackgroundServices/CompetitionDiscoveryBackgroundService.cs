@@ -23,6 +23,8 @@ namespace Swimm.API.BackgroundServices;
 ///
 /// П5 (docs/plans/prod-auto-pull-plan.md §4.4): третий проход — results-auto, режим
 /// ResultsAutoMode (off / report / import), шаг ResultsAutoIntervalHours; одна строка за тик.
+/// П6: в import строка «взяла бы» импортируется в том же тике; четвёртый проход — сводное письмо
+/// results-auto-mail раз в сутки с 08:00 по Израилю, пока режим не off.
 /// </summary>
 public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
 {
@@ -107,6 +109,27 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                         _logger.LogInformation("Результаты (фон): {Summary}", summary);
                         return new JobRunOutcome(summary, JobRunDetails.ResultsAuto(report));
                     }, _logger, stoppingToken);
+
+                    // П6 (Р-5): сводка Владу раз в сутки. Час — правилом до заявки: до восьми утра
+                    // задача даже не «пора», журнал не трогается. Период — с прошлой отправки.
+                    var mailJob = JobNames.Get(JobNames.ResultsAutoMail);
+                    if (mailJob.IsEnabled(settings) && ResultsAutoMailRules.InSendWindow(DateTime.UtcNow))
+                    {
+                        await ScheduledJob.RunIfDueAsync(_scopeFactory, JobNames.ResultsAutoMail, mailJob.Interval(settings), async ct =>
+                        {
+                            await using var jobScope = _scopeFactory.CreateAsyncScope();
+                            var now = DateTime.UtcNow;
+                            var previous = await jobScope.ServiceProvider.GetRequiredService<IJobRunStore>()
+                                .GetAsync(JobNames.ResultsAutoMail, ct);
+                            var digest = await jobScope.ServiceProvider.GetRequiredService<IResultsAutoMailer>()
+                                .SendDigestAsync(ResultsAutoMailRules.Since(previous.LastSuccessAt, now), now, ct);
+                            var summary = JobRunSummaries.ResultsAutoMail(digest);
+                            _logger.LogInformation("Сводка results-auto (фон): {Summary}", summary);
+                            // Было что сообщить, а не ушло — неудача: ScheduledJob повторит через час.
+                            if (digest.Failed) throw new InvalidOperationException(summary);
+                            return summary;
+                        }, _logger, stoppingToken);
+                    }
                 }
             }
             catch (OperationCanceledException)

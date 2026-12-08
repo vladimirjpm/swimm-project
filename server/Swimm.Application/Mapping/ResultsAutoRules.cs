@@ -19,8 +19,9 @@ public static class ResultsAutoModes
     public const string Report = "report";
 
     /// <summary>
-    /// Импорт «зелёных» — этап П6. Пока распознаётся, но работает как <see cref="Report"/> и
-    /// пишет в итог прогона, что импорт ещё не реализован.
+    /// П6: то же, что <see cref="Report"/>, но строку с вердиктом <see cref="ResultsAutoVerdicts.WouldTake"/>
+    /// задача тут же импортирует тем же сервисом, что «Затянуть» (<see cref="ResultsAutoRules.ShouldImport"/>),
+    /// и сверяет итог (<see cref="ResultsAutoRules.AfterImport"/>).
     /// </summary>
     public const string Import = "import";
 
@@ -54,7 +55,23 @@ public static class ResultsAutoVerdicts
     /// <summary>Протокола нет (PDF пуст) — повтор реже: файл могут выложить позже.</summary>
     public const string Empty = "empty";
 
-    public static readonly IReadOnlyList<string> All = [WouldTake, Blocked, NotFinished, Failed, Empty];
+    /// <summary>П6, режим import: затянула сама, сверка с файлом сошлась, новых ошибок проверок нет.</summary>
+    public const string Imported = "imported";
+
+    /// <summary>
+    /// П6: затянула сама, но после импорта что-то не сошлось (сверка с файлом, новые ошибки проверок,
+    /// не один день). Данные НЕ откатываются (Р76: напечатанное в протоколе показываем) — письмо Владу.
+    /// </summary>
+    public const string ImportMismatch = "import-mismatch";
+
+    /// <summary>
+    /// П6: импорт ничего не записал (откат на ошибках строк, «Дубль», сбой). Липкий: задача строку
+    /// больше сама не берёт (повтор дал бы тот же отказ и письмо каждый час) — ждёт Влада.
+    /// </summary>
+    public const string ImportFailed = "import-failed";
+
+    public static readonly IReadOnlyList<string> All =
+        [WouldTake, Blocked, NotFinished, Failed, Empty, Imported, ImportMismatch, ImportFailed];
 
     /// <summary>Короткая подпись для чипа и итога прогона.</summary>
     public static string Label(string? verdict) => verdict switch
@@ -64,6 +81,9 @@ public static class ResultsAutoVerdicts
         NotFinished => "ещё идёт",
         Failed => "сбой разбора",
         Empty => "протокола нет",
+        Imported => "затянула сама",
+        ImportMismatch => "затянула, не сошлось",
+        ImportFailed => "импорт не удался",
         _ => "не проверяла",
     };
 }
@@ -115,7 +135,36 @@ public sealed record ResultsAutoGateInput(
     CompetitionProgressSummary? Progress,
     string? RegulationPoolType,
     VenuePoolLookup Venue,
-    bool IsOpenWater = false);
+    bool IsOpenWater = false,
+    string? PreviewPoolType = null);
+
+/// <summary>
+/// Что известно после автоимпорта (П6) — вход <see cref="ResultsAutoRules.AfterImport"/>.
+/// Собирается из <c>ImportResult</c> того же сервиса, что «Затянуть».
+/// </summary>
+/// <param name="Written">Импорт что-то записал (<c>ImportPostStepRules.Succeeded</c>).</param>
+/// <param name="Message">Итог импорта одной строкой (<c>ImportResult.Message</c>).</param>
+/// <param name="FirstError">Первая ошибка строк / причина отказа; null — ошибок нет.</param>
+/// <param name="RowErrors">Ошибок строк (<c>ImportResult.Errors</c>).</param>
+/// <param name="Reconciliation">Итог сверки с файлом; пусто — сверка не выполнилась.</param>
+/// <param name="ReconciliationMismatches">Заплывов, где файл и база разошлись.</param>
+/// <param name="DataChecks">Итог прогона проверок; пусто — прогон не выполнился.</param>
+/// <param name="OpenErrorsBefore">Открытых находок уровня Error до импорта; null — не прочитали.</param>
+/// <param name="OpenErrorsAfter">То же после импорта (прогон импорта).</param>
+/// <param name="Days">Соревнований (дней), которых коснулся импорт.</param>
+/// <param name="Exception">Импорт бросил исключение (сообщение, первая строка); null — не бросал.</param>
+public sealed record ResultsAutoImportCheck(
+    bool Written,
+    string Message,
+    string? FirstError,
+    int RowErrors,
+    string Reconciliation,
+    int ReconciliationMismatches,
+    string DataChecks,
+    int? OpenErrorsBefore,
+    int OpenErrorsAfter,
+    int Days,
+    string? Exception = null);
 
 /// <summary>Решение по строке: вердикт, причины (для «ждёт тебя») и длина бассейна у «взяла бы».</summary>
 public sealed record ResultsAutoDecision(
@@ -190,9 +239,13 @@ public static class ResultsAutoRules
         return (localNow.Date - endDay).TotalDays <= WindowDays;
     }
 
-    /// <summary>Шаг повторной проверки прошёл (или строку ещё не смотрели).</summary>
+    /// <summary>
+    /// Шаг повторной проверки прошёл (или строку ещё не смотрели). «Импорт не удался» сама не
+    /// перепроверяет никогда: повтор дал бы тот же отказ (и то же письмо) — решает Влад.
+    /// </summary>
     public static bool IsDue(ResultsAutoCandidate c, DateTime nowUtc) =>
-        c.CheckedAt is not { } at || nowUtc - at >= RecheckAfter(c.Verdict);
+        c.Verdict != ResultsAutoVerdicts.ImportFailed
+        && (c.CheckedAt is not { } at || nowUtc - at >= RecheckAfter(c.Verdict));
 
     /// <summary>
     /// Кого смотреть в этот тик — ровно одну строку (§6: строго последовательно, одна за тик).
@@ -278,12 +331,66 @@ public static class ResultsAutoRules
         }
         else if (pool.PoolType is null)
             blocked.Add("бассейн не задан: " + input.Venue.Describe());
+        else if (input.PreviewPoolType is { } previewPool
+                 && !string.Equals(previewPool, pool.PoolType, StringComparison.OrdinalIgnoreCase))
+            // П6: превью считало рекорды (гейт классификатора «бьёт рекордов») для СВОЕЙ длины. Разошлась
+            // с той, с которой пойдёт импорт, — «рекордов нет» сказано не про ту длину.
+            blocked.Add($"длина бассейна у превью ({previewPool}) и у задачи ({pool.PoolType}) разная — рекорды проверены не для той длины");
 
         var distinct = blocked.Distinct().ToList();
         return distinct.Count > 0
             ? new(ResultsAutoVerdicts.Blocked, distinct)
             : new(ResultsAutoVerdicts.WouldTake, [], pool.PoolType, pool.Source);
     }
+
+    /// <summary>
+    /// П6: импортировать ли строку сейчас. Только режим import и только «взяла бы сама» — то есть
+    /// все гейты П5 пройдены (🟢 классификатора: без рекордов, предупреждений, «уже в базе»; не
+    /// чемпионат; один день; закончено; бассейн известен).
+    /// </summary>
+    public static bool ShouldImport(string mode, ResultsAutoDecision decision) =>
+        mode == ResultsAutoModes.Import
+        && decision.Verdict == ResultsAutoVerdicts.WouldTake
+        && decision.PoolType is not null;
+
+    /// <summary>
+    /// П6, после автоимпорта: «сошлось» или нет. Ничего не записал (или упал) —
+    /// <see cref="ResultsAutoVerdicts.ImportFailed"/>; записал, но сверка с файлом не сошлась / не
+    /// выполнилась, открытых ошибок проверок стало больше, легло не в один день —
+    /// <see cref="ResultsAutoVerdicts.ImportMismatch"/> (данные остаются, письмо Владу); иначе
+    /// <see cref="ResultsAutoVerdicts.Imported"/>. Причины — все сразу.
+    /// </summary>
+    public static ResultsAutoDecision AfterImport(ResultsAutoImportCheck c)
+    {
+        if (c.Exception is { } ex)
+            return new(ResultsAutoVerdicts.ImportFailed, [$"импорт упал: {FirstLine(ex)}"]);
+        if (!c.Written)
+        {
+            var why = FirstLine(c.FirstError ?? c.Message);
+            return new(ResultsAutoVerdicts.ImportFailed,
+                [string.IsNullOrWhiteSpace(why) ? "импорт ничего не записал" : $"импорт ничего не записал: {why}"]);
+        }
+
+        var issues = new List<string>();
+        if (string.IsNullOrWhiteSpace(c.Reconciliation))
+            issues.Add("сверка с файлом не выполнилась");
+        else if (c.ReconciliationMismatches > 0)
+            issues.Add($"сверка с файлом: не сошлось заплывов — {c.ReconciliationMismatches} ({FirstLine(c.Reconciliation)})");
+        if (c.RowErrors > 0)
+            issues.Add($"ошибок строк: {c.RowErrors}" + (c.FirstError is { } e ? $" — {FirstLine(e)}" : ""));
+        if (c.Days != 1)
+            issues.Add($"импорт лёг в дней: {c.Days}, ожидался один");
+        if (string.IsNullOrWhiteSpace(c.DataChecks))
+            issues.Add("проверки данных после импорта не выполнились");
+        else if (c.OpenErrorsBefore is int before && c.OpenErrorsAfter > before)
+            issues.Add($"открытых ошибок проверок данных стало больше: {before} → {c.OpenErrorsAfter}");
+
+        return issues.Count > 0
+            ? new(ResultsAutoVerdicts.ImportMismatch, issues)
+            : new(ResultsAutoVerdicts.Imported, []);
+    }
+
+    private static string FirstLine(string text) => text.Split('\n', 2)[0].Trim();
 
     /// <summary>Причины одной строкой («; »), обрезка под колонку; пусто — null.</summary>
     public static string? JoinReasons(IReadOnlyList<string> reasons)

@@ -366,14 +366,15 @@ public class JobScheduleTests
     public void Every_job_has_definition_with_stable_defaults()
     {
         Assert.Equal(
-            [JobNames.Discovery, JobNames.StartList, JobNames.ResultsAuto, JobNames.LogligVerify, JobNames.LogligBatch, JobNames.RecordsCheck,
+            [JobNames.Discovery, JobNames.StartList, JobNames.ResultsAuto, JobNames.ResultsAutoMail, JobNames.LogligVerify, JobNames.LogligBatch, JobNames.RecordsCheck,
              JobNames.SwimmerClubCheck],
             JobNames.All.Select(j => j.Name));
         // По умолчанию включены сверка loglig-id (без неё предложения висели бы вечно), проверка
         // источников рекордов (только дифф и журнал, ничего не применяет) и сверка смены клуба с
         // loglig (без неё смена клуба не применилась бы никогда, Р98).
         // results-auto (П5) включена ключом, а главный выключатель — ResultsAutoMode (умолчание off).
-        Assert.Equal([JobNames.ResultsAuto, JobNames.LogligVerify, JobNames.RecordsCheck, JobNames.SwimmerClubCheck],
+        // results-auto-mail (П6) включена ключом, но не идёт при ResultsAutoMode = off.
+        Assert.Equal([JobNames.ResultsAuto, JobNames.ResultsAutoMail, JobNames.LogligVerify, JobNames.RecordsCheck, JobNames.SwimmerClubCheck],
             JobNames.All.Where(j => j.EnabledDefault).Select(j => j.Name));
         // П3: у стартового протокола свой шаг тика (3 ч), а не общий с discovery (С10, решение 5).
         Assert.Equal("StartListIntervalHours", JobNames.Get(JobNames.StartList).IntervalKey);
@@ -381,6 +382,9 @@ public class JobScheduleTests
         // П5: тик раз в час, одна строка за тик.
         Assert.Equal("ResultsAutoIntervalHours", JobNames.Get(JobNames.ResultsAuto).IntervalKey);
         Assert.Equal(1, JobNames.Get(JobNames.ResultsAuto).DefaultIntervalHours);
+        // П6: сводка письмом раз в сутки — шаг 20 ч, время держит окно «с 08:00 по Израилю».
+        Assert.Equal("ResultsAutoMailIntervalHours", JobNames.Get(JobNames.ResultsAutoMail).IntervalKey);
+        Assert.Equal(20, JobNames.Get(JobNames.ResultsAutoMail).DefaultIntervalHours);
     }
 
     [Fact]

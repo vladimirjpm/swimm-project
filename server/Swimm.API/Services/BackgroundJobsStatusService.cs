@@ -223,8 +223,17 @@ public sealed class BackgroundJobsStatusService(
             "и не старше 7 дней): разбор как у пакетной кнопки → гейты (🟢 классификатора, не чемпионат, один " +
             "день, соревнование закончено, бассейн из регламента или справочника) → вердикт и причина у строки " +
             "(чип и фильтр в /Admin/Competitions, блок дашборда). Режим ResultsAutoMode: off — не работает, " +
-            "report — только сообщает, import — пока как report (импорт — П6). НИЧЕГО НЕ ИМПОРТИРУЕТ.",
+            "report — только сообщает; import (П6) — «взяла бы сама» тут же импортирует тем же сервисом, что " +
+            "«Затянуть» (категория results-8-99, без перезаписи), сверяет итог (сверка с файлом, новые ошибки " +
+            "проверок, один день) и ставит «затянула сама» / «не сошлось» / «импорт не удался»; не сошлось или " +
+            "не удался — письмо сразу. Потом шаги после импорта: статус, зачёт, промежуточные, loglig-id, игроки, пол.",
             "5 мин", null), // режим показан в факте «Настройка»
+        [JobNames.ResultsAutoMail] = ("Сводка results-auto письмом", "CompetitionDiscoveryBackgroundService (четвёртый проход)",
+            "П6 (Р-5): раз в сутки, с 08:00 по Израилю, пока ResultsAutoMode не off — письмо: что затянуто само, " +
+            "что не сошлось или не удалось, кто ждёт тебя и почему (тот же список, что «Требует внимания»). " +
+            "Нечего сообщать — письма нет, прогон всё равно успешный. Адресаты — ResultsAutoMailTo, пусто — все " +
+            "активные администраторы. Было что сообщить, а не ушло никому — прогон упал, повтор через час.",
+            "5 мин", ResultsAutoMailRules.RecipientsKey),
         [JobNames.LogligVerify] = ("Сверка предложенных loglig-id", "LogligSuggestionVerificationBackgroundService",
             "Берёт loglig-id, предложенные пользователями (Suggested), сверяет карточку loglig " +
             "(имя + год рождения) и переводит в Verified или Rejected.",
@@ -333,7 +342,8 @@ public sealed class BackgroundJobsStatusService(
     }
 
     /// <summary>Задачи <c>CompetitionDiscoveryBackgroundService</c> — прод-расписание под <c>AutoPull:Enabled</c> (П2).</summary>
-    private static bool IsAutoPullJob(string name) => name is JobNames.Discovery or JobNames.StartList or JobNames.ResultsAuto;
+    private static bool IsAutoPullJob(string name) =>
+        name is JobNames.Discovery or JobNames.StartList or JobNames.ResultsAuto or JobNames.ResultsAutoMail;
 
     /// <summary>
     /// Где идёт задача и что видно отсюда. У discovery/start-list (П2, prod-auto-pull-plan §4.2) три
@@ -366,7 +376,7 @@ public sealed class BackgroundJobsStatusService(
         var enabled = job.IsEnabled(settings);
         var interval = job.Interval(settings);
         // results-auto (П5): главный выключатель — режим; off — задача выключена, как EnabledKey = false.
-        var modeOff = job.Name == JobNames.ResultsAuto
+        var modeOff = job.Name is JobNames.ResultsAuto or JobNames.ResultsAutoMail
             && ResultsAutoModes.Parse(settings.Get(ResultsAutoModes.SettingKey)?.Value) == ResultsAutoModes.Off;
         var offKey = modeOff && enabled ? ResultsAutoModes.SettingKey : job.EnabledKey;
         enabled &= !modeOff;
@@ -378,7 +388,7 @@ public sealed class BackgroundJobsStatusService(
             new("В этом процессе", placement, processOn ? "success" : "neutral"),
             new("Настройка", $"{job.EnabledKey} = {(job.IsEnabled(settings) ? "true" : "false")}" +
                              (settings.Get(job.EnabledKey) is null ? " (в Admin/Settings ключа нет — значение по умолчанию)" : "") +
-                             (job.Name == JobNames.ResultsAuto
+                             (job.Name is JobNames.ResultsAuto or JobNames.ResultsAutoMail
                                  ? $"; {ResultsAutoModes.SettingKey} = {ResultsAutoModes.Parse(settings.Get(ResultsAutoModes.SettingKey)?.Value)}" +
                                    (modeOff ? " — задача выключена режимом" : "")
                                  : ""),
@@ -444,7 +454,7 @@ public sealed class BackgroundJobsStatusService(
                 NextAt = s.NextDueAt,
                 NextIsRetry = s.Failed,
                 // start-list (П3): шаг — только тик; забор конкретного старта решает правило близости.
-                NextApprox = job.Name == JobNames.StartList,
+                NextApprox = job.Name is JobNames.StartList or JobNames.ResultsAutoMail, // сводка ещё ждёт 08:00 по Израилю
                 Claim = Claim(state, now),
                 LastError = s.Failed ? state?.LastError : null,
                 Actions = ScheduleActions(job.Name),

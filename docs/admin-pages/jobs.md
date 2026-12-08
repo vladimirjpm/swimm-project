@@ -281,18 +281,18 @@ loglig.com / isr.org.il (`LogligRequestGapMs`), остановка после о
 - В логе старта — строка «Забор «Входящих» и стартовых протоколов по расписанию: ВКЛ/выкл в этом
   процессе; AutoPull:Enabled …», у ProdAdmin при снятом расписании — пояснение, что идёт с прода.
 
-## Результаты прошедших стартов (`results-auto`, П5, 20.11.2026)
+## Результаты прошедших стартов (`results-auto`, П5 20.11.2026, импорт — П6 07.12.2026)
 
-План — [prod-auto-pull-plan.md](../plans/prod-auto-pull-plan.md) §4.4–4.5, «П5 — ход» (решение Р-2).
-**Ничего не импортирует** — только вердикт и причина у строки «Входящих».
+План — [prod-auto-pull-plan.md](../plans/prod-auto-pull-plan.md) §4.4–4.5, «П5 — ход», «П6 — ход» (решение Р-2).
+В `report` **ничего не импортирует** — только вердикт и причина у строки «Входящих»; в `import` зелёную
+строку затягивает сама (ниже «Импорт»).
 
 - **Где идёт:** третий проход `CompetitionDiscoveryBackgroundService` после `discovery` и `start-list` —
   то же правило `HostingMode.DiscoveryScheduleEnabled` (сейчас ProdAdmin, после включения
   `AutoPull:Enabled` — прод). Своей службы нет: так результаты строго последовательны с забором
   старт-листов (loglig не получает два потока, процесс сайта — два разбора PDF сразу).
 - **Режим** `ResultsAutoMode` (Admin/Settings): `off` (умолчание) — тик даже не заводится, в журнал
-  ничего не пишется; `report` — проверяет; `import` — пока то же, что report, с пометкой в итоге
-  «импорт ещё не реализован — П6». `ResultsAutoEnabled` (умолчание true) — аварийный выключатель;
+  ничего не пишется; `report` — проверяет; `import` — проверяет и то, что взяла бы, затягивает (П6). `ResultsAutoEnabled` (умолчание true) — аварийный выключатель;
   `ResultsAutoIntervalHours` (1 ч) — шаг тика. Карточка при `off` — «выключена» с причиной в факте
   «Настройка».
 - **Кого за тик** — чистая `ResultsAutoRules.Pick` (тесты `ResultsAutoRulesTests`): одна строка `new`,
@@ -306,18 +306,50 @@ loglig.com / isr.org.il (`LogligRequestGapMs`), остановка после о
   «ждёт»), не чемпионат, один день в файле, закончено (`CompetitionProgress`; секция или последний заплыв из одних отметок судей DNS/DQ/DNF — проплыты, «NS» и пустая графа — нет, Р120 в [data-integrity.md](../data-integrity.md)), бассейн из регламента или
   справочника (`IVenuePoolService.LoadAsync` → `Resolve`). Превью снимается из кэша сразу.
 - **Вердикт** — в строку: `AutoPullVerdict` (`would-take` / `blocked` / `not-finished` / `failed` /
-  `empty`, CHECK `CK_Sys_DiscoveredCompetitions_AutoPullVerdict`), `AutoPullBlockedReason`,
-  `AutoPullCheckedAt`, `AutoPullPoolType` (у would-take). Чип и фильтр — `/Admin/Competitions`
+  `empty`, в `import` вместо `would-take` — `imported` / `import-mismatch` / `import-failed`; CHECK
+  `CK_Sys_DiscoveredCompetitions_AutoPullVerdict`), `AutoPullBlockedReason`, `AutoPullCheckedAt`,
+  `AutoPullPoolType` (у would-take и импортированных).
+- **Импорт (режим `import`, П6).** Строка прошла все гейты (плюс: длина бассейна у превью = у задачи) →
+  `IResultsAutoImporter` (`Swimm.API/Services/ResultsAutoImporter.cs`) прямо в тике, без очереди:
+  `IImportService.ImportAsync` с опциями пакетной кнопки (`BulkPullImportOptions`: `results-8-99`, без
+  overwrite/deleteMissing, штамп OrgCompId, `RunBy` = `auto:results-auto`). Решение после импорта —
+  `ResultsAutoRules.AfterImport`: ничего не записано / исключение → `import-failed` (**липкий**: задача
+  строку больше не берёт, «ждёт тебя»); сверка с файлом не сошлась или не выполнилась, ошибки строк, больше
+  одного дня, проверки данных не выполнились или открытых error стало больше → `import-mismatch`
+  (данные остаются, Р76); иначе `imported`. Вердикт пишется до шагов после импорта; при
+  `import-mismatch` / `import-failed` — письмо сразу (`IResultsAutoMailer`). Потом шаги
+  `ImportBackgroundService`: статус `imported` + аудит `competition.auto-import`, клубный зачёт, и по
+  своим выключателям — промежуточные эстафет, штамп loglig-id, игроки строк, пол по карточке (общий
+  потолок 75 мин; упавший шаг пишется в итог, остальные идут). Чемпионаты, рекорды, 🟠 — никогда. Чип и фильтр — `/Admin/Competitions`
   ([competitions.md](competitions.md)), блок — дашборд.
 - **Итог строкой:** «report: в окне 3, пора 1 — «ליגה …» #1234: взяла бы сама, 25m (venue)» / «…: ждёт
   тебя — бассейн не задан: …». Подробности (`Details`, JSON `ResultsAutoTickReport`) — только у тика,
   который смотрел строку; попапа у карточки нет (читает SQL отчёта П5).
+- **Итог импорта:** «import: … #1234: затянула сама → #1923, 176 строк, 25m (venue)» / «…: затянула, не
+  сошлось → #1923, 176 строк — сверка с файлом: …; письмо ушло».
 - **CLI:** `--results-auto-tick [--id <discoveredId>]` — один тик в report (всегда, без импорта),
   `--id` минует окно и шаг перепроверки; в истории — триггер «CLI», расписание не сдвигается.
 - **Безопасность публичного процесса (§6):** потолок строки 10 мин (`ResultsAutoService.RowTimeout`,
   связан с `stoppingToken`), предел ответа 32 МБ на клиентах забора (`OutboundLimits.MaxResponseBytes`:
   `IsrOrgDiscoveryProvider`, именованные `loglig`), таймауты 60 с / 100 с; сбой строки — вердикт
   `failed`, сбой тика — запись в журнал `ScheduledJob`, сайт не падает.
+
+
+## Сводка results-auto письмом (`results-auto-mail`, П6, 07.12.2026)
+
+План — [prod-auto-pull-plan.md](../plans/prod-auto-pull-plan.md) «П6 — ход» (решение Р-5: письмо раз в сутки).
+
+- **Где идёт:** четвёртый проход `CompetitionDiscoveryBackgroundService` сразу после `results-auto`, только
+  когда `ResultsAutoMode` не `off` и по Израилю уже 08:00 (`ResultsAutoMailRules.InSendWindow`).
+  `ResultsAutoMailEnabled` (true) — выключатель, `ResultsAutoMailIntervalHours` (20 ч) — шаг: письмо раз в
+  сутки, утром. Замок прогона П1 — прод и ProdAdmin не пошлют вдвоём.
+- **Что в письме** (`ResultsAutoMail.Digest`): затянуто само (сверка сошлась / не сошлась), импорт не
+  удался, «ждут тебя» — тот же список, что «Требует внимания» на этой странице. Период — с прошлой
+  успешной сводки, не дальше двух суток. Сообщать нечего — письма нет (успех, «нечего сообщать»).
+- **Кому:** `ResultsAutoMailTo` (через запятую), пусто — все активные пользователи с ролью Admin.
+- **Не ушло** (нет адресатов, сбой SMTP) — тик падает: журнал не записывает успех, повтор через час.
+- **Итог строкой:** «сводка ушла 1 адрес.: затянуто 2, проблем 0, ждут 1» / «сводка не отправлена — …».
+- Письма «не сошлось» / «импорт не удался» уходят сразу из `results-auto`, не этой задачей.
 
 ## Смена клуба пловца ↔ loglig (`swimmer-club-check`, Р98)
 
@@ -406,7 +438,7 @@ JSON — camelCase, время — UTC ISO 8601 (`2026-11-20T14:20:00Z`); фор
 | `attention[]` | «Требует внимания» |
 | `running[]` | «Идёт сейчас» |
 | `upcoming[]` | «Ближайшие запуски» (до 8) |
-| `waiting[]` | строки results-auto «ждёт тебя»: `id`, `orgCompId`, `name` (иврит — `dir="auto"`), `dateStart`, `dateEnd`, `reason`, `checkedAt`, `verdict` (`blocked`; `not-finished` / `empty` — застрявшие; `partial` — затянуто неполным, тогда есть `competitionId`; см. «Ждёт тебя») |
+| `waiting[]` | строки results-auto «ждёт тебя»: `id`, `orgCompId`, `name` (иврит — `dir="auto"`), `dateStart`, `dateEnd`, `reason`, `checkedAt`, `verdict` (`blocked`; `import-failed` — автоимпорт ничего не записал; `not-finished` / `empty` — застрявшие; `partial` — затянуто неполным, тогда есть `competitionId`; см. «Ждёт тебя») |
 | `summary` | **та же** сводка, что `GET /summary` (`JobsOverviewBuilder.Build`), с теми же `counters` |
 | `recordsSources` | плитка «Рекорды · источники» (`RecordsCheckTileBuilder`): `value`, `sub`, `tone`, `lastCheckedAt` |
 | `recentImports[]` | 5 последних импортов (`ImportHistoryDto`, как на нынешней странице) |

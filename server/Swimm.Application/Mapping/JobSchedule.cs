@@ -16,9 +16,16 @@ public static class JobNames
     /// <summary>
     /// Результаты прошедших стартов (П5, docs/plans/prod-auto-pull-plan.md §4.4): третий проход
     /// того же сервиса, одна строка «Входящих» за тик. Режим — настройка <see cref="ResultsAutoModes.SettingKey"/>
-    /// (off / report / import); импорт — этап П6, пока только вердикт и причина у строки.
+    /// (off / report / import); в import (П6) «зелёную» строку импортирует сама и сверяет итог.
     /// </summary>
     public const string ResultsAuto = "results-auto";
+
+    /// <summary>
+    /// П6 (Р-5): сводное письмо results-auto Владу раз в сутки, утром по Израилю — что затянуто само,
+    /// что не сошлось, что ждёт и почему. Четвёртый проход того же сервиса; идёт, пока results-auto
+    /// не off. «Раз в сутки» держит журнал этой задачи и замок П1 (два процесса не пришлют два письма).
+    /// </summary>
+    public const string ResultsAutoMail = "results-auto-mail";
 
     /// <summary>Ночная сверка предложенных loglig-id.</summary>
     public const string LogligVerify = "loglig-verify";
@@ -66,6 +73,9 @@ public static class JobNames
         // включать пришлось бы двумя ключами. ResultsAutoEnabled = false — аварийный рычаг.
         // Шаг 1 ч: за тик одна строка, а перепроверку каждой решает ResultsAutoRules.RecheckAfter.
         new(ResultsAuto, "ResultsAutoEnabled", true, "ResultsAutoIntervalHours", 1),
+        // П6: шаг 20 ч, а не 24 — вместе с окном «с 08:00 по Израилю» (ResultsAutoMailRules) письмо
+        // каждый день приходит около восьми утра, а не уползает на тик позже каждые сутки.
+        new(ResultsAutoMail, "ResultsAutoMailEnabled", true, "ResultsAutoMailIntervalHours", 20),
         // Включена по умолчанию: без неё предложения пользователей зависали бы в Suggested навсегда.
         new(LogligVerify, "LogligVerifyEnabled", true, "LogligVerifyIntervalHours", 24),
         // Выключена по умолчанию: каждый пловец — 1–3 платных запроса Serper.
@@ -154,22 +164,29 @@ public static class JobRunSummaries
 
     /// <summary>
     /// «report: в окне 3, пора 1 — «ליגה …» #1234: взяла бы сама, 25m (venue)» или «…: ждёт тебя —
-    /// бассейн не задан: …». Режим import пока с пометкой «импорт не реализован (П6)».
+    /// бассейн не задан: …». П6: «import: … — затянула сама → #1923, 176 строк, 25m (venue)».
     /// </summary>
     public static string ResultsAuto(ResultsAutoTickReport r)
     {
-        var mode = r.ImportNotImplemented ? "import (импорт ещё не реализован — П6; работает как report)" : r.Mode;
         if (r.Mode == ResultsAutoModes.Off) return "режим off — ничего не делала";
-        var head = $"{mode}: в окне {r.InWindow}, пора {r.Due}";
+        var head = $"{r.Mode}: в окне {r.InWindow}, пора {r.Due}";
         if (r.Row is not { } row)
             return r.InWindow == 0 ? $"{head} — прошедших стартов без результатов нет" : $"{head} — все проверены недавно";
 
         var verdict = ResultsAutoVerdicts.Label(row.Verdict);
-        var tail = row.Verdict == ResultsAutoVerdicts.WouldTake
-            ? $"{verdict}, {row.PoolType} ({row.PoolTypeSource})"
-            : $"{verdict} — {ResultsAutoRules.JoinReasons(row.Reasons)}";
+        var imported = row.Import is { CompetitionId: int id } imp ? $" → #{id}, {imp.Created} строк" : "";
+        var alerted = row.Import is { Alerted: true } ? "; письмо ушло" : "";
+        var tail = row.Verdict is ResultsAutoVerdicts.WouldTake or ResultsAutoVerdicts.Imported
+            ? $"{verdict}{imported}, {row.PoolType} ({row.PoolTypeSource})"
+            : $"{verdict}{imported} — {ResultsAutoRules.JoinReasons(row.Reasons)}{alerted}";
         return $"{head} — «{row.Name}» #{row.OrgCompId}: {tail}";
     }
+
+    /// <summary>«сводка ушла 1 адресату: затянуто 2, проблем 0, ждут 3» или «не отправлена — нечего сообщать».</summary>
+    public static string ResultsAutoMail(ResultsAutoDigestReport r) =>
+        r.Sent
+            ? $"сводка ушла {r.Recipients} адрес.: затянуто {r.Imported}, проблем {r.Problems}, ждут {r.Waiting}"
+            : $"не отправлена — {r.Skipped ?? "нечего сообщать"}";
 
     public static string LogligVerify(LogligSuggestionVerifyReport r) =>
         r.Checked == 0
