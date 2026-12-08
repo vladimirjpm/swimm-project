@@ -1,11 +1,11 @@
 # /Admin/ApiProtection — защита читающего API от выкачки
 
-Файлы: `Pages/Admin/ApiProtection.cshtml` (каркас) + `.cshtml.cs` (`ApiProtectionModel`, пустой `OnGet`),
+Файлы: `Pages/Admin/ApiProtection.cshtml` (каркас) + `.cshtml.cs` (`ApiProtectionModel`: в `OnGet` — только параметры и крошечная таблица счёта З3г своей базы),
 скрипт `wwwroot/js/admin/apiprotection.js`. Пункт сайдбара «API protection» в разделе «System», сразу
 после «App Insights». Этап З2б плана [api-scrape-protection-plan.md](../plans/api-scrape-protection-plan.md);
 справка «ⓘ» у заголовка — `docs/admin-notes/page.apiprotection.md`.
 
-**Только просмотр:** кнопок управления и записи в базу нет; что и где крутить — блок «Параметры защиты» и «ⓘ». Страница читает то, что пишет сайт
+**Только просмотр:** кнопок управления и записи в базу нет (правила лимита по адресам — на /Admin/Settings); что и где крутить — блок «Параметры защиты» и «ⓘ». Страница читает то, что пишет сайт
 (`Swimm.API/Hosting/ReadApiWatch.cs`), из Log Analytics (`AppTraces`, роль `swimhub-web`, категория
 `Swimm.ReadApiWatch`) — под входом `az`, тем же путём, что [appinsights.md](appinsights.md). Админки на проде
 нет: страница открывается локально / в ProdAdmin.
@@ -29,10 +29,11 @@
 | Подозрительные клиенты | до 50 записей, свежие первыми: время, хэш, **кто** (адрес запроса, пробившего порог; страна и город — Azure определяет их по адресу у запроса, сюда доезжают по `OperationId` из `AppRequests`; у вошедшего — id пользователя; решение Влада 07.12.2026: адрес и id пишутся только у подозрительных, у записей до выката поля пусто), порог (`requests` → «запросов за час», `swimmers` → «разных пловцов», `competitions` → «разных соревнований»), цифры, топ путей (шаблон, число раз; каждый с новой строки) | запрос `suspects` |
 
 | **Параметры защиты** (внизу, рисует сервер) | все ключи З1–З3в: параметр, где менять (Settings / App Service), сейчас (только у Settings; отличие от умолчания — жёлтым), умолчание, что делает | `ApiProtectionParams.Build` (`Pages/Admin/ApiProtectionParams.cs`): значения /Admin/Settings — `ISettingsService`, умолчания — константы `ReadApiRules`; текущих значений App Service процесс админки не видит |
+| **Лимиты по адресам — дата** (под параметрами, рисует сервер, З3г) | правила `ReadApiIpDailyLimits` в порядке настройки: адрес/подсеть (каноничная запись, `/32` у одиночного адреса), лимит в сутки, пропущено (лимит выбран — жёлтым), отбито 429 (красным). Счёт за израильские сутки; правило убрали из настройки, а счёт за сегодня есть — строка с «правило снято». Правил нет — «Правил нет.» | `IReadApiIpQuotaStore.LoadDayAsync` (`Sys_ReadApiIpQuotaCounts`; сайт пишет раз в 15 с) + разбор параметра (`ReadApiIpQuotaRules.Parse`); база недоступна — «Счёт не прочитался» |
 
 **Советы в «ⓘ».** У заголовков «Как это работает сейчас», Top API clients, «Кого замедляли и блокировали»,
-«Подозрительные клиенты» и «Параметры защиты» — справки `docs/admin-notes/apiprotection.tip-rules / tip-clients /
-tip-degrades / tip-suspects / params`: как читать таблицу и какой параметр крутить в какой ситуации.
+«Подозрительные клиенты», «Параметры защиты» и «Лимиты по адресам» — справки `docs/admin-notes/apiprotection.tip-rules / tip-clients /
+tip-degrades / tip-suspects / params / ipquota`: как читать таблицу и какой параметр крутить в какой ситуации.
 Текст правится в MD, код не трогается.
 
 Все значения из ответа (хэши, User-Agent, пути) — недоверенный текст с прода, в HTML только через `esc()`.
@@ -73,5 +74,5 @@ tip-degrades / tip-suspects / params`: как читать таблицу и к�
 `IAppInsightsQueryRunner`. Дашборд читает отсюда одну цифру — `ScrapeSuspects` в итогах
 [appinsights.md](appinsights.md) (блок 10 [index.md](index.md)).
 
-Тесты: `ApiProtectionReaderTests`, `ApiProtectionQueriesTests`, плюс `ScrapeSuspects` в
+Тесты: `ReadApiIpQuotaTests` (блок «Лимиты по адресам»), `ApiProtectionReaderTests`, `ApiProtectionQueriesTests`, плюс `ScrapeSuspects` в
 `AppInsightsOverviewBuilderTests`, `AppInsightsQueriesTests`, `AppInsightsReaderTests`.

@@ -72,3 +72,16 @@ internal sealed class LogligPlayerConfiguration : IEntityTypeConfiguration<Logli
     public void Configure(EntityTypeBuilder<LogligPlayer> entity) =>
         entity.ToTable("Sys_LogligPlayers");
 }
+
+// Суточный счёт лимитов чтения на адрес (З3г, ReadApiIpQuotaRules) — Sys_-таблица, БЕЗ grant swimm_ro,
+// не в seed-tables. Пишется сырым UPSERT мимо трекера: перехватчик кэша её не видит, мост не дёргается.
+internal sealed class ReadApiIpQuotaCountConfiguration : IEntityTypeConfiguration<ReadApiIpQuotaCount>
+{
+    public void Configure(EntityTypeBuilder<ReadApiIpQuotaCount> entity)
+    {
+        entity.ToTable("Sys_ReadApiIpQuotaCounts");
+        entity.HasKey(e => new { e.Rule, e.Day });
+        entity.Property(e => e.Rule).HasMaxLength(64);
+        entity.HasIndex(e => e.Day);
+    }
+}

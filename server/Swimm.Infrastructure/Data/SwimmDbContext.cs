@@ -97,6 +97,8 @@ public class SwimmDbContext : DbContext
     public DbSet<JobRun> JobRuns => Set<JobRun>();
     /// <summary>История прогонов фоновых задач с итогом (/Admin/Jobs); последние N на задачу.</summary>
     public DbSet<JobRunLogEntry> JobRunLog => Set<JobRunLogEntry>();
+    /// <summary>Суточный счёт лимитов чтения на адрес (З3г, /Admin/ApiProtection).</summary>
+    public DbSet<ReadApiIpQuotaCount> ReadApiIpQuotaCounts => Set<ReadApiIpQuotaCount>();
 
     /* === Фавориты и медиа пользователей === */
     public DbSet<UserFavorite> UserFavorites => Set<UserFavorite>();

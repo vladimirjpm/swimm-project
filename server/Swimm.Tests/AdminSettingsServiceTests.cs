@@ -50,7 +50,8 @@ public class AdminSettingsServiceTests
         // + ResultsAutoMailEnabled/ResultsAutoMailIntervalHours/ResultsAutoMailTo (сводка results-auto, П6, 07.12.2026)
         // − LogligStampOnImport, + LogligRowsNightEnabled/LogligRowsNightIntervalHours (игроки loglig ночью, 08.12.2026)
         // + ReadApiDiversityStage2/SwimmersPerHour/CompetitionsPerHour (защита API, ступень по разнообразию, 08.12.2026)
-        Assert.Equal(63, all.Count);
+        // + ReadApiIpDailyLimits (свой суточный лимит на адрес, З3г, 08.12.2026)
+        Assert.Equal(64, all.Count);
     }
 
     [Fact]

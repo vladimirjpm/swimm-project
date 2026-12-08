@@ -3093,6 +3093,31 @@ namespace Swimm.Infrastructure.Migrations
                     b.ToTable("PointRulesSwimmersEntries", (string)null);
                 });
 
+            modelBuilder.Entity("Swimm.Domain.Entities.ReadApiIpQuotaCount", b =>
+                {
+                    b.Property<string>("Rule")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Rejected")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Used")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Rule", "Day");
+
+                    b.HasIndex("Day");
+
+                    b.ToTable("Sys_ReadApiIpQuotaCounts", (string)null);
+                });
+
             modelBuilder.Entity("Swimm.Domain.Entities.Record", b =>
                 {
                     b.Property<int>("Id")
