@@ -200,6 +200,11 @@ builder.Services.AddSingleton(sp => new ReadApiDegrade(
     sp.GetRequiredService<SearchBotVerifier>(), TimeProvider.System, sp.GetRequiredService<ILoggerFactory>(),
     // З3в: выключатель и пороги ступени по разнообразию — параметры /Admin/Settings, читаются на каждый запрос.
     sp.GetRequiredService<ISettingsService>()));
+// Свой суточный лимит на адрес (З3г): список «адрес=лимит» — /Admin/Settings, счёт суток — Sys_ReadApiIpQuotaCounts
+// (служба пишет пачкой и подтягивает при старте; без флагов — наружу не ходит).
+builder.Services.AddSingleton(sp => new ReadApiIpQuota(sp.GetRequiredService<ISettingsService>(),
+    sp.GetRequiredService<ReadApiWatch>(), TimeProvider.System, sp.GetRequiredService<ILoggerFactory>()));
+builder.Services.AddHostedService<ReadApiIpQuotaFlusher>();
 
 // Rate limiting для чувствительных к перебору auth-эндпоинтов (login/register/forgot/reset).
 // Фиксированное окно по IP: 10 запросов в минуту, лишнее — 429.
@@ -476,9 +481,12 @@ app.UseRateLimiter();
 // вошедшего (стоят после UseAuthorization). Отказ ступени 3 учёт получает как отказ (CountRejected).
 var readApiWatch = app.Services.GetRequiredService<ReadApiWatch>();
 var readApiDegrade = app.Services.GetRequiredService<ReadApiDegrade>();
+var readApiIpQuota = app.Services.GetRequiredService<ReadApiIpQuota>();
 app.Use(async (context, next) =>
 {
     var tally = readApiWatch.Record(context, rejected: false);
+    // Свой суточный лимит адреса (З3г) — до ступеней: отбитый им запрос не должен ещё и спать.
+    if (!await readApiIpQuota.ApplyAsync(context, tally?.Key ?? ReadApiRateLimiter.PartitionKey(context))) return;
     if (!await readApiDegrade.ApplyAsync(context, tally)) return;
     await next();
 });

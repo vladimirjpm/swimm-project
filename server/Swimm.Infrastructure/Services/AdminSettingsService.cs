@@ -151,6 +151,12 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             new(ReadApiRules.DiversityCompetitionsKey, ReadApiRules.SuspectCompetitionsPerHour.ToString(), "int", "livesite",
                 "Порог ступени 2 по разнообразию: разных соревнований за час с одного клиента, 1..100000 (вошедшему " +
                 "вдвое больше). Выкачка 07.12.2026 — 140 соревнований за 6 минут"),
+            // Свой суточный лимит на адрес (З3г, ReadApiIpQuotaRules; 08.12.2026). Читается на каждый запрос.
+            new(ReadApiIpQuotaRules.SettingKey, "", "string", "livesite",
+                "Защита API: свой лимит запросов в СУТКИ (по Израилю) на адрес или подсеть. Формат: " +
+                "«адрес=лимит» через «;», например «141.226.13.176=100; 203.0.113.0/24=0». Подсеть — один общий " +
+                "лимит на все её адреса; 0 — не пускать вовсе; сверх лимита — 429 до полуночи. Считается и у вошедших. " +
+                "Пусто — правил нет. Счёт за сегодня — /Admin/ApiProtection"),
             // Темп запросов к loglig / isr.org.il (OutboundPaceRules, 06.12.2026).
             new(OutboundPaceRules.GapKey, OutboundPaceRules.DefaultGapMs.ToString(), "int", "admin",
                 "Пауза между запросами к loglig.com и isr.org.il в миллисекундах, 0..60000 — ОДНА на весь " +
@@ -464,6 +470,8 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             && !StartListSweepOptions.IsValid(key, int.Parse(newValue)))
             return false;
         if (key == OutboundPaceRules.GapKey && !OutboundPaceRules.IsValidGap(int.Parse(newValue)))
+            return false;
+        if (key == ReadApiIpQuotaRules.SettingKey && !ReadApiIpQuotaRules.IsValidSetting(newValue))
             return false;
         if (key is ReadApiRules.DiversitySwimmersKey or ReadApiRules.DiversityCompetitionsKey
             && int.Parse(newValue) is < 1 or > 100_000)

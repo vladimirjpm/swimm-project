@@ -113,6 +113,8 @@ public static class DependencyInjection
         // Sys_AdminSettings). Среда нужна дефолтам отладочного толка (доля сверки кэша); вне хоста
         // (тесты) IHostEnvironment нет — тогда дефолты как на проде.
         services.AddSingleton<IAdminSettingsStore, DbAdminSettingsStore>();
+        // Суточный счёт лимитов чтения на адрес (З3г): пишет сайт, читает /Admin/ApiProtection.
+        services.AddSingleton<IReadApiIpQuotaStore, ReadApiIpQuotaStore>();
         services.AddSingleton<ISettingsService>(sp => new AdminSettingsService(
             sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(),
             development: sp.GetService<IHostEnvironment>()?.IsDevelopment() ?? false,

@@ -23,10 +23,13 @@ public static class ApiProtectionParams
 
     public static IReadOnlyList<ApiProtectionParam> Build(ISettingsService settings)
     {
-        string? Cur(string key) => settings.Get(key)?.Value;
+        // Пустая строка — «не задано» (список адресов по умолчанию пуст), показываем «—».
+        string? Cur(string key) => settings.Get(key)?.Value is { Length: > 0 } v ? v : null;
 
         return
         [
+            new(ReadApiIpQuotaRules.SettingKey, true, "пусто", Cur(ReadApiIpQuotaRules.SettingKey),
+                "Свой лимит в сутки на адрес или подсеть: «141.226.13.176=100; 203.0.113.0/24=0». Подсеть — общий лимит, 0 — не пускать. Счёт — блок «Лимиты по адресам» ниже"),
             // /Admin/Settings — действует без перезапуска (прод перечитывает мостом кэша, страховка 5 минут).
             new(ReadApiRules.DiversityStage2Key, true, "true", Cur(ReadApiRules.DiversityStage2Key),
                 "Ступень 2 по разнообразию: обошёл за час много разных пловцов или соревнований — сразу задержка и ответы без наших выводов. false — только ступени по числу запросов"),
