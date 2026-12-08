@@ -1,12 +1,11 @@
 import React from 'react';
-import { rsvpPersonKey } from '../use-training-rsvp';
-import type { RsvpAnswer, TrainingRsvp, TrainingRsvpPerson } from '../types';
+import type { RsvpAnswer, TrainingRsvp } from '../types';
 import { redMark, type TrainingMark } from './trainings/use-training-marks';
 
 /**
  * Кирпичи ответов «иду / не уверен / не приду» (хендофф group-club-changes §4, вариант 2a;
  * план docs/plans/entity-hero-roles-plan.md, Ш2): полоса со счётчиками, три кнопки и строка
- * тренера (аватары + «Who's coming →»). Список людей тренера — `trainings/coach/roll-call.tsx` (Т6).
+ * тренера (своя дорожка + «Who's coming →»). Список людей тренера — `trainings/coach/roll-call.tsx` (Т6).
  *
  * Цвета — роли темы: иду `--deep-live`, не уверен `--deep-gold-bar` / `--deep-gold`, не приду
  * `--deep-danger`. Текст на ЗАЛИТОЙ кнопке — `--deep-accent-ink`: в тёмной теме цвета светлые,
@@ -119,44 +118,15 @@ function RsvpButtons({
 }
 
 /**
- * Плашка человека с именем без фамилии (`first_name`, решение Влада 08.12.2026; раньше — кружок с
- * первой буквой); цвет — по полу привязанного пловца, полное имя — в подсказке.
+ * Строка тренера в шапке: слева `lead` (своя дорожка крупно, если тренер сам идёт), справа
+ * «Who's coming →» (фиолетовый — инструмент управляющего). Имён идущих здесь больше нет (Влад,
+ * 08.12.2026: «убери имена, оставь Who's coming») — список людей открывает кнопка. Своих кнопок
+ * ответа у тренера здесь нет (хендофф) — если он сам в составе, кнопки рисуются отдельно.
  */
-function RsvpAvatar({ person, size = 24, ring = true }: { person: TrainingRsvpPerson; size?: number; ring?: boolean }) {
-  const bg = person.gender === 'female' ? 'var(--deep-female)' : person.gender === 'male' ? 'var(--deep-male)' : 'var(--deep-text-mute)';
-  const label = (person.first_name ?? person.name).trim() || '?';
-  return (
-    <span
-      title={person.name}
-      className="flex flex-none items-center justify-center whitespace-nowrap rounded-full px-2 text-[11px] font-extrabold"
-      style={{
-        minWidth: size, height: size, background: bg, color: 'var(--deep-accent-ink)',
-        border: ring ? '2px solid var(--deep-card-bg)' : undefined,
-      }}
-    >
-      <bdi>{label}</bdi>
-    </span>
-  );
-}
-
-/**
- * Строка тренера в шапке: стопка аватаров идущих, «+N» и «Who's coming →» (фиолетовый —
- * инструмент управляющего). Своих кнопок у тренера здесь нет (хендофф) — если он сам в
- * составе, кнопки рисуются отдельно.
- */
-function RsvpStaffRow({ rsvp, onOpen }: { rsvp: TrainingRsvp; onOpen: () => void }) {
-  const going = (rsvp.people ?? []).filter((p) => p.answer === 'yes');
-  const shown = going.slice(0, 5);
+function RsvpStaffRow({ onOpen, lead }: { onOpen: () => void; lead?: React.ReactNode }) {
   return (
     <div className="flex items-center gap-2">
-      <div className="flex min-w-0 flex-wrap gap-1">
-        {shown.map((p) => <RsvpAvatar key={rsvpPersonKey(p)} person={p} ring={false} />)}
-      </div>
-      {going.length > shown.length && (
-        <span className="flex-none text-[11.5px] font-bold" style={{ color: 'var(--deep-text-mute)' }}>
-          +{going.length - shown.length}
-        </span>
-      )}
+      {lead}
       <button
         type="button"
         onClick={onOpen}

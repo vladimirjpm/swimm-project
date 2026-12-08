@@ -3,7 +3,8 @@ import { RsvpBar, RsvpButtons, RsvpStaffRow } from './group-rsvp';
 import type { TrainingRsvpState } from '../use-training-rsvp';
 import { MarkDot } from './trainings/trainings-section';
 import { redMark } from './trainings/use-training-marks';
-import { myLaneLabel } from './trainings/next/my-lane-label';
+import { myLane as myLaneOf } from './trainings/next/my-lane-label';
+import { MyLaneBadge } from './trainings/next/my-lane-badge';
 import type { GroupTrainingSchedule, NextTraining } from '../types';
 
 /**
@@ -18,10 +19,11 @@ import type { GroupTrainingSchedule, NextTraining } from '../types';
  *   постороннему ни к чему, а строка NEXT звала бы его прийти;
  * - `member` (участник или управляющий) — строка NEXT: дата, «завтра», дни и место; под ней
  *   ответы «иду / не иду» (Ш2): полоса со счётчиками; участнику — три кнопки, управляющему —
- *   аватары идущих и «Who's coming →» (в таб Trainings). Управляющий, который сам в
- *   составе, получает и то и другое. Пока ответы не приехали — только строка NEXT.
- *   Ответил «иду» и уже стоит на дорожке — под кнопками «Your lane: 3 · intermediate» (Влад,
- *   08.12.2026: «если я отметил, что иду, — покажи дорожку»).
+ *   «Who's coming →» (в таб Trainings). Управляющий, который сам в составе, получает и то и
+ *   другое. Пока ответы не приехали — только строка NEXT.
+ *   Ответил «иду» и уже стоит на дорожке — крупное «YOUR LANE 3» с уровнем (`MyLaneBadge`): у
+ *   тренера в его строке слева от «Who's coming», у участника под кнопками (Влад, 08.12.2026:
+ *   «покажи дорожку», затем «убери имена, вместо них — Your lane крупно»).
  *
  * Прежде вместо блока стояли четыре отдельных чипа (дни, место, бассейн, Next) и на
  * телефоне занимали два ряда. Расписания нет → блок не рендерится вовсе: пустая рамка
@@ -98,7 +100,7 @@ function GroupTrainingBlock({
     const r = rsvp?.rsvp && rsvp.rsvp.session_id === next.id ? rsvp.rsvp : null;
     const showButtons = !!r && r.is_member && r.can_answer;
     const showStaff = !!r && r.can_manage;
-    const myLane = r?.mine?.answer === 'yes' ? myLaneLabel(r.lane_view) : null;
+    const myLane = r?.mine?.answer === 'yes' ? myLaneOf(r.lane_view) : null;
     // Красная метка (Т8): участнику точка, тренеру пилюля с числом не ответивших.
     const red = redMark(r);
     // Раскладка (хендофф 2a / 4a): телефон — столбиком NEXT → полоса → кнопки → строка
@@ -150,14 +152,7 @@ function GroupTrainingBlock({
         {showButtons && (
           <div className="order-3 min-[960px]:order-2">
             <RsvpButtons current={r.mine?.answer ?? null} onAnswer={(a) => { void rsvp!.answer(a); }} />
-            {myLane && (
-              <div
-                className="mt-2 inline-flex items-center rounded-[9px] px-2.5 py-1 text-[12.5px] font-extrabold"
-                style={{ background: 'var(--deep-live)', color: 'var(--deep-accent-ink)' }}
-              >
-                Your lane: {myLane}
-              </div>
-            )}
+            {myLane && !showStaff && <div className="mt-2.5"><MyLaneBadge lane={myLane} /></div>}
           </div>
         )}
 
@@ -168,7 +163,7 @@ function GroupTrainingBlock({
               : 'min-[960px]:order-2 min-[960px]:border-t-0 min-[960px]:pt-0'}`}
             style={{ borderColor: 'var(--deep-divider)' }}
           >
-            <RsvpStaffRow rsvp={r} onOpen={() => onWhosComing?.()} />
+            <RsvpStaffRow onOpen={() => onWhosComing?.()} lead={myLane ? <MyLaneBadge lane={myLane} /> : null} />
           </div>
         )}
 
