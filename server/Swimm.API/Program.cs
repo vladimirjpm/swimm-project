@@ -128,6 +128,9 @@ builder.Services.AddScoped<ICurrentActor, Swimm.API.Services.HttpCurrentActor>()
 // прямо в тике, без очереди импорта (её на проде нет). Здесь, а не в AddInfrastructure: актор аудита
 // фона ставится через HttpCurrentActor.BackgroundName, как у ImportBackgroundService.
 builder.Services.AddScoped<Swimm.Application.Abstractions.IResultsAutoImporter, Swimm.API.Services.ResultsAutoImporter>();
+// loglig-rows-night (08.12.2026): игроки по строкам и пол ночью — пятый проход прод-забора
+// (CompetitionDiscoveryBackgroundService, AutoPull:Enabled). Здесь по той же причине: актор аудита.
+builder.Services.AddScoped<Swimm.Application.Abstractions.ILogligRowsNightRunner, Swimm.API.Services.LogligRowsNightRunner>();
 
 // Фоновые службы — два сорта (В10, docs/plans/competitions-home-plan.md, часть В).
 // ОЧЕРЕДИ исполняют то, что поставила админка, — живут вместе с ней (adminEnabled): без них

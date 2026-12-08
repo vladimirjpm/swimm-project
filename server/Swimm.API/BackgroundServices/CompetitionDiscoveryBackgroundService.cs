@@ -25,6 +25,10 @@ namespace Swimm.API.BackgroundServices;
 /// ResultsAutoMode (off / report / import), шаг ResultsAutoIntervalHours; одна строка за тик.
 /// П6: в import строка «взяла бы» импортируется в том же тике; четвёртый проход — сводное письмо
 /// results-auto-mail раз в сутки с 08:00 по Израилю, пока режим не off.
+///
+/// 08.12.2026: пятый проход — loglig-rows-night, ночью (01–06 по Израилю) игроки loglig по строкам и
+/// пол у недавно затянутых стартов, где игроков ещё нет: импорт из ProdAdmin страницы дисциплин больше
+/// не обходит (prod-auto-pull-plan, «Страницы заплывов после импорта»). От режима results-auto не зависит.
 /// </summary>
 public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
 {
@@ -130,6 +134,22 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                             return summary;
                         }, _logger, stoppingToken);
                     }
+                }
+
+                // Пятый проход (08.12.2026): игроки loglig по строкам + пол — ночью, раз за ночь. Час —
+                // правилом до заявки, как у сводки: днём задача даже не «пора». Здесь, в той же петле:
+                // loglig не получает два потока сразу (со старт-листами и results-auto).
+                var rowsJob = JobNames.Get(JobNames.LogligRowsNight);
+                if (rowsJob.IsEnabled(settings) && LogligRowsNightRules.InNightWindow(DateTime.UtcNow))
+                {
+                    await ScheduledJob.RunIfDueAsync(_scopeFactory, JobNames.LogligRowsNight, rowsJob.Interval(settings), async ct =>
+                    {
+                        await using var jobScope = _scopeFactory.CreateAsyncScope();
+                        var report = await jobScope.ServiceProvider.GetRequiredService<ILogligRowsNightRunner>().RunAsync(ct);
+                        var summary = JobRunSummaries.LogligRowsNight(report);
+                        _logger.LogInformation("Игроки loglig ночью (фон): {Summary}", summary);
+                        return summary;
+                    }, _logger, stoppingToken);
                 }
             }
             catch (OperationCanceledException)

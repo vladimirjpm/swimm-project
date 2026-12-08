@@ -12,8 +12,9 @@ using Xunit;
 namespace Swimm.Tests;
 
 /// <summary>
-/// Пост-шаги фонового импорта (решение Влада 23.11.2026: промежуточные доклеиваются сами, как
-/// loglig-id). Служба крутится по-настоящему — своя очередь, свой scope, — подменены только
+/// Пост-шаги фонового импорта (решение Влада 23.11.2026: промежуточные доклеиваются сами). С 08.12.2026
+/// страниц дисциплин импорт из админки не обходит: ни loglig-id по имени, ни игроков по строкам, ни
+/// пола — их доберёт ночь прода (loglig-rows-night). Служба крутится по-настоящему — своя очередь, свой scope, — подменены только
 /// сервисы, которые ходят в базу и на loglig.
 /// </summary>
 public class ImportBackgroundServiceTests
@@ -91,16 +92,14 @@ public class ImportBackgroundServiceTests
                     {
                         var logligSteps = (orgCompId != null || options?.SiblingDay != null) && s.Result != null && ImportPostStepRules.Succeeded(s.Result)
                             && (options?.SiblingDay == null || s.Result.FollowUp?.StartsWith("Готово") == true);
-                        var stampDone = Stamp.Invocations.Count > 0 || !Settings.GetValueOrDefault("LogligStampOnImport", true);
                         if (!logligSteps)
                         {
                             // Шагов loglig не будет — даём службе шанс ошибиться (вызвать лишнее).
                             await Task.Delay(150);
                             return s;
                         }
-                        var rowPlayersDone = RowPlayers.Invocations.Count > 0 || !Settings.GetValueOrDefault(LogligRowPlayerRules.SettingKey, true);
-                        var genderDone = Genders.Invocations.Count > 0 || !Settings.GetValueOrDefault(LogligCardGenderRule.SettingKey, true);
-                        if ((s.Splits is null || s.Splits.State == "done") && stampDone && rowPlayersDone && genderDone) return s;
+                        // Доклейка — единственный шаг loglig; дальше пауза, чтобы служба успела бы вызвать лишнее.
+                        if (s.Splits is null || s.Splits.State == "done") { await Task.Delay(150); return s; }
                     }
                     await Task.Delay(20);
                 }
@@ -115,21 +114,49 @@ public class ImportBackgroundServiceTests
 
     private static ImportResult Created(int n) => new() { TotalRows = n, Created = n, Message = $"Import complete: {n} created" };
 
+    /// <summary>Ни один шаг, читающий страницы дисциплин loglig, импорт из админки не запустил.</summary>
+    private static void NoDisciplinePageSteps(World w)
+    {
+        w.Stamp.Verify(s => s.StampFromProtocolAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+        w.Stamp.Verify(s => s.StampDayFromProtocolAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+        w.RowPlayers.Verify(s => s.StampAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<TimeSpan?>()), Times.Never);
+        w.RowPlayers.Verify(s => s.StampDayAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<TimeSpan?>()), Times.Never);
+        w.Genders.Verify(s => s.FillAfterImportAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+        w.Genders.Verify(s => s.FillDayAfterImportAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Fact]
-    public async Task SuccessfulImport_AttachesSplits_ForItsCompId_ThenStamps()
+    public async Task SuccessfulImport_AttachesSplits_ForItsCompId()
     {
         var w = new World(Created(418));
 
         var status = await w.RunAsync();
 
         w.Splits.Verify(s => s.AttachAfterImportAsync(CompId, status.JobId, It.IsAny<CancellationToken>()), Times.Once);
-        w.Stamp.Verify(s => s.StampFromProtocolAsync(CompId, It.IsAny<CancellationToken>()), Times.Once);
         w.Discovery.Verify(d => d.SetStatusAsync(7, "imported", It.IsAny<CancellationToken>()), Times.Once);
+        w.Standings.Verify(s => s.ProbeAndStampAsync(CompId, It.IsAny<CancellationToken>()), Times.Once);
         Assert.Equal(ImportJobState.Completed, status.State);
         Assert.Equal("done", status.Splits!.State);
         Assert.Equal("attached", status.Splits.Kind);
         Assert.Equal("доклеено: личных 12, ног эстафет 8", status.Splits.Text);
         Assert.Equal(CompId, status.OrgCompId);
+    }
+
+    // 08.12.2026 (prod-auto-pull-plan, «Страницы заплывов после импорта»): loglig-id по имени после
+    // импорта не идёт вовсе (привязку делает Р132), игроки по строкам и пол — ночью на проде. Тумблеры
+    // этих шагов включены (умолчание) — и всё равно ни одного вызова.
+    [Fact]
+    public async Task SuccessfulImport_DoesNotReadDisciplinePages_EvenWithTogglesOn()
+    {
+        var w = new World(Created(418));
+        w.Settings[LogligRowPlayerRules.SettingKey] = true;
+        w.Settings[LogligCardGenderRule.SettingKey] = true;
+        w.Settings["LogligStampOnImport"] = true;
+
+        var status = await w.RunAsync();
+
+        Assert.Equal(ImportJobState.Completed, status.State);
+        NoDisciplinePageSteps(w);
     }
 
     // Страница перезагружается по Completed: в этот момент «доклейка в очереди» уже должна быть видна
@@ -172,7 +199,7 @@ public class ImportBackgroundServiceTests
         Assert.Equal("done", status.Splits!.State);
     }
 
-    // Отказ импорта («Дубль», Р119, откат) — ни доклейки, ни штамповки, ни «imported» строке входящих.
+    // Отказ импорта («Дубль», Р119, откат) — ни доклейки, ни зачёта, ни «imported» строке входящих.
     [Theory]
     [InlineData("Дубль: соревнование «X» (01/02/2026) уже содержит результаты в БД.")]
     [InlineData("Свёрнутый протокол (Р119): файл одной датой…")]
@@ -184,15 +211,15 @@ public class ImportBackgroundServiceTests
         var status = await w.RunAsync();
 
         w.Splits.Verify(s => s.AttachAfterImportAsync(It.IsAny<int>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
-        w.Stamp.Verify(s => s.StampFromProtocolAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
         w.Standings.Verify(s => s.ProbeAndStampAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
         w.Discovery.Verify(d => d.SetStatusAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        NoDisciplinePageSteps(w);
         Assert.Equal(ImportJobState.Completed, status.State);
         Assert.Null(status.Splits);
     }
 
     [Fact]
-    public async Task SplitsFailure_DoesNotChangeImportOutcome_AndStampStillRuns()
+    public async Task SplitsFailure_DoesNotChangeImportOutcome()
     {
         var w = new World(Created(418));
         w.Splits.Setup(s => s.AttachAfterImportAsync(It.IsAny<int>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -205,11 +232,10 @@ public class ImportBackgroundServiceTests
         Assert.Equal(418, status.Result!.Created);
         Assert.Equal("failed", status.Splits!.Kind);
         Assert.Equal("не удалось — повторите кнопкой", status.Splits.Text);
-        w.Stamp.Verify(s => s.StampFromProtocolAsync(CompId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task ToggleOff_NoSplits_StampStillRuns()
+    public async Task ToggleOff_NoSplits_NoLogligSteps()
     {
         var w = new World(Created(418));
         w.Settings[SplitAutoAttachRules.SettingKey] = false;
@@ -217,118 +243,8 @@ public class ImportBackgroundServiceTests
         var status = await w.RunAsync();
 
         w.Splits.Verify(s => s.AttachAfterImportAsync(It.IsAny<int>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
-        w.Stamp.Verify(s => s.StampFromProtocolAsync(CompId, It.IsAny<CancellationToken>()), Times.Once);
+        NoDisciplinePageSteps(w);
         Assert.Null(status.Splits);
-    }
-
-    // Игрок loglig у строки (Р122) — третий шаг той же очереди, после штамповки; свой тумблер.
-    [Fact]
-    public async Task SuccessfulImport_StampsRowPlayers_AfterLogligIds()
-    {
-        var w = new World(Created(418));
-        var order = new List<string>();
-        w.Stamp.Setup(s => s.StampFromProtocolAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .Callback(() => order.Add("stamp")).ReturnsAsync(new LogligStampReport(0, 0, 0, 0, [], "ok"));
-        w.RowPlayers.Setup(s => s.StampAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<TimeSpan?>()))
-            .Callback(() => order.Add("row-players")).ReturnsAsync(new LogligRowPlayerReport(true, "ok"));
-
-        await w.RunAsync();
-
-        w.RowPlayers.Verify(s => s.StampAsync(CompId, "import", It.IsAny<CancellationToken>(), LogligRowPlayerRules.ReadBudget), Times.Once);
-        Assert.Equal(["stamp", "row-players"], order);
-    }
-
-    [Fact]
-    public async Task RowPlayersToggleOff_StepSkipped_OthersRun()
-    {
-        var w = new World(Created(418));
-        w.Settings[LogligRowPlayerRules.SettingKey] = false;
-
-        await w.RunAsync();
-
-        w.RowPlayers.Verify(s => s.StampAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<TimeSpan?>()), Times.Never);
-        w.Stamp.Verify(s => s.StampFromProtocolAsync(CompId, It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    // Тумблер перечитывается в начале самого шага: выключили, пока шаг стоял в очереди, — не идёт.
-    [Fact]
-    public async Task RowPlayersToggle_FlippedOffWhileQueued_StepDoesNotRun()
-    {
-        var w = new World(Created(418));
-        // Штамповка идёт перед шагом игроков — в этот момент и «выключаем».
-        w.Stamp.Setup(s => s.StampFromProtocolAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .Callback(() => w.Settings[LogligRowPlayerRules.SettingKey] = false)
-            .ReturnsAsync(new LogligStampReport(0, 0, 0, 0, [], "ok"));
-
-        await w.RunAsync();
-        await Task.Delay(150);
-
-        w.RowPlayers.Verify(s => s.StampAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<TimeSpan?>()), Times.Never);
-    }
-
-    // Пачка: шаги игроков идут ПОСЛЕ доклеек и штамповок всех стартов — долгий шаг одного старта
-    // не задерживает промежуточные следующего.
-    [Fact]
-    public async Task Batch_RowPlayers_RunAfterSplitsAndStampsOfEveryJob()
-    {
-        var w = new World(Created(10));
-        var order = new List<string>();
-        w.Splits.Setup(s => s.AttachAfterImportAsync(It.IsAny<int>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-            .Callback((int id, Guid _, CancellationToken _) => { lock (order) order.Add($"splits:{id}"); })
-            .ReturnsAsync(new SplitAutoOutcome(SplitAutoKind.Attached, 1, 0, "отчёт", [1]));
-        w.RowPlayers.Setup(s => s.StampAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<TimeSpan?>()))
-            .Callback((int id, string _, CancellationToken _, TimeSpan? _) => { lock (order) order.Add($"players:{id}"); })
-            .ReturnsAsync(new LogligRowPlayerReport(true, "ok"));
-        // Импорт идёт заметное время: первый старт успевает закончить свои промежуточные, пока
-        // второй ещё импортируется, — раньше в эту паузу вклинился бы шаг игроков.
-        w.Import.Setup(i => i.ImportAsync(It.IsAny<Stream>(), It.IsAny<string?>(),
-                It.IsAny<IReadOnlyCollection<string>?>(), It.IsAny<ImportEventOptions?>(), It.IsAny<int?>()))
-            .Returns(async () => { await Task.Delay(120); return Created(10); });
-
-        var sp = w.Services();
-        var service = new ImportBackgroundService(w.Queue, sp.GetRequiredService<IServiceScopeFactory>(),
-            NullLogger<ImportBackgroundService>.Instance);
-        await service.StartAsync(CancellationToken.None);
-        try
-        {
-            foreach (var compId in new[] { 101, 102, 103 })
-                w.Queue.Enqueue(Encoding.UTF8.GetBytes("[]"), "f.json", null, null, null, compId);
-            var deadline = DateTime.UtcNow.AddSeconds(15);
-            while (DateTime.UtcNow < deadline && w.RowPlayers.Invocations.Count < 3) await Task.Delay(20);
-        }
-        finally
-        {
-            await service.StopAsync(CancellationToken.None);
-        }
-
-        Assert.Equal(6, order.Count);
-        Assert.All(order.Take(3), o => Assert.StartsWith("splits:", o));
-        Assert.Equal(["players:101", "players:102", "players:103"], order.Skip(3));
-    }
-
-    // Сбой шага импорт не роняет и остальным шагам не мешает.
-    [Fact]
-    public async Task RowPlayersThrows_ImportStaysCompleted()
-    {
-        var w = new World(Created(418));
-        w.RowPlayers.Setup(s => s.StampAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<TimeSpan?>()))
-            .ThrowsAsync(new InvalidOperationException("сломалось"));
-
-        var status = await w.RunAsync();
-
-        Assert.Equal(ImportJobState.Completed, status.State);
-        Assert.Equal("attached", status.Splits!.Kind);
-    }
-
-    // Отказ импорта («Дубль», откат) — на loglig не ходим вовсе.
-    [Fact]
-    public async Task RejectedImport_NoRowPlayers()
-    {
-        var w = new World(new ImportResult { Message = "Дубль" });
-
-        await w.RunAsync();
-
-        w.RowPlayers.Verify(s => s.StampAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<TimeSpan?>()), Times.Never);
     }
 
     // Файл с /Admin/Import — без compID: соревнование не найти, доклейка — кнопкой.
@@ -343,7 +259,7 @@ public class ImportBackgroundServiceTests
         Assert.Null(status.Splits);
     }
 
-    // Пачка: шаги loglig идут по одному — следующая доклейка не начинается, пока идёт предыдущая.
+    // Пачка: доклейки идут по одной — следующая не начинается, пока идёт предыдущая.
     [Fact]
     public async Task Batch_LogligSteps_RunOneAtATime()
     {
@@ -374,69 +290,7 @@ public class ImportBackgroundServiceTests
 
         Assert.All(jobs, j => Assert.Equal("done", w.Queue.GetStatus(j)!.Splits!.State));
         Assert.Equal(1, maxInFlight);
-    }
-
-    // ── Р125: пол пловцам без пола — с карточек loglig, сразу за штамповкой loglig-id ──
-
-    [Fact]
-    public async Task SuccessfulImport_FillsGenderFromLogligCards_AfterStampAndRowPlayers()
-    {
-        var w = new World(Created(13));
-        var order = new List<string>();
-        w.Stamp.Setup(s => s.StampFromProtocolAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .Callback(() => order.Add("stamp")).ReturnsAsync(new LogligStampReport(0, 0, 0, 0, [], "ok"));
-        w.RowPlayers.Setup(s => s.StampAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<TimeSpan?>()))
-            .Callback(() => order.Add("row-players")).ReturnsAsync(new LogligRowPlayerReport(true, "ok"));
-        w.Genders.Setup(s => s.FillAfterImportAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .Callback(() => order.Add("gender"))
-            .ReturnsAsync(new LogligCardGenderReport(12, 12, 13, 0, 0, 0, 0, 0, 12, 0, 0, "ok", []));
-
-        await w.RunAsync();
-
-        w.Genders.Verify(s => s.FillAfterImportAsync(CompId, It.IsAny<CancellationToken>()), Times.Once);
-        // Вторая очередь, после игроков по строкам: к этому времени у строк есть игрок loglig (Р122).
-        Assert.Equal(["stamp", "row-players", "gender"], order);
-    }
-
-    [Fact]
-    public async Task GenderToggleOff_StepSkipped_OthersRun()
-    {
-        var w = new World(Created(13));
-        w.Settings[LogligCardGenderRule.SettingKey] = false;
-
-        await w.RunAsync();
-
-        w.Genders.Verify(s => s.FillAfterImportAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
-        w.Stamp.Verify(s => s.StampFromProtocolAsync(CompId, It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    // Выключили, пока шаг стоял в очереди за штамповкой, — не идёт.
-    [Fact]
-    public async Task GenderToggle_FlippedOffWhileQueued_StepDoesNotRun()
-    {
-        var w = new World(Created(13));
-        w.Stamp.Setup(s => s.StampFromProtocolAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .Callback(() => w.Settings[LogligCardGenderRule.SettingKey] = false)
-            .ReturnsAsync(new LogligStampReport(0, 0, 0, 0, [], "ok"));
-
-        await w.RunAsync();
-        await Task.Delay(150);
-
-        w.Genders.Verify(s => s.FillAfterImportAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task RejectedImport_NoGenderStep_AndGenderFailureKeepsImportCompleted()
-    {
-        var refused = new World(new ImportResult { Message = "Дубль" });
-        await refused.RunAsync();
-        refused.Genders.Verify(s => s.FillAfterImportAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
-
-        var w = new World(Created(13));
-        w.Genders.Setup(s => s.FillAfterImportAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new HttpRequestException("loglig лёг"));
-        var status = await w.RunAsync();
-        Assert.Equal(ImportJobState.Completed, status.State);
+        NoDisciplinePageSteps(w);
     }
 
     // ── Р124: день-сосед («Затянуть этот день») ──────────────────────────────
@@ -444,7 +298,7 @@ public class ImportBackgroundServiceTests
     private static readonly SiblingDayTarget Sibling = new(155, 6611, 11590, 1858, null, "תחרות", "07/12/2024", "vlad@test");
 
     [Fact]
-    public async Task SiblingDay_NoCompId_StepsPlannedByNewDayAndSiblingNumber()
+    public async Task SiblingDay_NoCompId_SplitsByNewDayAndSiblingNumber()
     {
         var w = new World(Created(1784));
         w.Siblings.Setup(s => s.CompleteAsync(Sibling, It.IsAny<ImportResult>(), It.IsAny<CancellationToken>()))
@@ -456,9 +310,8 @@ public class ImportBackgroundServiceTests
         Assert.StartsWith("Готово", status.Result!.FollowUp);
         Assert.Equal(143, status.Result.FollowUpEventId);
         w.Splits.Verify(s => s.AttachDayAfterImportAsync(2101, 11590, status.JobId, It.IsAny<CancellationToken>()), Times.Once);
-        w.Stamp.Verify(s => s.StampDayFromProtocolAsync(2101, 11590, It.IsAny<CancellationToken>()), Times.Once);
-        w.RowPlayers.Verify(s => s.StampDayAsync(2101, 11590, "import", It.IsAny<CancellationToken>(), It.IsAny<TimeSpan?>()), Times.Once);
-        w.Genders.Verify(s => s.FillDayAfterImportAsync(2101, It.IsAny<CancellationToken>()), Times.Once);
+        // Игроков и пол дня-соседа доберёт ночь (по аудиту «Затянуть этот день» — номер соседа).
+        NoDisciplinePageSteps(w);
         // По compID записи федерации (номер другого дня) — ничего.
         w.Splits.Verify(s => s.AttachAfterImportAsync(It.IsAny<int>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
         w.Discovery.Verify(d => d.SetStatusAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);

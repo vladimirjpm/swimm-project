@@ -10,7 +10,7 @@ internal static class LogligCli
 {
     // Штамповка loglig-id пловцам по протоколам:
     //   dotnet run -- --stamp-loglig-ids
-    // На импорте это делается само (настройка LogligStampOnImport); прогон нужен для стартов,
+    // После импорта не идёт с 08.12.2026 — привязку делает Р132 в шаге игроков (ночью / results-auto); прогон — для стартов,
     // импортированных раньше. Идёт по страницам заплывов на loglig — небыстро; соревнования,
     // где все пловцы уже привязаны, пропускаются без обращения к сайту.
     internal static async Task StampLogligIdsAsync(WebApplication app, string[] args)
@@ -29,7 +29,7 @@ internal static class LogligCli
     // Игрок loglig у каждой личной строки (Р122, И-69) — дозаполнение уже затянутых стартов:
     //   dotnet run -- --stamp-row-players <compID>
     //   dotnet run -- --stamp-row-players --season <год окончания сезона> [--limit <N>]
-    // compID — isr.org.il. На импорте шаг идёт сам (настройка LogligRowPlayersOnImport). Пишет только
+    // compID — isr.org.il. Сам шаг идёт после импорта results-auto и ночью (loglig-rows-night, старты за 3 суток). Пишет только
     // Results.LogligPlayerId доказанным парам «заплыв + дорожка + время» и имена игроков в
     // Sys_LogligPlayers; пловцов и строки не трогает. Находки — /Admin/Health (--check-data).
     // Запрос на дисциплину с паузой 2 с: один чемпионат — минуты, сезон (--season 2026 = 2025/26) —
@@ -95,7 +95,7 @@ internal static class LogligCli
     // --competition — только пловцы этого соревнования (все дни его события).
     // С --apply следом идёт «пол с карточек loglig»: с --competition — по дням этого соревнования
     // (как шаг после импорта), без него — по открытым находкам results.no-gender (как кнопка в Health).
-    // На импорте привязка идёт сама, в шаге игроков.
+    // Сама привязка идёт в шаге игроков (ночью и после импорта results-auto).
     internal static async Task LinkRowPlayersAsync(WebApplication app, string[] args)
     {
         var apply = args.Contains("--apply");

@@ -366,7 +366,7 @@ public class JobScheduleTests
     public void Every_job_has_definition_with_stable_defaults()
     {
         Assert.Equal(
-            [JobNames.Discovery, JobNames.StartList, JobNames.ResultsAuto, JobNames.ResultsAutoMail, JobNames.LogligVerify, JobNames.LogligBatch, JobNames.RecordsCheck,
+            [JobNames.Discovery, JobNames.StartList, JobNames.ResultsAuto, JobNames.ResultsAutoMail, JobNames.LogligRowsNight, JobNames.LogligVerify, JobNames.LogligBatch, JobNames.RecordsCheck,
              JobNames.SwimmerClubCheck],
             JobNames.All.Select(j => j.Name));
         // По умолчанию включены сверка loglig-id (без неё предложения висели бы вечно), проверка
@@ -374,7 +374,8 @@ public class JobScheduleTests
         // loglig (без неё смена клуба не применилась бы никогда, Р98).
         // results-auto (П5) включена ключом, а главный выключатель — ResultsAutoMode (умолчание off).
         // results-auto-mail (П6) включена ключом, но не идёт при ResultsAutoMode = off.
-        Assert.Equal([JobNames.ResultsAuto, JobNames.ResultsAutoMail, JobNames.LogligVerify, JobNames.RecordsCheck, JobNames.SwimmerClubCheck],
+        // loglig-rows-night (08.12.2026) включена: без неё импорт из ProdAdmin не получил бы игроков loglig вовсе.
+        Assert.Equal([JobNames.ResultsAuto, JobNames.ResultsAutoMail, JobNames.LogligRowsNight, JobNames.LogligVerify, JobNames.RecordsCheck, JobNames.SwimmerClubCheck],
             JobNames.All.Where(j => j.EnabledDefault).Select(j => j.Name));
         // П3: у стартового протокола свой шаг тика (3 ч), а не общий с discovery (С10, решение 5).
         Assert.Equal("StartListIntervalHours", JobNames.Get(JobNames.StartList).IntervalKey);

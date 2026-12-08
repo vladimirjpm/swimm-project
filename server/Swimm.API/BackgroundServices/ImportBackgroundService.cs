@@ -15,13 +15,17 @@ namespace Swimm.API.BackgroundServices;
 /// <list type="bullet">
 /// <item>импорт — задача за задачей: импорт, статус «imported» строке входящих, проба клубного
 ///   зачёта (один запрос);</item>
-/// <item>шаги, которые ходят на loglig по запросу на заплыв/дисциплину, — доклейка промежуточных
-///   и штамповка loglig-id, а за ними, отдельной очередью, игрок loglig у каждой строки (Р122)
-///   и пол пловцам без пола с их карточек loglig (Р125):
-///   он самый долгий и идёт, только когда доклейки и штамповки всей пачки закончены и импортов в
-///   очереди нет, — шаг игроков одного старта не задерживает промежуточные следующего. Своя очередь с ОДНИМ читателем: на loglig всегда идёт один старт за
-///   раз (пачка до 30 — не шквал запросов), а следующий импорт пачки их не ждёт.</item>
+/// <item>доклейка промежуточных — она ходит на loglig по запросу на дисциплину. Своя очередь с ОДНИМ
+///   читателем: на loglig всегда идёт один старт за раз (пачка до 30 — не шквал запросов), а
+///   следующий импорт пачки её не ждёт.</item>
 /// </list>
+/// Страницы дисциплин loglig (<c>AthleticsDisciplineResults</c>) импорт из админки НЕ обходит
+/// (решение Влада 08.12.2026, prod-auto-pull-plan, «Страницы заплывов после импорта»): loglig-id по
+/// имени (<see cref="ILogligStampService"/>) после импорта не идёт вовсе — привязку делает Р132 в шаге
+/// игроков; игроков по строкам (Р122) и пол с карточек (Р125) прод добирает ночью
+/// (<see cref="JobNames.LogligRowsNight"/>). Админка — это ProdAdmin на домашнем адресе Влада, а
+/// loglig с 03.12 отвечает 429 на частые запросы.
+///
 /// Все пост-шаги — только после импорта, который что-то записал (<see cref="ImportPostStepRules"/>):
 /// отказ («Дубль», Р119, откат) их не запускает. Сбой пост-шага итог импорта не меняет.
 /// </summary>
@@ -31,20 +35,12 @@ public sealed class ImportBackgroundService : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<ImportBackgroundService> _logger;
 
-    /// <summary>Что сделать на loglig после импорта задачи <paramref name="JobId"/>.</summary>
-    /// <param name="DayId">Р124: день-сосед — шаги только по нему и по <paramref name="LogligId"/> (номер соседа, а не записи федерации).</param>
-    /// <param name="Gender">Р125: пол пловцам без пола — с их карточек loglig; во второй очереди, после игроков по строкам.</param>
-    internal sealed record LogligStep(Guid JobId, int OrgCompId, bool Splits, bool Stamp, bool RowPlayers = false,
-        int? DayId = null, int? LogligId = null, bool Gender = false);
+    /// <summary>Доклейка промежуточных после импорта задачи <paramref name="JobId"/>.</summary>
+    /// <param name="DayId">Р124: день-сосед — доклейка только по нему и по <paramref name="LogligId"/> (номер соседа, а не записи федерации).</param>
+    internal sealed record LogligStep(Guid JobId, int OrgCompId, int? DayId = null, int? LogligId = null);
 
-    // Две очереди одного читателя: промежуточные + штамповка — первыми; игроки по строкам —
-    // когда первая пуста и импортов не осталось. Сигнал — на каждую постановку в любую из них.
     private readonly ConcurrentQueue<LogligStep> _logligSteps = new();
-    private readonly ConcurrentQueue<LogligStep> _rowPlayerSteps = new();
     private readonly SemaphoreSlim _stepSignal = new(0);
-
-    /// <summary>Как часто ждущие шаги игроков проверяют, кончилась ли пачка импортов.</summary>
-    internal static TimeSpan RowPlayersPoll { get; set; } = TimeSpan.FromSeconds(3);
 
     public ImportBackgroundService(
         IImportJobQueue queue,
@@ -66,11 +62,6 @@ public sealed class ImportBackgroundService : BackgroundService
         {
             await foreach (var (jobId, data, fileName, categoryKeys, eventOptions, discoveredId, orgCompId) in _queue.ConsumeAsync(stoppingToken))
             {
-                // «Импорт занят» — до конца постановки его шагов: шаг игроков прошлого старта не
-                // должен вклиниться между Completed и постановкой промежуточных этого.
-                Volatile.Write(ref _importBusy, 1);
-                try
-                {
                 _queue.SetRunning(jobId);
                 _logger.LogInformation("Import job {JobId} started: {FileName}", jobId, fileName);
 
@@ -124,12 +115,6 @@ public sealed class ImportBackgroundService : BackgroundService
                 {
                     _logger.LogWarning(ex, "Import job {JobId}: пост-шаги сорвались", jobId);
                 }
-                }
-                finally
-                {
-                    Volatile.Write(ref _importBusy, 0);
-                    _stepSignal.Release();
-                }
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -179,23 +164,18 @@ public sealed class ImportBackgroundService : BackgroundService
     }
 
     /// <summary>
-    /// Какие шаги loglig пойдут за этим импортом; при доклейке — сразу «в очереди» у задачи.
-    /// null — никаких: импорт ничего не записал, нет compID или все тумблеры выключены.
-    /// Сбой чтения настроек импорт не роняет — шагов просто не будет.
+    /// Пойдёт ли за этим импортом доклейка промежуточных; если да — сразу «в очереди» у задачи.
+    /// null — нет: импорт ничего не записал, нет compID или тумблер выключен.
+    /// Сбой чтения настроек импорт не роняет — доклейки просто не будет.
     /// </summary>
     private LogligStep? PlanLogligStep(IServiceProvider sp, Guid jobId, ImportResult result, int? orgCompId)
     {
         if (!ImportPostStepRules.Succeeded(result) || orgCompId is not int compId) return null;
         try
         {
-            var settings = sp.GetRequiredService<ISettingsService>();
-            var splits = settings.GetValue(SplitAutoAttachRules.SettingKey, true);
-            var stamp = settings.GetValue("LogligStampOnImport", true);
-            var rowPlayers = settings.GetValue(LogligRowPlayerRules.SettingKey, true);
-            var gender = settings.GetValue(LogligCardGenderRule.SettingKey, true);
-            if (!splits && !stamp && !rowPlayers && !gender) return null;
-            if (splits) _queue.SetSplits(jobId, new ImportSplitsStatus { State = "queued" });
-            return new LogligStep(jobId, compId, splits, stamp, rowPlayers, Gender: gender);
+            if (!sp.GetRequiredService<ISettingsService>().GetValue(SplitAutoAttachRules.SettingKey, true)) return null;
+            _queue.SetSplits(jobId, new ImportSplitsStatus { State = "queued" });
+            return new LogligStep(jobId, compId);
         }
         catch (Exception ex)
         {
@@ -226,9 +206,9 @@ public sealed class ImportBackgroundService : BackgroundService
     }
 
     /// <summary>
-    /// Быстрые пост-шаги в петле импорта и постановка шагов loglig во вторую очередь.
+    /// Быстрые пост-шаги в петле импорта и постановка доклейки промежуточных во вторую очередь.
     /// <paramref name="siblingOrgCompId"/> — Р124: день-сосед, собранный в событие; compID соседа
-    /// нужен только проверке клубного зачёта (шаги loglig идут по номеру соседа).
+    /// нужен только проверке клубного зачёта (доклейка идёт по номеру соседа).
     /// </summary>
     internal async Task AfterImportAsync(IServiceProvider sp, Guid jobId, ImportResult result,
         int? discoveredId, int? orgCompId, LogligStep? logligStep, CancellationToken stoppingToken,
@@ -291,38 +271,18 @@ public sealed class ImportBackgroundService : BackgroundService
             while (true)
             {
                 stoppingToken.ThrowIfCancellationRequested();
-
                 if (_logligSteps.TryDequeue(out var step))
                 {
-                    await GuardedAsync(step, () => RunLogligStepAsync(step, stoppingToken), stoppingToken);
-                    // Игроки этого старта — в свою очередь: дойдут, когда пачка закончится.
-                    // Пол с карточек loglig (Р125) — туда же: шаг не должен задерживать промежуточные
-                    // следующего старта, а строкам к тому времени уже записан игрок loglig (Р122) —
-                    // это подтверждение, что карточка — того же человека.
-                    if (step.RowPlayers || step.Gender) _rowPlayerSteps.Enqueue(step);
+                    await GuardedAsync(step, async () =>
+                    {
+                        // Свой scope (свой DbContext): сорвавшаяся посреди записи доклейка не должна
+                        // оставить следующей трекер с недописанными изменениями.
+                        await using var scope = _scopeFactory.CreateAsyncScope();
+                        await AttachSplitsAsync(scope.ServiceProvider, step, stoppingToken);
+                    }, stoppingToken);
                     continue;
                 }
-
-                if (!_rowPlayerSteps.IsEmpty && !ImportsPending() && _rowPlayerSteps.TryDequeue(out var rowStep))
-                {
-                    if (rowStep.RowPlayers)
-                        await GuardedAsync(rowStep, async () =>
-                        {
-                            await using var scope = _scopeFactory.CreateAsyncScope();
-                            await StampRowPlayersAsync(scope.ServiceProvider, rowStep, stoppingToken);
-                        }, stoppingToken);
-                    if (rowStep.Gender)
-                        await GuardedAsync(rowStep, async () =>
-                        {
-                            await using var scope = _scopeFactory.CreateAsyncScope();
-                            await FillGenderAsync(scope.ServiceProvider, rowStep, stoppingToken);
-                        }, stoppingToken);
-                    continue;
-                }
-
-                // Игроки ждут конца пачки — заглядываем периодически; иначе спим до постановки.
-                await _stepSignal.WaitAsync(
-                    _rowPlayerSteps.IsEmpty ? Timeout.InfiniteTimeSpan : RowPlayersPoll, stoppingToken);
+                await _stepSignal.WaitAsync(stoppingToken);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -330,13 +290,6 @@ public sealed class ImportBackgroundService : BackgroundService
             // Штатная остановка хоста.
         }
     }
-
-    /// <summary>Идёт или ждёт хоть один импорт — пачка не кончилась, шагам игроков рано.</summary>
-    private bool ImportsPending() =>
-        Volatile.Read(ref _importBusy) == 1
-        || _queue.Snapshot().Any(s => s.State is ImportJobState.Queued or ImportJobState.Running);
-
-    private int _importBusy;
 
     private async Task GuardedAsync(LogligStep step, Func<Task> run, CancellationToken stoppingToken)
     {
@@ -347,105 +300,6 @@ public sealed class ImportBackgroundService : BackgroundService
         catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
         {
             _logger.LogWarning(ex, "Import job {JobId}: шаги loglig сорвались", step.JobId);
-        }
-    }
-
-    /// <summary>
-    /// Шаги loglig одной задачи: сперва промежуточные (их видно на сайте и их итог ждёт шаг 9
-    /// чек-листа), потом loglig-id. Друг от друга они не зависят: доклейка сопоставляет по
-    /// дисциплине, времени и году рождения, а не по loglig-id пловца.
-    ///
-    /// У каждого шага СВОЙ scope (свой DbContext): сорвавшаяся посреди записи доклейка не должна
-    /// оставить штамповке трекер с недописанными изменениями.
-    /// </summary>
-    private async Task RunLogligStepAsync(LogligStep step, CancellationToken stoppingToken)
-    {
-        if (step.Splits)
-        {
-            await using var scope = _scopeFactory.CreateAsyncScope();
-            await AttachSplitsAsync(scope.ServiceProvider, step, stoppingToken);
-        }
-        if (step.Stamp)
-        {
-            await using var scope = _scopeFactory.CreateAsyncScope();
-            await StampLogligAsync(scope.ServiceProvider, step, stoppingToken);
-        }
-    }
-
-    // Пол пловцам без пола — с их карточек loglig (Р125): смешанный заплыв не печатает пол в
-    // шапке, и находка «Результаты без пола» висела до ручного клика при подтверждённом loglig-id.
-    // Во второй очереди, за игроками по строкам (Р122). Запрос на пловца с паузой, потолок
-    // LogligCardGenderRule.MaxRequestsPerImport; случаи с серьёзными последствиями (Р126) шаг не
-    // пишет — они уходят в находку ручной проверки. Обычно таких
-    // пловцов единицы. Тумблер перечитывается здесь: шаг мог простоять в очереди всю пачку.
-    // Сбой — лог; пол доберёт следующий импорт или кнопка в /Admin/Health.
-    private async Task FillGenderAsync(IServiceProvider sp, LogligStep step, CancellationToken stoppingToken)
-    {
-        if (!sp.GetRequiredService<ISettingsService>().GetValue(LogligCardGenderRule.SettingKey, true))
-        {
-            _logger.LogInformation("Import job {JobId}: пол с карточек loglig compID {OrgCompId} — пропущено, шаг выключен в настройках",
-                step.JobId, step.OrgCompId);
-            return;
-        }
-
-        if (sp.GetService<ICurrentActor>() is HttpCurrentActor actor)
-            actor.BackgroundName = LogligCardGenderRule.ActorName;
-
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-        cts.CancelAfter(LogligCardGenderRule.Timeout);
-        try
-        {
-            var genders = sp.GetRequiredService<ILogligCardGenderService>();
-            var report = step.DayId is int day
-                ? await genders.FillDayAfterImportAsync(day, cts.Token)
-                : await genders.FillAfterImportAsync(step.OrgCompId, cts.Token);
-            _logger.LogInformation("Import job {JobId}: пол с карточек loglig compID {OrgCompId} — {Message}",
-                step.JobId, step.OrgCompId, report.Message);
-            foreach (var note in report.Notes.Take(20))
-                _logger.LogInformation("Import job {JobId}: пол с карточек loglig — {Note}", step.JobId, note);
-        }
-        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
-        {
-            _logger.LogWarning(ex, "Import job {JobId}: не удалось взять пол с карточек loglig compID {OrgCompId}",
-                step.JobId, step.OrgCompId);
-        }
-    }
-
-    // Игрок loglig у каждой личной строки (Р122, И-69): id со страницы дисциплины — по заплыву,
-    // дорожке и времени. Сам ничего не чинит: по этим id проверка Health находит карточку, в
-    // которой слиты два человека. Последним из шагов loglig — он самый долгий (все страницы
-    // дисциплин) и ничьего итога на странице не держит. Сбой — строка аудита и лог; данные
-    // доберёт следующий импорт или CLI `--stamp-row-players`.
-    //
-    // Тумблер перечитывается ЗДЕСЬ, а не только при постановке: шаг может простоять в очереди
-    // всю пачку, и выключатель обязан останавливать уже поставленные шаги.
-    private async Task StampRowPlayersAsync(IServiceProvider sp, LogligStep step, CancellationToken stoppingToken)
-    {
-        if (!sp.GetRequiredService<ISettingsService>().GetValue(LogligRowPlayerRules.SettingKey, true))
-        {
-            _logger.LogInformation("Import job {JobId}: игроки loglig по строкам compID {OrgCompId} — пропущено, шаг выключен в настройках",
-                step.JobId, step.OrgCompId);
-            return;
-        }
-
-        if (sp.GetService<ICurrentActor>() is HttpCurrentActor actor)
-            actor.BackgroundName = LogligRowPlayerRules.ActorName;
-
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-        cts.CancelAfter(LogligRowPlayerRules.Timeout);
-        try
-        {
-            var players = sp.GetRequiredService<ILogligRowPlayerService>();
-            var report = step is { DayId: int day, LogligId: int lg }
-                ? await players.StampDayAsync(day, lg, "import", cts.Token, LogligRowPlayerRules.ReadBudget)
-                : await players.StampAsync(step.OrgCompId, "import", cts.Token, LogligRowPlayerRules.ReadBudget);
-            _logger.LogInformation("Import job {JobId}: игроки loglig по строкам compID {OrgCompId} — {Message}",
-                step.JobId, step.OrgCompId, report.Message);
-        }
-        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
-        {
-            _logger.LogWarning(ex, "Import job {JobId}: не удалось записать игроков loglig по строкам compID {OrgCompId}",
-                step.JobId, step.OrgCompId);
         }
     }
 
@@ -489,32 +343,6 @@ public sealed class ImportBackgroundService : BackgroundService
                 Message = ex.Message,
             });
             _logger.LogWarning(ex, "Import job {JobId}: не удалось доклеить промежуточные compID {OrgCompId}", step.JobId, step.OrgCompId);
-        }
-    }
-
-    // Loglig-id пловцам — из протокола этого же старта: на странице заплыва имя напечатано
-    // ссылкой на карточку. Ручная привязка идёт по одному человеку и потому почти не движется,
-    // а без неё не работает ни сверка подозрительных рекордов, ни карточка пловца.
-    //
-    // Шаг платный (запрос на заплыв, у чемпионата их под сотню), поэтому он ПОСЛЕ импорта и за
-    // тумблером: сбой ничего не ломает, привязки просто не появятся — их доберёт следующий
-    // импорт или ручная привязка.
-    private async Task StampLogligAsync(IServiceProvider sp, LogligStep step, CancellationToken stoppingToken)
-    {
-        try
-        {
-            var stamper = sp.GetRequiredService<ILogligStampService>();
-            var report = step is { DayId: int day, LogligId: int lg }
-                ? await stamper.StampDayFromProtocolAsync(day, lg, stoppingToken)
-                : await stamper.StampFromProtocolAsync(step.OrgCompId, stoppingToken);
-            _logger.LogInformation("Import job {JobId}: loglig-id compID {OrgCompId} — {Message}",
-                step.JobId, step.OrgCompId, report.Message);
-            foreach (var skip in report.Skipped.Take(20))
-                _logger.LogInformation("Import job {JobId}: loglig-id пропуск — {Skip}", step.JobId, skip);
-        }
-        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
-        {
-            _logger.LogWarning(ex, "Import job {JobId}: не удалось проставить loglig-id compID {OrgCompId}", step.JobId, step.OrgCompId);
         }
     }
 }

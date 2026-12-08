@@ -23,6 +23,12 @@ isr.org.il, одна на весь процесс (обработчик `Outboun
 (задача `results-auto-mail`, не идёт при `ResultsAutoMode = off`); `ResultsAutoMailTo` — адресаты через
 запятую, пусто — все активные Admin. `ResultsAutoEnabled` (true) — аварийный выключатель,
 `ResultsAutoIntervalHours` (1) — шаг тика ([jobs.md](jobs.md) «Результаты прошедших стартов»).
+`LogligRowsNightEnabled` (true) / `LogligRowsNightIntervalHours` (20) — с 08.12.2026 задача `loglig-rows-night`:
+ночью (01–06 по Израилю) игроки loglig по строкам и пол у стартов за 3 суток, где игроков ещё нет; импорт
+из админки страницы дисциплин loglig больше не обходит ([jobs.md](jobs.md) «Игроки loglig по строкам ночью»).
+`LogligStampOnImport` (loglig-id по имени после импорта) снят тем же изменением — привязку делает Р132.
+`LogligRowPlayersOnImport` / `LogligGenderOnImport` теперь включают эти шаги в results-auto; у ночной задачи
+свой выключатель, пол она берёт только при `LogligGenderOnImport = true`.
 Ключевые ключи: DiscoveryEnabled/DiscoveryIntervalHours (дефолт ВЫКЛ/**24ч** — с 19.10.2026, было 12),
 LogligVerifyEnabled/LogligVerifyIntervalHours (дефолт вкл/24ч),
 LogligBatchEnabled/LogligBatchPerRun/LogligBatchIntervalHours (дефолт ВЫКЛ/50/24ч),

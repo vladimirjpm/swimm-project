@@ -21,14 +21,19 @@ public static class ChecklistStepTimeRules
     /// <summary>Превью: PDF протокола ×2, страница соревнования ×2, зачёт, регламент.</summary>
     public const int PreviewRequests = 6;
 
-    /// <summary>После импорта, старт на 35 дисциплин: 36 страниц заплывов и соревнования, 2 карточки игроков + промежуточные.</summary>
-    public const int AfterImportBaseRequests = 38;
+    /// <summary>
+    /// После импорта: список дисциплин и страница клубного зачёта + промежуточные. Страницы заплывов
+    /// (36 у старта на 35 дисциплин) и карточки игроков импорт из админки с 08.12.2026 не читает —
+    /// игроков по строкам и пол прод добирает ночью (<see cref="JobNames.LogligRowsNight"/>).
+    /// Шкала зачёта (страницы заплывов) — только когда зачёт опубликован, сюда не входит.
+    /// </summary>
+    public const int AfterImportBaseRequests = 2;
 
     /// <summary>Промежуточные: 3 запроса, если их нет (ранняя остановка), до 28 — если есть.</summary>
     public const int SplitRequestsNone = 3, SplitRequestsFull = 28;
 
-    /// <summary>Чемпионат: ~115 дисциплин — страница и выгрузка промежуточных на каждую.</summary>
-    public const int ChampionshipAfterImportRequests = 230;
+    /// <summary>Чемпионат: ~115 дисциплин — выгрузка промежуточных на каждую (страниц заплывов больше нет).</summary>
+    public const int ChampionshipAfterImportRequests = 117;
 
     /// <summary>Ключ справки «ⓘ» шага: <c>checklist.step-5</c>.</summary>
     public static string NoteKey(int stepNo) => $"checklist.step-{stepNo.ToString(CultureInfo.InvariantCulture)}";

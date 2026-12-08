@@ -48,7 +48,8 @@ public class AdminSettingsServiceTests
         // + NoShowTwinAutoMerge (автосклейка двойников по неявкам, 25.11.2026)
         // + LogligRequestGapMs/LogligBlockPauseMinutes (темп запросов к loglig, 06.12.2026)
         // + ResultsAutoMailEnabled/ResultsAutoMailIntervalHours/ResultsAutoMailTo (сводка results-auto, П6, 07.12.2026)
-        Assert.Equal(51, all.Count);
+        // − LogligStampOnImport, + LogligRowsNightEnabled/LogligRowsNightIntervalHours (игроки loglig ночью, 08.12.2026)
+        Assert.Equal(52, all.Count);
     }
 
     [Fact]

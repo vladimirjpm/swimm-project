@@ -27,7 +27,7 @@ public enum SplitAutoKind
 /// </summary>
 public static class SplitAutoAttachRules
 {
-    /// <summary>Тумблер в /Admin/Settings — по образцу <c>LogligStampOnImport</c>, по умолчанию включён.</summary>
+    /// <summary>Тумблер в /Admin/Settings, по умолчанию включён.</summary>
     public const string SettingKey = "SplitAttachOnImport";
 
     /// <summary>Код аудита — тот же, что у кнопки «Промежуточные»: история доклеек одна.</summary>

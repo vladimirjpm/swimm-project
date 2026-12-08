@@ -226,7 +226,8 @@ public sealed class BackgroundJobsStatusService(
             "report — только сообщает; import (П6) — «взяла бы сама» тут же импортирует тем же сервисом, что " +
             "«Затянуть» (категория results-8-99, без перезаписи), сверяет итог (сверка с файлом, новые ошибки " +
             "проверок, один день) и ставит «затянула сама» / «не сошлось» / «импорт не удался»; не сошлось или " +
-            "не удался — письмо сразу. Потом шаги после импорта: статус, зачёт, промежуточные, loglig-id, игроки, пол.",
+            "не удался — письмо сразу. Потом шаги после импорта: статус, зачёт, промежуточные, игроки по строкам " +
+            "(с привязкой карточек Р132), пол.",
             "5 мин", null), // режим показан в факте «Настройка»
         [JobNames.ResultsAutoMail] = ("Сводка results-auto письмом", "CompetitionDiscoveryBackgroundService (четвёртый проход)",
             "П6 (Р-5): раз в сутки, с 08:00 по Израилю, пока ResultsAutoMode не off — письмо: что затянуто само, " +
@@ -234,6 +235,15 @@ public sealed class BackgroundJobsStatusService(
             "Нечего сообщать — письма нет, прогон всё равно успешный. Адресаты — ResultsAutoMailTo, пусто — все " +
             "активные администраторы. Было что сообщить, а не ушло никому — прогон упал, повтор через час.",
             "5 мин", ResultsAutoMailRules.RecipientsKey),
+        [JobNames.LogligRowsNight] = ("Игроки loglig по строкам ночью", "CompetitionDiscoveryBackgroundService (пятый проход)",
+            "Раз за ночь, с 01:00 до 06:00 по Израилю: дни, затянутые за последние 3 суток, у личных строк которых " +
+            "нет игрока loglig (импорт из ProdAdmin страницы дисциплин больше не обходит — минус ~36 запросов с " +
+            "домашнего адреса на старт). По каждому — шаг игроков по строкам (Р122: id игрока строке по заплыву, " +
+            "дорожке и времени; в конце привязка карточек без loglig-id, Р132), за ним пол с карточек loglig " +
+            "(Р125, тумблер LogligGenderOnImport). Новое соревнование после 60 минут ночи не начинается — " +
+            "остаток следующей ночью; старше 3 суток — CLI --stamp-row-players. Итог шага по каждому старту — " +
+            "строка аудита competition.loglig-row-players (trigger night).",
+            "5 мин", null),
         [JobNames.LogligVerify] = ("Сверка предложенных loglig-id", "LogligSuggestionVerificationBackgroundService",
             "Берёт loglig-id, предложенные пользователями (Suggested), сверяет карточку loglig " +
             "(имя + год рождения) и переводит в Verified или Rejected.",
@@ -343,7 +353,8 @@ public sealed class BackgroundJobsStatusService(
 
     /// <summary>Задачи <c>CompetitionDiscoveryBackgroundService</c> — прод-расписание под <c>AutoPull:Enabled</c> (П2).</summary>
     private static bool IsAutoPullJob(string name) =>
-        name is JobNames.Discovery or JobNames.StartList or JobNames.ResultsAuto or JobNames.ResultsAutoMail;
+        name is JobNames.Discovery or JobNames.StartList or JobNames.ResultsAuto or JobNames.ResultsAutoMail
+            or JobNames.LogligRowsNight;
 
     /// <summary>
     /// Где идёт задача и что видно отсюда. У discovery/start-list (П2, prod-auto-pull-plan §4.2) три
@@ -454,7 +465,8 @@ public sealed class BackgroundJobsStatusService(
                 NextAt = s.NextDueAt,
                 NextIsRetry = s.Failed,
                 // start-list (П3): шаг — только тик; забор конкретного старта решает правило близости.
-                NextApprox = job.Name is JobNames.StartList or JobNames.ResultsAutoMail, // сводка ещё ждёт 08:00 по Израилю
+                // сводка ещё ждёт 08:00 по Израилю, игроки ночью — 01:00
+                NextApprox = job.Name is JobNames.StartList or JobNames.ResultsAutoMail or JobNames.LogligRowsNight,
                 Claim = Claim(state, now),
                 LastError = s.Failed ? state?.LastError : null,
                 Actions = ScheduleActions(job.Name),
@@ -515,7 +527,8 @@ public sealed class BackgroundJobsStatusService(
         return new JobCard("import", "Импорт протоколов", JobKinds.Queue, "ImportBackgroundService",
             "Исполняет импорты, поставленные в /Admin/Import и «Затянуть» во «Входящих»: разбор → " +
             "запись в базу → клубный зачёт; затем во второй очереди (по одному старту на loglig) — " +
-            "промежуточные и loglig-id из протокола. Очередь в памяти: после " +
+            "промежуточные. Страниц заплывов (игроки loglig, loglig-id, пол) с 08.12.2026 не читает — их ночью " +
+            "добирает прод, задача loglig-rows-night. Очередь в памяти: после " +
             "перезапуска счётчики с нуля; постоянная история — Sys_ImportHistory.",
             badge, facts, [], new JobLink("/Admin/ImportHistory", "Вся история импортов"))
         {

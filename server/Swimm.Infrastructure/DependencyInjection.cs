@@ -405,11 +405,15 @@ public static class DependencyInjection
         // Ленивая сверка подозрительных заплывов превью с карточками loglig
         services.AddScoped<IPreviewRecordCheckService, PreviewRecordCheckService>();
 
-        // Штамповка loglig-id пловцам по протоколу соревнования (после импорта)
+        // Штамповка loglig-id пловцам по протоколу соревнования — кнопка «Loglig-id» и CLI
+        // `--stamp-loglig-ids`; после импорта не идёт с 08.12.2026 (привязку делает Р132)
         services.AddScoped<ILogligStampService, LogligStampService>();
 
-        // Игрок loglig у каждой личной строки (Р122) — после импорта и CLI `--stamp-row-players`
+        // Игрок loglig у каждой личной строки (Р122) — после импорта results-auto, ночью и CLI `--stamp-row-players`
         services.AddScoped<ILogligRowPlayerService, LogligRowPlayerService>();
+
+        // Ночная служба loglig-rows-night: кого обойти (дни без игроков loglig). Раннер — в API.
+        services.AddScoped<ILogligRowsNightService, LogligRowsNightService>();
 
         // Пол пловца с карточки loglig, когда у нас он пуст (Р125) — после импорта и кнопкой в Health
         services.AddScoped<ILogligCardGenderService, LogligCardGenderService>();
