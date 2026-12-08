@@ -253,12 +253,22 @@ loglig.com / isr.org.il (`LogligRequestGapMs`), остановка после о
 - **Ранняя остановка у дальних (07.12.2026).** Забор — запрос на КАЖДЫЙ заплыв программы (старт на 35
   заплывов ≈ 36 запросов), а дальние старты все становятся «пора» в одном ночном тике — выходило ~250
   запросов за ночь, почти все «посева ещё нет». Теперь старту дальше `NearDays` обход зовёт
-  `IStartListPullService.PullAsync(id, stopEarlyIfNoSeed: true, ct)` (`StartListSweepRules.StopEarlyIfNoSeed`):
+  `IStartListPullService.PullAsync(id, new StartListPullOptions(StopEarlyIfNoSeed: true, …), ct)` (`StartListSweepRules.StopEarlyIfNoSeed`):
   личные заплывы первыми, первые `ProbeDisciplines` = 3 прочитались и пусты — остальные не
   запрашиваются (итог `empty`, в тексте «ранняя остановка»); есть заявки или запрос пробы упал —
   полный обход. Ближайшие, день старта, кнопка и CLI — всегда полным обходом. Цена: ранний посев не
   с первых личных заплывов у дальнего старта виден на сутки позже. Справка «ⓘ» у службы —
   [job.start-list.md](../admin-notes/job.start-list.md).
+- **Сначала SL (08.12.2026, Влад: «Да, через SL»).** Обход зовёт забор с `SheetFirst: true` у ВСЕХ
+  стартов: после программы — общий стартовый лист каждого дня программы
+  (`ICompetitionDiscoveryProvider.FetchStartListSheetAsync`, кнопка «SL» loglig, разбор —
+  `LogligStartListSheet`, свёртка дней и сравнение — `StartListSheetRules`). Все дни пусты → `empty`,
+  заплывы не спрашиваем; отпечаток равен `SourceHash` последнего не-`error` забора и тот `ok` → строка
+  `ok` с прошлыми `Events`/`Entries`, 0 изменений, заплывы не спрашиваем; иначе полный обход без
+  ранней остановки и `SourceHash` в журнал (только у `ok`); SL упал → обход как без него. Итог
+  прогона: «(SL пуст N, SL без изменений N[, SL не прочитался N])» (`StartListSweepReport.Sheet*`).
+  Кнопка и CLI SL не спрашивают. Колонка `Sys_StartListPulls.SourceHash` — миграция
+  `AddStartListPullSourceHash`.
 - **loglig-id** (`RefreshUpcomingDetailsAsync`, окно + прошедшие за 30 дней) — раз в сутки: первый тик
   нового дня по Израилю (`StartListSweepRules.DetailsDue` по прошлому успеху задачи).
 - **Итог строкой:** «окно 14 дн.: посмотрели 3 из 20 (рано 16, уже начались 1), забрано 3 из 3; loglig-id

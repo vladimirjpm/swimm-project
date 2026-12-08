@@ -20,6 +20,11 @@ namespace Swimm.Application.Dtos;
 /// именно переимпорт по имени плодил клубы-дубли (docs/data-integrity.md, инцидент И-13).
 /// Такие заявки привязаны к псевдоклубу «No club» и ждут импорта протокола.
 /// </param>
+/// <param name="SourceHash">
+/// Отпечаток общих стартовых листов дней («SL», <c>StartListSheetRules.Combine</c>). В журнал ложится
+/// только у забора <c>ok</c>, который этот отпечаток видел. null — SL не спрашивали или он не прочитался.
+/// </param>
+/// <param name="Sheet">Что дал SL в режиме «сначала SL» (фоновый обход); <see cref="StartListSheetOutcome.NotAsked"/> — кнопка и CLI.</param>
 /// <remarks>Итог ПЛАНОВОГО обхода нескольких соревнований — <see cref="StartListSweepReport"/>.</remarks>
 public sealed record StartListPullReport(
     int OrgCompId,
@@ -36,7 +41,39 @@ public sealed record StartListPullReport(
     int SwimmersCreated,
     int SwimmersStamped,
     int ClubsUnmatched,
-    DateTime PulledAt);
+    DateTime PulledAt,
+    string? SourceHash = null,
+    StartListSheetOutcome Sheet = StartListSheetOutcome.NotAsked);
+
+/// <summary>Как забирать стартовый протокол. Кнопка и CLI — умолчание: полный обход всех заплывов.</summary>
+/// <param name="StopEarlyIfNoSeed">
+/// Ранняя остановка (07.12.2026): первыми спрашиваются <c>StartListSweepRules.ProbeDisciplines</c> личных
+/// заплыва; все пусты — остальные не запрашиваются. Дальние старты фонового обхода.
+/// </param>
+/// <param name="SheetFirst">
+/// «Сначала SL» (08.12.2026): общий стартовый лист каждого дня программы — один запрос на день.
+/// Все пусты — посева нет, заплывы не спрашиваем; отпечаток тот же, что у прошлого удачного забора, —
+/// ничего не менялось, заплывы не спрашиваем; иначе полный обход. Только фоновый обход.
+/// </param>
+public sealed record StartListPullOptions(bool StopEarlyIfNoSeed = false, bool SheetFirst = false)
+{
+    public static readonly StartListPullOptions Full = new();
+}
+
+/// <summary>Чем кончилась проверка общего стартового листа («SL») в режиме «сначала SL».</summary>
+public enum StartListSheetOutcome
+{
+    /// <summary>SL не спрашивали (кнопка, CLI, или до SL дело не дошло).</summary>
+    NotAsked,
+    /// <summary>SL всех дней пуст — посева нет, заплывы не спрашивали.</summary>
+    Empty,
+    /// <summary>Отпечаток совпал с прошлым удачным забором — заплывы не спрашивали.</summary>
+    Unchanged,
+    /// <summary>SL есть и отличается (или сравнивать не с чем) — шёл полный обход.</summary>
+    Changed,
+    /// <summary>SL не прочитался — обход шёл как без него.</summary>
+    Failed,
+}
 
 /// <summary>
 /// Итог одного планового обхода стартовых протоколов (шаг С10; частота по близости старта —
@@ -50,6 +87,9 @@ public sealed record StartListPullReport(
 /// <param name="TooEarly">Пропущено: смотрели недавно, по правилу ещё рано.</param>
 /// <param name="Started">Пропущено: день старта, первый заплыв уже начался.</param>
 /// <param name="DetailsRan">В этот тик шла суточная догрузка loglig-id.</param>
+/// <param name="SheetEmpty">Из взятых: SL пуст — посева нет, заплывы не спрашивали.</param>
+/// <param name="SheetUnchanged">Из взятых: SL без изменений — заплывы не спрашивали.</param>
+/// <param name="SheetFailed">Из взятых: SL не прочитался — обход шёл как без него.</param>
 public sealed record StartListSweepReport(
     int DetailsChecked,
     int DetailsResolved,
@@ -58,4 +98,7 @@ public sealed record StartListSweepReport(
     int Due,
     int TooEarly,
     int Started,
-    bool DetailsRan);
+    bool DetailsRan,
+    int SheetEmpty = 0,
+    int SheetUnchanged = 0,
+    int SheetFailed = 0);

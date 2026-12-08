@@ -68,4 +68,12 @@ public class StartListPull
     /// <summary>Текст сбоя — для диагностики в админке; null у успешного забора.</summary>
     [MaxLength(1000)]
     public string? Error { get; set; }
+
+    /// <summary>
+    /// Отпечаток общих стартовых листов дней («SL», 08.12.2026): SHA-256 hex. Пишется только у забора
+    /// <c>ok</c> фонового обхода; следующий тик с тем же отпечатком по заплывам не ходит
+    /// (<c>StartListSheetRules.IsUnchanged</c>). null — SL не спрашивали (кнопка, CLI) или он не прочитался.
+    /// </summary>
+    [MaxLength(64)]
+    public string? SourceHash { get; set; }
 }

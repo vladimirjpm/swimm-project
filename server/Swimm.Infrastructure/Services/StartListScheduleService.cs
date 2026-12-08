@@ -70,7 +70,7 @@ public sealed class StartListScheduleService : IStartListScheduleService
         var due = decisions.Where(d => d.Verdict == StartListSweepVerdict.Due)
             .Select(d => d.Candidate).ToList();
 
-        var pulled = 0;
+        int pulled = 0, sheetEmpty = 0, sheetUnchanged = 0, sheetFailed = 0;
         foreach (var candidate in due)
         {
             var orgCompId = candidate.OrgCompId;
@@ -80,10 +80,19 @@ public sealed class StartListScheduleService : IStartListScheduleService
             var startList = scope.ServiceProvider.GetRequiredService<IStartListPullService>();
             try
             {
-                // Дальнему старту — проба первых заплывов: пусто — остальные не спрашиваем.
-                var pull = await startList.PullAsync(
-                    orgCompId, StartListSweepRules.StopEarlyIfNoSeed(candidate, now, o), ct);
+                // Сначала SL (лист дня одним запросом): пуст или не изменился — заплывы не спрашиваем.
+                // Дальнему старту, если SL не прочитался, — проба первых заплывов.
+                var pull = await startList.PullAsync(orgCompId,
+                    new StartListPullOptions(
+                        StopEarlyIfNoSeed: StartListSweepRules.StopEarlyIfNoSeed(candidate, now, o),
+                        SheetFirst: true), ct);
                 pulled++;
+                switch (pull.Sheet)
+                {
+                    case StartListSheetOutcome.Empty: sheetEmpty++; break;
+                    case StartListSheetOutcome.Unchanged: sheetUnchanged++; break;
+                    case StartListSheetOutcome.Failed: sheetFailed++; break;
+                }
                 _logger.LogInformation(
                     "Стартовый протокол (фон) compID={OrgCompId}: {Status}, новых {Added}, снялись {Removed}",
                     orgCompId, pull.Status, pull.Added, pull.Removed);
@@ -103,7 +112,10 @@ public sealed class StartListScheduleService : IStartListScheduleService
             Due: due.Count,
             TooEarly: decisions.Count(d => d.Verdict == StartListSweepVerdict.TooEarly),
             Started: decisions.Count(d => d.Verdict == StartListSweepVerdict.Started),
-            DetailsRan: detailsRan);
+            DetailsRan: detailsRan,
+            SheetEmpty: sheetEmpty,
+            SheetUnchanged: sheetUnchanged,
+            SheetFailed: sheetFailed);
 
         _logger.LogInformation(
             "Стартовый протокол (фон): детали {DetailsRan} — проверено {Checked}, добыто {Resolved}; " +

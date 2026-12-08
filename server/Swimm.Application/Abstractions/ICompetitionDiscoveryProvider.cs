@@ -74,4 +74,12 @@ public interface ICompetitionDiscoveryProvider
     /// <see cref="FetchEventIdsAsync"/>, где ноль означает сломанную вёрстку.
     /// </summary>
     Task<LogligStartListDto> FetchStartListAsync(int disciplineId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Общий стартовый лист дня — кнопка «SL» (<c>GenerateSwimmingAllStartList</c>): ОДИН запрос
+    /// вместо страницы на каждый заплыв. Пустой ответ — посева нет; PDF — отпечаток его текста.
+    /// Не PDF и не пусто — исключение (экспорт изменился).
+    /// </summary>
+    Task<LogligStartListSheetDto> FetchStartListSheetAsync(int logligId, DateOnly day, CancellationToken ct = default) =>
+        throw new NotSupportedException("Общий стартовый лист loglig этим провайдером не поддерживается.");
 }

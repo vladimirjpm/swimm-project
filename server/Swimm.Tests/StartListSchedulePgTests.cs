@@ -38,8 +38,8 @@ public class StartListSchedulePgTests
         if (!await Available()) return;
 
         var pull = new Mock<IStartListPullService>();
-        pull.Setup(p => p.PullAsync(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((int id, bool _, CancellationToken _) => new StartListPullReport(
+        pull.Setup(p => p.PullAsync(It.IsAny<int>(), It.IsAny<StartListPullOptions>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, StartListPullOptions _, CancellationToken _) => new StartListPullReport(
                 id, 1, StartListPullStatus.Ok, null, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, DateTime.UtcNow));
         var discovery = new Mock<ICompetitionDiscoveryService>();
 
@@ -58,7 +58,7 @@ public class StartListSchedulePgTests
         Assert.False(report.DetailsRan);
         Assert.Equal(report.Total, report.Due + report.TooEarly + report.Started);
         Assert.Equal(report.Due, report.Pulled);
-        pull.Verify(p => p.PullAsync(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Exactly(report.Due));
+        pull.Verify(p => p.PullAsync(It.IsAny<int>(), It.IsAny<StartListPullOptions>(), It.IsAny<CancellationToken>()), Times.Exactly(report.Due));
         discovery.VerifyNoOtherCalls();
     }
 }

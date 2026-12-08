@@ -49,8 +49,8 @@ public class StartListScheduleServiceTests
         Action<SwimmDbContext>? seed = null)
     {
         var pull = new Mock<IStartListPullService>();
-        pull.Setup(p => p.PullAsync(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((int id, bool _, CancellationToken _) => Report(id));
+        pull.Setup(p => p.PullAsync(It.IsAny<int>(), It.IsAny<StartListPullOptions>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, StartListPullOptions _, CancellationToken _) => Report(id));
         setupPull?.Invoke(pull);
 
         var discovery = new Mock<ICompetitionDiscoveryService>();
@@ -106,7 +106,7 @@ public class StartListScheduleServiceTests
 
         Assert.Equal(1, report.Total);
         Assert.Equal(1, report.Pulled);
-        h.Pull.Verify(p => p.PullAsync(1, It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
+        h.Pull.Verify(p => p.PullAsync(1, It.IsAny<StartListPullOptions>(), It.IsAny<CancellationToken>()), Times.Once);
         h.Pull.VerifyNoOtherCalls();
     }
 
@@ -130,7 +130,7 @@ public class StartListScheduleServiceTests
     {
         await using var h = Build(nameof(Run_OneFailingCompetition_DoesNotStopTheSweep),
             [Comp(1, 100, 1), Comp(2, 200, 2), Comp(3, 300, 3)],
-            pull => pull.Setup(p => p.PullAsync(2, It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            pull => pull.Setup(p => p.PullAsync(2, It.IsAny<StartListPullOptions>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new HttpRequestException("сеть отвалилась")));
 
         var report = await h.Service.RunAsync(daysAhead: 14);
@@ -147,13 +147,13 @@ public class StartListScheduleServiceTests
         using var cts = new CancellationTokenSource();
         await using var h = Build(nameof(Run_Cancellation_StopsImmediately_NotSwallowed),
             [Comp(1, 100, 1), Comp(2, 200, 2), Comp(3, 300, 3)],
-            pull => pull.Setup(p => p.PullAsync(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync((int id, bool _, CancellationToken _) => { cts.Cancel(); return Report(id); }));
+            pull => pull.Setup(p => p.PullAsync(It.IsAny<int>(), It.IsAny<StartListPullOptions>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((int id, StartListPullOptions _, CancellationToken _) => { cts.Cancel(); return Report(id); }));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => h.Service.RunAsync(daysAhead: 14, ct: cts.Token));
 
-        h.Pull.Verify(p => p.PullAsync(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
+        h.Pull.Verify(p => p.PullAsync(It.IsAny<int>(), It.IsAny<StartListPullOptions>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -189,8 +189,8 @@ public class StartListScheduleServiceTests
         Assert.Equal(2, report.Due);
         Assert.Equal(1, report.TooEarly);
         Assert.Equal(2, report.Pulled);
-        h.Pull.Verify(p => p.PullAsync(2, It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
-        h.Pull.Verify(p => p.PullAsync(3, It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
+        h.Pull.Verify(p => p.PullAsync(2, It.IsAny<StartListPullOptions>(), It.IsAny<CancellationToken>()), Times.Once);
+        h.Pull.Verify(p => p.PullAsync(3, It.IsAny<StartListPullOptions>(), It.IsAny<CancellationToken>()), Times.Once);
         h.Pull.VerifyNoOtherCalls();
     }
 
@@ -205,7 +205,7 @@ public class StartListScheduleServiceTests
         var report = await h.Service.RunAsync(daysAhead: 14);
 
         Assert.Equal(1, report.Total);
-        h.Pull.Verify(p => p.PullAsync(1, It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
+        h.Pull.Verify(p => p.PullAsync(1, It.IsAny<StartListPullOptions>(), It.IsAny<CancellationToken>()), Times.Once);
         h.Pull.VerifyNoOtherCalls();
     }
 
@@ -237,10 +237,10 @@ public class StartListScheduleServiceTests
 
         await h.Service.RunAsync(daysAhead: 14);
 
-        h.Pull.Verify(p => p.PullAsync(1, false, It.IsAny<CancellationToken>()), Times.Once);
-        h.Pull.Verify(p => p.PullAsync(2, false, It.IsAny<CancellationToken>()), Times.Once);
-        h.Pull.Verify(p => p.PullAsync(3, true, It.IsAny<CancellationToken>()), Times.Once);
-        h.Pull.Verify(p => p.PullAsync(4, true, It.IsAny<CancellationToken>()), Times.Once);
+        h.Pull.Verify(p => p.PullAsync(1, It.Is<StartListPullOptions>(o => !o.StopEarlyIfNoSeed && o.SheetFirst), It.IsAny<CancellationToken>()), Times.Once);
+        h.Pull.Verify(p => p.PullAsync(2, It.Is<StartListPullOptions>(o => !o.StopEarlyIfNoSeed && o.SheetFirst), It.IsAny<CancellationToken>()), Times.Once);
+        h.Pull.Verify(p => p.PullAsync(3, It.Is<StartListPullOptions>(o => o.StopEarlyIfNoSeed && o.SheetFirst), It.IsAny<CancellationToken>()), Times.Once);
+        h.Pull.Verify(p => p.PullAsync(4, It.Is<StartListPullOptions>(o => o.StopEarlyIfNoSeed && o.SheetFirst), It.IsAny<CancellationToken>()), Times.Once);
         h.Pull.VerifyNoOtherCalls();
     }
 
