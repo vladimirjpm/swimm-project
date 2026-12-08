@@ -1,5 +1,6 @@
 import React from 'react';
 import type { RsvpNote, TrainingLanePerson, TrainingLaneView } from '../types';
+import { levelInk } from './level-color';
 
 /**
  * Общие кирпичи вида по дорожкам на занятие (хендофф group-club-changes §6, вариант 3b; план
@@ -8,7 +9,7 @@ import type { RsvpNote, TrainingLanePerson, TrainingLaneView } from '../types';
  * (участник, Т5; тренер, Т6); раскладку считает сервер (`lane_view` в личном ответе RSVP).
  *
  * Цвета — роли темы: вода `--deep-pool-*`, иду `--deep-live`, не уверен `--deep-gold*`, не приду
- * `--deep-danger`; пол — `--deep-male` / `--deep-female`. Свой кружок — с кольцом `--deep-live-border`.
+ * `--deep-danger`; заливка плашки — цвет уровня дорожки. Свой кружок — с кольцом `--deep-live-border`.
  */
 
 const NOTE_LABEL: Record<RsvpNote, string> = {
@@ -35,15 +36,16 @@ function personTitle(p: TrainingLanePerson): string {
  * пунктир золотом — не уверен; своя — с кольцом. Внутри — имя без фамилии (`first_name`, решение Влада
  * 08.12.2026: «имена полностью, но без фамилий»; раньше была первая буква), полное имя — в подсказке.
  * Имя скрыто («Who's coming: coach only») — пустой кружок, как раньше.
+ * Заливка — цвет уровня дорожки (`color` = `levelColor`, как кружки доски тренера; решение Влада
+ * 08.12.2026 «сделай цвета по уровням», раньше был пол); нет уровня — `--deep-text-mute`.
  */
 /** Подпись плашки: имя без фамилии; сервер его не прислал — полное имя. */
 function shortName(p: TrainingLanePerson): string {
   return (p.first_name ?? p.name ?? '').trim() || '?';
 }
 
-function PoolCircle({ p, size = 26 }: { p: TrainingLanePerson; size?: 20 | 26 }) {
+function PoolCircle({ p, size = 26, color = null }: { p: TrainingLanePerson; size?: 20 | 26; color?: string | null }) {
   const hidden = p.name == null;
-  const genderBg = p.gender === 'female' ? 'var(--deep-female)' : p.gender === 'male' ? 'var(--deep-male)' : 'var(--deep-text-mute)';
   const maybe = p.answer === 'maybe';
   const style: React.CSSProperties = maybe
     ? {
@@ -52,8 +54,8 @@ function PoolCircle({ p, size = 26 }: { p: TrainingLanePerson; size?: 20 | 26 })
       border: '2px dashed var(--deep-gold-bar)',
     }
     : {
-      background: hidden ? 'var(--deep-text-ghost)' : genderBg,
-      color: 'var(--deep-accent-ink)',
+      background: hidden ? 'var(--deep-text-ghost)' : color ?? 'var(--deep-text-mute)',
+      color: !hidden && color ? levelInk(color) : 'var(--deep-accent-ink)',
       border: '2px solid var(--deep-card-bg)',
     };
   if (p.is_me) style.boxShadow = '0 0 0 3px var(--deep-live-border)';
