@@ -161,11 +161,12 @@
       ]
     },
     {
-      "title": null,
+      "title": "מרכזי",
       "repeat": 1,
       "level_ids": [
         37
       ],
+      "main": true,
       "lines": [
         {
           "reps": 3,
@@ -182,12 +183,13 @@
       ]
     },
     {
-      "title": null,
+      "title": "מרכזי",
       "repeat": 1,
       "level_ids": [
         38,
         39
       ],
+      "main": true,
       "lines": [
         {
           "reps": 2,
@@ -208,11 +210,12 @@
       ]
     },
     {
-      "title": null,
+      "title": "מרכזי",
       "repeat": 1,
       "level_ids": [
         36
       ],
+      "main": true,
       "lines": [
         {
           "reps": 1,
@@ -224,11 +227,12 @@
       ]
     },
     {
-      "title": null,
+      "title": "מרכזי",
       "repeat": 1,
       "level_ids": [
         37
       ],
+      "main": true,
       "lines": [
         {
           "reps": 8,
@@ -245,12 +249,13 @@
       ]
     },
     {
-      "title": null,
+      "title": "מרכזי",
       "repeat": 1,
       "level_ids": [
         38,
         39
       ],
+      "main": true,
       "lines": [
         {
           "reps": 6,
@@ -271,11 +276,12 @@
       ]
     },
     {
-      "title": null,
+      "title": "מרכזי",
       "repeat": 1,
       "level_ids": [
         36
       ],
+      "main": true,
       "lines": [
         {
           "reps": 3,
@@ -287,11 +293,12 @@
       ]
     },
     {
-      "title": null,
+      "title": "מרכזי",
       "repeat": 1,
       "level_ids": [
         37
       ],
+      "main": true,
       "lines": [
         {
           "reps": 8,
@@ -308,12 +315,13 @@
       ]
     },
     {
-      "title": null,
+      "title": "מרכזי",
       "repeat": 1,
       "level_ids": [
         38,
         39
       ],
+      "main": true,
       "lines": [
         {
           "reps": 8,
@@ -334,11 +342,12 @@
       ]
     },
     {
-      "title": null,
+      "title": "מרכזי",
       "repeat": 1,
       "level_ids": [
         36
       ],
+      "main": true,
       "lines": [
         {
           "reps": 6,
