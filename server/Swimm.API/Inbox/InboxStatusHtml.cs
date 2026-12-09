@@ -1,0 +1,157 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using Swimm.Application.Constants;
+using Swimm.Application.Dtos;
+using Swimm.Application.Inbox;
+
+namespace Swimm.API.Inbox;
+
+/// <summary>
+/// HTML-таблица «что качать» для <c>GET /api/inbox/status</c> (docs/plans/azure-inbox-plan.md §7-бис).
+/// Страница для одного человека, открывается прямо в браузере — без скриптов и внешних файлов,
+/// стиль встроен. Подписи по-русски, как в плане (это не витрина сайта); названия — как в базе, на иврите.
+///
+/// ⚠ Ключ лежит в адресе страницы. Поэтому <c>referrer</c> выключен и мета-тегом, и
+/// <c>rel="noreferrer"</c> у каждой ссылки: переход на loglig не должен унести адрес с ключом.
+/// </summary>
+public static class InboxStatusHtml
+{
+    public static string Render(InboxStatusDto status)
+    {
+        var sb = new StringBuilder(16 * 1024);
+        sb.Append("""
+            <!DOCTYPE html>
+            <html lang="ru"><head><meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <meta name="referrer" content="no-referrer">
+            <meta name="robots" content="noindex, nofollow">
+            <title>Что качать — ISR</title>
+            <style>
+            body{font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;margin:16px;color:#1a1a1a;background:#fafafa}
+            h1{font-size:20px;margin:0 0 4px}
+            .sub{color:#666;margin:0 0 14px}
+            table{border-collapse:collapse;background:#fff;width:100%;max-width:1200px}
+            th,td{border:1px solid #ddd;padding:6px 8px;vertical-align:top;text-align:left}
+            th{background:#f0f0f0;font-weight:600}
+            tr.need td{background:#fff8e1}
+            tr.past td{color:#777}
+            .name{font-weight:600}
+            .muted{color:#777;font-size:13px}
+            .folder{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#888}
+            .ok{color:#2e7d32}
+            .warn{color:#b26a00}
+            .bad{color:#c62828;font-weight:700}
+            a{color:#1565c0}
+            </style></head><body>
+            """);
+
+        sb.Append("<h1>Что качать — ISR</h1>");
+        sb.Append("<p class=\"sub\">")
+          .Append(Day(status.From)).Append(" – ").Append(Day(status.To))
+          .Append(" · сегодня ").Append(Day(status.Today))
+          .Append(" · обновлено ").Append(Local(status.GeneratedAt))
+          .Append(" · ссылка личная, не пересылай</p>");
+
+        if (status.Competitions.Count == 0)
+        {
+            sb.Append("<p>В эти дни соревнований нет.</p></body></html>");
+            return sb.ToString();
+        }
+
+        sb.Append("<table><thead><tr><th>Даты</th><th>Соревнование</th><th>loglig</th>")
+          .Append("<th>Старт-лист</th><th>Протокол</th><th>Чего не хватает</th></tr></thead><tbody>");
+
+        foreach (var c in status.Competitions)
+        {
+            var cls = c.Needs.Count > 0 ? "need" : c.DateEnd < status.Today ? "past" : "";
+            sb.Append("<tr").Append(cls.Length > 0 ? $" class=\"{cls}\"" : "").Append('>');
+
+            sb.Append("<td>").Append(Dates(c)).Append("</td>");
+
+            sb.Append("<td><div class=\"name\" dir=\"auto\">").Append(E(c.Name)).Append("</div>");
+            if (!string.IsNullOrWhiteSpace(c.Venue))
+                sb.Append("<div class=\"muted\" dir=\"auto\">").Append(E(c.Venue)).Append("</div>");
+            sb.Append("<div class=\"muted\">compID ").Append(c.OrgCompId)
+              .Append(" · ").Append(Link(c.IsrUrl, "isr.org.il")).Append("</div>");
+            sb.Append("<div class=\"folder\" dir=\"ltr\">").Append(E(c.Folder)).Append("</div></td>");
+
+            sb.Append("<td>").Append(c.LogligUrl is null ? "<span class=\"muted\">ещё нет</span>" : Link(c.LogligUrl, c.LogligId!.Value.ToString(CultureInfo.InvariantCulture))).Append("</td>");
+            sb.Append("<td>").Append(StartList(c)).Append("</td>");
+            sb.Append("<td>").Append(Protocol(c)).Append("</td>");
+            sb.Append("<td>").Append(Needs(c)).Append("</td>");
+            sb.Append("</tr>");
+        }
+
+        sb.Append("</tbody></table>");
+        sb.Append("<p class=\"muted\">То же в JSON — добавь к адресу <code>&amp;format=json</code>.</p>");
+        sb.Append("</body></html>");
+        return sb.ToString();
+    }
+
+    private static string StartList(InboxCompetitionStatusDto c) => c.StartListState switch
+    {
+        InboxStatusRules.StartListStates.Have =>
+            $"<span class=\"ok\">✓ {c.StartListEntries} заявок</span>"
+            + (c.StartListPulledAt is DateTime at ? $"<div class=\"muted\">забор {Local(at)}</div>" : ""),
+        InboxStatusRules.StartListStates.Needed => "<span class=\"bad\">нужен</span>"
+            + (c.StartListPullStatus is { } s ? $"<div class=\"muted\">последний забор: {E(PullStatus(s))}</div>" : ""),
+        _ => "<span class=\"muted\">—</span>",
+    };
+
+    private static string Protocol(InboxCompetitionStatusDto c)
+    {
+        var text = c.ProtocolState switch
+        {
+            InboxStatusRules.ProtocolStates.Have => "<span class=\"ok\">✓ затянут</span>",
+            InboxStatusRules.ProtocolStates.Partial => "<span class=\"warn\">⚠ неполный — нужен полный</span>",
+            InboxStatusRules.ProtocolStates.Needed => "<span class=\"bad\">нужен</span>",
+            InboxStatusRules.ProtocolStates.Today => "<span class=\"warn\">идёт сейчас — когда выложат</span>",
+            InboxStatusRules.ProtocolStates.AfterStart => "<span class=\"muted\">ждём после старта</span>",
+            InboxStatusRules.ProtocolStates.Cancelled => "<span class=\"muted\">пропало с isr.org.il — отменено?</span>",
+            _ => "",
+        };
+        if (c.EmptySource && c.ProtocolState != InboxStatusRules.ProtocolStates.Have)
+            text += "<div class=\"muted\">PDF на isr.org.il пустой</div>";
+        return text;
+    }
+
+    private static string Needs(InboxCompetitionStatusDto c)
+    {
+        if (c.Needs.Count == 0)
+            return c.Cancelled ? "<span class=\"muted\">—</span>"
+                : c.ProtocolState == InboxStatusRules.ProtocolStates.Have ? "<span class=\"ok\">всё есть</span>"
+                : "<span class=\"muted\">пока ничего</span>";
+        return "<b>" + string.Join(", ", c.Needs.Select(n => n switch
+        {
+            InboxStatusRules.NeedStartList => "старт-лист",
+            InboxStatusRules.NeedProtocol => c.ProtocolState == InboxStatusRules.ProtocolStates.Partial ? "полный протокол" : "протокол",
+            _ => E(n),
+        })) + "</b>";
+    }
+
+    private static string PullStatus(string s) => s switch
+    {
+        "empty" => "пусто (посева ещё нет)",
+        "error" => "сбой",
+        "partial" => "частично",
+        "ok" => "ок",
+        _ => s,
+    };
+
+    private static string Dates(InboxCompetitionStatusDto c) =>
+        c.DateStart == c.DateEnd ? Day(c.DateStart) : $"{Day(c.DateStart)} – {Day(c.DateEnd)}";
+
+    private static readonly string[] WeekDays = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
+
+    private static string Day(DateOnly d) =>
+        $"{WeekDays[(int)d.DayOfWeek]} {d.ToString("dd.MM", CultureInfo.InvariantCulture)}";
+
+    private static string Local(DateTime utc) =>
+        IsraelTime.ToLocal(utc).ToString("dd.MM HH:mm", CultureInfo.InvariantCulture);
+
+    private static string Link(string url, string text) =>
+        $"<a href=\"{E(url)}\" target=\"_blank\" rel=\"noreferrer noopener\">{E(text)}</a>";
+
+    private static string E(string? s) => WebUtility.HtmlEncode(s ?? "");
+}

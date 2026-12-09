@@ -63,6 +63,9 @@ Sys_VenuePoolAliases         # написания мест для справоч
 #   Sys_UserSecurityTokens, Sys_UserLoginHistory, Sys_UserFavorites, Sys_UserMedia,
 #   Sys_UserMediaPublications, Sys_UserReactions, Sys_UserStartListPlans, Sys_MediaReports
 #
+# Ключи API «что качать» (только SHA-256, но это доступ — выдаются на проде заново):
+#   Sys_InboxKeys
+#
 # Журнал действий администраторов (ActorName / ActorUserId / IpAddress):
 #   Sys_AdminAudit
 #

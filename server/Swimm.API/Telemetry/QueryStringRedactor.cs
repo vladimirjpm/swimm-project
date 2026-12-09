@@ -7,7 +7,8 @@ namespace Swimm.API.Telemetry;
 /// Правило:
 /// <list type="bullet">
 ///   <item>у путей входа (<c>/auth/*</c>, <c>/signin-google</c>) строка запроса режется ЦЕЛИКОМ —
-///     там одноразовый токен сброса пароля / подтверждения почты и OAuth-код Google;</item>
+///     там одноразовый токен сброса пароля / подтверждения почты и OAuth-код Google; так же
+///     у <c>/api/inbox</c> — там ключ API «что качать»;</item>
 ///   <item>у остальных ключи остаются, значения заменяются на <see cref="Placeholder"/>; уцелевает
 ///     только короткое число (id соревнования, номер страницы): в 8 цифр не влезают ни токен,
 ///     ни имя из поиска <c>?q=</c>, ни телефон, ни теудат-зеут (9 цифр).</item>
@@ -28,8 +29,9 @@ internal static class QueryStringRedactor
     /// <summary>Ключ длиннее — тоже подозрительный (кто-то положил данные в имя параметра).</summary>
     private const int MaxKeptKeyLength = 32;
 
-    /// <summary>Пути, у которых строка запроса не уходит наружу вовсе.</summary>
-    private static readonly string[] SensitivePathPrefixes = ["/auth", "/signin-google"];
+    /// <summary>Пути, у которых строка запроса не уходит наружу вовсе. <c>/api/inbox</c> — ключ
+    /// API «что качать» в <c>?user=</c> (docs/plans/azure-inbox-plan.md §7-бис).</summary>
+    private static readonly string[] SensitivePathPrefixes = ["/auth", "/signin-google", "/api/inbox"];
 
     /// <summary>
     /// Путь входа — строку запроса режем целиком. Сравнение по сегментам и без регистра,
