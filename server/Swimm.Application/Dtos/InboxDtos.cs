@@ -1,0 +1,92 @@
+namespace Swimm.Application.Dtos;
+
+/// <summary>
+/// Факты об одном соревновании ISR из базы — вход <c>InboxStatusRules.Build</c>
+/// (docs/plans/azure-inbox-plan.md §7-бис). Первая версия собирается из того, что уже есть:
+/// «Входящие», заявки, журнал заборов старт-листа, затянутые дни. Журнала папки
+/// (<c>Sys_InboxFiles</c>, И1) ещё нет.
+/// </summary>
+public sealed record InboxStatusFacts
+{
+    public int OrgCompId { get; init; }
+    public string Name { get; init; } = "";
+    public string? Venue { get; init; }
+    public DateOnly Start { get; init; }
+    public DateOnly End { get; init; }
+    public int? LogligId { get; init; }
+
+    /// <summary>Пропало из списка isr.org.il (<c>MissingSince</c>) — похоже на отмену.</summary>
+    public bool Cancelled { get; init; }
+
+    /// <summary>Строк заявок в базе по этому compID.</summary>
+    public int Entries { get; init; }
+
+    public DateTime? LastPullAt { get; init; }
+
+    /// <summary>ok | partial | empty | error — у последнего забора старт-листа.</summary>
+    public string? LastPullStatus { get; init; }
+
+    /// <summary>Есть затянутые результаты хотя бы за один день.</summary>
+    public bool ProtocolPulled { get; init; }
+
+    /// <summary>Затянутый протокол помечен «неполный» и не принят как есть (Р114).</summary>
+    public bool ProtocolPartial { get; init; }
+
+    /// <summary>PDF на isr.org.il признан пустым (<c>EmptySourceAt</c>).</summary>
+    public bool EmptySource { get; init; }
+}
+
+/// <summary>Ответ <c>GET /api/inbox/status</c> (JSON) — он же модель HTML-таблицы.</summary>
+public sealed record InboxStatusDto
+{
+    public DateTime GeneratedAt { get; init; }
+
+    /// <summary>Сегодня по Израилю.</summary>
+    public DateOnly Today { get; init; }
+
+    public DateOnly From { get; init; }
+    public DateOnly To { get; init; }
+    public IReadOnlyList<InboxCompetitionStatusDto> Competitions { get; init; } = [];
+}
+
+public sealed record InboxCompetitionStatusDto
+{
+    public int OrgCompId { get; init; }
+    public string Name { get; init; } = "";
+    public string? Venue { get; init; }
+    public DateOnly DateStart { get; init; }
+    public DateOnly DateEnd { get; init; }
+    public int? LogligId { get; init; }
+
+    /// <summary>Страница соревнования на loglig — там друг и качает. null — loglig-id ещё не знаем.</summary>
+    public string? LogligUrl { get; init; }
+
+    public string IsrUrl { get; init; } = "";
+
+    /// <summary>Папка для файлов в Blob по плану §2 (хранилища ещё нет — имя заранее).</summary>
+    public string Folder { get; init; } = "";
+
+    public bool Cancelled { get; init; }
+
+    /// <summary>have | needed | not-needed (см. <c>InboxStatusRules</c>).</summary>
+    public string StartListState { get; init; } = "";
+
+    public int StartListEntries { get; init; }
+    public DateTime? StartListPulledAt { get; init; }
+    public string? StartListPullStatus { get; init; }
+
+    /// <summary>have | partial | needed | today | after-start | cancelled.</summary>
+    public string ProtocolState { get; init; } = "";
+
+    public bool EmptySource { get; init; }
+
+    /// <summary>Чего не хватает: коды <c>start-list</c>, <c>protocol</c>. Пусто — всё есть или рано.</summary>
+    public IReadOnlyList<string> Needs { get; init; } = [];
+}
+
+/// <summary>Строка списка ключей для CLI. Отпечаток наружу не отдаём.</summary>
+public sealed record InboxKeyInfoDto(
+    int Id, string Name, DateTime CreatedAt, DateTime ExpiresAt, DateTime? RevokedAt, DateTime? LastUsedAt);
+
+/// <summary>Только что выданный ключ: <see cref="Key"/> показывается один раз и больше нигде не хранится.</summary>
+public sealed record InboxKeyCreatedDto(int Id, string Name, string Key, DateTime ExpiresAt);

@@ -203,6 +203,8 @@ public static class DependencyInjection
         services.AddScoped<IStartListPublicRepository, StartListPublicRepository>();
         // Календарь сезона главной /competitions (competitions-home-plan, Б1).
         services.AddScoped<ICompetitionCalendarRepository, CompetitionCalendarRepository>();
+        // API «что качать» для друга с ключом (docs/plans/azure-inbox-plan.md §7-бис).
+        services.AddScoped<IInboxService, InboxService>();
         services.AddScoped<IClubOverviewRepository, ClubOverviewRepository>();
         services.AddScoped<ISeasonBestRepository, SeasonBestRepository>();
         // Витринный сезон — ОДИН на продукт (docs/season-boundary-rule.md): его спрашивают

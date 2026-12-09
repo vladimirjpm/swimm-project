@@ -116,4 +116,34 @@ public class TelemetryRedactionTests
         Assert.DoesNotContain("Ivan", span.AllText);
         Assert.Contains("q=Redacted", span.Tag("url.query"));
     }
+
+    // ── Ключ API «что качать» в адресе (docs/plans/azure-inbox-plan.md §7-бис) ──
+
+    [Theory]
+    [InlineData("/api/inbox/status")]
+    [InlineData("/API/Inbox/Status")]
+    public void InboxPath_Sensitive(string path) => Assert.True(QueryStringRedactor.IsSensitivePath(path));
+
+    [Fact]
+    public void InboxUrl_KeyDropped() =>
+        Assert.Equal("https://swimhub.co.il/api/inbox/status",
+            QueryStringRedactor.RedactUrl("https://swimhub.co.il/api/inbox/status?user=7K3Q-ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345&format=json", dropQuery: false));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Pipeline_InboxKey_NeverExported(bool builtInRedactionOff)
+    {
+        await using var pipeline = await TelemetryTestPipeline.StartAsync(builtInRedactionOff);
+
+        await pipeline.GetAsync("/api/inbox/status?user=SEKRET-SEKRET-SEKRET");
+        await pipeline.GetAsync("/api/inbox/status?format=json&user=SEKRET");
+
+        Assert.Equal(2, pipeline.Spans.Count(s => (s.Tag("url.path") ?? "").Contains("inbox", StringComparison.Ordinal)));
+        foreach (var span in pipeline.Spans)
+        {
+            Assert.DoesNotContain("SEKRET", span.AllText);
+            Assert.Null(span.Tag("url.query"));
+        }
+    }
 }

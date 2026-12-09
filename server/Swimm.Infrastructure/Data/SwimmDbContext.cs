@@ -172,6 +172,7 @@ public class SwimmDbContext : DbContext
     public DbSet<UserLoginHistory> UserLoginHistory => Set<UserLoginHistory>();
     public DbSet<UserLocalCredential> UserLocalCredentials => Set<UserLocalCredential>();
     public DbSet<UserSecurityToken> UserSecurityTokens => Set<UserSecurityToken>();
+    public DbSet<InboxKey> InboxKeys => Set<InboxKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

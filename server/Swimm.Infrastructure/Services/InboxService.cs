@@ -1,0 +1,162 @@
+using Microsoft.EntityFrameworkCore;
+using Swimm.Application.Abstractions;
+using Swimm.Application.Constants;
+using Swimm.Application.Dtos;
+using Swimm.Application.Inbox;
+using Swimm.Domain.Entities;
+using Swimm.Infrastructure.Data;
+
+namespace Swimm.Infrastructure.Services;
+
+/// <summary>
+/// API «что качать» (docs/plans/azure-inbox-plan.md §7-бис, И3-бис). Всё через
+/// <see cref="SwimmDbContext"/>: ключи и «Входящие» — Sys_-таблицы, swimm_ro их не видит.
+///
+/// Первая версия — на данных, что уже есть в базе: «Входящие» (даты, loglig-id, отмена),
+/// заявки и журнал заборов старт-листа, затянутые дни с результатами. Журнал папки
+/// (<c>Sys_InboxFiles</c>, И1) появится позже — тогда сюда добавится «что пришло в папку».
+/// </summary>
+public sealed class InboxService : IInboxService
+{
+    private readonly SwimmDbContext _db;
+
+    public InboxService(SwimmDbContext db) => _db = db;
+
+    public async Task<int?> AuthenticateAsync(string? rawKey, DateTime nowUtc, CancellationToken ct = default)
+    {
+        var normalized = InboxKeyRules.Normalize(rawKey);
+        if (normalized is null) return null;
+        var hash = InboxKeyRules.Hash(normalized);
+
+        // Действующих ключей единицы — сверяем каждый за константное время, а не ищем по
+        // индексу: так время ответа не зависит от того, насколько ключ «похож».
+        var active = await _db.InboxKeys.AsNoTracking()
+            .Where(k => k.RevokedAt == null && k.ExpiresAt > nowUtc)
+            .Select(k => new { k.Id, k.KeyHash })
+            .ToListAsync(ct);
+
+        int? matched = null;
+        foreach (var k in active)
+            if (InboxKeyRules.HashEquals(hash, k.KeyHash)) matched = k.Id;
+        if (matched is null) return null;
+
+        var key = await _db.InboxKeys.FirstAsync(k => k.Id == matched.Value, ct);
+        key.LastUsedAt = nowUtc;
+        await _db.SaveChangesAsync(ct);
+        return matched;
+    }
+
+    public async Task<InboxStatusDto> GetStatusAsync(DateOnly today, DateTime nowUtc, CancellationToken ct = default)
+    {
+        var (from, to) = InboxStatusRules.Window(today);
+        // Даты «Входящих» — timestamptz с UTC-полночью (см. CompetitionCalendarRepository).
+        var fromUtc = DateTime.SpecifyKind(from.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+        var toUtc = DateTime.SpecifyKind(to.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+
+        var discovered = await _db.DiscoveredCompetitions.AsNoTracking()
+            .Where(d => d.Discipline == Disciplines.Swimming
+                        && d.Status != DiscoveredCompetitionStatus.Ignored
+                        && d.DateEnd >= fromUtc && d.DateStart <= toUtc)
+            .Select(d => new
+            {
+                d.OrgCompId, d.Name, d.Venue, d.DateStart, d.DateEnd, d.LogligId, d.Status,
+                Missing = d.MissingSince != null, Empty = d.EmptySourceAt != null,
+            })
+            .ToListAsync(ct);
+        if (discovered.Count == 0) return InboxStatusRules.BuildAll([], today, nowUtc);
+
+        var ids = discovered.Select(d => d.OrgCompId).ToList();
+
+        var entries = await _db.CompetitionEntries.AsNoTracking()
+            .Where(e => ids.Contains(e.OrgCompId))
+            .GroupBy(e => e.OrgCompId)
+            .Select(g => new { OrgCompId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.OrgCompId, x => x.Count, ct);
+
+        var pulls = (await _db.StartListPulls.AsNoTracking()
+                .Where(p => ids.Contains(p.OrgCompId))
+                .Select(p => new { p.OrgCompId, p.PulledAt, p.Status })
+                .ToListAsync(ct))
+            .GroupBy(p => p.OrgCompId)
+            .ToDictionary(g => g.Key, g => g.MaxBy(p => p.PulledAt)!);
+
+        // Затянутые дни: штамп compID у дня или у многодневного события; результаты есть хоть у одного.
+        var days = await _db.Competitions.AsNoTracking()
+            .Where(c => (c.OrgCompId != null && ids.Contains(c.OrgCompId.Value))
+                        || (c.Event != null && c.Event.OrgCompId != null && ids.Contains(c.Event.OrgCompId.Value)))
+            .Select(c => new
+            {
+                c.OrgCompId,
+                EventOrgCompId = c.Event != null ? c.Event.OrgCompId : null,
+                HasResults = _db.Results.Any(r => r.CompetitionId == c.Id),
+                Partial = c.PartialResultsEn != null && c.PartialResultsAcceptedAt == null,
+            })
+            .ToListAsync(ct);
+
+        var pulled = new HashSet<int>();
+        var partial = new HashSet<int>();
+        foreach (var d in days.Where(d => d.HasResults))
+        {
+            foreach (var id in new[] { d.OrgCompId, d.EventOrgCompId })
+            {
+                if (id is not int x) continue;
+                pulled.Add(x);
+                if (d.Partial) partial.Add(x);
+            }
+        }
+
+        var facts = discovered.Select(d =>
+        {
+            pulls.TryGetValue(d.OrgCompId, out var pull);
+            return new InboxStatusFacts
+            {
+                OrgCompId = d.OrgCompId,
+                Name = d.Name,
+                Venue = d.Venue,
+                Start = DateOnly.FromDateTime(d.DateStart),
+                End = DateOnly.FromDateTime(d.DateEnd),
+                LogligId = d.LogligId,
+                Cancelled = d.Missing,
+                Entries = entries.GetValueOrDefault(d.OrgCompId),
+                LastPullAt = pull?.PulledAt,
+                LastPullStatus = pull?.Status,
+                // «Импортировано» во «Входящих» — тоже затянут (день мог уйти под другим штампом).
+                ProtocolPulled = pulled.Contains(d.OrgCompId) || d.Status == DiscoveredCompetitionStatus.Imported,
+                ProtocolPartial = partial.Contains(d.OrgCompId),
+                EmptySource = d.Empty,
+            };
+        });
+
+        return InboxStatusRules.BuildAll(facts, today, nowUtc);
+    }
+
+    public async Task<InboxKeyCreatedDto> CreateKeyAsync(string name, DateTime expiresAt, CancellationToken ct = default)
+    {
+        var key = InboxKeyRules.Generate();
+        var row = new InboxKey
+        {
+            Name = name.Trim(),
+            KeyHash = InboxKeyRules.Hash(InboxKeyRules.Normalize(key)!),
+            CreatedAt = DateTime.UtcNow,
+            ExpiresAt = DateTime.SpecifyKind(expiresAt, DateTimeKind.Utc),
+        };
+        _db.InboxKeys.Add(row);
+        await _db.SaveChangesAsync(ct);
+        return new InboxKeyCreatedDto(row.Id, row.Name, key, row.ExpiresAt);
+    }
+
+    public async Task<bool> RevokeKeyAsync(int id, DateTime nowUtc, CancellationToken ct = default)
+    {
+        var row = await _db.InboxKeys.FirstOrDefaultAsync(k => k.Id == id, ct);
+        if (row is null || row.RevokedAt is not null) return false;
+        row.RevokedAt = nowUtc;
+        await _db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<IReadOnlyList<InboxKeyInfoDto>> ListKeysAsync(CancellationToken ct = default) =>
+        await _db.InboxKeys.AsNoTracking()
+            .OrderBy(k => k.Id)
+            .Select(k => new InboxKeyInfoDto(k.Id, k.Name, k.CreatedAt, k.ExpiresAt, k.RevokedAt, k.LastUsedAt))
+            .ToListAsync(ct);
+}

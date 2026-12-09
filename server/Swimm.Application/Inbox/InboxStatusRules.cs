@@ -1,0 +1,140 @@
+using System.Globalization;
+using Swimm.Application.Dtos;
+
+namespace Swimm.Application.Inbox;
+
+/// <summary>
+/// Что показать человеку, который качает файлы с loglig (docs/plans/azure-inbox-plan.md §7-бис):
+/// окно дат и по каждому соревнованию — есть ли старт-лист и протокол, чего не хватает.
+/// Чистые функции, вход — факты из базы (<see cref="InboxStatusFacts"/>).
+/// </summary>
+public static class InboxStatusRules
+{
+    /// <summary>Сколько дней вперёд показываем (план: «ближайшие ~14 дней»).</summary>
+    public const int DaysAhead = 14;
+
+    /// <summary>Сколько дней назад: протокол прошедшего старта ещё могут выложить.</summary>
+    public const int DaysBack = 7;
+
+    public const string NeedStartList = "start-list";
+    public const string NeedProtocol = "protocol";
+
+    public static class StartListStates
+    {
+        public const string Have = "have";
+        public const string Needed = "needed";
+        public const string NotNeeded = "not-needed";
+    }
+
+    public static class ProtocolStates
+    {
+        public const string Have = "have";
+        /// <summary>Затянут, но помечен неполным — нужен полный.</summary>
+        public const string Partial = "partial";
+        /// <summary>Старт прошёл, протокола нет.</summary>
+        public const string Needed = "needed";
+        /// <summary>Старт идёт сейчас: протокол — когда выложат после заплывов.</summary>
+        public const string Today = "today";
+        public const string AfterStart = "after-start";
+        public const string Cancelled = "cancelled";
+    }
+
+    /// <summary>Окно дат: [сегодня − 7; сегодня + 14].</summary>
+    public static (DateOnly From, DateOnly To) Window(DateOnly today) =>
+        (today.AddDays(-DaysBack), today.AddDays(DaysAhead));
+
+    public static string LogligUrl(int logligId) =>
+        $"https://loglig.com:2053/LeagueTable/AthleticsDisciplines/{logligId}";
+
+    public static string IsrUrl(int orgCompId) => $"https://isr.org.il/comp.asp?compID={orgCompId}";
+
+    /// <summary>
+    /// Имя папки по плану §2: <c>ISR/20261210_comp16929_loglig16322_גביע קרן טנדלר</c>.
+    /// Главное — compID; без loglig-id эта часть пропускается. Из названия убираются знаки,
+    /// которые ломают путь в Blob.
+    /// </summary>
+    public static string Folder(InboxStatusFacts f)
+    {
+        var date = f.Start.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        var loglig = f.LogligId is int l ? $"_loglig{l}" : "";
+        var name = SafeName(f.Name);
+        return $"ISR/{date}_comp{f.OrgCompId}{loglig}" + (name.Length > 0 ? "_" + name : "");
+    }
+
+    private static string SafeName(string name)
+    {
+        var chars = name.Where(c => !char.IsControl(c) && c is not ('/' or '\\' or '?' or '#' or '%' or '"' or ':' or '*' or '<' or '>' or '|'))
+            .ToArray();
+        var s = string.Join(' ', new string(chars).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return s.Length > 60 ? s[..60].TrimEnd() : s;
+    }
+
+    /// <summary>Одно соревнование: состояния старт-листа, протокола и список «чего не хватает».</summary>
+    public static InboxCompetitionStatusDto Build(InboxStatusFacts f, DateOnly today)
+    {
+        var protocol = ProtocolState(f, today);
+        var startList = StartListState(f, today);
+
+        var needs = new List<string>(2);
+        if (startList == StartListStates.Needed) needs.Add(NeedStartList);
+        if (protocol is ProtocolStates.Needed or ProtocolStates.Partial or ProtocolStates.Today) needs.Add(NeedProtocol);
+
+        return new InboxCompetitionStatusDto
+        {
+            OrgCompId = f.OrgCompId,
+            Name = f.Name,
+            Venue = f.Venue,
+            DateStart = f.Start,
+            DateEnd = f.End,
+            LogligId = f.LogligId,
+            LogligUrl = f.LogligId is int l ? LogligUrl(l) : null,
+            IsrUrl = IsrUrl(f.OrgCompId),
+            Folder = Folder(f),
+            Cancelled = f.Cancelled,
+            StartListState = startList,
+            StartListEntries = f.Entries,
+            StartListPulledAt = f.LastPullAt,
+            StartListPullStatus = f.LastPullStatus,
+            ProtocolState = protocol,
+            EmptySource = f.EmptySource,
+            Needs = needs,
+        };
+    }
+
+    /// <summary>Вся таблица: соревнования окна, по дате начала, затем по compID.</summary>
+    public static InboxStatusDto BuildAll(IEnumerable<InboxStatusFacts> facts, DateOnly today, DateTime nowUtc)
+    {
+        var (from, to) = Window(today);
+        return new InboxStatusDto
+        {
+            GeneratedAt = nowUtc,
+            Today = today,
+            From = from,
+            To = to,
+            Competitions = facts
+                .Where(f => f.End >= from && f.Start <= to)
+                .OrderBy(f => f.Start).ThenBy(f => f.OrgCompId)
+                .Select(f => Build(f, today))
+                .ToList(),
+        };
+    }
+
+    private static string ProtocolState(InboxStatusFacts f, DateOnly today)
+    {
+        if (f.ProtocolPulled) return f.ProtocolPartial ? ProtocolStates.Partial : ProtocolStates.Have;
+        if (f.Cancelled) return ProtocolStates.Cancelled;
+        if (today < f.Start) return ProtocolStates.AfterStart;
+        return today <= f.End ? ProtocolStates.Today : ProtocolStates.Needed;
+    }
+
+    /// <summary>
+    /// Старт-лист нужен, пока старт не закончился и заявок в базе нет. После старта он уже
+    /// никому не поможет, а при затянутом протоколе не нужен вовсе.
+    /// </summary>
+    private static string StartListState(InboxStatusFacts f, DateOnly today)
+    {
+        if (f.Entries > 0) return StartListStates.Have;
+        if (f.Cancelled || f.ProtocolPulled || today > f.End) return StartListStates.NotNeeded;
+        return StartListStates.Needed;
+    }
+}

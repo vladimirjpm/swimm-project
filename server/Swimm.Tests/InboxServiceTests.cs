@@ -1,0 +1,136 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Swimm.API.Inbox;
+using Swimm.Application.Inbox;
+using Swimm.Domain.Entities;
+using Swimm.Infrastructure.Data;
+using Swimm.Infrastructure.Services;
+using Xunit;
+
+namespace Swimm.Tests;
+
+/// <summary>
+/// API «что качать» (docs/plans/azure-inbox-plan.md §7-бис) на InMemory: ключ (срок, отзыв,
+/// последний вход) и сборка фактов из «Входящих», заявок, заборов и затянутых дней.
+/// </summary>
+public class InboxServiceTests
+{
+    private static readonly DateTime Now = new(2026, 12, 9, 10, 0, 0, DateTimeKind.Utc);
+    private static readonly DateOnly Today = new(2026, 12, 9);
+
+    private static SwimmDbContext Db() =>
+        new(new DbContextOptionsBuilder<SwimmDbContext>()
+            .UseInMemoryDatabase("inbox-" + Guid.NewGuid())
+            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
+            .Options);
+
+    [Fact]
+    public async Task Key_StoredAsHashOnly_AndAuthenticates()
+    {
+        await using var db = Db();
+        var svc = new InboxService(db);
+        var created = await svc.CreateKeyAsync("друг Влада", Now.AddDays(365));
+
+        var row = await db.InboxKeys.SingleAsync();
+        Assert.Equal(64, row.KeyHash.Length);
+        Assert.DoesNotContain(created.Key.Replace("-", ""), row.KeyHash, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(row.LastUsedAt);
+
+        Assert.Equal(created.Id, await svc.AuthenticateAsync(created.Key, Now));
+        Assert.Equal(created.Id, await svc.AuthenticateAsync(created.Key.ToLowerInvariant(), Now));
+        Assert.Equal(Now, (await db.InboxKeys.AsNoTracking().SingleAsync()).LastUsedAt);
+    }
+
+    [Fact]
+    public async Task Key_WrongExpiredRevoked_Rejected()
+    {
+        await using var db = Db();
+        var svc = new InboxService(db);
+        var created = await svc.CreateKeyAsync("друг", Now.AddDays(1));
+
+        Assert.Null(await svc.AuthenticateAsync(null, Now));
+        Assert.Null(await svc.AuthenticateAsync("nonsense", Now));
+        Assert.Null(await svc.AuthenticateAsync(InboxKeyRules.Generate(), Now));
+        Assert.Null(await svc.AuthenticateAsync(created.Key, Now.AddDays(2)));   // истёк
+
+        Assert.True(await svc.RevokeKeyAsync(created.Id, Now));
+        Assert.False(await svc.RevokeKeyAsync(created.Id, Now));                 // уже отозван
+        Assert.Null(await svc.AuthenticateAsync(created.Key, Now));
+    }
+
+    [Fact]
+    public async Task Status_CollectsFacts()
+    {
+        await using var db = Db();
+        DateTime D(int offset) => DateTime.SpecifyKind(Today.AddDays(offset).ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+        db.DiscoveredCompetitions.AddRange(
+            // будущий, заявки есть
+            new DiscoveredCompetition { OrgCompId = 100, Name = "A", DateStart = D(1), DateEnd = D(1), LogligId = 16322 },
+            // будущий, заявок нет, последний забор пустой
+            new DiscoveredCompetition { OrgCompId = 101, Name = "B", DateStart = D(2), DateEnd = D(2) },
+            // прошедший, затянут через событие-многодневку, неполный
+            new DiscoveredCompetition { OrgCompId = 102, Name = "C", DateStart = D(-3), DateEnd = D(-2) },
+            // прошедший, не затянут
+            new DiscoveredCompetition { OrgCompId = 103, Name = "D", DateStart = D(-1), DateEnd = D(-1) },
+            // не попадает: скрыт, художественное, за окном
+            new DiscoveredCompetition { OrgCompId = 104, Name = "E", DateStart = D(1), DateEnd = D(1), Status = DiscoveredCompetitionStatus.Ignored },
+            new DiscoveredCompetition { OrgCompId = 105, Name = "F", DateStart = D(1), DateEnd = D(1), Discipline = "artistic" },
+            new DiscoveredCompetition { OrgCompId = 106, Name = "G", DateStart = D(20), DateEnd = D(20) });
+
+        db.CompetitionEntries.AddRange(
+            new CompetitionEntry { OrgCompId = 100, CompName = "A", Distance = "50", Gender = "male" },
+            new CompetitionEntry { OrgCompId = 100, CompName = "A", Distance = "100", Gender = "male" });
+        db.StartListPulls.AddRange(
+            new StartListPull { OrgCompId = 101, PulledAt = Now.AddHours(-5), Status = StartListPullStatus.Error },
+            new StartListPull { OrgCompId = 101, PulledAt = Now.AddHours(-1), Status = StartListPullStatus.Empty });
+
+        var ev = new CompetitionEvent { Name = "C", OrgCompId = 102 };
+        db.Add(ev);
+        await db.SaveChangesAsync();
+        var day = new Competition { Name = "C", Date = "06/12/2026", PoolType = "50m", EventId = ev.Id, PartialResultsEn = "no relays" };
+        db.Competitions.Add(day);
+        await db.SaveChangesAsync();
+        db.Results.Add(new ResultRecord
+        {
+            CompetitionId = day.Id, Distance = "50", Gender = "male", CompetitionDate = DateTime.Parse("2026-12-06"),
+            TimeOriginal = "30.00", AgeGroup = "Open", EventStyleAge = "50 freestyle Open", Position = 1,
+        });
+        await db.SaveChangesAsync();
+
+        var status = await new InboxService(db).GetStatusAsync(Today, Now);
+
+        Assert.Equal([102, 103, 100, 101], status.Competitions.Select(c => c.OrgCompId));
+        var a = status.Competitions.Single(c => c.OrgCompId == 100);
+        Assert.Equal(2, a.StartListEntries);
+        Assert.Empty(a.Needs);
+        Assert.Equal("https://loglig.com:2053/LeagueTable/AthleticsDisciplines/16322", a.LogligUrl);
+
+        var b = status.Competitions.Single(c => c.OrgCompId == 101);
+        Assert.Equal(StartListPullStatus.Empty, b.StartListPullStatus);
+        Assert.Equal([InboxStatusRules.NeedStartList], b.Needs);
+
+        var c = status.Competitions.Single(c => c.OrgCompId == 102);
+        Assert.Equal(InboxStatusRules.ProtocolStates.Partial, c.ProtocolState);
+
+        var d = status.Competitions.Single(c => c.OrgCompId == 103);
+        Assert.Equal(InboxStatusRules.ProtocolStates.Needed, d.ProtocolState);
+        Assert.Equal([InboxStatusRules.NeedProtocol], d.Needs);
+
+        // HTML: названия экранированы, ссылки без referrer.
+        var html = InboxStatusHtml.Render(status);
+        Assert.Contains("<meta name=\"referrer\" content=\"no-referrer\">", html);
+        Assert.Contains("rel=\"noreferrer noopener\"", html);
+        Assert.Contains("нужен", html);
+    }
+
+    [Fact]
+    public void Html_EscapesNames()
+    {
+        var status = InboxStatusRules.BuildAll(
+            [new Swimm.Application.Dtos.InboxStatusFacts { OrgCompId = 1, Name = "<script>x</script>", Start = Today, End = Today }],
+            Today, Now);
+        var html = InboxStatusHtml.Render(status);
+        Assert.DoesNotContain("<script>", html);
+        Assert.Contains("&lt;script&gt;", html);
+    }
+}

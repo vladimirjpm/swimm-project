@@ -299,6 +299,17 @@ builder.Services.AddRateLimiter(options =>
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
+    // «Что качать» по ключу в адресе (docs/plans/azure-inbox-plan.md §7-бис): защита от перебора
+    // ключа. По IP — входа на сайт у этого клиента нет.
+    options.AddPolicy(Swimm.API.Controllers.InboxController.RateLimitPolicy, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = Swimm.API.Controllers.InboxController.RateLimitPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
     // Тело отказа — { error }: так его читают клиентские обработчики (saveResultFrom, RSVP);
     // вход (login-modal) смотрит только на статус 429, тело ему не мешает.
     options.OnRejected = async (context, ct) =>
