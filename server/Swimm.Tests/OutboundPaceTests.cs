@@ -59,12 +59,15 @@ public class OutboundPaceTests
         var clock = new Clock();
         var gate = new OutboundPaceGate(clock.Now, clock.Delay);
 
-        var until = gate.Block(TimeSpan.FromMinutes(180));
-        Assert.Equal(until, gate.Block(TimeSpan.FromMinutes(5)));   // короткая не укорачивает
-        Assert.Equal(until, gate.BlockedUntilUtc);
+        var until = gate.Block("loglig.com:2053", TimeSpan.FromMinutes(180));
+        Assert.Equal(until, gate.Block("loglig.com:2053", TimeSpan.FromMinutes(5)));   // короткая не укорачивает
+        Assert.Equal(until, gate.BlockedUntil("LOGLIG.com:2053"));
+        Assert.Null(gate.BlockedUntil("loglig.com"));                                   // свой у каждого адреса
+        Assert.Equal(["loglig.com:2053"], gate.BlockedHosts.Keys);
 
         clock.Advance(TimeSpan.FromMinutes(181));
-        Assert.Null(gate.BlockedUntilUtc);
+        Assert.Null(gate.BlockedUntil("loglig.com:2053"));
+        Assert.Empty(gate.BlockedHosts);
     }
 
     [Fact]
@@ -102,7 +105,7 @@ public class OutboundPaceTests
         Assert.Equal(HttpStatusCode.TooManyRequests, first.StatusCode);   // сам ответ отдаём как есть
 
         inner.Status = HttpStatusCode.OK;
-        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("https://isr.org.il/b"));
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("https://loglig.com:2053/b"));
         Assert.Equal(HttpStatusCode.TooManyRequests, ex.StatusCode);
         Assert.Equal(1, inner.Calls);                                      // в сеть не ходили
 
@@ -113,6 +116,36 @@ public class OutboundPaceTests
         var after = await client.GetAsync("https://loglig.com:2053/d");
         Assert.Equal(HttpStatusCode.OK, after.StatusCode);
     }
+
+    /// <summary>
+    /// 09.12.2026: loglig закрыл нашему клиенту :2053, а PDF протокола (loglig.com:443) и isr.org.il
+    /// отвечали 200. 429 с :2053 не должен глушить «Входящие» и затягивание протоколов.
+    /// </summary>
+    [Fact]
+    public async Task Handler_429OnPort2053_OtherLogligAddressesKeepGoing()
+    {
+        var (client, inner, _, _) = Build();
+        inner.Status = HttpStatusCode.TooManyRequests;
+        await client.GetAsync("https://loglig.com:2053/LeagueTable/StartList/1");
+
+        inner.Status = HttpStatusCode.OK;
+        var pdf = await client.GetAsync("https://loglig.com/Leagues/ExportSwimmingCompetitionResults?competitionId=1");
+        var isr = await client.GetAsync("https://isr.org.il/comp.asp?compID=1");
+
+        Assert.Equal(HttpStatusCode.OK, pdf.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, isr.StatusCode);
+        Assert.Equal(3, inner.Calls);
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("https://loglig.com:2053/x"));
+        Assert.Equal(3, inner.Calls);
+    }
+
+    [Theory]
+    [InlineData("https://loglig.com:2053/a", "loglig.com:2053")]
+    [InlineData("https://LOGLIG.com/a", "loglig.com")]
+    [InlineData("https://loglig.com:443/a", "loglig.com")]
+    [InlineData("https://www.isr.org.il/comp.asp", "www.isr.org.il")]
+    public void BlockKey_IsHostWithNonDefaultPort(string url, string key) =>
+        Assert.Equal(key, OutboundPaceRules.BlockKey(new Uri(url)));
 
     [Fact]
     public async Task Handler_BlockPauseZero_DoesNotStop()

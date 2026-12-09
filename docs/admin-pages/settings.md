@@ -11,7 +11,8 @@
 `LogligRequestGapMs` (с 06.12.2026, дефолт **6000**) — пауза между запросами к loglig.com и
 isr.org.il, одна на весь процесс (обработчик `OutboundPaceHandler` на всех HttpClient'ах; правила и
 замер — `OutboundPaceRules`). `LogligBlockPauseMinutes` (дефолт **180**) — на сколько процесс
-замолкает после ответа 429. Блокирует снова — поднять первое; подробности —
+замолкает после ответа 429 — только на адрес, который его вернул (`loglig.com:2053` отдельно от
+`loglig.com` и isr.org.il). Блокирует снова — поднять первое; подробности —
 [prod-auto-pull-plan.md](../plans/prod-auto-pull-plan.md) «Темп запросов к loglig».
 `StartListIntervalHours` (с 20.11.2026, П3, дефолт **3**) — шаг обхода стартовых протоколов, раньше
 был общий с `DiscoveryIntervalHours`; частоту одного старта решает правило по близости старта

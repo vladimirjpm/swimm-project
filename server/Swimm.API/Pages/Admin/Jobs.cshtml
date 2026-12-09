@@ -34,10 +34,14 @@
 <div id="jobs-loglig-pace" class="mb-3 flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-md border border-admin-border px-3 py-2 text-xs text-admin-text-muted">
     <span class="flex items-center gap-1.5 font-semibold text-white">Темп запросов к loglig <span data-note="setting.loglig-request-gap-ms"></span></span>
     <span>пауза <span class="font-mono text-admin-text">@(Model.GapMs / 1000.0) с</span> (@Model.RateLabel)</span>
-    <span>после отказа 429 — остановка на <span class="font-mono text-admin-text">@Model.BlockPauseMinutes мин</span></span>
-    @if (Model.BlockedUntilUtc is DateTime until)
+    <span>после отказа 429 — остановка адреса на <span class="font-mono text-admin-text">@Model.BlockPauseMinutes мин</span></span>
+    @if (Model.BlockedHosts.Count > 0)
     {
-        <span class="font-semibold text-admin-warning">этот процесс остановлен до @until.ToString("dd.MM HH:mm") UTC</span>
+        @foreach (var (host, until) in Model.BlockedHosts)
+        {
+            <span class="font-semibold text-admin-warning">этот процесс: <span class="font-mono">@host</span> остановлен до @until.ToString("dd.MM HH:mm") UTC</span>
+        }
+        <span>остальные адреса — идут</span>
     }
     else
     {

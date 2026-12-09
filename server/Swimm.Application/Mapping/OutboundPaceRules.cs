@@ -51,6 +51,14 @@ public static class OutboundPaceRules
         return IsHostOrSubdomain(host, "loglig.com") || IsHostOrSubdomain(host, "isr.org.il");
     }
 
+    /// <summary>
+    /// Ключ остановки после 429 — адрес вместе с портом: «loglig.com:2053», «loglig.com», «isr.org.il».
+    /// С 08.12.2026 loglig закрыл нашему клиенту только :2053 (программа, старт-листы, результаты по
+    /// заплывам), а PDF протокола на loglig.com:443 и isr.org.il отвечали 200 — общий стоп на всё
+    /// заодно гасил «Входящие» и затягивание протоколов.
+    /// </summary>
+    public static string BlockKey(Uri uri) => uri.Authority.ToLowerInvariant();
+
     private static bool IsHostOrSubdomain(string host, string domain) =>
         host.Equals(domain, StringComparison.OrdinalIgnoreCase)
         || host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase);
