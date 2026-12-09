@@ -176,6 +176,9 @@ inbox/ISR/20261210_comp16929_loglig16322_גביע קרן טנדלר/
 - **Код**: контроллер `InboxController` (`GET /api/inbox/status`), сервис `InboxService` (Infrastructure),
   правила `Swimm.Application/Inbox/InboxKeyRules` (ключ) и `InboxStatusRules` (окно, состояния, «чего не хватает»),
   HTML — `Swimm.API/Inbox/InboxStatusHtml`, CLI — `Cli/InboxCli.cs`, таблица `Sys_InboxKeys` (миграция `AddInboxKeys`).
+- **Папка** (10.12.2026, просьба Влада «добавь путь до папки»): поле `folder` — полный путь по §2, с контейнером
+  и «/» в конце: `inbox/ISR/20261210_comp16929_loglig16322_גביע קרן טנדלר/`. В HTML — серой строкой «Папка: …».
+  Имя контейнера и страны — константы `InboxStatusRules.Container` / `CountryIsr`, больше нигде не пишутся.
 - **Ключ**: 8 групп по 4 знака Crockford base32 = 160 бит. При вводе прощаются регистр, пробелы, O→0, I/L→1.
   В базе — SHA-256; действующие ключи сверяются все, через `FixedTimeEquals`. Срок по умолчанию — 365 дней.
 - **Выдать / посмотреть / отозвать** (для прода — из ProdAdmin):

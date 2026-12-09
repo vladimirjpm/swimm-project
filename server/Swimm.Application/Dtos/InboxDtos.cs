@@ -75,7 +75,8 @@ public sealed record InboxCompetitionStatusDto
 
     public string IsrUrl { get; init; } = "";
 
-    /// <summary>Папка для файлов в Blob по плану §2 (хранилища ещё нет — имя заранее).</summary>
+    /// <summary>Полный путь папки в Blob по плану §2, с контейнером и «/» в конце:
+    /// <c>inbox/ISR/20261210_comp16929_loglig16322_…/</c> (хранилища ещё нет — путь заранее).</summary>
     public string Folder { get; init; } = "";
 
     public bool Cancelled { get; init; }

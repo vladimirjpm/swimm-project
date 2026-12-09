@@ -36,8 +36,10 @@
 **Даты** — день соревнования (у многодневных — первый и последний).
 
 **Соревнование** — название и бассейн (как в федерации, на иврите), номер `compID` и ссылка на страницу
-на isr.org.il. Последняя серая строка (`ISR/20261210_comp16929_loglig16322_…`) — имя папки, куда
-класть файлы, когда откроем общую папку. Пока папки нет, её можно не замечать.
+на isr.org.il. Последняя серая строка «Папка: `inbox/ISR/20261210_comp16929_loglig16322_…/`» — полный путь
+папки, куда класть файлы этого соревнования, когда откроем общее хранилище: `inbox` — само хранилище, `ISR` —
+Израиль, дальше — папка соревнования (дата начала, compID, номер loglig, название). Пока хранилища нет, строку
+можно не замечать.
 
 **loglig** — номер соревнования на loglig. Ссылка ведёт на его страницу, файлы качают там.
 «ещё нет» — loglig его пока не опубликовал или мы ещё не нашли номер.
@@ -97,7 +99,7 @@
 `X-Inbox-Key` вместо `?user=`.
 
 Поля одного соревнования: `orgCompId`, `name`, `venue`, `dateStart`, `dateEnd`, `logligId`, `logligUrl`, `isrUrl`,
-`folder`, `cancelled`, `startListState` (`have` / `needed` / `not-needed`), `startListEntries`,
+`folder` (полный путь, `inbox/ISR/…/`), `cancelled`, `startListState` (`have` / `needed` / `not-needed`), `startListEntries`,
 `startListPulledAt`, `startListPullStatus`, `protocolState` (`have` / `partial` / `needed` / `today` /
 `after-start` / `cancelled`), `emptySource`, `regulationState` (`have` / `needed` / `not-needed`),
 `regulationSource` (`loglig` / `pdf`, у `have`), `regulationCheckedAt` (у `have`), `needs` (`start-list`, `regulation`, `protocol`).

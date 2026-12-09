@@ -57,17 +57,23 @@ public static class InboxStatusRules
 
     public static string IsrUrl(int orgCompId) => $"https://isr.org.il/comp.asp?compID={orgCompId}";
 
+    /// <summary>Контейнер Azure Blob для файлов друга (план §1). Единственное место этого имени.</summary>
+    public const string Container = "inbox";
+
+    /// <summary>Папка страны в контейнере: «Входящие» и compID — только у Израиля (план §2, §8).</summary>
+    public const string CountryIsr = "ISR";
+
     /// <summary>
-    /// Имя папки по плану §2: <c>ISR/20261210_comp16929_loglig16322_גביע קרן טנדלר</c>.
-    /// Главное — compID; без loglig-id эта часть пропускается. Из названия убираются знаки,
-    /// которые ломают путь в Blob.
+    /// Полный путь папки по плану §2, с контейнером и завершающим «/»:
+    /// <c>inbox/ISR/20261210_comp16929_loglig16322_גביע קרן טנדלר/</c>. Главное — compID; без loglig-id
+    /// эта часть пропускается. Из названия убираются знаки, которые ломают путь в Blob.
     /// </summary>
     public static string Folder(InboxStatusFacts f)
     {
         var date = f.Start.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var loglig = f.LogligId is int l ? $"_loglig{l}" : "";
         var name = SafeName(f.Name);
-        return $"ISR/{date}_comp{f.OrgCompId}{loglig}" + (name.Length > 0 ? "_" + name : "");
+        return $"{Container}/{CountryIsr}/{date}_comp{f.OrgCompId}{loglig}" + (name.Length > 0 ? "_" + name : "") + "/";
     }
 
     private static string SafeName(string name)

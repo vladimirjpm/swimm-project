@@ -162,7 +162,8 @@ public class InboxStatusRulesTests
         var s = Build(Comp(1), Today);
         Assert.Equal("https://loglig.com:2053/LeagueTable/AthleticsDisciplines/16322", s.LogligUrl);
         Assert.Equal("https://isr.org.il/comp.asp?compID=16929", s.IsrUrl);
-        Assert.Equal("ISR/20261210_comp16929_loglig16322_גביע קרן טנדלר", s.Folder);
+        // Полный путь по плану §2: контейнер, страна, папка соревнования и «/» в конце.
+        Assert.Equal("inbox/ISR/20261210_comp16929_loglig16322_גביע קרן טנדלר/", s.Folder);
     }
 
     [Fact]
@@ -170,7 +171,23 @@ public class InboxStatusRulesTests
     {
         var s = Build(Comp(1, loglig: null) with { Name = "a/b: \"c\"?" }, Today);
         Assert.Null(s.LogligUrl);
-        Assert.Equal("ISR/20261210_comp16929_ab c", s.Folder);
+        Assert.Equal("inbox/ISR/20261210_comp16929_ab c/", s.Folder);
+    }
+
+    [Fact]
+    public void Folder_EmptyName_NoTrailingUnderscore()
+    {
+        var s = Build(Comp(1) with { Name = "///" }, Today);
+        Assert.Equal("inbox/ISR/20261210_comp16929_loglig16322/", s.Folder);
+    }
+
+    [Fact]
+    public void Folder_StartsWithContainer_EndsWithSlash()
+    {
+        var s = Build(Comp(1), Today);
+        Assert.StartsWith(Container + "/" + CountryIsr + "/", s.Folder);
+        Assert.EndsWith("/", s.Folder);
+        Assert.Equal(3, s.Folder.Count(c => c == '/'));   // одна папка соревнования, без вложенных
     }
 
     [Fact]

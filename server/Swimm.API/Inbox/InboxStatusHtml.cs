@@ -74,7 +74,7 @@ public static class InboxStatusHtml
                 sb.Append("<div class=\"muted\" dir=\"auto\">").Append(E(c.Venue)).Append("</div>");
             sb.Append("<div class=\"muted\">compID ").Append(c.OrgCompId)
               .Append(" · ").Append(Link(c.IsrUrl, "isr.org.il")).Append("</div>");
-            sb.Append("<div class=\"folder\" dir=\"ltr\">").Append(E(c.Folder)).Append("</div></td>");
+            sb.Append("<div class=\"folder\">Папка: <span dir=\"ltr\">").Append(E(c.Folder)).Append("</span></div></td>");
 
             sb.Append("<td>").Append(c.LogligUrl is null ? "<span class=\"muted\">ещё нет</span>" : Link(c.LogligUrl, c.LogligId!.Value.ToString(CultureInfo.InvariantCulture))).Append("</td>");
             sb.Append("<td>").Append(StartList(c)).Append("</td>");

@@ -135,6 +135,7 @@ public class InboxServiceTests
         Assert.Contains("<th>Регламент</th>", html);
         Assert.Contains("✓ есть", html);
         Assert.Contains("регламент, протокол", html);
+        Assert.Contains("Папка: <span dir=\"ltr\">inbox/ISR/", html);
     }
 
     [Fact]
