@@ -2381,6 +2381,50 @@
                 input.click();
             };
 
+            // Шаг «§ Регламент» (09.12.2026): разбор сохраняется по compID — пачка и results-auto берут его
+            // без loglig.com:2053. «Проверить» — забор с loglig, «Из PDF» — файл, скачанный в браузере.
+            const regApply = (btn, r) => {
+                const li = btn.closest('.ck-regulation');
+                if (!li) return;
+                li.dataset.status = 'done';
+                const cap = li.querySelector('.ck-reg-caption');
+                if (cap) cap.textContent = r.caption;
+            };
+            const regRun = async (btn, url, init) => {
+                adminBusy(btn, true);
+                try {
+                    const res = await fetch(url, { method: 'POST', credentials: 'same-origin', ...init,
+                        headers: { 'X-XSRF-TOKEN': _csrfToken, ...(init.headers ?? {}) } });
+                    let r = null;
+                    try { r = await res.json(); } catch { /* не JSON */ }
+                    if (!res.ok) { toast('Регламент: ' + (r?.error ?? `HTTP ${res.status}`), 7000); return; }
+                    regApply(btn, r);
+                    toast('Регламент: ' + r.caption, 5000);
+                } catch (e) {
+                    toast('Регламент: ' + e.message, 7000);
+                } finally {
+                    adminBusy(btn, false);
+                }
+            };
+            window.discRegulation = (id, btn) =>
+                regRun(btn, `${API}/regulation`, {
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ discoveredId: id })
+                });
+            window.discRegulationPdf = (id, btn) => {
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.accept = 'application/pdf,.pdf';
+                input.addEventListener('change', () => {
+                    const file = input.files?.[0];
+                    if (!file) return;
+                    const body = new FormData();
+                    body.append('file', file);
+                    regRun(btn, `${API}/${id}/regulation/pdf`, { body });
+                });
+                input.click();
+            };
+
             // Справка о старте (Т1): разминка по дням руками + переопределение флага
             // «чемпионат». Флаг сам ставит забор по регламенту — здесь он только показан,
             // а меняется отдельным полем: иначе следующий перезабор затёр бы решение админа.

@@ -31,6 +31,7 @@ public class JsonImportService : IImportService
     private readonly ISeriesBinder? _seriesBinder;
     private readonly ISwimmerClubRefreshService? _clubRefresh;
     private readonly ILogligClient? _loglig;
+    private readonly ISettingsService? _settings;
 
     private static readonly string[] ClearableTables =
         ["Results", "GalleryItems", "Galleries", "Relays", "Swimmers", "Clubs", "Sys_ImportHistory", "Competitions", "CompetitionEvents", "Countries"];
@@ -78,8 +79,10 @@ public class JsonImportService : IImportService
         ISeriesBinder? seriesBinder = null,
         ISwimmerClubRefreshService? clubRefresh = null,
         ILogligClient? loglig = null,
-        INoShowTwinMergeService? twinMerge = null)
+        INoShowTwinMergeService? twinMerge = null,
+        ISettingsService? settings = null)
     {
+        _settings = settings;
         _db    = db;
         _twinMerge = twinMerge;
         _cache = cache;
@@ -139,7 +142,23 @@ public class JsonImportService : IImportService
     }
 
     public async Task<ImportResult> ImportAsync(Stream jsonStream, string? fileName = null, IReadOnlyCollection<string>? categoryKeys = null, ImportEventOptions? eventOptions = null, int? orgCompId = null)
-        => await new ImportRun(this, jsonStream, fileName, categoryKeys, eventOptions, orgCompId).RunAsync();
+    {
+        // Выключатель :2053 (09.12.2026): закрыт — карточки loglig на импорте не открываем (Р110 без
+        // третьего доказательства), а затронутые соревнования помечаем «затянуто без :2053»: зачёт,
+        // промежуточные, игроки и пол после импорта тоже не пойдут. Открыт — пометку снимаем.
+        var open = Loglig2053Open;
+        var result = await new ImportRun(this, jsonStream, fileName, categoryKeys, eventOptions, orgCompId).RunAsync();
+        if (result.CompetitionIds.Count > 0)
+        {
+            await CompetitionLoglig2053Marks.StampAfterImportAsync(_db, result.CompetitionIds, open);
+            if (!open)
+                result.DiagnosticLog.Add($"loglig.com:2053 закрыт ({Swimm.Application.Mapping.OutboundPaceRules.Loglig2053KeyFor(Swimm.Application.Mapping.BackgroundJobScope.Current)}): " +
+                    "карточки loglig не открывались, соревнование помечено «затянуто без :2053» — перезатянуть, когда откроется");
+        }
+        return result;
+    }
+
+    private bool Loglig2053Open => _settings is null || Swimm.Application.Mapping.OutboundPaceRules.Loglig2053Allowed(_settings);
 
     /// <summary>
     /// Один импорт файла — бывшее тело <see cref="ImportAsync"/> (1100 строк одним методом).
@@ -257,7 +276,7 @@ public class JsonImportService : IImportService
             _legCleanup = svc._legCleanup;
             _seriesBinder = svc._seriesBinder;
             _clubRefresh = svc._clubRefresh;
-            _loglig = svc._loglig;
+            _loglig = svc.Loglig2053Open ? svc._loglig : null;
             this.jsonStream = jsonStream;
             this.fileName = fileName;
             this.categoryKeys = categoryKeys;

@@ -321,7 +321,8 @@ public class DiscoveryPreviewService : IDiscoveryPreviewService
 
         // «Зачёт не ведётся» предлагаем, только когда мы ТОЧНО знаем, что его нет: null —
         // это «не проверяли» (нет loglig-id, сайт лёг), и снимать по нему галочку нельзя.
-        var clubPointsDisabled = standing is { HasStanding: false };
+        // Unavailable (сеть, выключатель :2053) — тоже «не проверяли», 09.12.2026.
+        var clubPointsDisabled = standing is { HasStanding: false, Unavailable: false };
         if (clubPointsDisabled) reasons["clubPointsDisabled"] = "на loglig клубного зачёта нет";
 
         // Бассейн: регламент → справочник бассейнов по месту (П4) → «выбери вручную». Справочник

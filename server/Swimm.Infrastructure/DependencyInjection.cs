@@ -474,6 +474,8 @@ public static class DependencyInjection
         services.AddScoped<ILogligClient, LogligClient>();
         services.AddScoped<ILogligMatchService, LogligMatchService>();
         services.AddScoped<IOfficialClubStandingService, OfficialClubStandingService>();
+        services.AddScoped<ICompetitionLoglig2053Marks, CompetitionLoglig2053Marks>();
+        services.AddScoped<IRegulationStore, RegulationStore>();
         services.AddScoped<IRegulationFetchService, RegulationFetchService>();
 
         // Поиск кандидатов Loglig ID (шаг 4): serper.dev вместо закрытого Google CSE. Graceful —

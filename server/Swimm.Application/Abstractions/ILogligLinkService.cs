@@ -74,4 +74,5 @@ public sealed record LogligRowPlayerLinkReport(
 }
 
 /// <summary>Итог батч-прогона (шаг 7) для лога/мониторинга.</summary>
-public sealed record LogligBatchReport(int Processed, int Linked, int WithCandidates, int NothingFound);
+/// <param name="Skipped">loglig.com:2053 закрыт выключателем — прогон не начинался (поиск Serper не тратился).</param>
+public sealed record LogligBatchReport(int Processed, int Linked, int WithCandidates, int NothingFound, string? Skipped = null);

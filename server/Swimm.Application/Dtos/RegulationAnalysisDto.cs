@@ -46,8 +46,29 @@ public sealed record RegulationAnalysisDto(
 /// Почему не получилось: «ссылки на регламент нет» — обычное дело (её ставят не всем), это
 /// НЕ сбой, который стоит повторять.
 /// </param>
+/// <param name="Skipped">loglig.com:2053 закрыт выключателем — в loglig не ходили (09.12.2026); не «регламента нет».</param>
 public sealed record RegulationFetchDto(
     bool Found,
     string? Url,
     RegulationAnalysisDto? Analysis,
-    string? Error = null);
+    string? Error = null,
+    bool Skipped = false,
+    string? Source = null,
+    DateTime? CheckedAt = null);
+
+/// <summary>Откуда сохранённый разбор регламента (<c>CompetitionMeetInfo.RegulationSource</c>).</summary>
+public static class RegulationSources
+{
+    public const string Loglig = "loglig";
+    public const string Pdf = "pdf";
+
+    /// <summary>«медали ✓ · зачёт ✗ · не чемпионат · 50m» — подпись шага «§ Регламент».</summary>
+    public static string Summary(RegulationAnalysisDto a) =>
+        $"медали {(a.HasMedals ? "✓" : "✗")} · зачёт {(a.HasClubStanding ? "✓" : "✗")} · " +
+        (a.IsChampionship ? "чемпионат" : "не чемпионат") + (a.PoolType is { } p ? $" · {p}" : "");
+
+    /// <summary>«из PDF «takanon.pdf» 09.12 · медали ✓ · …» / «с loglig 09.12 · …».</summary>
+    public static string Caption(RegulationAnalysisDto a, string? source, string? fileName, DateTime? at) =>
+        (source == Pdf ? $"из PDF{(fileName is { Length: > 0 } ? $" «{fileName}»" : "")}" : "с loglig")
+        + (at is DateTime t ? $" {t:dd.MM}" : "") + " · " + Summary(a);
+}

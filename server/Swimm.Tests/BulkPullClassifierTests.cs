@@ -56,6 +56,47 @@ public class BulkPullClassifierTests
         Assert.Empty(reasons);
     }
 
+    /// <summary>
+    /// :2053 закрыт (09.12.2026): регламент и клубный зачёт «не проверены» — не «нет». Раньше строка шла
+    /// 🟠 NoRegulation (медалей нет, бассейн по умолчанию), а превью ставило «зачёт не ведётся».
+    /// </summary>
+    [Fact]
+    public void Port2053Off_RegulationAndStandingNotChecked_NeedsReview()
+    {
+        var skipped = new RegulationFetchDto(false, null, null,
+            "регламент не проверен: пропущено — loglig.com:2053 выключен (Loglig2053JobsEnabled)", Skipped: true);
+        var standing = OfficialClubStandingProbe.NotChecked("Официальный клубный зачёт не проверен: пропущено.");
+
+        var (verdict, reasons) = BulkPullClassifier.Classify(Preview(standing: standing), skipped, isChampionshipByName: false);
+
+        Assert.Equal(BulkPullVerdict.NeedsReview, verdict);
+        Assert.Contains(reasons, r => r.Contains("регламент не проверен"));
+        Assert.Contains(reasons, r => r.Contains("зачёт не проверен"));
+    }
+
+    /// <summary>Регламент из PDF говорит «зачёта нет» — непроверенная проба зачёта строку не держит.</summary>
+    [Fact]
+    public void StandingNotChecked_RegulationSaysNoStanding_Clean()
+    {
+        var standing = OfficialClubStandingProbe.NotChecked("Официальный клубный зачёт не проверен: пропущено.");
+
+        var (verdict, _) = BulkPullClassifier.Classify(Preview(standing: standing), Regulation(clubStanding: false), isChampionshipByName: false);
+        var (withStanding, _) = BulkPullClassifier.Classify(Preview(standing: standing), Regulation(clubStanding: true), isChampionshipByName: false);
+
+        Assert.Equal(BulkPullVerdict.Clean, verdict);
+        Assert.Equal(BulkPullVerdict.NeedsReview, withStanding);
+    }
+
+    [Fact]
+    public void StandingNone_IsNotUnavailable_StaysClean()
+    {
+        var none = OfficialClubStandingProbe.None("Официального клубного зачёта у соревнования нет.");
+
+        var (verdict, _) = BulkPullClassifier.Classify(Preview(standing: none), Regulation(), isChampionshipByName: false);
+
+        Assert.Equal(BulkPullVerdict.Clean, verdict);
+    }
+
     private const string B4Message = "Парсер не распознал ни одного результата — формат протокола изменился? (B4)";
 
     [Fact]

@@ -369,7 +369,8 @@ public class DiscoveryAdminController : ControllerBase
     /// остаётся загрузка файла руками.
     /// </summary>
     [HttpPost("regulation")]
-    public async Task<IActionResult> Regulation([FromBody] RegulationRequest request, CancellationToken ct = default)
+    public async Task<IActionResult> Regulation([FromBody] RegulationRequest request, [FromServices] IRegulationStore regulations,
+        CancellationToken ct = default)
     {
         var rows = await _discovery.GetAllAsync(ct);
         var row = request.DiscoveredId is int did
@@ -382,7 +383,38 @@ public class DiscoveryAdminController : ControllerBase
         if (row.LogligId is not int logligId)
             return BadRequest(new { error = "У строки ещё не загружены детали (нет loglig-id) — нажмите «Затянуть» или «Обновить»." });
 
-        var fetched = await _regulationFetch.FetchAsync(logligId, ct);
+        // Найденный разбор сохраняется (IRegulationStore, 09.12.2026): пачка и results-auto возьмут его без loglig.
+        var fetched = await regulations.FetchAsync(row.OrgCompId, logligId, ct);
+        return RegulationResult(fetched);
+    }
+
+    /// <summary>
+    /// Регламент из PDF, скачанного в браузере (09.12.2026: loglig.com:2053 отвечает нашему клиенту 429).
+    /// Разбор сохраняется по compID — шаг «§ Регламент», пачка и results-auto берут его без loglig.
+    /// </summary>
+    [HttpPost("{id:int}/regulation/pdf")]
+    [RequestSizeLimit(20 * 1024 * 1024)]
+    public async Task<IActionResult> RegulationPdf(int id, [FromForm] IFormFile file, [FromServices] IRegulationStore regulations,
+        CancellationToken ct = default)
+    {
+        if (file is null || file.Length == 0)
+            return BadRequest(new { error = "PDF регламента не приложен" });
+
+        var orgCompId = await _discovery.GetOrgCompIdAsync(id, ct);
+        if (orgCompId is not int compId) return NotFound(new { error = "Запись не найдена" });
+
+        using var ms = new MemoryStream();
+        await using (var stream = file.OpenReadStream()) await stream.CopyToAsync(ms, ct);
+        var result = await regulations.UploadAsync(compId, ms.ToArray(), file.FileName, ct);
+        if (result.Found)
+            await _audit.LogAsync("discovery.regulation-pdf", "DiscoveredCompetition", id.ToString(),
+                $"регламент compID {compId} из PDF «{file.FileName}»: {RegulationSources.Summary(result.Analysis!)}",
+                new { OrgCompId = compId, file.FileName }, ct);
+        return RegulationResult(result, file.FileName);
+    }
+
+    private IActionResult RegulationResult(RegulationFetchDto fetched, string? fileName = null)
+    {
         if (!fetched.Found)
             return BadRequest(new { error = fetched.Error, url = fetched.Url });
 
@@ -393,7 +425,9 @@ public class DiscoveryAdminController : ControllerBase
             hasMedals = a.HasMedals,
             hasClubStanding = a.HasClubStanding,
             isChampionship = a.IsChampionship,
-            findings = a.Findings
+            findings = a.Findings,
+            source = fetched.Source,
+            caption = RegulationSources.Caption(a, fetched.Source, fileName, fetched.CheckedAt)
         });
     }
 

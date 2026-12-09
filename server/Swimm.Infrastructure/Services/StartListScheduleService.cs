@@ -70,6 +70,18 @@ public sealed class StartListScheduleService : IStartListScheduleService
         var due = decisions.Where(d => d.Verdict == StartListSweepVerdict.Due)
             .Select(d => d.Candidate).ToList();
 
+        // Заборы целиком на loglig.com:2053 (09.12.2026): закрыт — не тянем вовсе и строк error не пишем.
+        string? skipped = null;
+        await using (var scope = _scopeFactory.CreateAsyncScope())
+        {
+            var s = scope.ServiceProvider.GetService<ISettingsService>();
+            if (due.Count > 0 && s is not null && !OutboundPaceRules.Loglig2053Allowed(s))
+            {
+                skipped = OutboundPaceRules.Loglig2053SkippedText();
+                due = [];
+            }
+        }
+
         int pulled = 0, failed = 0, sheetEmpty = 0, sheetUnchanged = 0, sheetFailed = 0;
         foreach (var candidate in due)
         {
@@ -124,7 +136,8 @@ public sealed class StartListScheduleService : IStartListScheduleService
             SheetEmpty: sheetEmpty,
             SheetUnchanged: sheetUnchanged,
             SheetFailed: sheetFailed,
-            Failed: failed);
+            Failed: failed,
+            Skipped: skipped);
 
         _logger.LogInformation(
             "Стартовый протокол (фон): детали {DetailsRan} — проверено {Checked}, добыто {Resolved}; " +

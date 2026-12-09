@@ -369,6 +369,34 @@
             @for (var no = 1; no <= 4; no++)
             {
                 var step = Model.Step(no);
+                @* «§ Регламент» (09.12.2026) — между 1 и 2, без номера: шаги 1–9 нумерует CompetitionChecklistRules,
+                   на номера завязаны справки «ⓘ» и статусы фаз. Разбор хранит IRegulationStore по compID. *@
+                @if (no == 2 && s != null)
+                {
+                    <li class="ck-step ck-regulation group relative flex gap-3 pb-4" data-status="@(s.Regulation != null ? "done" : "pending")">
+                        <span class="relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full bg-admin-surface">
+                            <span class="flex size-6 items-center justify-center rounded-full text-[11px] font-bold
+                                         group-data-[status=pending]:bg-admin-border group-data-[status=pending]:text-admin-text-muted
+                                         group-data-[status=done]:bg-admin-success/15 group-data-[status=done]:text-admin-success">§</span>
+                        </span>
+                        <div class="min-w-0 flex-1 pt-0.5">
+                            <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                                <span class="text-[13.5px] font-semibold text-admin-text group-data-[status=pending]:text-admin-text-muted">Регламент (<bdi>תקנון</bdi>)</span>
+                                <span class="ck-reg-caption min-w-0 text-xs text-admin-text-muted" dir="auto">@(s.Regulation ?? "не проверен — медали, зачёт, чемпионат, бассейн; без него results-auto не затянет")</span>
+                                <span class="ck-actions ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
+                                    @if (siteActive)
+                                    {
+                                        <button type="button" class="@ghost" onclick="discRegulation(@id, this)"
+                                                title="Забрать регламент с loglig.com:2053 и разобрать">Проверить</button>
+                                        @* loglig.com:2053 закрыт (429) — PDF регламента скачивается в браузере и грузится сюда. *@
+                                        <button type="button" class="@ghost" onclick="discRegulationPdf(@id, this)"
+                                                title="Загрузить регламент (תקנון) из PDF, скачанного в браузере">Из PDF</button>
+                                    }
+                                </span>
+                            </div>
+                        </div>
+                    </li>
+                }
                 <li class="ck-step group relative flex gap-3 pb-4" data-step="@no" data-status="@Code(step.Status)">
                     @{ StepHead(step); }
                     <div class="min-w-0 flex-1 pt-0.5">

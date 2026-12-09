@@ -586,6 +586,9 @@ namespace Swimm.Infrastructure.Migrations
                     b.Property<bool>("IsMasters")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTime?>("Loglig2053SkippedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(300)
@@ -833,8 +836,19 @@ namespace Swimm.Infrastructure.Migrations
                     b.Property<bool?>("IsChampionshipOverride")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("RegulationAnalysisJson")
+                        .HasColumnType("text");
+
                     b.Property<DateTime?>("RegulationCheckedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RegulationFileName")
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)");
+
+                    b.Property<string>("RegulationSource")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("RegulationUrl")
                         .HasMaxLength(500)

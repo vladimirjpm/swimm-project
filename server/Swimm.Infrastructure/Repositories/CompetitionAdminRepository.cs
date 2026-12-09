@@ -551,6 +551,16 @@ public class CompetitionAdminRepository : ICompetitionAdminRepository
             var to = site.DateEnd < site.DateStart ? from : site.DateEnd.Date;
             site.WarmUpDays = warmUps[site.OrgCompId].Where(d => d >= from && d <= to).Distinct().Count();
         }
+
+        // Шаг «§ Регламент» (09.12.2026): сохранённый разбор по compID — тем же одним запросом на страницу.
+        var regulations = await _db.CompetitionMeetInfos.AsNoTracking()
+            .Where(m => orgIds.Contains(m.OrgCompId) && m.RegulationAnalysisJson != null)
+            .ToListAsync();
+        var regByOrg = regulations.ToDictionary(m => m.OrgCompId);
+        foreach (var site in rows.Select(r => r.Site).OfType<UnifiedSiteInfo>())
+            if (regByOrg.TryGetValue(site.OrgCompId, out var info)
+                && Swimm.Infrastructure.Services.RegulationStore.ToDto(info) is { Analysis: { } a } dto)
+                site.Regulation = RegulationSources.Caption(a, dto.Source, info.RegulationFileName, dto.CheckedAt);
     }
 
     /// <summary>

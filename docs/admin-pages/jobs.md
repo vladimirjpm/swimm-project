@@ -153,7 +153,11 @@ loglig.com / isr.org.il (`LogligRequestGapMs`), остановка после о
 (`IOutboundPaceStatus`, память процесса; значение на момент загрузки страницы, опрос 30 с его не
 обновляет). Остановлен ли прод, из ProdAdmin не видно — запрос в справке. С 09.12.2026 там же жёлтая
 строка «`loglig.com:2053` закрыт настройкой: админка — выкл/вкл, расписания — выкл/вкл», пока хоть один
-из `Loglig2053ManualEnabled` / `Loglig2053JobsEnabled` в false; настройка общая для прода и ProdAdmin. Значок «ⓘ» —
+из `Loglig2053ManualEnabled` / `Loglig2053JobsEnabled` в false; настройка общая для прода и ProdAdmin.
+Под ней — «затянуто без :2053 — перезатянуть: N — #id название (дата) …» (до 8 ссылок на
+/Admin/Competitions/Edit): соревнования с `Competitions.Loglig2053SkippedAt`. Ставит их импорт при закрытом
+:2053 и ночной обход loglig-строк, пропущенный выключателем; снимает перезатягивание с открытым :2053.
+Читает `ICompetitionLoglig2053Marks`. Значок «ⓘ» —
 [setting.loglig-request-gap-ms.md](../admin-notes/setting.loglig-request-gap-ms.md); замер и причина —
 [prod-auto-pull-plan.md](../plans/prod-auto-pull-plan.md), «Темп запросов к loglig».
 

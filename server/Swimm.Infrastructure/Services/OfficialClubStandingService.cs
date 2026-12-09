@@ -18,9 +18,13 @@ public class OfficialClubStandingService : IOfficialClubStandingService
     private readonly ILogligClient _loglig;
     private readonly ILogger<OfficialClubStandingService> _logger;
 
+    private readonly ISettingsService? _settings;
+
     public OfficialClubStandingService(
-        SwimmDbContext db, ILogligClient loglig, ILogger<OfficialClubStandingService> logger)
+        SwimmDbContext db, ILogligClient loglig, ILogger<OfficialClubStandingService> logger,
+        ISettingsService? settings = null)
     {
+        _settings = settings;
         _db = db;
         _loglig = loglig;
         _logger = logger;
@@ -28,9 +32,13 @@ public class OfficialClubStandingService : IOfficialClubStandingService
 
     public async Task<OfficialClubStandingProbe> ProbeAsync(int logligId, CancellationToken ct = default)
     {
+        if (_settings is not null && !Swimm.Application.Mapping.OutboundPaceRules.Loglig2053Allowed(_settings))
+            return OfficialClubStandingProbe.NotChecked(
+                $"Официальный клубный зачёт не проверен: {Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText()}.");
+
         var standing = await _loglig.GetCompetitionStandingAsync(logligId, ct: ct);
         if (standing is null)
-            return OfficialClubStandingProbe.None(
+            return OfficialClubStandingProbe.NotChecked(
                 $"loglig {logligId} недоступен — проверить официальный клубный зачёт не удалось.");
 
         if (!standing.HasStanding)
@@ -67,7 +75,7 @@ public class OfficialClubStandingService : IOfficialClubStandingService
 
         var probe = await ProbeAsync(id, ct);
         // «Недоступен» отличаем от «зачёта нет»: в первом случае писать false — соврать.
-        if (!probe.HasStanding && probe.Message.Contains("недоступен"))
+        if (probe.Unavailable)
             return null;
 
         await StampAsync(orgCompId, probe.HasStanding, ct);

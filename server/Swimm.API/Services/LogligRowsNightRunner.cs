@@ -21,12 +21,27 @@ public sealed class LogligRowsNightRunner(IServiceScopeFactory scopes, ILogger<L
     {
         IReadOnlyList<LogligRowsNightDay> days;
         bool gender;
+        bool open;
         await using (var scope = scopes.CreateAsyncScope())
         {
             days = await scope.ServiceProvider.GetRequiredService<ILogligRowsNightService>().PendingDaysAsync(DateTime.UtcNow, ct);
-            gender = scope.ServiceProvider.GetRequiredService<ISettingsService>().GetValue(LogligCardGenderRule.SettingKey, true);
+            var settings = scope.ServiceProvider.GetRequiredService<ISettingsService>();
+            gender = settings.GetValue(LogligCardGenderRule.SettingKey, true);
+            open = OutboundPaceRules.Loglig2053Allowed(settings);
         }
         var (targets, noLoglig) = LogligRowsNightRules.Plan(days);
+
+        // Игроки и пол — целиком loglig.com:2053 (09.12.2026). Закрыт — не обходим, а дни окна помечаем
+        // «затянуто без :2053»: окно 3 дня, без пометки они выпали бы из него и не добрались никогда.
+        if (!open && targets.Count > 0)
+        {
+            var skipped = OutboundPaceRules.Loglig2053SkippedText();
+            await using var scope = scopes.CreateAsyncScope();
+            var marked = await scope.ServiceProvider.GetRequiredService<ICompetitionLoglig2053Marks>()
+                .MarkAsync(days.Select(d => d.CompetitionId).Distinct().ToList(), ct);
+            logger.LogInformation("loglig-rows-night: {Skipped}; помечено «без :2053» {Marked}", skipped, marked);
+            return new LogligRowsNightReport(targets.Count, noLoglig, 0, 0, 0, 0, 0, 0, 0, [], skipped);
+        }
 
         var clock = Stopwatch.StartNew();
         var lines = new List<string>();

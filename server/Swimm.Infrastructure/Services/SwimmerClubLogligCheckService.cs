@@ -31,7 +31,8 @@ public sealed class SwimmerClubLogligCheckService(
     SwimmDbContext db,
     ILogligClient loglig,
     ILogger<SwimmerClubLogligCheckService> logger,
-    TimeSpan? requestGap = null) : ISwimmerClubLogligCheckService
+    TimeSpan? requestGap = null,
+    ISettingsService? settings = null) : ISwimmerClubLogligCheckService
 {
     /// <summary>Пауза между запросами к loglig (решение §6.2: ~1 запрос в секунду).</summary>
     public static readonly TimeSpan DefaultRequestGap = TimeSpan.FromSeconds(1);
@@ -87,6 +88,11 @@ public sealed class SwimmerClubLogligCheckService(
         // на /Admin/Clubs — тогда в сеть второй раз за сутки не идём.
         var shared = await SwimmerLogligClubStore.LoadAsync(db, ids, ct);
 
+        // Выключатель :2053 (09.12.2026): закрыт — карточки не открываем и вердикты без свежего кэша не
+        // трогаем. Раньше отказ до сети становился unavailable и затирал old/archive у всех кандидатов.
+        var allowed = settings is null || OutboundPaceRules.Loglig2053Allowed(settings);
+        var notAsked = 0;
+
         var verdicts = new List<SwimmerClubVerdictDto>(items.Count);
         int requests = 0, fromCache = 0, applied = 0, done = 0;
         foreach (var item in items)
@@ -118,6 +124,15 @@ public sealed class SwimmerClubLogligCheckService(
                     answer = new LogligClubAnswer(true, common.ClubName);
                     answeredAt = common.CheckedAt;
                     fromCache++;
+                }
+                else if (!allowed)
+                {
+                    notAsked++;
+                    verdicts.Add(new SwimmerClubVerdictDto(item.SwimmerId,
+                        item.Stored?.Verdict ?? SwimmerClubLogligVerdicts.Unavailable, logligId,
+                        item.Stored?.LogligClubName, FromCache: false, Applied: false));
+                    progress?.Invoke(++done, items.Count);
+                    continue;
                 }
                 else
                 {
@@ -158,7 +173,8 @@ public sealed class SwimmerClubLogligCheckService(
             logger.LogInformation(
                 "Клуб пловца ↔ loglig: сверено {Checked}, запросов {Requests}, из кэша {Cached}, применено {Applied}",
                 verdicts.Count, requests, fromCache, applied);
-        return new SwimmerClubCheckReport(verdicts.Count, requests, fromCache, applied, byVerdict, verdicts);
+        return new SwimmerClubCheckReport(verdicts.Count, requests, fromCache, applied, byVerdict, verdicts,
+            notAsked > 0 ? OutboundPaceRules.Loglig2053SkippedText() : null);
     }
 
     /// <summary>
