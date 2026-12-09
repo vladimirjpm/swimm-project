@@ -52,7 +52,8 @@ public class AdminSettingsServiceTests
         // + ReadApiDiversityStage2/SwimmersPerHour/CompetitionsPerHour (защита API, ступень по разнообразию, 08.12.2026)
         // + ReadApiIpDailyLimits (свой суточный лимит на адрес, З3г, 08.12.2026)
         // + RowPlayerTwinAutoMerge (склейка дублей по игроку loglig, Р137, 09.12.2026)
-        Assert.Equal(65, all.Count);
+        // + ResultsAutoFromLocalHour (results-auto только вечером, 09.12.2026)
+        Assert.Equal(66, all.Count);
     }
 
     [Fact]

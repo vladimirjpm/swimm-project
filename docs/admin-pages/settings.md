@@ -28,6 +28,8 @@ isr.org.il, одна на весь процесс (обработчик `Outboun
 (задача `results-auto-mail`, не идёт при `ResultsAutoMode = off`); `ResultsAutoMailTo` — адресаты через
 запятую, пусто — все активные Admin. `ResultsAutoEnabled` (true) — аварийный выключатель,
 `ResultsAutoIntervalHours` (1) — шаг тика ([jobs.md](jobs.md) «Результаты прошедших стартов»).
+`ResultsAutoFromLocalHour` (20, 0–23; 0 — круглосуточно) — с 09.12.2026 тики results-auto только с этого часа по
+Израилю до полуночи (Влад: «PDF протокола пока раз в день вечером» — loglig закрыл нам :2053).
 `LogligRowsNightEnabled` (true) / `LogligRowsNightIntervalHours` (20) — с 08.12.2026 задача `loglig-rows-night`:
 ночью (01–06 по Израилю) игроки loglig по строкам и пол у стартов за 3 суток, где игроков ещё нет; импорт
 из админки страницы дисциплин loglig больше не обходит ([jobs.md](jobs.md) «Игроки loglig по строкам ночью»).
