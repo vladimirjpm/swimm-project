@@ -95,6 +95,7 @@
     const URL_FORECAST = '/api/admin/appinsights/loglig-forecast';
     const box = document.getElementById('jobs-loglig-forecast');
     const body = document.getElementById('jobs-loglig-forecast-body');
+    const sumEl = document.getElementById('jobs-loglig-forecast-sum');
     if (!box || !body) return;
 
     const p = n => String(n).padStart(2, '0');
@@ -102,37 +103,53 @@
         const d = new Date(iso);
         return `${p(d.getDate())}.${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
     };
-    const num = (req, key) => req ? String(req[key]) : '—';
+    // Ответ даёт «loglig всего» и «из них :2053»; Владу нужно раздельно (09.12.2026): loglig.com (PDF) и :2053.
+    const pdf = req => req ? req.loglig - req.port2053 : null;
+    const p2053 = req => req ? req.port2053 : null;
+    const num = v => v == null ? '—' : String(v);
     const pair = (a, b) => a === b ? a : `${a} / ${b}`;
+    const range = (a, b) => { const lo = Math.min(a, b), hi = Math.max(a, b); return lo === hi ? String(lo) : `${lo}–${hi}`; };
+    const total = (rows, scenario, part) => rows.reduce((t, r) => t + (part(r[scenario]) || 0), 0);
+
+    // Итог в заголовке блока — виден без раскрытия: от меньшего сценария до большего.
+    function summary(f) {
+        if (!sumEl) return;
+        if (f.costs.state !== 'ok') { sumEl.textContent = '— запросы за заход не замерены'; return; }
+        const unknown = f.rows.some(r => r.enabled && (!r.withData || !r.noData));
+        sumEl.textContent = `— loglig.com: ${range(total(f.rows, 'withData', pdf), total(f.rows, 'noData', pdf))}`
+            + ` · :2053: ${range(total(f.rows, 'withData', p2053), total(f.rows, 'noData', p2053))}`
+            + (unknown ? ' (без незамеренных)' : '');
+    }
 
     function table(rows) {
-        const sum = (key, part) => rows.reduce((t, r) => t + (r[key] ? r[key][part] : 0), 0);
+        const sum = (key, part) => total(rows, key, part);
         const unknown = rows.some(r => r.enabled && (!r.withData || !r.noData));
         return `<div class="overflow-x-auto"><table class="admin-table">
             <thead><tr><th>Задача</th><th>Где</th><th>Заходов: есть данные / нет</th>
-                <th>loglig всего: есть данные</th><th>нет данных</th>
-                <th>из них :2053: есть данные</th><th>нет данных</th><th>Пояснение</th></tr></thead>
+                <th>loglig.com (PDF): есть данные</th><th>нет данных</th>
+                <th>:2053: есть данные</th><th>нет данных</th><th>Пояснение</th></tr></thead>
             <tbody>${rows.map(r => `<tr class="${r.enabled ? '' : 'text-admin-text-muted'}">
                 <td class="whitespace-nowrap font-mono text-xs">${esc(r.job)}</td>
                 <td class="whitespace-nowrap text-xs">${esc(r.where || '—')}</td>
                 <td class="font-mono text-xs">${r.enabled ? pair(r.runsWithData, r.runsNoData) : 'выкл'}</td>
-                <td class="font-mono text-xs">${num(r.withData, 'loglig')}</td>
-                <td class="font-mono text-xs">${num(r.noData, 'loglig')}</td>
-                <td class="font-mono text-xs ${r.withData && r.withData.port2053 ? 'font-semibold text-admin-warning' : ''}">${num(r.withData, 'port2053')}</td>
-                <td class="font-mono text-xs ${r.noData && r.noData.port2053 ? 'font-semibold text-admin-warning' : ''}">${num(r.noData, 'port2053')}</td>
+                <td class="font-mono text-xs">${num(pdf(r.withData))}</td>
+                <td class="font-mono text-xs">${num(pdf(r.noData))}</td>
+                <td class="font-mono text-xs ${p2053(r.withData) ? 'font-semibold text-admin-warning' : ''}">${num(p2053(r.withData))}</td>
+                <td class="font-mono text-xs ${p2053(r.noData) ? 'font-semibold text-admin-warning' : ''}">${num(p2053(r.noData))}</td>
                 <td class="text-xs text-admin-text-muted">${esc(r.note || '')}</td>
             </tr>`).join('')}
             <tr class="font-semibold">
                 <td class="text-xs" colspan="3">Всего${unknown ? ' (без незамеренных)' : ''}</td>
-                <td class="font-mono text-xs">${sum('withData', 'loglig')}</td>
-                <td class="font-mono text-xs">${sum('noData', 'loglig')}</td>
-                <td class="font-mono text-xs">${sum('withData', 'port2053')}</td>
-                <td class="font-mono text-xs">${sum('noData', 'port2053')}</td>
+                <td class="font-mono text-xs">${sum('withData', pdf)}</td>
+                <td class="font-mono text-xs">${sum('noData', pdf)}</td>
+                <td class="font-mono text-xs">${sum('withData', p2053)}</td>
+                <td class="font-mono text-xs">${sum('noData', p2053)}</td>
                 <td></td>
             </tr></tbody></table></div>`;
     }
 
     function render(f) {
+        summary(f);
         const costs = f.costs.state === 'ok'
             ? ''
             : `<p class="m-0 mb-2 text-xs text-admin-warning">Число запросов за заход не прочиталось (${esc(f.costs.title)}: ${esc(f.costs.text)}) — показаны только заходы.</p>`;
@@ -150,18 +167,19 @@
         document.getElementById('jobs-loglig-forecast-refresh').addEventListener('click', () => load(true));
     }
 
-    let loaded = false;
     async function load(refresh) {
         body.innerHTML = `<p class="m-0 text-xs text-admin-text-muted"><span class="admin-wait">Загрузка…</span></p>`;
+        if (sumEl) sumEl.textContent = '— считаю…';
         try {
             const res = await fetch(URL_FORECAST + (refresh ? '?refresh=true' : ''), { credentials: 'same-origin' });
             if (!res.ok) throw new Error('HTTP ' + res.status);
             render(await res.json());
-            loaded = true;
         } catch (e) {
             body.innerHTML = `<p class="m-0 text-xs text-admin-warning">Прогноз не загрузился: ${esc(e.message)}</p>`;
+            if (sumEl) sumEl.textContent = '— не загрузился';
         }
     }
 
-    box.addEventListener('toggle', () => { if (box.open && !loaded) load(false); });
+    // Итог нужен сразу (решение Влада 09.12.2026): грузим при открытии страницы, а не при раскрытии блока.
+    load(false);
 })();

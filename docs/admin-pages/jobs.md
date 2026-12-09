@@ -178,6 +178,10 @@ loglig.com / isr.org.il (`LogligRequestGapMs`), остановка после о
 `LogligForecastRules.LogligJobs` (results-auto, start-list, loglig-rows-night, swimmer-club-check,
 loglig-verify, loglig-batch); ручная работа из админки не входит.
 
+Итог виден без раскрытия (09.12.2026): прогноз грузится при открытии страницы, в заголовке блока —
+«loglig.com: A–B · :2053: C–D» от меньшего сценария до большего. В таблице тоже раздельно: loglig.com
+(PDF протокола, без порта) и :2053; API отдаёт «loglig всего» и «из них :2053», PDF — их разность.
+
 - **Заходы** — по настройкам задачи (включена, интервал) и её последнему успешному прогону
   (`Sys_JobRuns`). У results-auto ещё режим (`off` → 0), вечернее окно (`ResultsAutoTickWindow`) и
   строки «Входящих» (`IResultsAutoService.ListCandidatesAsync`): на каждом заходе разыгрывается
