@@ -517,6 +517,10 @@
   запросов. Письмо на info@loglig.com и заход с другого адреса (VPN) — не делаем: риск чёрного списка.
   → [plans/prod-auto-pull-plan.md](plans/prod-auto-pull-plan.md) «Темп запросов к loglig»,
   [admin-notes/setting.loglig-request-gap-ms.md](admin-notes/setting.loglig-request-gap-ms.md).
+- **Пока `loglig.com:2053` отвечает нам 429 — не ходим туда вовсе (решение Влада 09.12.2026).**
+  Выключатели в `/Admin/Settings`: `Loglig2053ManualEnabled` (админка, CLI) и `Loglig2053JobsEnabled`
+  (расписания), оба `false`. PDF протокола и isr.org.il идут. Открылся — включить ручной, проверить
+  одним протоколом, потом фоновый. → [admin-notes/setting.loglig-request-gap-ms.md](admin-notes/setting.loglig-request-gap-ms.md).
 
 - **Промежуточные: три пустые личные дисциплины — дальше не спрашиваем; чемпионаты — всегда целиком
   (решения Влада 06.12.2026).** Кнопка «זמני ביניים» у loglig есть на каждом заплыве, поэтому «их

@@ -19,6 +19,9 @@ namespace Swimm.Infrastructure.Services.OutboundPace;
 /// получает <see cref="HttpRequestException"/> со статусом 429, как при обычном сетевом сбое.
 /// Долбить закрытую дверь нельзя: 04.12.2026 повторы шли три часа и все получали отказ.
 ///
+/// Кроме того, loglig.com:2053 можно выключить настройкой целиком (<c>Loglig2053ManualEnabled</c> —
+/// работа из админки, <c>Loglig2053JobsEnabled</c> — расписания): запрос не уходит в сеть, ответ тот же.
+///
 /// ⚠ Ожидание очереди входит в таймаут HttpClient (100 с по умолчанию). Службы ходят
 /// последовательно, поэтому ждут не дольше одной паузы; при паузе в десятки секунд и нескольких
 /// службах одновременно запрос может отвалиться по таймауту — это штатный «сбой сети».
@@ -32,6 +35,7 @@ public sealed class OutboundPaceHandler(
         if (!OutboundPaceRules.IsPacedHost(request.RequestUri))
             return await base.SendAsync(request, cancellationToken);
 
+        ThrowIfSwitchedOff(request);
         ThrowIfBlocked(request);
 
         var gapMs = settings.GetValue(OutboundPaceRules.GapKey, OutboundPaceRules.DefaultGapMs);
@@ -59,6 +63,26 @@ public sealed class OutboundPaceHandler(
         }
 
         return response;
+    }
+
+    /// <summary>
+    /// Выключатель loglig.com:2053 (решение Влада 09.12.2026): выключен — запрос в сеть не уходит,
+    /// вызывающий видит тот же отказ, что при остановке после 429, и идёт по своей штатной ветке
+    /// «сеть не ответила». Фоновая задача и ручная работа смотрят каждая свой ключ.
+    /// </summary>
+    private void ThrowIfSwitchedOff(HttpRequestMessage request)
+    {
+        if (!OutboundPaceRules.IsLoglig2053(request.RequestUri)) return;
+        var job = BackgroundJobScope.Current;
+        var key = OutboundPaceRules.Loglig2053KeyFor(job);
+        if (settings.GetValue(key, OutboundPaceRules.DefaultLoglig2053Enabled)) return;
+
+        logger.LogInformation("Запрос к {Host}{Path} не отправлен: выключено настройкой {Key} ({Who})",
+            OutboundPaceRules.BlockKey(request.RequestUri!), request.RequestUri!.AbsolutePath, key,
+            job is null ? "ручная работа" : $"задача {job}");
+        throw new HttpRequestException(
+            $"{OutboundPaceRules.BlockKey(request.RequestUri!)}: обращения выключены настройкой {key}",
+            inner: null, statusCode: HttpStatusCode.TooManyRequests);
     }
 
     private void ThrowIfBlocked(HttpRequestMessage request)

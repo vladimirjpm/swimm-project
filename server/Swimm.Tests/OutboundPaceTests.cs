@@ -147,6 +147,68 @@ public class OutboundPaceTests
     public void BlockKey_IsHostWithNonDefaultPort(string url, string key) =>
         Assert.Equal(key, OutboundPaceRules.BlockKey(new Uri(url)));
 
+    [Theory]
+    [InlineData("https://loglig.com:2053/Players/Details/1", true)]
+    [InlineData("https://www.loglig.com:2053/x", true)]
+    [InlineData("https://loglig.com/Leagues/ExportSwimmingCompetitionResults?competitionId=1", false)]
+    [InlineData("https://isr.org.il:2053/x", false)]
+    [InlineData("https://loglig.com.evil.example:2053/x", false)]
+    public void IsLoglig2053_OnlyLogligPort2053(string url, bool expected) =>
+        Assert.Equal(expected, OutboundPaceRules.IsLoglig2053(new Uri(url)));
+
+    /// <summary>09.12.2026, решение Влада: ручной выключатель :2053 — запрос не уходит в сеть,
+    /// а PDF протокола (loglig.com без порта) и isr.org.il идут как шли.</summary>
+    [Fact]
+    public async Task Handler_Manual2053Off_NoNetwork_OtherAddressesKeepGoing()
+    {
+        var (client, inner, _, settings) = Build();
+        settings.Update(OutboundPaceRules.Loglig2053ManualKey, "false");
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("https://loglig.com:2053/a"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, ex.StatusCode);
+        Assert.Contains(OutboundPaceRules.Loglig2053ManualKey, ex.Message);
+        Assert.Equal(0, inner.Calls);
+
+        await client.GetAsync("https://loglig.com/Leagues/ExportSwimmingCompetitionResults?competitionId=1");
+        await client.GetAsync("https://isr.org.il/comp.asp?compID=1");
+        Assert.Equal(2, inner.Calls);
+
+        // Фоновый выключатель не тронут: прогон расписания на :2053 ходит.
+        using (BackgroundJobScope.Begin("results-auto"))
+            await client.GetAsync("https://loglig.com:2053/b");
+        Assert.Equal(3, inner.Calls);
+    }
+
+    [Fact]
+    public async Task Handler_Jobs2053Off_OnlyScheduledRunsStopped()
+    {
+        var (client, inner, _, settings) = Build();
+        settings.Update(OutboundPaceRules.Loglig2053JobsKey, "false");
+
+        using (BackgroundJobScope.Begin("results-auto"))
+        {
+            var ex = await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("https://loglig.com:2053/a"));
+            Assert.Contains(OutboundPaceRules.Loglig2053JobsKey, ex.Message);
+        }
+        Assert.Equal(0, inner.Calls);
+
+        await client.GetAsync("https://loglig.com:2053/b");     // админ — по ручному ключу, он включён
+        Assert.Equal(1, inner.Calls);
+    }
+
+    [Fact]
+    public void BackgroundJobScope_RestoresPreviousOnDispose()
+    {
+        Assert.Null(BackgroundJobScope.Current);
+        using (BackgroundJobScope.Begin("a"))
+        {
+            using (BackgroundJobScope.Begin("b"))
+                Assert.Equal("b", BackgroundJobScope.Current);
+            Assert.Equal("a", BackgroundJobScope.Current);
+        }
+        Assert.Null(BackgroundJobScope.Current);
+    }
+
     [Fact]
     public async Task Handler_BlockPauseZero_DoesNotStop()
     {

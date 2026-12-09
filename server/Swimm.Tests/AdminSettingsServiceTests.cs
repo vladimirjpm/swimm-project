@@ -53,7 +53,8 @@ public class AdminSettingsServiceTests
         // + ReadApiIpDailyLimits (свой суточный лимит на адрес, З3г, 08.12.2026)
         // + RowPlayerTwinAutoMerge (склейка дублей по игроку loglig, Р137, 09.12.2026)
         // + ResultsAutoFromLocalHour (results-auto только вечером, 09.12.2026)
-        Assert.Equal(66, all.Count);
+        // + Loglig2053ManualEnabled/Loglig2053JobsEnabled (выключатели loglig.com:2053, 09.12.2026)
+        Assert.Equal(68, all.Count);
     }
 
     [Fact]
