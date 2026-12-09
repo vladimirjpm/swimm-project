@@ -101,4 +101,5 @@ public sealed record StartListSweepReport(
     bool DetailsRan,
     int SheetEmpty = 0,
     int SheetUnchanged = 0,
-    int SheetFailed = 0);
+    int SheetFailed = 0,
+    int Failed = 0);

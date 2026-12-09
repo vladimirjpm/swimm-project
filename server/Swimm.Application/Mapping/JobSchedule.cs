@@ -163,11 +163,13 @@ public static class JobRunSummaries
 
     /// <summary>
     /// «окно 14 дн.: посмотрели 3 из 20 (рано 16, уже начались 1), забрано 3 из 3; loglig-id добыт у 1 из 4».
-    /// Суточной догрузки loglig-id в тике не было — «loglig-id — в суточном тике».
+    /// Суточной догрузки loglig-id в тике не было — «loglig-id — в суточном тике». Заборы со статусом error
+    /// в «забрано» не входят: «забрано 0 из 10, ошибка 10».
     /// </summary>
     public static string StartList(StartListSweepReport r, int daysAhead) =>
         $"окно {daysAhead} дн.: посмотрели {r.Due} из {r.Total} (рано {r.TooEarly}, уже начались {r.Started}), " +
         $"забрано {r.Pulled} из {r.Due}" +
+        (r.Failed > 0 ? $", ошибка {r.Failed}" : "") +
         // «Сначала SL» (08.12.2026): сколько заборов обошлись листом дня, без заплывов.
         (r.SheetEmpty + r.SheetUnchanged + r.SheetFailed > 0
             ? $" (SL пуст {r.SheetEmpty}, SL без изменений {r.SheetUnchanged}" +

@@ -137,6 +137,24 @@ public class StartListScheduleServiceTests
 
         Assert.Equal(3, report.Total);
         Assert.Equal(2, report.Pulled);   // упавшее не засчитано, остальные прошли
+        Assert.Equal(1, report.Failed);
+    }
+
+    [Fact]
+    public async Task Run_PullWithErrorStatus_IsCountedAsFailed_NotPulled()
+    {
+        // 09.12.2026: loglig ответил 429 — забор вернул строку error без исключения, а итог гласил
+        // «забрано 10 из 10».
+        await using var h = Build(nameof(Run_PullWithErrorStatus_IsCountedAsFailed_NotPulled),
+            [Comp(1, 100, 1), Comp(2, 200, 2)],
+            pull => pull.Setup(p => p.PullAsync(2, It.IsAny<StartListPullOptions>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Report(2) with { Status = StartListPullStatus.Error, Error = "429" }));
+
+        var report = await h.Service.RunAsync(daysAhead: 14);
+
+        Assert.Equal(2, report.Due);
+        Assert.Equal(1, report.Pulled);
+        Assert.Equal(1, report.Failed);
     }
 
     [Fact]

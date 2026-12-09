@@ -425,6 +425,9 @@ public class JobScheduleTests
                      "(SL пуст 3, SL без изменений 2, SL не прочитался 1); loglig-id — в суточном тике",
             JobRunSummaries.StartList(new StartListSweepReport(0, 0, 20, 6, 6, 14, 0, DetailsRan: false,
                 SheetEmpty: 3, SheetUnchanged: 2, SheetFailed: 1), 14));
+        Assert.Equal("окно 14 дн.: посмотрели 10 из 10 (рано 0, уже начались 0), забрано 0 из 10, ошибка 10; " +
+                     "loglig-id — в суточном тике",
+            JobRunSummaries.StartList(new StartListSweepReport(0, 0, 10, 0, 10, 0, 0, DetailsRan: false, Failed: 10), 14));
         Assert.Equal("предложений нет",
             JobRunSummaries.LogligVerify(new LogligSuggestionVerifyReport(0, 0, 0, 0)));
         Assert.Equal("проверено 4, подтверждено 2, отклонено 1, отложено 1",
