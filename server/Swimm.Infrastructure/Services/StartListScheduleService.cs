@@ -70,7 +70,7 @@ public sealed class StartListScheduleService : IStartListScheduleService
         var due = decisions.Where(d => d.Verdict == StartListSweepVerdict.Due)
             .Select(d => d.Candidate).ToList();
 
-        int pulled = 0, sheetEmpty = 0, sheetUnchanged = 0, sheetFailed = 0;
+        int pulled = 0, failed = 0, sheetEmpty = 0, sheetUnchanged = 0, sheetFailed = 0;
         foreach (var candidate in due)
         {
             var orgCompId = candidate.OrgCompId;
@@ -86,7 +86,11 @@ public sealed class StartListScheduleService : IStartListScheduleService
                     new StartListPullOptions(
                         StopEarlyIfNoSeed: StartListSweepRules.StopEarlyIfNoSeed(candidate, now, o),
                         SheetFirst: true), ct);
-                pulled++;
+                // Забор с ошибкой (429 loglig, страница не прочиталась) исключения не бросает — он пишет
+                // строку error в журнал. Считать его «забранным» нельзя: 09.12.2026 итог гласил
+                // «забрано 10 из 10» при 10 ошибках.
+                if (pull.Status == StartListPullStatus.Error) failed++;
+                else pulled++;
                 switch (pull.Sheet)
                 {
                     case StartListSheetOutcome.Empty: sheetEmpty++; break;
@@ -101,6 +105,7 @@ public sealed class StartListScheduleService : IStartListScheduleService
             {
                 // Отмену НЕ глотаем: при остановке приложения обход обязан прекратиться сразу,
                 // а не логировать по предупреждению на каждое оставшееся соревнование.
+                failed++;
                 _logger.LogWarning(ex, "Стартовый протокол (фон): забор compID={OrgCompId} не удался", orgCompId);
             }
         }
@@ -115,7 +120,8 @@ public sealed class StartListScheduleService : IStartListScheduleService
             DetailsRan: detailsRan,
             SheetEmpty: sheetEmpty,
             SheetUnchanged: sheetUnchanged,
-            SheetFailed: sheetFailed);
+            SheetFailed: sheetFailed,
+            Failed: failed);
 
         _logger.LogInformation(
             "Стартовый протокол (фон): детали {DetailsRan} — проверено {Checked}, добыто {Resolved}; " +
