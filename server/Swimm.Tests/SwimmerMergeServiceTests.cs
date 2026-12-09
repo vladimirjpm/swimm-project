@@ -236,6 +236,26 @@ public class SwimmerMergeServiceTests
         Assert.Equal("12345", merged.SwimmerOrgId);
     }
 
+    [Fact]
+    public async Task Merge_FillsHebrewName_OnlyWhenCanonicalHasNone()
+    {
+        await using var db = CreateDb(nameof(Merge_FillsHebrewName_OnlyWhenCanonicalHasNone));
+        var nameless = NewSwimmer("", "");
+        var dup = NewSwimmer("בדש", "אדם");
+        var named = NewSwimmer("קורילנקו", "אלכסנדר");
+        var typo = NewSwimmer("קורילנקו", "אלכנסדר");
+        db.AddRange(nameless, dup, named, typo);
+        await db.SaveChangesAsync();
+
+        await new SwimmerMergeService(db).MergeAsync(
+            [new SwimmerMergePair(nameless.Id, dup.Id), new SwimmerMergePair(named.Id, typo.Id)], dryRun: false);
+
+        var a = await db.Swimmers.SingleAsync(s => s.Id == nameless.Id);
+        Assert.Equal(("אדם", "בדש"), (a.FirstName, a.LastName));
+        var b = await db.Swimmers.SingleAsync(s => s.Id == named.Id);
+        Assert.Equal(("אלכסנדר", "קורילנקו"), (b.FirstName, b.LastName)); // своё имя канонический не меняет
+    }
+
     // ── Уровни и планы дорожек: ключ содержит SwimmerId — строки пересоздаются ──
 
     [Fact]

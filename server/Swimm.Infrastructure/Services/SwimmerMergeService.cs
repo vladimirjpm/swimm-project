@@ -328,6 +328,15 @@ public class SwimmerMergeService(SwimmDbContext db) : ISwimmerMergeService
             { canonical.ClubId = duplicate.ClubId; res.Actions.Add("Swimmer.ClubId ← дубль"); }
             if (canonical.CountryId is null && duplicate.CountryId is not null)
             { canonical.CountryId = duplicate.CountryId; res.Actions.Add("Swimmer.CountryId ← дубль"); }
+            // Ивритское имя — как английское: у канонического его нет вовсе (бывают карточки только с EN) — берём
+            // у дубля. Иначе имя на витрине (иврит по умолчанию) пропадало: склейка #62965 ← #64258, 09.12.2026.
+            if (string.IsNullOrEmpty(canonical.LastName) && string.IsNullOrEmpty(canonical.FirstName)
+                && !string.IsNullOrEmpty(duplicate.LastName))
+            {
+                canonical.LastName = duplicate.LastName;
+                canonical.FirstName = duplicate.FirstName;
+                res.Actions.Add("Swimmer.FirstName/LastName ← дубль");
+            }
             if (string.IsNullOrEmpty(canonical.LastNameEn) && !string.IsNullOrEmpty(duplicate.LastNameEn))
             {
                 canonical.LastNameEn = duplicate.LastNameEn;
