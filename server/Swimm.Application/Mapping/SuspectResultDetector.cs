@@ -139,6 +139,33 @@ public static class SuspectResultDetector
     /// <summary>Минимум своих заплывов в окне: по одному-двум профиль не построить.</summary>
     private const int MinPersonalSwims = 3;
 
+    /* ── Широкое окно для пловца с редкими стартами (comp 1942) ───────────────────
+     * Окно ±120 дней пусто у тех, кто плавает раз в сезон, — и правило молчало ровно там,
+     * где ошибка видна глазами. Живой случай (прод, comp 1942, 08.12.2026, Results 6220362):
+     * девочка 2017 г.р., 100 баттерфляем 25 м за 01:04.03 = 557 очков, 1-е место. Её же
+     * 50 баттерфляем — 01:01.13 и 01:06.59, 100 вольным — 01:51.49, 100 комплексом в тот
+     * же день — 01:57.96; за год лучший старт 101 очко. За ±120 дней у неё один другой
+     * старт, поэтому Б1 молчало.
+     *
+     * Решение: если в узком окне меньше MinPersonalSwims, берём ±365 дней — но с порогом
+     * ВТРОЕ, а не вдвое: год у ребёнка — это законный рост, а не ошибка.
+     * Замер на проде 09.12.2026 (176 735 строк, read-only): строк, где узкое окно пусто, а
+     * широкое даёт профиль, с отношением к лучшему за год ≥ 1.8 — 18. Из них 2 уже
+     * помечены мировым рекордом (5.60 и 5.59 с на 50 вольным), следующее — этот случай
+     * (5.51), а дальше обрыв: 2.78, 2.74, 2.72, 2.52 … — обычные дети, у которых за год
+     * время ушло на 25–30%, и почти все они подтверждены своим заплывом (страховка ниже).
+     * Порог 3.0 (−31% по времени против лучшего за год) стоит в середине разрыва и даёт
+     * ровно одну новую пометку — этот случай. При 2.5 тоже одна, но без запаса; при 2.0
+     * добавилась бы 6136440 (50 вольным 32.05, 2.06× к лучшему за год) — рост, а не ошибка.
+     *
+     * Отвергнутый вариант — «2D быстрее собственного D того же стиля»: на проде таких пар
+     * 361 строка (70 — прямо быстрее половины), и почти всегда врёт как раз КОРОТКАЯ
+     * дистанция (100 м за 20:12.83, хронометраж открытой воды) — правило обвиняло бы
+     * невиновную строку.
+     */
+    private const int PersonalWideWindowDays = 365;
+    private const double PersonalWideOutlierFactor = 3.0;
+
     /* ── Страховка «согласовано со своим заплывом» ────────────────────────────────
      * Правило «выброс относительно себя» строит личный уровень по ЛЮБЫМ дисциплинам —
      * иначе у него не было бы данных. Но специализация выглядит как выброс: мастерс
@@ -370,27 +397,38 @@ public static class SuspectResultDetector
                 if (row.Points is not > 0) continue;
                 if (!personalHistory.TryGetValue(row.SwimmerId, out var history)) continue;
 
-                var window = history
-                    .Where(h => h.ResultId != row.ResultId && h.Points > 0)
-                    .Where(h => Math.Abs((h.Date - row.CompetitionDate).TotalDays) <= PersonalWindowDays)
-                    .ToList();
+                var own = history.Where(h => h.ResultId != row.ResultId && h.Points > 0).ToList();
+
+                // Узкое окно — основное; широкое — только когда в узком профиля нет
+                // (PersonalWideWindowDays): с порогом строже, потому что за год ребёнок растёт.
+                var (days, factor, times) = (PersonalWindowDays, PersonalOutlierFactor, "вдвое");
+                var window = Within(own, row.CompetitionDate, days);
+                if (window.Count < MinPersonalSwims)
+                {
+                    (days, factor, times) = (PersonalWideWindowDays, PersonalWideOutlierFactor, "втрое");
+                    window = Within(own, row.CompetitionDate, days);
+                }
                 if (window.Count < MinPersonalSwims) continue;
 
                 var best = window.Max(h => h.Points);
-                if (row.Points.Value < best * PersonalOutlierFactor) continue;
+                if (row.Points.Value < best * factor) continue;
 
                 // Страховка протоколом: время, согласованное с собственным заплывом,
                 // ошибкой не бывает — судьи видели этих людей рядом (HeatPlausibleFactor).
                 if (IsPlausibleInHeat(row, timed)) continue;
 
                 Flag(row, SuspectReasons.PersonalOutlier,
-                    $"{row.Points} очков против личного лучшего {best} за ±{PersonalWindowDays} дней "
-                    + $"({window.Count} заплывов) — вдвое выше собственного уровня");
+                    $"{row.Points} очков против личного лучшего {best} за ±{days} дней "
+                    + $"({window.Count} заплывов) — {times} выше собственного уровня");
             }
         }
 
         return verdicts.Values.OrderBy(v => v.ResultId).ToList();
     }
+
+    /// <summary>Свои заплывы не дальше <paramref name="days"/> дней от даты строки.</summary>
+    private static List<PersonalSwim> Within(List<PersonalSwim> own, DateTime date, int days)
+        => own.Where(h => Math.Abs((h.Date - date).TotalDays) <= days).ToList();
 
     /// <summary>Пол в БД живёт как male/female и как M/F — сводим к одному написанию.</summary>
     private static string? Normalize(string? gender) => gender?.Trim().ToLowerInvariant() switch
