@@ -467,7 +467,8 @@ PLACE / SWIM / TIME / MEDIA и «разворачиваемую панель п�
 но неактивна (`aria-disabled`, бледная) с подсказкой «Select one swimmer to make a poster» —
 решение Влада 09.12.2026, раньше в All её не было вовсе и её не находили. Плакат — обзор всех
 заплывов пловца на соревновании. Диалог `poster/poster-dialog.tsx` на `DeepSheet`: раскладка
-A / B / C, предпросмотр, галочки «какие заплывы на плакате», `Add photo` (A и C; у B фото нет),
+A / B / C / D (D — горизонтальная 2000×1414, 09.12.2026), предпросмотр, галочки «какие заплывы на
+плакате», `Add photo` (A и C; у B и D фото нет),
 `Print quality`, `Download PNG`.
 
 Код — в `my-media-project/poster/`; общее с обложкой — в `my-media-project/print/` (шрифты,

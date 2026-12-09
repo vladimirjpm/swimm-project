@@ -4,8 +4,8 @@
 
 import type { PosterLayout, PosterSwimSource } from './poster-data';
 
-/** Сколько строк помещается: A — список рядом с фото, B — таблица, C — две ленты по пять. */
-export const POSTER_LIMIT: Record<PosterLayout, number> = { A: 8, B: 9, C: 10 };
+/** Сколько строк помещается: A — список рядом с фото, B — таблица, C и D — две ленты по пять. */
+export const POSTER_LIMIT: Record<PosterLayout, number> = { A: 8, B: 9, C: 10, D: 10 };
 
 /** Заплыв «с достижением» — с медалью или меткой: такие снимаются последними. */
 const notable = (s: PosterSwimSource) => s.medal || s.mark != null;

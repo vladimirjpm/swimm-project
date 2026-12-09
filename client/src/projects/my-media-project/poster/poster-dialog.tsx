@@ -12,7 +12,7 @@ import { usePosterSelection } from './dialog/use-poster-selection';
 import Poster, { POSTER_HAS_PHOTO } from './poster';
 import { buildPosterData, posterFileName, posterSwims, type PosterLayout } from './poster-data';
 import { posterSourceForSwims, swimmerSwims } from './poster-source';
-import { POSTER_H, POSTER_W, posterSize } from './poster-theme';
+import { posterFrame, posterSize } from './poster-theme';
 
 // Диалог «Poster» (хендофф `my-media-handoff-nov2026`, задача 2). В макете диалога нет — состав
 // согласован с Владом 12.11.2026: выбор раскладки A / B / C, предпросмотр, галочки заплывов,
@@ -23,13 +23,16 @@ import { POSTER_H, POSTER_W, posterSize } from './poster-theme';
 
 /** Ширина модала на десктопе — как у диалога обложки. */
 const DIALOG_WIDTH = 720;
-/** Потолок ширины предпросмотра: плакат высокий, во всю ширину диалога он занял бы экран. */
+/** Потолок ширины предпросмотра: плакат высокий, во всю ширину диалога он занял бы экран.
+ *  Горизонтальный D — шире: та же площадь картинки. */
 const PREVIEW_MAX_WIDTH = 340;
+const PREVIEW_MAX_WIDTH_LANDSCAPE = 600;
 
 const LAYOUTS: LayoutChoice<PosterLayout>[] = [
   { key: 'A', hint: 'Photo on the left, results as a list' },
   { key: 'B', hint: 'Medal count and a results table' },
   { key: 'C', hint: 'Wide photo, results in a band' },
+  { key: 'D', hint: 'Landscape: results band on top' },
 ];
 
 /** Фото необязательное и по умолчанию выключено (решение Влада 12.11.2026). */
@@ -61,7 +64,8 @@ export default function PosterDialog({ swims, swimmerId, swimmerName, clubName, 
   const choices = useMemo(() => posterSwims(source.swims), [source]);
   const { selected, toggle, limit, full } = usePosterSelection(choices, layout);
   const data = useMemo(() => buildPosterData(source, selected), [source, selected]);
-  const size = posterSize(printQuality);
+  const size = posterSize(layout, printQuality);
+  const frame = posterFrame(layout);
 
   useEffect(() => {
     let alive = true;
@@ -91,7 +95,7 @@ export default function PosterDialog({ swims, swimmerId, swimmerName, clubName, 
   return (
     <DeepSheet
       title="Poster"
-      sub={`${POSTER_W * (size.pixelRatio ?? 1)} × ${POSTER_H * (size.pixelRatio ?? 1)} PNG · made in your browser, nothing is uploaded`}
+      sub={`${frame.width * (size.pixelRatio ?? 1)} × ${frame.height * (size.pixelRatio ?? 1)} PNG · made in your browser, nothing is uploaded`}
       width={DIALOG_WIDTH}
       busy={busy}
       onClose={onClose}
@@ -112,7 +116,7 @@ export default function PosterDialog({ swims, swimmerId, swimmerName, clubName, 
       <SheetField label="Layout" group>
         <LayoutPicker label="Poster layout" choices={LAYOUTS} value={layout} onChange={changed(setLayout)} />
       </SheetField>
-      <PrintPreview width={POSTER_W} height={POSTER_H} maxWidth={PREVIEW_MAX_WIDTH} ready={fontsReady} placeholder={error ? '' : 'Preparing the preview…'}>
+      <PrintPreview width={frame.width} height={frame.height} maxWidth={layout === 'D' ? PREVIEW_MAX_WIDTH_LANDSCAPE : PREVIEW_MAX_WIDTH} ready={fontsReady} placeholder={error ? '' : 'Preparing the preview…'}>
         <Poster ref={posterRef} layout={layout} data={data} options={POSTER_HAS_PHOTO[layout] ? photo : NO_PHOTO} />
       </PrintPreview>
       <SheetField label="Swims on the poster" group>
