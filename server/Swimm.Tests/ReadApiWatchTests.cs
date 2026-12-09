@@ -263,6 +263,41 @@ public class ReadApiWatchTests
         Assert.Equal(0, rig.Summaries[1].Get<int>("Stripped"));
     }
 
+    /// <summary>
+    /// В десятке — время первого и последнего запроса клиента в интервале (<c>t0</c>/<c>t1</c>), а не время записи
+    /// сводки: та пишется на следующем запросе к сайту, бывает через десятки минут (09.12.2026: Хайфа 19:50–19:53
+    /// показывалась как 20:15).
+    /// </summary>
+    [Fact]
+    public void Summary_TopCarriesClientRequestTimes_NotSummaryTime()
+    {
+        var rig = new Rig(new ReadApiWatchOptions(true, 1500, 200, 100, 5));
+        var start = rig.Clock.GetUtcNow();
+        Hit(rig, 1, ip: "203.0.113.7");
+        rig.Clock.Advance(TimeSpan.FromMinutes(3).Add(TimeSpan.FromMilliseconds(400)));
+        Hit(rig, 1, ip: "203.0.113.7");
+
+        rig.Clock.Advance(TimeSpan.FromMinutes(22)); // сайт молчит, сводку пишет чужой запрос
+        Hit(rig, 1, ip: "198.51.100.200");
+
+        var summary = Assert.Single(rig.Summaries);
+        using var doc = JsonDocument.Parse(summary.Get<string>("Top"));
+        var item = Assert.Single(doc.RootElement.EnumerateArray());
+        Assert.Equal(start, item.GetProperty("t0").GetDateTimeOffset());
+        Assert.Equal(start.AddMinutes(3), item.GetProperty("t1").GetDateTimeOffset()); // до секунды
+        Assert.Equal(TimeSpan.Zero, item.GetProperty("t1").GetDateTimeOffset().Offset);
+
+        // Следующий интервал — своё время первого запроса.
+        Hit(rig, 1, ip: "203.0.113.7");
+        var next = rig.Clock.GetUtcNow();
+        rig.Clock.Advance(TimeSpan.FromMinutes(5));
+        Hit(rig, 1, ip: "198.51.100.200");
+        using var doc2 = JsonDocument.Parse(rig.Summaries[1].Get<string>("Top"));
+        var key = item.GetProperty("k").GetString();
+        var again = doc2.RootElement.EnumerateArray().Single(t => t.GetProperty("k").GetString() == key);
+        Assert.Equal(next.AddMilliseconds(-400), again.GetProperty("t0").GetDateTimeOffset()); // до секунды
+    }
+
     [Fact]
     public void Summary_CountsSuspects()
     {

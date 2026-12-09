@@ -66,14 +66,18 @@ internal static class ApiProtectionQueries
         + " | where Ev == 'read-api-summary' | top 1 by TimeGenerated desc "
         + "| project PerMinute=tolong(Properties['PerMinute']), PerDay=tolong(Properties['PerDay'])";
 
-    /// <summary>Клиенты из десяток сводок (<c>Top</c> — JSON-массив), сумма по ключу.</summary>
+    /// <summary>
+    /// Клиенты из десяток сводок (<c>Top</c> — JSON-массив), сумма по ключу. Первый/последний раз — время запросов
+    /// клиента (<c>t0</c>/<c>t1</c> в десятке); у сводок до этих полей — время записи сводки.
+    /// </summary>
     public static string Clients(TimeSpan range) =>
         Source(range)
         + " | where Ev == 'read-api-summary' | mv-expand T=parse_json(tostring(Properties['Top'])) "
         + "| summarize Requests=sum(tolong(T.n)), Rejected=sum(tolong(T.r)), PeakHour=max(tolong(T.h)), "
         + "Ua=take_any(tostring(T.ua)), SignedIn=countif(tobool(T.s)) > 0, Flagged=countif(tobool(T.f)) > 0, "
         + "Swimmers=max(tolong(T.sw)), Competitions=max(tolong(T.c)), Stripped=sum(tolong(T.st)), "
-        + "FirstSeen=min(TimeGenerated), LastSeen=max(TimeGenerated) "
+        + "FirstSeen=min(coalesce(todatetime(T.t0), TimeGenerated)), "
+        + "LastSeen=max(coalesce(todatetime(T.t1), TimeGenerated)) "
         + $"by Key=tostring(T.k) | top {TopClients} by Requests desc";
 
     /// <summary>График: запросы, отказы и число клиентов по интервалам <see cref="Bin"/>.</summary>

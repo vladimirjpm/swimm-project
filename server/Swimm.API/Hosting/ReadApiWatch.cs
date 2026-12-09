@@ -118,6 +118,9 @@ public sealed class ReadApiWatch
         // За интервал сводки.
         public int IntervalId = -1;
         public int IntervalRequests, IntervalRejected, IntervalStripped;
+        // Первый и последний запрос ключа в интервале: сводка пишется на следующем запросе к сайту (бывает через
+        // десятки минут), поэтому время самой записи — не время запросов клиента.
+        public DateTimeOffset IntervalFirst, IntervalLast;
 
         public DateTimeOffset LastSeen;
     }
@@ -292,9 +295,11 @@ public sealed class ReadApiWatch
             {
                 state.IntervalId = interval;
                 state.IntervalRequests = state.IntervalRejected = state.IntervalStripped = 0;
+                state.IntervalFirst = now;
             }
 
             state.LastSeen = now;
+            state.IntervalLast = now;
             state.Requests++;
             state.IntervalRequests++;
             if (isApi) state.Api++; else state.Pages++;
@@ -342,7 +347,9 @@ public sealed class ReadApiWatch
         [property: JsonPropertyName("f")] bool Flagged,
         [property: JsonPropertyName("sw")] int Swimmers,
         [property: JsonPropertyName("c")] int Competitions,
-        [property: JsonPropertyName("st")] int Stripped);
+        [property: JsonPropertyName("st")] int Stripped,
+        [property: JsonPropertyName("t0")] DateTimeOffset First,
+        [property: JsonPropertyName("t1")] DateTimeOffset Last);
 
     private void WriteSummary(Totals totals, DateTimeOffset start, int intervalId, DateTimeOffset now)
     {
@@ -354,7 +361,7 @@ public sealed class ReadApiWatch
                 if (state.IntervalId != intervalId || state.IntervalRequests == 0) continue;
                 items.Add(new TopItem(state.Hash, state.IntervalRequests, state.IntervalRejected, state.Requests,
                     state.UserAgentClass, state.SignedIn, state.Flagged, state.Swimmers.Count, state.Competitions.Count,
-                    state.IntervalStripped));
+                    state.IntervalStripped, ToSecond(state.IntervalFirst), ToSecond(state.IntervalLast)));
             }
         }
 
@@ -373,6 +380,10 @@ public sealed class ReadApiWatch
             if (idle) _keys.TryRemove(pair.Key, out _);
         }
     }
+
+    /// <summary>Время в десятке сводки — UTC с точностью до секунды: строка короче, точнее странице не нужно.</summary>
+    private static DateTimeOffset ToSecond(DateTimeOffset t) =>
+        new(t.UtcTicks - t.UtcTicks % TimeSpan.TicksPerSecond, TimeSpan.Zero);
 
     /// <summary>Соль текущих суток по Израилю; новая — 32 случайных байта в памяти.</summary>
     private SaltInfo Salt(DateTimeOffset now)

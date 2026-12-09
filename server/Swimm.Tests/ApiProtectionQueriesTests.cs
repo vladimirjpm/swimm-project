@@ -68,6 +68,15 @@ public class ApiProtectionQueriesTests
         Assert.Contains("Stripped=sum(tolong(T.st))", ApiProtectionQueries.Clients(day));
     }
 
+    /// <summary>Первый/последний раз — время запросов клиента из десятки; у старых сводок — время записи.</summary>
+    [Fact]
+    public void Clients_times_come_from_top_with_summary_fallback()
+    {
+        var kql = ApiProtectionQueries.Clients(TimeSpan.FromHours(24));
+        Assert.Contains("FirstSeen=min(coalesce(todatetime(T.t0), TimeGenerated))", kql);
+        Assert.Contains("LastSeen=max(coalesce(todatetime(T.t1), TimeGenerated))", kql);
+    }
+
     [Fact]
     public void Each_query_filters_its_event()
     {
