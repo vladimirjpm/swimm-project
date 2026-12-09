@@ -44,6 +44,15 @@ public class AppInsightsAdminController(
         Ok(await logligPace.GetAsync(refresh, ct));
 
     /// <summary>
+    /// Прогноз обращений расписаний к loglig и к :2053 на 24 ч вперёд: заходы по настройкам и «Входящим»,
+    /// запросов за заход — замер телеметрии (решение Влада 09.12.2026, блок на /Admin/Jobs).
+    /// </summary>
+    [HttpGet("loglig-forecast")]
+    public async Task<IActionResult> LogligForecast(
+        [FromServices] ILogligForecastService forecast, [FromQuery] bool refresh, CancellationToken ct) =>
+        Ok(await forecast.GetAsync(refresh, ct));
+
+    /// <summary>
     /// Неделя посетителей прод-сайта: живые (страница выполнила скрипт), вошедшие, открытия страниц людьми и
     /// роботами, страны и города — блок «Посетители» на /Admin/AppInsights.
     /// </summary>

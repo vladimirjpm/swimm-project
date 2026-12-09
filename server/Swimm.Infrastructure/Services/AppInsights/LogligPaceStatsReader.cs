@@ -26,6 +26,7 @@ internal sealed class LogligPaceStatsReader(
     public const int Days = 7;
     public const string BlocksName = "blocks";
     public const string DaysName = "days";
+    public const string CostsName = "costs";
 
     private const string CacheKey = "loglig-pace-stats";
     private readonly TimeProvider _time = time ?? TimeProvider.System;
@@ -80,6 +81,18 @@ internal sealed class LogligPaceStatsReader(
         + "| project Day, AppRoleName, Requests, PeakPerMinute, PeakPer10Min, Refused429, OtherFailed, OtherCodes "
         + "| order by Day desc, AppRoleName asc";
 
+    /// <summary>
+    /// Запросов за заход задачи расписания (<c>swimm.job</c>): запросы задачи в одном 30-минутном окне — к loglig.com без
+    /// порта (PDF протокола) и к :2053 отдельно; самый лёгкий и самый тяжёлый заход за неделю. Сверено на живых
+    /// данных 09.12.2026: results-auto — 2 PDF и 0–6 к :2053, start-list — 1–243 к :2053.
+    /// </summary>
+    internal static readonly string CostsKql =
+        $"{Source} | extend Job=tostring(Properties['swimm.job']) | where isnotempty(Job) "
+        + "| summarize Pdf=countif(Target has 'loglig' and Target !has ':2053'), P2053=countif(Target has ':2053') "
+        + "by Job, AppRoleName, Run=bin(TimeGenerated, 30m) "
+        + "| summarize Runs=count(), MinPdf=min(Pdf), MaxPdf=max(Pdf), Min2053=min(P2053), Max2053=max(P2053) by Job, AppRoleName "
+        + "| order by Job asc, AppRoleName asc";
+
     public async Task<LogligPaceStats> GetAsync(bool refresh = false, CancellationToken ct = default)
     {
         if (!refresh && cache.TryGetValue(CacheKey, out LogligPaceStats? cached) && cached is not null)
@@ -94,12 +107,13 @@ internal sealed class LogligPaceStatsReader(
         try
         {
             var rows = await runner.RunAsync(o.WorkspaceId!.Trim(),
-                [new(BlocksName, BlocksKql), new(DaysName, DaysKql)], cts.Token);
+                [new(BlocksName, BlocksKql), new(DaysName, DaysKql), new(CostsName, CostsKql)], cts.Token);
             if (!rows.TryGetValue(BlocksName, out var blocks) || !rows.TryGetValue(DaysName, out var days))
                 return Empty(AppInsightsConnections.NoData());
 
             var stats = new LogligPaceStats(AppInsightsConnections.Ok(), Days,
-                blocks.Rows.Select(Block).ToList(), days.Rows.Select(Day).ToList(), Now());
+                blocks.Rows.Select(Block).ToList(), days.Rows.Select(Day).ToList(), Now(),
+                rows.TryGetValue(CostsName, out var costs) ? costs.Rows.Select(Cost).ToList() : []);
             cache.Set(CacheKey, stats, AppInsightsReader.CacheFor);
             return stats;
         }
@@ -119,6 +133,11 @@ internal sealed class LogligPaceStatsReader(
         AppInsightsRowMapper.Long(r, "Before5"), AppInsightsRowMapper.Long(r, "Before10"),
         AppInsightsRowMapper.Long(r, "Before30"), AppInsightsRowMapper.Long(r, "Before60"),
         AppInsightsRowMapper.Date(r, "NextOkAt"), AppInsightsRowMapper.Text(r, "RetryAfter"));
+
+    private static LogligPaceJobCost Cost(IReadOnlyDictionary<string, object?> r) => new(
+        AppInsightsRowMapper.Text(r, "Job"), Role(r), AppInsightsRowMapper.Long(r, "Runs"),
+        AppInsightsRowMapper.Long(r, "MinPdf"), AppInsightsRowMapper.Long(r, "MaxPdf"),
+        AppInsightsRowMapper.Long(r, "Min2053"), AppInsightsRowMapper.Long(r, "Max2053"));
 
     private static LogligPaceDay Day(IReadOnlyDictionary<string, object?> r) => new(
         AppInsightsRowMapper.Date(r, "Day") ?? default, Role(r),

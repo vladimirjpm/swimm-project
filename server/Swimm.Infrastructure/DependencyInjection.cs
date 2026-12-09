@@ -403,6 +403,8 @@ public static class DependencyInjection
 
         // results-auto (П5): тик фоновой задачи — тот же путь, что строка пачки, плюс гейты §4.4
         services.AddScoped<IResultsAutoService, ResultsAutoService>();
+        // Прогноз обращений расписаний к loglig / :2053 на 24 ч — блок /Admin/Jobs (09.12.2026).
+        services.AddScoped<ILogligForecastService, LogligForecastService>();
         // П6: письма results-auto Владу (сразу — «не сошлось», раз в сутки — сводка). Импортёр
         // (IResultsAutoImporter) регистрирует API: ему нужно имя фонового актора аудита.
         services.AddScoped<IResultsAutoMailer, ResultsAutoMailer>();
