@@ -10,14 +10,22 @@ const PosterDialog = React.lazy(() => import('./poster-dialog'));
 /** Плакат делается из заплывов с результатом: одних DNS / DQ для него мало. */
 export const canMakePoster = (swims: MySwimDto[]): boolean => swims.some((s) => !s.time_fail);
 
-/** Кнопка `Poster` в шапке карточки соревнования (только когда выбран один пловец). */
-export function PosterButton({ onClick }: { onClick: () => void }) {
+/**
+ * Кнопка `Poster` в шапке карточки соревнования. Плакат — одного пловца, поэтому без выбранного
+ * пловца (режим All) кнопка видна, но неактивна, с подсказкой «выберите пловца» (решение Влада
+ * 09.12.2026: иначе кнопку не найти). `aria-disabled`, а не `disabled`: на `disabled` подсказка
+ * `title` в части браузеров не всплывает и кнопка выпадает из Tab.
+ */
+export function PosterButton({ onClick, disabled = false }: { onClick: () => void; disabled?: boolean }) {
   return (
     <button
       type="button"
-      onClick={onClick}
-      title="Make a poster with this swimmer's results at the competition"
-      className="hp-mono inline-flex min-h-11 flex-none cursor-pointer items-center gap-1.5 rounded-[8px] border border-[var(--t-accent-border)] bg-transparent px-3 text-[11px] font-extrabold text-[var(--t-accent)]"
+      onClick={disabled ? undefined : onClick}
+      aria-disabled={disabled || undefined}
+      title={disabled
+        ? 'Select one swimmer to make a poster'
+        : "Make a poster with this swimmer's results at the competition"}
+      className={`hp-mono inline-flex min-h-11 flex-none items-center gap-1.5 rounded-[8px] border border-[var(--t-accent-border)] bg-transparent px-3 text-[11px] font-extrabold text-[var(--t-accent)] ${disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'}`}
     >
       <svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true">
         <rect x="0.75" y="0.75" width="8.5" height="10.5" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.5" />

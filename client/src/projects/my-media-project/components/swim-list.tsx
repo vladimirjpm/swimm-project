@@ -915,7 +915,9 @@ function CompetitionGroup({ swims, compMedia, showSwimmerName, swimmerNames, pre
           {/* Счётчики — по ВСЕМУ медиа карточки: заплывов и «ко всему соревнованию». */}
           <Counter kind="video" count={videoCount} large />
           <Counter kind="photo" count={photoCount} large />
-          {preferredSwimmerId != null && canMakePoster(swims) && <PosterButton onClick={() => setPosterOpen(true)} />}
+          {canMakePoster(swims) && (
+            <PosterButton onClick={() => setPosterOpen(true)} disabled={preferredSwimmerId == null} />
+          )}
           {cb.onAddCompMedia && (
             <button
               type="button"
