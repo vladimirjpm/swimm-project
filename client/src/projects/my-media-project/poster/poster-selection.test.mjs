@@ -23,11 +23,12 @@ test('сверх предела: сперва снимаются заплывы 
   assert.deepEqual(ids(clampSelection(swims, all(swims), 1)), [2]);
 });
 
-test('предел раскладки: A — 8, B — 9, C — 10', () => {
+test('предел раскладки: A — 8, B — 9, C и D — 10', () => {
   const swims = Array.from({ length: 12 }, (_, i) => swim(i + 1));
   assert.equal(defaultSelection(swims, 'A').size, POSTER_LIMIT.A);
   assert.equal(defaultSelection(swims, 'B').size, 9);
   assert.equal(defaultSelection(swims, 'C').size, 10);
+  assert.equal(defaultSelection(swims, 'D').size, 10);
 });
 
 test('галочка: снять можно всегда, поставить — пока есть место', () => {

@@ -6,7 +6,8 @@
 import type { CompetitionTileData } from '../../../utils/helpers/competition-source';
 import type { PrintEmblem, PrintMark, PrintPlace, PrintRecordKind } from '../print/print-data';
 
-export type PosterLayout = 'A' | 'B' | 'C';
+/** A, B, C — вертикальные 1414×2000; D — горизонтальный 2000×1414 (09.12.2026). */
+export type PosterLayout = 'A' | 'B' | 'C' | 'D';
 
 /** Заплыв пловца на соревновании — вход плаката. */
 export interface PosterSwimSource {
