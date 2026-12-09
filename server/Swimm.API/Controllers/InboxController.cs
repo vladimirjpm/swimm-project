@@ -46,14 +46,16 @@ public class InboxController : ControllerBase
     [EnableRateLimiting(RateLimitPolicy)]
     public async Task<IActionResult> Status([FromQuery] string? user, [FromQuery] string? format, CancellationToken ct)
     {
-        Response.Headers.CacheControl = "no-store";
-        Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
-        Response.Headers["Referrer-Policy"] = "no-referrer";
-
         var now = _time.GetUtcNow().UtcDateTime;
         var rawKey = !string.IsNullOrEmpty(user) ? user : Request.Headers[KeyHeader].ToString();
         if (await _inbox.AuthenticateAsync(rawKey, now, ct) is null)
             return NotFound();
+
+        // Заголовки — только после ключа: у отказа их быть не должно, иначе 404 отличим от
+        // «адреса нет» (на проде пойман 09.12.2026 сравнением ответов).
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+        Response.Headers["Referrer-Policy"] = "no-referrer";
 
         var today = DateOnly.FromDateTime(IsraelTime.ToLocal(now));
         var status = await _inbox.GetStatusAsync(today, now, ct);
