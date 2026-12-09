@@ -43,10 +43,25 @@ public sealed partial class StartListPullService
         // Чужой файл — частая ошибка при ручной загрузке. Дата листа обязана лежать в днях соревнования.
         var firstDay = DateOnly.FromDateTime(discovered.DateStart);
         var lastDay = DateOnly.FromDateTime(discovered.DateEnd).AddDays(ExtraDaysAfterEnd);
+        var sheetDay = sheet.Day ?? firstDay;
+        string? dayNote = null;
         if (sheet.Day is DateOnly day && (day < firstDay || day > lastDay))
-            return await FinishAsync(Fail(orgCompId, discovered.LogligId,
-                $"Лист за {day:dd.MM.yyyy}, а соревнование «{discovered.Name}» идёт " +
-                $"{discovered.DateStart:dd.MM.yyyy}–{discovered.DateEnd:dd.MM.yyyy} — это файл другого соревнования?"), ct);
+        {
+            // Дата программы у loglig бывает не та, что у федерации: compID 16929 «גביע קרן טנדלר - 10/12/2026»
+            // у loglig стоит на 09.12 (09.12.2026). Название в листе то же, старт однодневный — верим федерации:
+            // день — её, время заплывов — из файла. Название другое — файл чужой.
+            var singleDay = discovered.DateStart.Date == discovered.DateEnd.Date;
+            if (!singleDay || !SameCompetitionName(sheet.CompetitionName, discovered.Name))
+                return await FinishAsync(Fail(orgCompId, discovered.LogligId,
+                    $"Лист за {day:dd.MM.yyyy}" +
+                    (sheet.CompetitionName.Length > 0 ? $" («{sheet.CompetitionName}»)" : string.Empty) +
+                    $", а соревнование «{discovered.Name}» идёт " +
+                    (singleDay ? $"{firstDay:dd.MM.yyyy}" : $"{discovered.DateStart:dd.MM.yyyy}–{discovered.DateEnd:dd.MM.yyyy}") +
+                    " — это файл другого соревнования?"), ct);
+
+            sheetDay = firstDay;
+            dayNote = $"у loglig лист датирован {day:dd.MM.yyyy}, взята дата федерации {firstDay:dd.MM.yyyy}";
+        }
 
         var tooBig = sheet.Events.FirstOrDefault(e => e.EventNumber is <= 0 or >= MaxEventNumber);
         if (tooBig is not null)
@@ -54,7 +69,6 @@ public sealed partial class StartListPullService
                 $"Номер события {tooBig.EventNumber} вне 1–{MaxEventNumber - 1} — файл разобрался неверно."), ct);
 
         var known = await KnownDisciplinesAsync(orgCompId, ct);
-        var sheetDay = sheet.Day ?? firstDay;
 
         var raw = new List<(LogligDisciplineGridRowDto Event, LogligStartListRowDto Row)>();
         var scope = new List<int>();
@@ -92,6 +106,7 @@ public sealed partial class StartListPullService
             orgCompId, sheetDay, scope.Count, applied.Drafts, scope.Count(id => id < 0), relays);
 
         var note = $"Из PDF «SL» за {sheetDay:dd.MM.yyyy}, загружен вручную" +
+                   (dayNote is null ? string.Empty : $"; {dayNote}") +
                    (relays > 0 ? $"; эстафет {relays} — из PDF не грузим" : string.Empty) + ".";
         return await FinishAsync(new StartListPullReport(
             orgCompId, discovered.LogligId, StartListPullStatus.Ok, note,
@@ -100,6 +115,21 @@ public sealed partial class StartListPullService
             applied.SwimmersCreated, applied.SwimmersStamped, applied.ClubsUnmatched,
             applied.PulledAt), ct);
     }
+
+    /// <summary>
+    /// То же ли соревнование: названия без дат и знаков совпадают или одно содержит другое.
+    /// «גביע קרן טנדלר - 10/12/2026» во «Входящих» и в листе — одно и то же, сколько бы дат ни дописали.
+    /// </summary>
+    internal static bool SameCompetitionName(string fromSheet, string fromFederation)
+    {
+        var a = NameCore(fromSheet);
+        var b = NameCore(fromFederation);
+        return a.Length >= 4 && b.Length >= 4 && (a == b || a.Contains(b, StringComparison.Ordinal) || b.Contains(a, StringComparison.Ordinal));
+    }
+
+    private static string NameCore(string name) =>
+        new(System.Text.RegularExpressions.Regex.Replace(name, @"\d{1,2}/\d{1,2}/\d{4}", " ")
+            .Where(char.IsLetterOrDigit).ToArray());
 
     /// <summary>
     /// Номер события → id заплыва loglig из прошлых заявок этого соревнования. Настоящий id важнее

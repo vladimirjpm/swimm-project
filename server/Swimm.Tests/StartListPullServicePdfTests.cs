@@ -22,6 +22,9 @@ public partial class StartListPullServiceTests
     private static LogligStartListPdfDto Pdf(DateOnly? day, params LogligStartListPdfEventDto[] events) =>
         new(day, "Чемпионат", events);
 
+    private static LogligStartListPdfDto PdfNamed(string name, DateOnly? day, params LogligStartListPdfEventDto[] events) =>
+        new(day, name, events);
+
     private static readonly DateOnly CompDay = new(2026, 2, 19);
 
     [Fact]
@@ -90,13 +93,39 @@ public partial class StartListPullServiceTests
         var provider = new FakeProvider([], new());
 
         var report = await Service(db, provider).ImportSheetPdfAsync(OrgCompId,
-            Pdf(new DateOnly(2026, 12, 9), PdfEvent(1, Row(1, 4, null, "Дана Леви"))));
+            PdfNamed("Кубок Хануки", new DateOnly(2026, 12, 9), PdfEvent(1, Row(1, 4, null, "Дана Леви"))));
 
         Assert.Equal(StartListPullStatus.Error, report.Status);
         Assert.Contains("другого соревнования", report.Error);
+        Assert.Contains("Кубок Хануки", report.Error);   // название из файла — чтобы было видно, чей он
         Assert.Empty(await db.CompetitionEntries.ToListAsync());
         Assert.Equal(StartListPullStatus.Error, (await db.StartListPulls.SingleAsync()).Status);
     }
+
+    [Fact]
+    public async Task Pdf_LogligMisdatedDay_SameName_SingleDay_UsesFederationDay()
+    {
+        // compID 16929 (09.12.2026): федерация и название — 10.12, а программа у loglig — на 09.12.
+        await using var db = await SeedAsync(nameof(Pdf_LogligMisdatedDay_SameName_SingleDay_UsesFederationDay));
+        var provider = new FakeProvider([], new());
+
+        var report = await Service(db, provider).ImportSheetPdfAsync(OrgCompId,
+            PdfNamed("Чемпионат - 19/02/2026", CompDay.AddDays(-1), PdfEvent(1, Row(1, 4, null, "Дана Леви", heatStart: "09:45"))));
+
+        Assert.Equal(StartListPullStatus.Ok, report.Status);
+        Assert.Contains("дата федерации 19.02.2026", report.Error);
+        var entry = await db.CompetitionEntries.SingleAsync();
+        Assert.Equal(new DateTime(2026, 2, 19), entry.CompDate);
+        Assert.Equal(new DateTime(2026, 2, 19, 7, 45, 0, DateTimeKind.Utc), entry.HeatStartAt);
+    }
+
+    [Theory]
+    [InlineData("גביע קרן טנדלר - 10/12/2026", "גביע קרן טנדלר - 10/12/2026", true)]
+    [InlineData("גביע קרן טנדלר", "גביע קרן טנדלר - 10/12/2026", true)]
+    [InlineData("גביע חנוכה רמת השרון", "גביע קרן טנדלר - 10/12/2026", false)]
+    [InlineData("", "גביע קרן טנדלר - 10/12/2026", false)]
+    public void SameCompetitionName_IgnoresDatesAndPunctuation(string sheet, string federation, bool same) =>
+        Assert.Equal(same, StartListPullService.SameCompetitionName(sheet, federation));
 
     [Fact]
     public async Task Pdf_RelaysSkipped_OnlyRelays_IsEmpty()
