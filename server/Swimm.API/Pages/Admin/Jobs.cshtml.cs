@@ -22,8 +22,8 @@ public class JobsModel(ISettingsService settings, IOutboundPaceStatus pace) : Pa
     /// <summary>Остановка после 429, минут (<c>LogligBlockPauseMinutes</c>); 0 — выключена.</summary>
     public int BlockPauseMinutes { get; private set; }
 
-    /// <summary>До какого времени ЭТОТ процесс не ходит на loglig; null — ходит.</summary>
-    public DateTime? BlockedUntilUtc { get; private set; }
+    /// <summary>Куда ЭТОТ процесс сейчас не ходит после 429: адрес → до какого времени (UTC). Пусто — ходит везде.</summary>
+    public IReadOnlyDictionary<string, DateTime> BlockedHosts { get; private set; } = new Dictionary<string, DateTime>();
 
     /// <summary>«10 в минуту» / «без паузы» — та же цифра, что пауза, но в понятных единицах.</summary>
     public string RateLabel => GapMs <= 0
@@ -34,6 +34,6 @@ public class JobsModel(ISettingsService settings, IOutboundPaceStatus pace) : Pa
     {
         GapMs = settings.GetValue(OutboundPaceRules.GapKey, OutboundPaceRules.DefaultGapMs);
         BlockPauseMinutes = settings.GetValue(OutboundPaceRules.BlockPauseKey, OutboundPaceRules.DefaultBlockPauseMinutes);
-        BlockedUntilUtc = pace.BlockedUntilUtc;
+        BlockedHosts = pace.BlockedHosts;
     }
 }

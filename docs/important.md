@@ -512,7 +512,7 @@
 - **loglig блокирует частые запросы — ходим медленно, в loglig не пишем, блок не обходим (решение
   Влада 05.12.2026).** С 03.12.2026 loglig отвечает 429 и закрывает адрес на часы — и прод, и
   домашний адрес при работе ProdAdmin. Все запросы к loglig.com / isr.org.il идут через одну очередь
-  процесса: `LogligRequestGapMs` (пауза, 6 с) и `LogligBlockPauseMinutes` (остановка после 429, 3 ч)
+  процесса: `LogligRequestGapMs` (пауза, 6 с) и `LogligBlockPauseMinutes` (остановка после 429, 3 ч — только адреса с портом, что ответил 429)
   в `/Admin/Settings`. Новый обход loglig — только через фабрику HttpClient, без параллельных
   запросов. Письмо на info@loglig.com и заход с другого адреса (VPN) — не делаем: риск чёрного списка.
   → [plans/prod-auto-pull-plan.md](plans/prod-auto-pull-plan.md) «Темп запросов к loglig»,

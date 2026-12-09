@@ -14,7 +14,8 @@ namespace Swimm.Infrastructure.Services.OutboundPace;
 /// пойдёт через неё. Свои паузы служб (~1 с) остались и не складываются с этой — обе считаются
 /// от предыдущего запроса.
 ///
-/// После 429 — молчание на <c>LogligBlockPauseMinutes</c>: запросы не уходят в сеть, вызывающий
+/// После 429 — молчание на <c>LogligBlockPauseMinutes</c> ДЛЯ ТОГО АДРЕСА, что ответил 429 (хост с портом:
+/// «loglig.com:2053»); остальные адреса ходят как ходили. На остановленный адрес запросы не уходят в сеть, вызывающий
 /// получает <see cref="HttpRequestException"/> со статусом 429, как при обычном сетевом сбое.
 /// Долбить закрытую дверь нельзя: 04.12.2026 повторы шли три часа и все получали отказ.
 ///
@@ -47,11 +48,12 @@ public sealed class OutboundPaceHandler(
             if (!OutboundPaceRules.IsValidBlockPause(minutes)) minutes = OutboundPaceRules.DefaultBlockPauseMinutes;
             if (minutes > 0)
             {
-                var until = gate.Block(TimeSpan.FromMinutes(minutes));
+                var host = OutboundPaceRules.BlockKey(request.RequestUri!);
+                var until = gate.Block(host, TimeSpan.FromMinutes(minutes));
                 logger.LogWarning(
-                    "loglig ответил 429 на {Host}{Path} — запросы к loglig/isr.org.il остановлены до {Until:u} " +
+                    "{Host} ответил 429 на {Path} — запросы к {Host} остановлены до {Until:u}, другие адреса не задеты " +
                     "(настройки {GapKey}, {PauseKey})",
-                    request.RequestUri!.Host, request.RequestUri.AbsolutePath, until,
+                    host, request.RequestUri!.AbsolutePath, host, until,
                     OutboundPaceRules.GapKey, OutboundPaceRules.BlockPauseKey);
             }
         }
@@ -61,9 +63,10 @@ public sealed class OutboundPaceHandler(
 
     private void ThrowIfBlocked(HttpRequestMessage request)
     {
-        if (gate.BlockedUntilUtc is not DateTime until) return;
+        var host = OutboundPaceRules.BlockKey(request.RequestUri!);
+        if (gate.BlockedUntil(host) is not DateTime until) return;
         throw new HttpRequestException(
-            $"loglig: запросы остановлены до {until:u} после ответа 429 ({request.RequestUri!.Host})",
+            $"{host}: запросы остановлены до {until:u} после ответа 429",
             inner: null, statusCode: HttpStatusCode.TooManyRequests);
     }
 }

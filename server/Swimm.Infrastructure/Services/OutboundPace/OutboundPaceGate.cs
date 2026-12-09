@@ -1,11 +1,14 @@
+using System.Collections.Concurrent;
+
 namespace Swimm.Infrastructure.Services.OutboundPace;
 
 /// <summary>
 /// Очередь запросов процесса к loglig / isr.org.il (правила — <c>OutboundPaceRules</c>).
 /// Синглтон: один на все HttpClient'ы, иначе параллельные службы снова считали бы каждая себя.
 ///
-/// Два состояния: «когда ушёл последний запрос» (пауза между запросами) и «молчим до»
-/// (после 429). Оба живут в памяти процесса: рестарт их сбрасывает, это приемлемо — первый же
+/// Два состояния: «когда ушёл последний запрос» (пауза между запросами, общая на все адреса) и
+/// «молчим до» — СВОЁ у каждого адреса (<c>OutboundPaceRules.BlockKey</c>, «loglig.com:2053»): 429 с
+/// одного адреса не останавливает остальные. Оба живут в памяти процесса: рестарт их сбрасывает, это приемлемо — первый же
 /// 429 поставит молчание заново.
 /// </summary>
 public sealed class OutboundPaceGate : Swimm.Application.Abstractions.IOutboundPaceStatus
@@ -15,7 +18,7 @@ public sealed class OutboundPaceGate : Swimm.Application.Abstractions.IOutboundP
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
 
     private DateTime _lastRequestUtc = DateTime.MinValue;
-    private long _blockedUntilTicks;
+    private readonly ConcurrentDictionary<string, DateTime> _blockedUntil = new(StringComparer.OrdinalIgnoreCase);
 
     public OutboundPaceGate() : this(null, null) { }
 
@@ -27,15 +30,19 @@ public sealed class OutboundPaceGate : Swimm.Application.Abstractions.IOutboundP
         _delay = delay ?? Task.Delay;
     }
 
-    /// <summary>До какого времени молчим после 429; null — не молчим.</summary>
-    public DateTime? BlockedUntilUtc
+    /// <summary>До какого времени молчим на этот адрес после 429; null — не молчим.</summary>
+    public DateTime? BlockedUntil(string host) =>
+        _blockedUntil.TryGetValue(host, out var until) && until > _utcNow() ? until : null;
+
+    /// <inheritdoc />
+    public IReadOnlyDictionary<string, DateTime> BlockedHosts
     {
         get
         {
-            var ticks = Interlocked.Read(ref _blockedUntilTicks);
-            if (ticks == 0) return null;
-            var until = new DateTime(ticks, DateTimeKind.Utc);
-            return until > _utcNow() ? until : null;
+            var now = _utcNow();
+            return _blockedUntil.Where(kv => kv.Value > now)
+                .OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
         }
     }
 
@@ -59,17 +66,10 @@ public sealed class OutboundPaceGate : Swimm.Application.Abstractions.IOutboundP
         }
     }
 
-    /// <summary>Пришёл 429 — замолчать. Уже идущее молчание не укорачиваем.</summary>
-    public DateTime Block(TimeSpan pause)
+    /// <summary>Адрес ответил 429 — замолчать на него. Уже идущее молчание не укорачиваем.</summary>
+    public DateTime Block(string host, TimeSpan pause)
     {
         var until = _utcNow() + pause;
-        long current;
-        do
-        {
-            current = Interlocked.Read(ref _blockedUntilTicks);
-            if (current >= until.Ticks) return new DateTime(current, DateTimeKind.Utc);
-        }
-        while (Interlocked.CompareExchange(ref _blockedUntilTicks, until.Ticks, current) != current);
-        return until;
+        return _blockedUntil.AddOrUpdate(host, until, (_, current) => current >= until ? current : until);
     }
 }
