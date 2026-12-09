@@ -167,6 +167,10 @@ public static class JobRunSummaries
     /// в «забрано» не входят: «забрано 0 из 10, ошибка 10».
     /// </summary>
     public static string StartList(StartListSweepReport r, int daysAhead) =>
+        r.Skipped is { } skipped
+            ? $"окно {daysAhead} дн.: в окне {r.Total}, пора {r.Due} — заборы {skipped}; " +
+              (r.DetailsRan ? $"loglig-id добыт у {r.DetailsResolved} из {r.DetailsChecked}" : "loglig-id — в суточном тике")
+            :
         $"окно {daysAhead} дн.: посмотрели {r.Due} из {r.Total} (рано {r.TooEarly}, уже начались {r.Started}), " +
         $"забрано {r.Pulled} из {r.Due}" +
         (r.Failed > 0 ? $", ошибка {r.Failed}" : "") +
@@ -213,6 +217,8 @@ public static class JobRunSummaries
     {
         var noLoglig = r.NoLoglig > 0 ? $"; без loglig-id {r.NoLoglig} дн." : "";
         if (r.Pending == 0) return "стартов без игроков loglig нет" + noLoglig;
+        if (r.Skipped is { } skipped)
+            return $"к обходу {r.Pending}: {skipped}; соревнования помечены «затянуто без :2053»" + noLoglig;
         return $"к обходу {r.Pending}: пройдено {r.Done}" +
                (r.Failed > 0 ? $", не удалось {r.Failed}" : "") +
                (r.NotReached > 0 ? $", не успели {r.NotReached} — следующей ночью" : "") +
@@ -233,10 +239,14 @@ public static class JobRunSummaries
     public static string SwimmerClubCheck(SwimmerClubCheckReport r) =>
         r.Checked == 0
             ? "кандидатов нет"
-            : $"сверено {r.Checked}: " + string.Join(" · ", r.ByVerdict.OrderByDescending(v => v.Value).Select(v => $"{v.Key} {v.Value}"))
-              + $"; запросов {r.Requests}, из кэша {r.FromCache}, применено {r.Applied}";
+            : r.Skipped is { } skipped && r.FromCache == 0
+                ? $"кандидатов {r.Checked}, карточки loglig не открывались: {skipped}; вердикты прежние"
+                : $"сверено {r.Checked}: " + string.Join(" · ", r.ByVerdict.OrderByDescending(v => v.Value).Select(v => $"{v.Key} {v.Value}"))
+                  + $"; запросов {r.Requests}, из кэша {r.FromCache}, применено {r.Applied}"
+                  + (r.Skipped is { } s ? $"; без кэша не сверяли: {s}" : "");
 
     public static string LogligBatch(LogligBatchReport r, int perRun) =>
+        r.Skipped is { } skipped ? $"лимит {perRun}: {skipped}" :
         $"лимит {perRun}: обработано {r.Processed}, привязано {r.Linked}, с кандидатами {r.WithCandidates}, впустую {r.NothingFound}";
 
     /// <summary>

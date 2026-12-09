@@ -37,7 +37,8 @@ public sealed class ResultsAutoService(
     ILogger<ResultsAutoService> logger,
     TimeProvider? time = null,
     IResultsAutoImporter? importer = null,
-    IResultsAutoMailer? mailer = null) : IResultsAutoService
+    IResultsAutoMailer? mailer = null,
+    IRegulationStore? regulations = null) : IResultsAutoService
 {
     /// <summary>
     /// Потолок на одну строку (два PDF, проба зачёта, регламент, превью рекордов). Обычно — минута-две;
@@ -121,6 +122,14 @@ public sealed class ResultsAutoService(
         // Чемпионат и многодневка видны по имени и датам — PDF ради них не качаем.
         if (ResultsAutoRules.PreGate(candidate) is { } early)
             return await SaveAsync(Outcome(row, early, null, null, watch), now, ct);
+
+        // Регламент и клубный зачёт — на loglig.com:2053 (09.12.2026). Закрыт — без них строку не решить:
+        // «сбой» с честной причиной и повтор через FailedRecheck, а не «blocked без регламента» на сутки.
+        // Регламент, загруженный из PDF (шаг «§ Регламент»), снимает этот вопрос — строку решаем дальше.
+        if (!OutboundPaceRules.Loglig2053Allowed(settings)
+            && (regulations is null || await regulations.GetAsync(row.OrgCompId, ct) is null))
+            return await SaveAsync(Outcome(row, new ResultsAutoDecision(ResultsAutoVerdicts.Failed,
+                [$"регламент не проверить: {OutboundPaceRules.Loglig2053SkippedText()} — загрузи תקנון «Из PDF» (шаг «§ Регламент»)"]), null, null, watch), now, ct);
 
         using var rowCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         rowCts.CancelAfter(RowTimeout);

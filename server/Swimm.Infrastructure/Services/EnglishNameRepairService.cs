@@ -15,7 +15,8 @@ namespace Swimm.Infrastructure.Services;
 /// откат любой строки — по аудиту, без бэкапа.
 /// </summary>
 public sealed class EnglishNameRepairService(
-    SwimmDbContext db, ILogligClient loglig, ILogger<EnglishNameRepairService> logger) : IEnglishNameRepairService
+    SwimmDbContext db, ILogligClient loglig, ILogger<EnglishNameRepairService> logger,
+    ISettingsService? settings = null) : IEnglishNameRepairService
 {
     /// <summary>Пауза между карточками: это чужой прод, а кандидатов десятки.</summary>
     internal static TimeSpan PoliteDelay { get; set; } = TimeSpan.FromSeconds(1);
@@ -39,6 +40,11 @@ public sealed class EnglishNameRepairService(
                 is EnglishNameVerdict.HebrewInLatin or EnglishNameVerdict.Foreign)
             .OrderBy(s => s.Id)
             .ToList();
+
+        // Карточки — loglig.com:2053. Закрыт выключателем — отказ карточки выглядел бы «карточки нет», и
+        // иврит в латинском поле стирался бы вместо исправления (09.12.2026). Не начинаем вовсе.
+        if (settings is not null && candidates.Any(c => c.LogligId is not null) && !Swimm.Application.Mapping.OutboundPaceRules.Loglig2053Allowed(settings))
+            throw new InvalidOperationException($"--fix-en-names: {Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText()} — без карточек loglig решения неверны");
 
         var rows = new List<EnglishNameRepairRow>();
         var first = true;

@@ -521,6 +521,13 @@
   Выключатели в `/Admin/Settings`: `Loglig2053ManualEnabled` (админка, CLI) и `Loglig2053JobsEnabled`
   (расписания), оба `false`. PDF протокола и isr.org.il идут. Открылся — включить ручной, проверить
   одним протоколом, потом фоновый. → [admin-notes/setting.loglig-request-gap-ms.md](admin-notes/setting.loglig-request-gap-ms.md).
+- **Закрытый :2053 — это «не проверили», а не «нет»; затянутое без него помечается (решение Влада 09.12.2026).**
+  Отказ выключателя не пишет ложных вердиктов: ни «зачёт не ведётся», ни «без регламента», ни
+  unavailable у кандидатов смены клуба. Задачи, живущие на :2053, не стартуют. Импорт ставит
+  `Competitions.Loglig2053SkippedAt`; список — /Admin/Jobs, полоса «Темп запросов». Когда :2053
+  откроется, эти соревнования перезатянуть. → [data-integrity.md](data-integrity.md) Р139.
+  Регламент без :2053 — «Из PDF» на шаге «§ Регламент» строки «Входящих»: разбор хранится по compID,
+  пачка и results-auto берут его сами. → [admin-pages/competitions.md](admin-pages/competitions.md).
 
 - **Режимы забора: One SL / Full SL и One PDF / Full (решение Влада 09.12.2026).** `StartListMode`:
   `sheet` — стартовый протокол из одного общего листа дня (2–4 запроса, пловец по имени и году, без

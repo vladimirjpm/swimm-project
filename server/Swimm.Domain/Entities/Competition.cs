@@ -264,6 +264,14 @@ public class Competition
   /// <summary>Итог проверки High Point: см. <see cref="PointsVerifiedKinds"/>. null — не проверялся.</summary>
   [MaxLength(20)]
   public string? SwimmersPointsVerifiedKind { get; set; }
+
+  /// <summary>
+  /// Затянуто, пока loglig.com:2053 был закрыт выключателем (решение Влада 09.12.2026): не добраны карточки
+  /// loglig на импорте (узнавание перешедшего пловца), клубный зачёт, промежуточные, игроки по строкам и
+  /// пол. null — затянуто с открытым :2053 (или до флага). Ставит импорт и ночной обход loglig-строк;
+  /// снимает перезатягивание с открытым :2053. Список — полоса «Темп запросов» на /Admin/Jobs.
+  /// </summary>
+  public DateTime? Loglig2053SkippedAt { get; set; }
 }
 
 /// <summary>

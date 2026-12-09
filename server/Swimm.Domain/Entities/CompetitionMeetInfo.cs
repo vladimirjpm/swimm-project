@@ -46,6 +46,21 @@ public class CompetitionMeetInfo
     /// «мы туда ещё не ходили».</summary>
     public DateTime? RegulationCheckedAt { get; set; }
 
+    /// <summary>
+    /// Разбор регламента (<c>RegulationAnalysisDto</c> в JSON): медали, клубный зачёт, чемпионат, бассейн,
+    /// находки с цитатами. null — разбор не сохранён. С 09.12.2026: пока loglig.com:2053 закрыт, регламент
+    /// грузят из PDF руками (шаг «§ Регламент» строки «Входящих»), а пачка и results-auto берут его отсюда.
+    /// </summary>
+    public string? RegulationAnalysisJson { get; set; }
+
+    /// <summary>Откуда разбор: <c>loglig</c> (забрали сами) или <c>pdf</c> (файл от админа). null — разбора нет.</summary>
+    [System.ComponentModel.DataAnnotations.MaxLength(20)]
+    public string? RegulationSource { get; set; }
+
+    /// <summary>Имя загруженного PDF (источник <c>pdf</c>).</summary>
+    [System.ComponentModel.DataAnnotations.MaxLength(260)]
+    public string? RegulationFileName { get; set; }
+
     /// <summary>Когда справку последний раз меняли — забором или руками. Админу нужно
     /// понимать, насколько свежее то, что он видит.</summary>
     public DateTime UpdatedAt { get; set; }

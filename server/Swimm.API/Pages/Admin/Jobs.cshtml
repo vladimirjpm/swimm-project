@@ -56,6 +56,18 @@
             <span class="font-normal">админка — @(Model.Loglig2053Manual ? "вкл" : "выкл"), расписания — @(Model.Loglig2053Jobs ? "вкл" : "выкл")
                 (<span class="font-mono">Loglig2053ManualEnabled</span> / <span class="font-mono">Loglig2053JobsEnabled</span>)</span></span>
     }
+    @* Затянуто без :2053 (Competitions.Loglig2053SkippedAt) — перезатянуть, когда :2053 откроется. *@
+    @if (Model.Skipped2053.Count > 0)
+    {
+        <span class="basis-full text-admin-warning">затянуто без :2053 — перезатянуть: @Model.Skipped2053.Count
+            <span class="font-normal">—
+                @foreach (var c in Model.Skipped2053.Take(8))
+                {
+                    <a href="/Admin/Competitions/Edit?id=@c.Id" class="text-admin-accent" title="помечено @c.SkippedAt.ToString("dd.MM HH:mm") UTC">#@c.Id <bdi>@c.Name</bdi> (@c.Date)</a>@(c == Model.Skipped2053.Take(8).Last() ? "" : " · ")
+                }
+                @(Model.Skipped2053.Count > 8 ? $" и ещё {Model.Skipped2053.Count - 8}" : "")
+            </span></span>
+    }
     <a href="/Admin/Settings" class="ml-auto text-admin-accent">изменить в Settings</a>
 </div>
 

@@ -162,6 +162,12 @@ public sealed class UnifiedSiteInfo
     /// чек-листа. Заполняется только у строк текущей страницы, как <see cref="StartList"/>.
     /// </summary>
     public int WarmUpDays { get; set; }
+
+    /// <summary>
+    /// Подпись шага «§ Регламент» (09.12.2026): «из PDF «…» 09.12 · медали ✓ · …»; null — разбор не сохранён.
+    /// Заполняется только у строк текущей страницы.
+    /// </summary>
+    public string? Regulation { get; set; }
 }
 
 /// <summary>

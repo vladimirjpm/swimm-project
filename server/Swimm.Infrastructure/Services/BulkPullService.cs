@@ -174,6 +174,8 @@ public sealed class BulkPullService : IBulkPullService
     {
         using var scope = _scopes.CreateScope();
         var previews = scope.ServiceProvider.GetRequiredService<IDiscoveryPreviewService>();
+        // Сохранённый разбор (из PDF или прошлого забора) — без похода в loglig.com:2053 (09.12.2026).
+        var store = scope.ServiceProvider.GetService<IRegulationStore>();
         var regulations = scope.ServiceProvider.GetRequiredService<IRegulationFetchService>();
 
         var preview = await previews.PreviewAsync(row.Id, ct);
@@ -188,8 +190,9 @@ public sealed class BulkPullService : IBulkPullService
                         .GetAllAsync(ct))
                     .FirstOrDefault(d => d.Id == row.Id)?.LogligId;
 
-            if (logligId is int id)
-                regulation = await regulations.FetchAsync(id, ct);
+            regulation = store is not null
+                ? await store.GetOrFetchAsync(row.OrgCompId, logligId, ct)
+                : logligId is int id ? await regulations.FetchAsync(id, ct) : null;
         }
 
         var (verdict, reasons) = BulkPullClassifier.Classify(

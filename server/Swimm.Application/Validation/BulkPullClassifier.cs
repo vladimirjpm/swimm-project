@@ -79,6 +79,14 @@ public static class BulkPullClassifier
         foreach (var n in (preview.Parsed?.Notes ?? []).Take(3))
             reasons.Add($"разбор сделал сам: {n}");
 
+        // Не проверили — не значит «нет» (09.12.2026): регламент и клубный зачёт живут на loglig.com:2053;
+        // закрыт выключателем или не ответил — без человека не импортируем (медали, бассейн, правило очков).
+        if (regulation is { Skipped: true })
+            reasons.Add(regulation.Error ?? "регламент не проверен — loglig.com:2053 закрыт");
+        // Регламент прочитан и зачёта в нём нет — проба зачёта и не нужна.
+        if (standing is { Unavailable: true } && regulation?.Analysis?.HasClubStanding != false)
+            reasons.Add(standing.Message);
+
         if (reasons.Count > 0)
             return (BulkPullVerdict.NeedsReview, reasons);
 

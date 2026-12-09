@@ -118,6 +118,38 @@ public class SwimmerClubLogligCheckServiceTests
         Assert.Equal(SwimmerClubLogligVerdicts.NoLogligId, left[7].Verdict); // Suggested — не подтверждён
     }
 
+    /// <summary>
+    /// :2053 закрыт настройкой (09.12.2026): карточки не открываются, вердикты без свежего кэша остаются
+    /// прежними — раньше отказ до сети затирал old/archive в unavailable у всех кандидатов.
+    /// </summary>
+    [Fact]
+    public async Task Port2053Off_NoFetch_VerdictsKept_ReportSaysSkipped()
+    {
+        await using var db = CreateDb(nameof(Port2053Off_NoFetch_VerdictsKept_ReportSaysSkipped));
+        await SeedAsync(db);
+        await Service(db, Loglig()).CheckPendingAsync(SwimmerClubCheckScope.AllPending);
+        foreach (var c in db.SwimmerClubCandidates) c.CheckedAt = DateTime.UtcNow.AddDays(-3); // кэш протух
+        await db.SaveChangesAsync();
+        var before = await db.SwimmerClubCandidates.AsNoTracking().ToDictionaryAsync(c => c.SwimmerId, c => c.Verdict);
+
+        var settings = new AdminSettingsService(new Microsoft.Extensions.Caching.Memory.MemoryCache(
+            Microsoft.Extensions.Options.Options.Create(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())));
+        settings.Update(Swimm.Application.Mapping.OutboundPaceRules.Loglig2053ManualKey, "false");
+        var loglig = Loglig();
+        var report = await new SwimmerClubLogligCheckService(db, loglig,
+            NullLogger<SwimmerClubLogligCheckService>.Instance, TimeSpan.Zero, settings).CheckPendingAsync(SwimmerClubCheckScope.AllPending);
+
+        Assert.Empty(loglig.Calls);
+        Assert.Equal(0, report.Requests);
+        Assert.NotNull(report.Skipped);
+        Assert.Contains("Loglig2053ManualEnabled", report.Skipped);
+        var after = await db.SwimmerClubCandidates.AsNoTracking().ToDictionaryAsync(c => c.SwimmerId, c => c.Verdict);
+        Assert.Equal(before, after);
+        Assert.Equal(SwimmerClubLogligVerdicts.StillOld, after[2]);
+        Assert.Equal(SwimmerClubLogligVerdicts.Archive, after[3]);
+        Assert.Contains("Loglig2053ManualEnabled", Swimm.Application.Mapping.JobRunSummaries.SwimmerClubCheck(report));
+    }
+
     [Fact]
     public async Task SecondRunSameDay_UsesCache_RetriesOnlyFailed()
     {

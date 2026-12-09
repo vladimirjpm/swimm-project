@@ -14,8 +14,14 @@ namespace Swimm.API.Pages.Admin;
 /// и не остановлены ли запросы этого процесса после 429. Состояние — на момент загрузки страницы.
 /// </summary>
 [Authorize(Roles = "Admin")]
-public class JobsModel(ISettingsService settings, IOutboundPaceStatus pace) : PageModel
+public class JobsModel(ISettingsService settings, IOutboundPaceStatus pace, ICompetitionLoglig2053Marks marks) : PageModel
 {
+    /// <summary>
+    /// Соревнования, затянутые при закрытом :2053 (<c>Competitions.Loglig2053SkippedAt</c>, 09.12.2026):
+    /// не добраны зачёт, промежуточные, игроки и пол — перезатянуть, когда :2053 откроется.
+    /// </summary>
+    public IReadOnlyList<Loglig2053SkippedCompetition> Skipped2053 { get; private set; } = [];
+
     /// <summary>Пауза между запросами к loglig / isr.org.il, мс (<c>LogligRequestGapMs</c>).</summary>
     public int GapMs { get; private set; }
 
@@ -43,8 +49,9 @@ public class JobsModel(ISettingsService settings, IOutboundPaceStatus pace) : Pa
         ? "без паузы"
         : $"не чаще {60000.0 / GapMs:0.#} в минуту";
 
-    public void OnGet()
+    public async Task OnGetAsync(CancellationToken ct)
     {
+        Skipped2053 = await marks.ListAsync(ct);
         GapMs = settings.GetValue(OutboundPaceRules.GapKey, OutboundPaceRules.DefaultGapMs);
         BlockPauseMinutes = settings.GetValue(OutboundPaceRules.BlockPauseKey, OutboundPaceRules.DefaultBlockPauseMinutes);
         BlockedHosts = pace.BlockedHosts;

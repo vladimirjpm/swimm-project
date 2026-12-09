@@ -106,4 +106,5 @@ public sealed record StartListSweepReport(
     int SheetEmpty = 0,
     int SheetUnchanged = 0,
     int SheetFailed = 0,
-    int Failed = 0);
+    int Failed = 0,
+    string? Skipped = null);

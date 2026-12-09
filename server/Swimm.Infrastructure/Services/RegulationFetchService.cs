@@ -18,9 +18,13 @@ public class RegulationFetchService : IRegulationFetchService
     private readonly IRegulationAnalyzer _analyzer;
     private readonly ILogger<RegulationFetchService> _logger;
 
+    private readonly ISettingsService? _settings;
+
     public RegulationFetchService(
-        ILogligClient loglig, IRegulationAnalyzer analyzer, ILogger<RegulationFetchService> logger)
+        ILogligClient loglig, IRegulationAnalyzer analyzer, ILogger<RegulationFetchService> logger,
+        ISettingsService? settings = null)
     {
+        _settings = settings;
         _loglig = loglig;
         _analyzer = analyzer;
         _logger = logger;
@@ -28,6 +32,12 @@ public class RegulationFetchService : IRegulationFetchService
 
     public async Task<RegulationFetchDto> FetchAsync(int logligId, CancellationToken ct = default)
     {
+        // Ссылка на регламент — на странице loglig.com:2053. Закрыт выключателем — «не проверяли», а не
+        // «регламента нет»: иначе пачка и results-auto ставят 🟠 без медалей, а start-list неделю не перечитывает.
+        if (_settings is not null && !Swimm.Application.Mapping.OutboundPaceRules.Loglig2053Allowed(_settings))
+            return new RegulationFetchDto(false, null, null,
+                $"регламент не проверен: {Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText()}", Skipped: true);
+
         var doc = await _loglig.GetRegulationAsync(logligId, ct);
         if (doc is null)
             return new RegulationFetchDto(false, null, null,

@@ -54,11 +54,14 @@ public sealed record SwimmerClubVerdictDto(
 /// Итог сверки кандидатов с loglig. <paramref name="Requests"/> — сколько карточек открыли (сеть),
 /// <paramref name="FromCache"/> — сколько взяли из суточного кэша, <paramref name="Applied"/> —
 /// сколько смен записано, <paramref name="ByVerdict"/> — счёт по вердиктам.
+/// <paramref name="Skipped"/> (09.12.2026) — не null, когда loglig.com:2053 закрыт настройкой: карточки не
+/// открывались, вердикты без свежего кэша остались прежними (не затёрты в unavailable), текст — почему.
 /// </summary>
 public sealed record SwimmerClubCheckReport(
     int Checked, int Requests, int FromCache, int Applied,
     IReadOnlyDictionary<string, int> ByVerdict,
-    IReadOnlyList<SwimmerClubVerdictDto> Verdicts);
+    IReadOnlyList<SwimmerClubVerdictDto> Verdicts,
+    string? Skipped = null);
 
 /// <summary>Какие кандидаты сверять с loglig.</summary>
 public enum SwimmerClubCheckScope

@@ -29,7 +29,8 @@ public sealed record LogligRowsNightTarget(int OrgCompId, int? DayId, int? Logli
 /// <param name="NotReached">Не начаты: кончился бюджет ночи — следующая ночь.</param>
 public sealed record LogligRowsNightReport(
     int Pending, int NoLoglig, int Done, int Failed, int NotReached,
-    int Requests, int RowsWritten, int CardsLinked, int GenderSet, IReadOnlyList<string> Lines);
+    int Requests, int RowsWritten, int CardsLinked, int GenderSet, IReadOnlyList<string> Lines,
+    string? Skipped = null);
 
 /// <summary>
 /// Ночная служба «игроки loglig по строкам + пол» (prod-auto-pull-plan, «Страницы заплывов после

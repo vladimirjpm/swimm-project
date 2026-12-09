@@ -50,6 +50,7 @@ public sealed partial class StartListPullService : IStartListPullService
     private readonly ICompetitionDiscoveryProvider _provider;
     private readonly IRegulationFetchService _regulations;
     private readonly IStartListPdfParser? _sheetParser;
+    private readonly ISettingsService? _settings;
     private readonly ILogger<StartListPullService> _logger;
 
     public StartListPullService(
@@ -57,8 +58,10 @@ public sealed partial class StartListPullService : IStartListPullService
         ICompetitionDiscoveryProvider provider,
         IRegulationFetchService regulations,
         ILogger<StartListPullService> logger,
-        IStartListPdfParser? sheetParser = null)
+        IStartListPdfParser? sheetParser = null,
+        ISettingsService? settings = null)
     {
+        _settings = settings;
         _db = db;
         _provider = provider;
         _regulations = regulations;
@@ -101,6 +104,11 @@ public sealed partial class StartListPullService : IStartListPullService
         // Справка о старте (Т1): чемпионат ли это — по регламенту. Делается ДО заплывов и
         // независимо от того, сделан ли посев: флаг нужен табу Start list и тогда, когда
         // тянуть ещё нечего. Свои ошибки эта ветка глотает — регламент не повод завалить забор.
+        // Программа, SL, заплывы и регламент — всё на loglig.com:2053 (09.12.2026): закрыт — честный отказ.
+        if (_settings is not null && !Swimm.Application.Mapping.OutboundPaceRules.Loglig2053Allowed(_settings))
+            return await FinishAsync(Fail(orgCompId, logligId,
+                $"Стартовый протокол не забран: {Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText()}."), ct);
+
         await RefreshMeetInfoAsync(orgCompId, logligId, ct);
 
         IReadOnlyList<LogligDisciplineGridRowDto> grid;
@@ -324,6 +332,8 @@ public sealed partial class StartListPullService : IStartListPullService
                 return;
 
             var fetched = await _regulations.FetchAsync(logligId, ct);
+            // Не ходили (выключатель :2053) — «проверено» не ставим, иначе неделю не перечитаем.
+            if (fetched.Skipped) return;
 
             if (info is null)
             {
