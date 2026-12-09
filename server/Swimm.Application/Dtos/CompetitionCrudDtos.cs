@@ -63,6 +63,11 @@ public sealed class CompetitionListItemDto : ICompetitionFlags
     /// все прочие читатели смотрят AcceptedAt только вместе с отметкой.
     /// </summary>
     public bool MissingDaysAccepted { get; set; }
+    /// <summary>
+    /// Затянуто при закрытом loglig.com:2053 (<c>Competitions.Loglig2053SkippedAt</c>, 09.12.2026) —
+    /// чип «без :2053» в шапке карточки; снимается импортом при открытом :2053.
+    /// </summary>
+    public DateTime? Loglig2053SkippedAt { get; set; }
     /// <summary>Привязанное правило клубных очков; null — «Авто» (для панели быстрой правки).</summary>
     public int? PointRuleClubsId { get; set; }
     /// <summary>Привязанное правило High Point; null — «Авто».</summary>

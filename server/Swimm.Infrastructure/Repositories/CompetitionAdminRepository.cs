@@ -952,7 +952,8 @@ public class CompetitionAdminRepository : ICompetitionAdminRepository
         SuspectCount = _db.Results.Count(r => r.CompetitionId == c.Id && r.SuspectReason != null),
         // Видна, пока стоит и не принята как есть (PartialResultsState.IsShownFor — тот же предикат).
         PartialResults = c.PartialResultsAcceptedAt == null ? c.PartialResults : null,
-        MissingDaysAccepted = c.PartialResults == null && c.PartialResultsAcceptedAt != null
+        MissingDaysAccepted = c.PartialResults == null && c.PartialResultsAcceptedAt != null,
+        Loglig2053SkippedAt = c.Loglig2053SkippedAt
     };
 
     /// <summary>«дд/ММ/гггг – дд/ММ/гггг» по дням события (или один день, если даты совпали).</summary>

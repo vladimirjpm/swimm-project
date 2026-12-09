@@ -133,6 +133,18 @@
         $"<span class=\"inline-block ml-1.5 py-0.5 px-1.5 rounded text-[10px] font-bold bg-admin-warning/15 text-admin-warning\" " +
         $"title=\"{System.Net.WebUtility.HtmlEncode(note)}\">⏳ {label ?? "неполные"}</span>";
 
+    // «Без :2053» (09.12.2026): импорт шёл при закрытом loglig.com:2053 — карточки loglig не открывались,
+    // шаги loglig после импорта пропущены (Р139). Перезатянуть, когда :2053 откроется; импорт при открытом флаг снимает.
+    static string No2053Chip(IEnumerable<DateTime?> marks)
+    {
+        var at = marks.Where(m => m != null).Select(m => m!.Value).DefaultIfEmpty().Max();
+        if (at == default) return "";
+        var title = $"Затянуто при закрытом loglig.com:2053 ({Swimm.Application.Constants.IsraelTime.ToLocal(at):dd.MM HH:mm}): "
+            + "карточки loglig не открывались (клуб пловца, Р110), шаги loglig после импорта пропущены. Перезатянуть, когда :2053 откроется — чип снимется сам.";
+        return $"<span class=\"inline-block ml-1.5 py-0.5 px-1.5 rounded text-[10px] font-bold bg-admin-warning/15 text-admin-warning\" "
+            + $"title=\"{System.Net.WebUtility.HtmlEncode(title)}\">без :2053</span>";
+    }
+
     // Бейджи языков загруженных PDF (he — синий, en — фиолетовый).
     static string LangBadges(string? languages)
     {
@@ -874,7 +886,8 @@
             + (db is { IsEvent: true } evp && evp.PartialDayCount > 0
                 ? PartialBadge(string.Join("\n", evp.Days.Where(d => d.PartialResults != null).Select(d => $"День {d.DayNumber?.ToString() ?? "?"}: {d.PartialResults}")),
                     $"неполные: {evp.PartialDayCount} {DaysWord(evp.PartialDayCount)}")
-                : PartialBadge(db?.Single?.PartialResults));
+                : PartialBadge(db?.Single?.PartialResults))
+            + No2053Chip(db is { IsEvent: true } ev2053 ? ev2053.Days.Select(d => d.Loglig2053SkippedAt) : [db?.Single?.Loglig2053SkippedAt]);
 
         var org = db?.Single?.OrgCompId ?? s?.OrgCompId ?? db?.Days.Select(d => d.OrgCompId).FirstOrDefault(x => x != null);
         var pool = db?.Single?.PoolType ?? db?.PoolType;
