@@ -60,7 +60,7 @@ public static class InboxStatusHtml
         }
 
         sb.Append("<table><thead><tr><th>Даты</th><th>Соревнование</th><th>loglig</th>")
-          .Append("<th>Старт-лист</th><th>Протокол</th><th>Чего не хватает</th></tr></thead><tbody>");
+          .Append("<th>Старт-лист</th><th>Регламент</th><th>Протокол</th><th>Чего не хватает</th></tr></thead><tbody>");
 
         foreach (var c in status.Competitions)
         {
@@ -78,6 +78,7 @@ public static class InboxStatusHtml
 
             sb.Append("<td>").Append(c.LogligUrl is null ? "<span class=\"muted\">ещё нет</span>" : Link(c.LogligUrl, c.LogligId!.Value.ToString(CultureInfo.InvariantCulture))).Append("</td>");
             sb.Append("<td>").Append(StartList(c)).Append("</td>");
+            sb.Append("<td>").Append(Regulation(c)).Append("</td>");
             sb.Append("<td>").Append(Protocol(c)).Append("</td>");
             sb.Append("<td>").Append(Needs(c)).Append("</td>");
             sb.Append("</tr>");
@@ -98,6 +99,29 @@ public static class InboxStatusHtml
             + (c.StartListPullStatus is { } s ? $"<div class=\"muted\">последний забор: {E(PullStatus(s))}</div>" : ""),
         _ => "<span class=\"muted\">—</span>",
     };
+
+    private static string Regulation(InboxCompetitionStatusDto c)
+    {
+        switch (c.RegulationState)
+        {
+            case InboxStatusRules.RegulationStates.Have:
+                var source = c.RegulationSource switch
+                {
+                    RegulationSources.Pdf => "из PDF",
+                    RegulationSources.Loglig => "с loglig",
+                    null => null,
+                    var s => E(s),
+                };
+                var at = c.RegulationCheckedAt is DateTime t ? Local(t) : null;
+                var note = string.Join(" ", new[] { source, at }.Where(x => x is not null));
+                return "<span class=\"ok\">✓ есть</span>"
+                    + (note.Length > 0 ? $"<div class=\"muted\">{note}</div>" : "");
+            case InboxStatusRules.RegulationStates.Needed:
+                return "<span class=\"bad\">нужен</span><div class=\"muted\">PDF <span dir=\"rtl\">תקנון</span></div>";
+            default:
+                return "<span class=\"muted\">—</span>";
+        }
+    }
 
     private static string Protocol(InboxCompetitionStatusDto c)
     {
@@ -125,6 +149,7 @@ public static class InboxStatusHtml
         return "<b>" + string.Join(", ", c.Needs.Select(n => n switch
         {
             InboxStatusRules.NeedStartList => "старт-лист",
+            InboxStatusRules.NeedRegulation => "регламент",
             InboxStatusRules.NeedProtocol => c.ProtocolState == InboxStatusRules.ProtocolStates.Partial ? "полный протокол" : "протокол",
             _ => E(n),
         })) + "</b>";

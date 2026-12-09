@@ -34,6 +34,18 @@ public sealed record InboxStatusFacts
 
     /// <summary>PDF на isr.org.il признан пустым (<c>EmptySourceAt</c>).</summary>
     public bool EmptySource { get; init; }
+
+    /// <summary>
+    /// Разбор регламента (תקנון) сохранён: у <c>CompetitionMeetInfos</c> этого compID заполнен
+    /// <c>RegulationAnalysisJson</c> (09.12.2026, Р139). Без него results-auto строку не затягивает.
+    /// </summary>
+    public bool RegulationSaved { get; init; }
+
+    /// <summary>Откуда разбор: <c>loglig</c> | <c>pdf</c> (<c>RegulationSources</c>). null — не сохранён.</summary>
+    public string? RegulationSource { get; init; }
+
+    /// <summary>Когда разбор сохранили (<c>RegulationCheckedAt</c>).</summary>
+    public DateTime? RegulationCheckedAt { get; init; }
 }
 
 /// <summary>Ответ <c>GET /api/inbox/status</c> (JSON) — он же модель HTML-таблицы.</summary>
@@ -80,7 +92,16 @@ public sealed record InboxCompetitionStatusDto
 
     public bool EmptySource { get; init; }
 
-    /// <summary>Чего не хватает: коды <c>start-list</c>, <c>protocol</c>. Пусто — всё есть или рано.</summary>
+    /// <summary>Регламент (תקנון): have | needed | not-needed (см. <c>InboxStatusRules</c>).</summary>
+    public string RegulationState { get; init; } = "";
+
+    /// <summary>Откуда сохранённый разбор: <c>loglig</c> | <c>pdf</c>. null — разбора нет.</summary>
+    public string? RegulationSource { get; init; }
+
+    /// <summary>Когда разбор сохранили. null — разбора нет.</summary>
+    public DateTime? RegulationCheckedAt { get; init; }
+
+    /// <summary>Чего не хватает: коды <c>start-list</c>, <c>regulation</c>, <c>protocol</c>. Пусто — всё есть или рано.</summary>
     public IReadOnlyList<string> Needs { get; init; } = [];
 }
 
