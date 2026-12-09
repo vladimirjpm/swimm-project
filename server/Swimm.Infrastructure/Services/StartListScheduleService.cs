@@ -78,7 +78,7 @@ public sealed class StartListScheduleService : IStartListScheduleService
 
             await using var scope = _scopeFactory.CreateAsyncScope();
             var startList = scope.ServiceProvider.GetRequiredService<IStartListPullService>();
-            // Режим забора (09.12.2026): Just SL — заявки из общего листа, Full SL — обход заплывов.
+            // Режим забора (09.12.2026): One SL — заявки из общего листа, Full SL — обход заплывов.
             var sheetOnly = StartListModes.Parse(scope.ServiceProvider.GetService<ISettingsService>()?
                 .Get(StartListModes.SettingKey)?.Value) == StartListModes.Sheet;
             try

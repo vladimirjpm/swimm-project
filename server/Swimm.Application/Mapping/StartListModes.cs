@@ -17,7 +17,7 @@ public static class StartListModes
     public const string Full = "full";
 
     /// <summary>
-    /// «Just SL»: только общий лист за каждый день — заявки берутся из него же, как при ручной загрузке
+    /// «One SL»: только общий лист за каждый день — заявки берутся из него же, как при ручной загрузке
     /// PDF. Пловец — по имени и году, заплыв — по номеру события, эстафет нет до результатов. 2–4 запроса.
     /// </summary>
     public const string Sheet = "sheet";
@@ -27,7 +27,7 @@ public static class StartListModes
     public static string Parse(string? value) =>
         value?.Trim().ToLowerInvariant() == Sheet ? Sheet : Full;
 
-    public static string Label(string mode) => mode == Sheet ? "Just SL" : "Full SL";
+    public static string Label(string mode) => mode == Sheet ? "One SL" : "Full SL";
 
     /// <summary>Коротко для переключателя в панели задачи.</summary>
     public static string Hint(string mode) => mode == Sheet

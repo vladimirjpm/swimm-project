@@ -131,7 +131,7 @@ public sealed partial class StartListPullService
     }
 
     /// <summary>
-    /// «Just SL» фонового обхода (<see cref="StartListModes.Sheet"/>, решение Влада 09.12.2026): посев
+    /// «One SL» фонового обхода (<see cref="StartListModes.Sheet"/>, решение Влада 09.12.2026): посев
     /// изменился — заявки из уже скачанных листов дней, страницы заплывов не спрашиваются. Тот же путь, что
     /// ручная загрузка PDF: пловец по имени и году, заплыв по номеру события, эстафеты не грузим. День —
     /// тот, за который лист запрошен. Лист не разобрался — забор ошибкой, повтор по расписанию.
@@ -168,15 +168,15 @@ public sealed partial class StartListPullService
 
         if (raw.Count == 0)
             return await FinishAsync(Empty(orgCompId, logligId,
-                $"Just SL: в листах ни одной личной заявки" + (relays > 0 ? $" (эстафет {relays} — из листа не грузим)." : "."))
+                $"One SL: в листах ни одной личной заявки" + (relays > 0 ? $" (эстафет {relays} — из листа не грузим)." : "."))
                 with { Events = gridEvents, Sheet = StartListSheetOutcome.Changed }, ct);
 
         var applied = await ApplyAsync(raw, discovered, scope, dropProvisional: false, ct);
         _logger.LogInformation(
-            "Стартовый протокол {OrgCompId}: Just SL — событий {Events}, строк {Rows}, временных номеров заплыва {Provisional}, эстафет пропущено {Relays}",
+            "Стартовый протокол {OrgCompId}: One SL — событий {Events}, строк {Rows}, временных номеров заплыва {Provisional}, эстафет пропущено {Relays}",
             orgCompId, scope.Count, applied.Drafts, scope.Count(id => id < 0), relays);
 
-        var note = "Just SL: заявки из общего листа, страницы заплывов не спрашивали" +
+        var note = "One SL: заявки из общего листа, страницы заплывов не спрашивали" +
                    (relays > 0 ? $"; эстафет {relays} — из листа не грузим" : string.Empty) + ".";
         return await FinishAsync(new StartListPullReport(
             orgCompId, logligId, StartListPullStatus.Ok, note,

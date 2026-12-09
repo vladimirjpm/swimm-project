@@ -151,7 +151,7 @@ public sealed partial class StartListPullService : IStartListPullService
                         DateTime.UtcNow, sheet.Hash, StartListSheetOutcome.Unchanged), ct);
                 }
 
-                // «Just SL» (09.12.2026): посев изменился — заявки из самого листа, заплывы не спрашиваем.
+                // «One SL» (09.12.2026): посев изменился — заявки из самого листа, заплывы не спрашиваем.
                 if (options.SheetOnly && _sheetParser is not null)
                     return await ImportFetchedSheetsAsync(discovered, logligId, grid.Count, daySheets, sheet.Hash, ct);
 

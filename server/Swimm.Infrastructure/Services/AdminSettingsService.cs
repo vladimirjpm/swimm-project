@@ -237,7 +237,7 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             new(Swimm.Application.Mapping.StartListModes.SettingKey, Swimm.Application.Mapping.StartListModes.Default, "string", "admin",
                 "Как start-list забирает посев: full (Full SL) — общий лист дня проверяет, есть ли посев и изменился " +
                 "ли; изменился — обход страниц всех заплывов на :2053 (loglig-id пловцов, эстафеты; десятки–сотни " +
-                "запросов); sheet (Just SL) — заявки из самого общего листа, 2–4 запроса на старт: пловец по имени и " +
+                "запросов); sheet (One SL) — заявки из самого общего листа, 2–4 запроса на старт: пловец по имени и " +
                 "году, заплыв по номеру события, эстафет до результатов нет. Кнопка «Затянуть» всегда полная"),
             new("ResultsAutoEnabled", "true", "bool", "admin",
                 "Аварийный выключатель results-auto: false — задача не работает при любом ResultsAutoMode"),

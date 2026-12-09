@@ -35,7 +35,7 @@ public sealed record LogligStartListRowDto(
 /// (<paramref name="Empty"/>); есть — PDF, у которого берём только <paramref name="Fingerprint"/> —
 /// SHA-256 текста страниц: изменился посев, дорожка, время заплыва — изменится и он. Ссылок на
 /// карточки игроков в PDF нет, поэтому в режиме «Full SL» заявки тянутся со страниц заплывов, а в режиме
-/// «Just SL» (<c>StartListModes.Sheet</c>, 09.12.2026) — из самого листа: <paramref name="Pdf"/> — его байты.
+/// «One SL» (<c>StartListModes.Sheet</c>, 09.12.2026) — из самого листа: <paramref name="Pdf"/> — его байты.
 /// </summary>
 public sealed record LogligStartListSheetDto(DateOnly Day, bool Empty, string? Fingerprint, byte[]? Pdf = null);
 

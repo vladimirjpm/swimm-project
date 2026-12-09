@@ -48,6 +48,14 @@
     {
         <span>этот процесс: запросы идут</span>
     }
+    @* Выключатели :2053 — настройка, общая для прода и ProdAdmin (09.12.2026). *@
+    @if (!Model.Loglig2053Manual || !Model.Loglig2053Jobs)
+    {
+        <span class="font-semibold text-admin-warning"><span class="font-mono">loglig.com:2053</span>
+            @(!Model.Loglig2053Manual && !Model.Loglig2053Jobs ? "закрыт настройкой" : "закрыт настройкой частично"):
+            <span class="font-normal">админка — @(Model.Loglig2053Manual ? "вкл" : "выкл"), расписания — @(Model.Loglig2053Jobs ? "вкл" : "выкл")
+                (<span class="font-mono">Loglig2053ManualEnabled</span> / <span class="font-mono">Loglig2053JobsEnabled</span>)</span></span>
+    }
     <a href="/Admin/Settings" class="ml-auto text-admin-accent">изменить в Settings</a>
 </div>
 

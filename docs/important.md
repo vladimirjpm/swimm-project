@@ -522,7 +522,7 @@
   (расписания), оба `false`. PDF протокола и isr.org.il идут. Открылся — включить ручной, проверить
   одним протоколом, потом фоновый. → [admin-notes/setting.loglig-request-gap-ms.md](admin-notes/setting.loglig-request-gap-ms.md).
 
-- **Режимы забора: Just SL / Full SL и Just PDF / Full (решение Влада 09.12.2026).** `StartListMode`:
+- **Режимы забора: One SL / Full SL и One PDF / Full (решение Влада 09.12.2026).** `StartListMode`:
   `sheet` — стартовый протокол из одного общего листа дня (2–4 запроса, пловец по имени и году, без
   эстафет), `full` — обход заплывов. `ResultsAutoScope`: `protocol` — только протокол, `full` — плюс
   клубный зачёт, промежуточные, игроки, пол. Переключатель и бейдж — /Admin/Jobs; умолчание обоих — full.

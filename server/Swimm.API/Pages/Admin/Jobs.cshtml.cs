@@ -28,6 +28,16 @@ public class JobsModel(ISettingsService settings, IOutboundPaceStatus pace) : Pa
     /// <summary><c>Retry-After</c> последнего 429 адреса — рядом с «остановлен до» (09.12.2026).</summary>
     public IReadOnlyDictionary<string, string> LastRetryAfter { get; private set; } = new Dictionary<string, string>();
 
+    /// <summary>
+    /// Выключатели :2053 (решение Влада 09.12.2026): <c>Loglig2053ManualEnabled</c> (админка, CLI) и
+    /// <c>Loglig2053JobsEnabled</c> (расписания). Настройки общие для прода и ProdAdmin — в отличие от
+    /// «остановлен до», это не про один процесс. Хоть один false — жёлтая строка в полосе.
+    /// </summary>
+    public bool Loglig2053Manual { get; private set; } = true;
+
+    /// <inheritdoc cref="Loglig2053Manual"/>
+    public bool Loglig2053Jobs { get; private set; } = true;
+
     /// <summary>«10 в минуту» / «без паузы» — та же цифра, что пауза, но в понятных единицах.</summary>
     public string RateLabel => GapMs <= 0
         ? "без паузы"
@@ -39,5 +49,7 @@ public class JobsModel(ISettingsService settings, IOutboundPaceStatus pace) : Pa
         BlockPauseMinutes = settings.GetValue(OutboundPaceRules.BlockPauseKey, OutboundPaceRules.DefaultBlockPauseMinutes);
         BlockedHosts = pace.BlockedHosts;
         LastRetryAfter = pace.LastRetryAfter;
+        Loglig2053Manual = settings.GetValue(OutboundPaceRules.Loglig2053ManualKey, OutboundPaceRules.DefaultLoglig2053Enabled);
+        Loglig2053Jobs = settings.GetValue(OutboundPaceRules.Loglig2053JobsKey, OutboundPaceRules.DefaultLoglig2053Enabled);
     }
 }

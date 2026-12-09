@@ -56,7 +56,7 @@ public sealed record StartListPullReport(
 /// ничего не менялось, заплывы не спрашиваем; иначе полный обход. Только фоновый обход.
 /// </param>
 /// <param name="SheetOnly">
-/// «Just SL» (<c>StartListModes.Sheet</c>, 09.12.2026): посев изменился — заявки берутся из самого листа, как
+/// «One SL» (<c>StartListModes.Sheet</c>, 09.12.2026): посев изменился — заявки берутся из самого листа, как
 /// при ручной загрузке PDF, заплывы не спрашиваются. Действует только вместе с <paramref name="SheetFirst"/>.
 /// </param>
 public sealed record StartListPullOptions(bool StopEarlyIfNoSeed = false, bool SheetFirst = false, bool SheetOnly = false)
