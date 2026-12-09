@@ -268,7 +268,7 @@ public static partial class LogligStartListParser
     /// «100 מעורב אישי» → комплекс + «100»; «4X50 חופשי שליחים» → вольный + «4X50» + эстафета.
     /// Слово «שליחים» снимается до определения стиля: иначе оно участвует в поиске по токенам.
     /// </summary>
-    private static (string Style, string Distance, bool IsRelay) ParseDiscipline(string disciplineRaw)
+    internal static (string Style, string Distance, bool IsRelay) ParseDiscipline(string disciplineRaw)
     {
         if (string.IsNullOrWhiteSpace(disciplineRaw)) return (string.Empty, string.Empty, false);
 
@@ -298,7 +298,7 @@ public static partial class LogligStartListParser
     }
 
     /// <summary>«בנות 10» → female + «10»; «בנים 8-9» → male + «8-9».</summary>
-    private static (string Gender, string AgeBand) ParseCategory(string category)
+    internal static (string Gender, string AgeBand) ParseCategory(string category)
     {
         var tokens = category.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var gender = HebrewTextHelper.NormalizeGenderHE(tokens.FirstOrDefault() ?? string.Empty);
@@ -307,10 +307,10 @@ public static partial class LogligStartListParser
     }
 
     /// <summary>Подзаголовок секции с раундом: «גמר ישיר» / «גמר» / «מוקדמות».</summary>
-    private static bool LooksLikeRound(string text) =>
+    internal static bool LooksLikeRound(string text) =>
         text.Contains("גמר", StringComparison.Ordinal) || text.Contains("מוקדמות", StringComparison.Ordinal);
 
-    private static string RoundOf(string caption) =>
+    internal static string RoundOf(string caption) =>
         caption.Contains("מוקדמות", StringComparison.Ordinal) ? LogligRounds.Prelim
         : caption.Contains("ישיר", StringComparison.Ordinal) ? LogligRounds.TimedFinal
         : LogligRounds.Final;
@@ -324,7 +324,7 @@ public static partial class LogligStartListParser
     /// Принять её за настоящее время значит показать родителю «ребёнок плывёт в полночь»;
     /// вместо этого вызывающий откатится ко времени всего события.
     /// </summary>
-    private static TimeOnly? ParseHeatTime(string caption)
+    internal static TimeOnly? ParseHeatTime(string caption)
     {
         var m = ClockRx().Match(caption);
         if (!m.Success) return null;
@@ -352,7 +352,7 @@ public static partial class LogligStartListParser
     /// «00:00.00» отдельно: источник печатает им «норматива нет» в сетке заплывов, и принять
     /// его за настоящее время значит завести пловца, проплывшего дистанцию за ноль секунд.
     /// </summary>
-    private static string? NormalizeSeedTime(string raw)
+    internal static string? NormalizeSeedTime(string raw)
     {
         var value = raw.Trim();
         if (value.Length == 0) return null;

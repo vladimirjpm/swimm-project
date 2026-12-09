@@ -44,6 +44,9 @@ public static class DependencyInjection
         // Автозабор соревнований isr.org.il (фаза 6): singleton — троттлинг общий на процесс
         services.AddSingleton<ICompetitionDiscoveryProvider, Discovery.IsrOrgDiscoveryProvider>();
 
+        // Стартовый лист дня «SL» из PDF, загруженного руками (09.12.2026: :2053 отвечает нам 429).
+        services.AddSingleton<IStartListPdfParser, Parsers.Loglig.LogligStartListPdfParser>();
+
         // Промежуточные эстафет чемпионатов из пособытийных PDF loglig (docs/relays.md).
         services.AddSingleton<IRelaySplitProvider, Discovery.LogligRelaySplitProvider>();
         services.AddSingleton<ISplitSourceProvider, Discovery.LogligSplitSourceProvider>();

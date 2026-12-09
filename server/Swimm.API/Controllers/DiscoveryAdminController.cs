@@ -140,6 +140,46 @@ public class DiscoveryAdminController : ControllerBase
     }
 
     /// <summary>
+    /// Стартовый протокол из PDF общего листа дня («SL»), который админ скачал в браузере
+    /// (09.12.2026: страницы loglig.com:2053 отвечают нашему клиенту 429). Сеть не трогается;
+    /// ответ — тот же отчёт, что у забора. Файл не разобрался — 400 с текстом причины.
+    /// </summary>
+    [HttpPost("{id:int}/start-list/pdf")]
+    [RequestSizeLimit(20 * 1024 * 1024)]
+    public async Task<IActionResult> ImportStartListPdf(
+        int id, [FromForm] IFormFile file, [FromServices] IStartListPdfParser parser, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0)
+            return BadRequest(new { error = "PDF стартового листа не приложен" });
+
+        var orgCompId = await _discovery.GetOrgCompIdAsync(id, ct);
+        if (orgCompId is null) return NotFound(new { error = "Запись не найдена" });
+
+        byte[] bytes;
+        await using (var stream = file.OpenReadStream())
+        using (var ms = new MemoryStream())
+        {
+            await stream.CopyToAsync(ms, ct);
+            bytes = ms.ToArray();
+        }
+
+        LogligStartListPdfDto sheet;
+        try
+        {
+            sheet = parser.Parse(bytes);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Битый PDF у PdfPig — своё исключение, не InvalidOperationException; любое здесь — «файл не тот».
+            _logger.LogWarning(ex, "Стартовый лист из PDF ({OrgCompId}): «{File}» не разобрался", orgCompId, file.FileName);
+            return BadRequest(new { error = $"Файл «{file.FileName}» не разобрался: {ex.Message}" });
+        }
+
+        var report = await _startList.ImportSheetPdfAsync(orgCompId.Value, sheet, ct);
+        return Ok(report);
+    }
+
+    /// <summary>
     /// Справка о старте (шаг Т1): чемпионат + разминка по дням. Читается редактором в
     /// модале «Разминка» на строке соревнования.
     /// </summary>

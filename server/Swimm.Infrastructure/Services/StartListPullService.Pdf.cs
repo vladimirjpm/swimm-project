@@ -1,0 +1,120 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Swimm.Application.Dtos;
+using Swimm.Domain.Entities;
+
+namespace Swimm.Infrastructure.Services;
+
+/// <summary>
+/// Стартовый протокол из PDF общего листа дня («SL»), загруженного руками (09.12.2026: страницы
+/// <c>loglig.com:2053</c> отвечают нашему клиенту 429, а браузеру — 200). Сеть не трогаем: файл уже
+/// разобран <c>IStartListPdfParser</c>, дальше — те же фазы B и C, что у забора со страниц.
+///
+/// Чего в PDF нет и как без этого обходимся:
+/// <list type="bullet">
+/// <item><b>id заплыва loglig</b> (ключ заявки <c>OrgDisciplineId</c>) — берём из прошлого забора по
+///   номеру события. Не было забора — временный отрицательный <see cref="ProvisionalDisciplineId"/>;
+///   первый удачный забор со страниц такие заявки убирает и кладёт настоящие.</item>
+/// <item><b>loglig-id пловца</b> — пловец ищется по имени и году (<c>LogligSwimmerNameResolver</c>),
+///   как у строки протокола без ссылки. Не нашёлся — заводится новичок (решение В5).</item>
+/// <item><b>эстафеты</b> — не грузим: строки там — команды, а не пловцы.</item>
+/// </list>
+/// </summary>
+public sealed partial class StartListPullService
+{
+    /// <summary>Номер события в листе — меньше этого (у loglig их десятки, до двух сотен на многодневке).</summary>
+    private const int MaxEventNumber = 1000;
+
+    /// <summary>
+    /// Временный номер заплыва для заявки из PDF без прошлого забора. Уникальный индекс заявок не
+    /// включает соревнование, поэтому номер несёт и его: −(compID·1000 + № события).
+    /// </summary>
+    internal static int ProvisionalDisciplineId(int orgCompId, int eventNumber) =>
+        -(orgCompId * MaxEventNumber + eventNumber);
+
+    public async Task<StartListPullReport> ImportSheetPdfAsync(
+        int orgCompId, LogligStartListPdfDto sheet, CancellationToken ct = default)
+    {
+        var discovered = await _db.DiscoveredCompetitions.FirstOrDefaultAsync(d => d.OrgCompId == orgCompId, ct);
+        if (discovered is null)
+            return await FinishAsync(Fail(orgCompId, null,
+                $"Соревнование {orgCompId} не значится во «Входящих» — сначала синхронизируйте список."), ct);
+
+        // Чужой файл — частая ошибка при ручной загрузке. Дата листа обязана лежать в днях соревнования.
+        var firstDay = DateOnly.FromDateTime(discovered.DateStart);
+        var lastDay = DateOnly.FromDateTime(discovered.DateEnd).AddDays(ExtraDaysAfterEnd);
+        if (sheet.Day is DateOnly day && (day < firstDay || day > lastDay))
+            return await FinishAsync(Fail(orgCompId, discovered.LogligId,
+                $"Лист за {day:dd.MM.yyyy}, а соревнование «{discovered.Name}» идёт " +
+                $"{discovered.DateStart:dd.MM.yyyy}–{discovered.DateEnd:dd.MM.yyyy} — это файл другого соревнования?"), ct);
+
+        var tooBig = sheet.Events.FirstOrDefault(e => e.EventNumber is <= 0 or >= MaxEventNumber);
+        if (tooBig is not null)
+            return await FinishAsync(Fail(orgCompId, discovered.LogligId,
+                $"Номер события {tooBig.EventNumber} вне 1–{MaxEventNumber - 1} — файл разобрался неверно."), ct);
+
+        var known = await KnownDisciplinesAsync(orgCompId, ct);
+        var sheetDay = sheet.Day ?? firstDay;
+
+        var raw = new List<(LogligDisciplineGridRowDto Event, LogligStartListRowDto Row)>();
+        var scope = new List<int>();
+        var relays = 0;
+        foreach (var ev in sheet.Events)
+        {
+            if (ev.IsRelay) { relays++; continue; }
+
+            var disciplineId = known.GetValueOrDefault(ev.EventNumber, ProvisionalDisciplineId(orgCompId, ev.EventNumber));
+            scope.Add(disciplineId);
+
+            // Время события — первый заплыв: программы дня с временем события в PDF нет.
+            var firstHeat = ev.Rows
+                .Select(r => ParseHeatTime(r.HeatStartAt))
+                .Where(t => t is not null)
+                .Min();
+            DateTime? startAt = firstHeat is TimeOnly t ? sheetDay.ToDateTime(t) : null;
+
+            var grid = new LogligDisciplineGridRowDto(
+                disciplineId, ev.EventNumber, ev.DisciplineRaw, ev.Category, ev.StyleName, ev.Distance,
+                ev.Gender, ev.AgeBand, IsRelay: false, MinTime: null, startAt, Registered: 0, Participants: 0);
+            foreach (var row in ev.Rows) raw.Add((grid, row));
+        }
+
+        if (raw.Count == 0)
+            return await FinishAsync(Empty(orgCompId, discovered.LogligId,
+                $"В листе {sheet.Events.Count} событий, но ни одной личной заявки" +
+                (relays > 0 ? $" (эстафет {relays} — их из PDF не грузим)." : ".")), ct);
+
+        var applied = await ApplyAsync(raw, discovered, scope, dropProvisional: false, ct);
+
+        _logger.LogInformation(
+            "Стартовый протокол {OrgCompId}: загружен из PDF «SL» за {Day} — событий {Events}, строк {Rows}, " +
+            "временных номеров заплыва {Provisional}, эстафет пропущено {Relays}",
+            orgCompId, sheetDay, scope.Count, applied.Drafts, scope.Count(id => id < 0), relays);
+
+        var note = $"Из PDF «SL» за {sheetDay:dd.MM.yyyy}, загружен вручную" +
+                   (relays > 0 ? $"; эстафет {relays} — из PDF не грузим" : string.Empty) + ".";
+        return await FinishAsync(new StartListPullReport(
+            orgCompId, discovered.LogligId, StartListPullStatus.Ok, note,
+            scope.Count, scope.Count, applied.Drafts,
+            applied.Added, applied.Moved, applied.Removed, applied.Matched,
+            applied.SwimmersCreated, applied.SwimmersStamped, applied.ClubsUnmatched,
+            applied.PulledAt), ct);
+    }
+
+    /// <summary>
+    /// Номер события → id заплыва loglig из прошлых заявок этого соревнования. Настоящий id важнее
+    /// временного: у события, где лежат оба, берём положительный.
+    /// </summary>
+    private async Task<Dictionary<int, int>> KnownDisciplinesAsync(int orgCompId, CancellationToken ct)
+    {
+        var pairs = await _db.CompetitionEntries.AsNoTracking()
+            .Where(e => e.OrgCompId == orgCompId && e.OrgEventNumber != null)
+            .Select(e => new { Number = e.OrgEventNumber!.Value, e.OrgDisciplineId })
+            .Distinct()
+            .ToListAsync(ct);
+
+        return pairs
+            .GroupBy(p => p.Number)
+            .ToDictionary(g => g.Key, g => g.Max(p => p.OrgDisciplineId));
+    }
+}

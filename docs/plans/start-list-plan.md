@@ -526,6 +526,11 @@ grep по `client/src` даёт только попап клубных очко�
 
 ## 5. Как и когда тянуть
 
+> **09.12.2026 — ручной путь «SL из PDF».** `loglig.com:2053` отвечает нашему клиенту 429 (прод и ProdAdmin), браузеру — 200.
+> Лист дня скачивается в браузере и грузится кнопкой «Из PDF» на шаге 2 чек-листа: `LogligStartListPdfParser` →
+> `IStartListPullService.ImportSheetPdfAsync`, сверка та же. Устройство и ограничения — docs/admin-pages/competitions.md,
+> «Кнопка «Из PDF»».
+
 `CompetitionDiscoveryService.SyncAsync` уже тянет обе половины списка —
 `FetchListAsync(finished: true)` и `(finished: false)` (`:27-28`), значит
 `Sys_DiscoveredCompetitions` уже узнаёт о будущих стартах. **Но `LogligId` синхронизация не

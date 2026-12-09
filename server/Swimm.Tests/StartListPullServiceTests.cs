@@ -18,7 +18,7 @@ namespace Swimm.Tests;
 /// Забор стартового протокола (docs/plans/start-list-plan.md, шаг С4): программа дня + заплывы
 /// → заявки. Провайдер подменён, сети нет.
 /// </summary>
-public class StartListPullServiceTests
+public partial class StartListPullServiceTests
 {
     private const int OrgCompId = 16786;
     private const int LogligId = 14208;
