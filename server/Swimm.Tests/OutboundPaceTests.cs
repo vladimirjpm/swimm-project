@@ -196,6 +196,25 @@ public class OutboundPaceTests
         Assert.Equal(1, inner.Calls);
     }
 
+    /// <summary>Шаги после импорта спрашивают выключатель до запуска — тот же, что у обработчика.</summary>
+    [Fact]
+    public void Loglig2053Allowed_ManualVsJobScope()
+    {
+        var settings = new AdminSettingsService(new MemoryCache(Options.Create(new MemoryCacheOptions())));
+        Assert.True(OutboundPaceRules.Loglig2053Allowed(settings));                     // без записи — ходим
+
+        settings.Update(OutboundPaceRules.Loglig2053ManualKey, "false");
+        Assert.False(OutboundPaceRules.Loglig2053Allowed(settings));
+        Assert.Contains(OutboundPaceRules.Loglig2053ManualKey, OutboundPaceRules.Loglig2053SkippedText());
+        using (BackgroundJobScope.Begin("results-auto"))
+        {
+            Assert.True(OutboundPaceRules.Loglig2053Allowed(settings));                 // у фона свой ключ
+            settings.Update(OutboundPaceRules.Loglig2053JobsKey, "false");
+            Assert.False(OutboundPaceRules.Loglig2053Allowed(settings));
+            Assert.Contains(OutboundPaceRules.Loglig2053JobsKey, OutboundPaceRules.Loglig2053SkippedText());
+        }
+    }
+
     [Fact]
     public void BackgroundJobScope_RestoresPreviousOnDispose()
     {
@@ -207,6 +226,40 @@ public class OutboundPaceTests
             Assert.Equal("a", BackgroundJobScope.Current);
         }
         Assert.Null(BackgroundJobScope.Current);
+    }
+
+    /// <summary>/Admin/Jobs показывает Retry-After последнего 429 рядом с «остановлен до».</summary>
+    [Fact]
+    public async Task Handler_429_RemembersRetryAfterPerHost()
+    {
+        var clock = new Clock();
+        var gate = new OutboundPaceGate(clock.Now, clock.Delay);
+        var inner = new Inner { Status = HttpStatusCode.TooManyRequests, RetryAfterSeconds = 300 };
+        var handler = new OutboundPaceHandler(gate,
+            new AdminSettingsService(new MemoryCache(Options.Create(new MemoryCacheOptions()))),
+            NullLogger<OutboundPaceHandler>.Instance) { InnerHandler = inner };
+        var client = new HttpClient(handler);
+
+        await client.GetAsync("https://loglig.com:2053/a");
+        inner.RetryAfterSeconds = null;
+        await client.GetAsync("https://isr.org.il/b");
+
+        Assert.Equal("300 с", gate.LastRetryAfter["loglig.com:2053"]);
+        Assert.Equal("нет", gate.LastRetryAfter["isr.org.il"]);
+        Assert.False(gate.LastRetryAfter.ContainsKey("loglig.com"));
+    }
+
+    [Fact]
+    public void DescribeRetryAfter_SecondsDateRawOrNone()
+    {
+        var now = new DateTime(2026, 12, 9, 15, 0, 0, DateTimeKind.Utc);
+        Assert.Equal("300 с", OutboundPaceRules.DescribeRetryAfter(TimeSpan.FromSeconds(300), null, "300", now));
+        Assert.Equal("до 2026-12-09 15:05:00Z (через 300 с)",
+            OutboundPaceRules.DescribeRetryAfter(null, new DateTimeOffset(now.AddMinutes(5)), null, now));
+        Assert.Equal("до 2026-12-09 14:00:00Z (через 0 с)",
+            OutboundPaceRules.DescribeRetryAfter(null, new DateTimeOffset(now.AddHours(-1)), null, now));
+        Assert.Equal("soon", OutboundPaceRules.DescribeRetryAfter(null, null, " soon ", now));
+        Assert.Equal("нет", OutboundPaceRules.DescribeRetryAfter(null, null, null, now));
     }
 
     [Fact]
@@ -284,10 +337,14 @@ public class OutboundPaceTests
     {
         public int Calls { get; private set; }
         public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
+        public int? RetryAfterSeconds { get; set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Calls++;
-            return Task.FromResult(new HttpResponseMessage(Status));
+            var response = new HttpResponseMessage(Status);
+            if (RetryAfterSeconds is { } s)
+                response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(s));
+            return Task.FromResult(response);
         }
     }
 }

@@ -48,17 +48,31 @@ public sealed class OutboundPaceHandler(
         var response = await base.SendAsync(request, cancellationToken);
         if (response.StatusCode == HttpStatusCode.TooManyRequests)
         {
+            var host = OutboundPaceRules.BlockKey(request.RequestUri!);
+            // Что сам сервер просит переждать (09.12.2026: ни разу не смотрели — в телеметрии только код).
+            // Только в лог: паузу по-прежнему решает LogligBlockPauseMinutes.
+            var retryAfter = OutboundPaceRules.DescribeRetryAfter(
+                response.Headers.RetryAfter?.Delta, response.Headers.RetryAfter?.Date,
+                response.Headers.TryGetValues("Retry-After", out var raw) ? string.Join(", ", raw) : null,
+                DateTime.UtcNow);
+            gate.NoteRetryAfter(host, retryAfter);
+
             var minutes = settings.GetValue(OutboundPaceRules.BlockPauseKey, OutboundPaceRules.DefaultBlockPauseMinutes);
             if (!OutboundPaceRules.IsValidBlockPause(minutes)) minutes = OutboundPaceRules.DefaultBlockPauseMinutes;
             if (minutes > 0)
             {
-                var host = OutboundPaceRules.BlockKey(request.RequestUri!);
                 var until = gate.Block(host, TimeSpan.FromMinutes(minutes));
                 logger.LogWarning(
-                    "{Host} ответил 429 на {Path} — запросы к {Host} остановлены до {Until:u}, другие адреса не задеты " +
-                    "(настройки {GapKey}, {PauseKey})",
-                    host, request.RequestUri!.AbsolutePath, host, until,
+                    "{Host} ответил 429 на {Path} (Retry-After: {RetryAfter}) — запросы к {Host} остановлены до {Until:u}, " +
+                    "другие адреса не задеты (настройки {GapKey}, {PauseKey})",
+                    host, request.RequestUri!.AbsolutePath, retryAfter, host, until,
                     OutboundPaceRules.GapKey, OutboundPaceRules.BlockPauseKey);
+            }
+            else
+            {
+                logger.LogWarning(
+                    "{Host} ответил 429 на {Path} (Retry-After: {RetryAfter}); остановка выключена ({PauseKey} = 0)",
+                    host, request.RequestUri!.AbsolutePath, retryAfter, OutboundPaceRules.BlockPauseKey);
             }
         }
 

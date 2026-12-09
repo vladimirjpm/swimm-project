@@ -63,11 +63,21 @@ public sealed class ResultsAutoImporter(IServiceScopeFactory scopes, ILogger<Res
             return "строка «Входящих» — imported, аудит записан";
         });
 
+        var settings = ReadSettings();
+
+        // Выключатель :2053 (решение Влада 09.12.2026): клубный зачёт, промежуточные, игроки и пол живут
+        // целиком на loglig.com:2053 — выключен, шаги не стартуют и пишут почему.
+        if (!settings.Loglig2053)
+        {
+            var skipped = OutboundPaceRules.Loglig2053SkippedText();
+            notes.Add($"клубный зачёт, промежуточные, игроки loglig, пол с карточек: {skipped}");
+            logger.LogInformation("results-auto: шаги loglig после импорта compID {OrgCompId} — {Skipped}", compId, skipped);
+            return notes;
+        }
+
         await StepAsync(notes, "клубный зачёт", ActorName, ct, async sp =>
             (await sp.GetRequiredService<IOfficialClubStandingService>().ProbeAndStampAsync(compId, ct))?.Message
             ?? "проверить не удалось");
-
-        var settings = ReadSettings();
 
         if (settings.Splits)
             await StepAsync(notes, "промежуточные", SplitAutoAttachRules.ActorName, ct, async sp =>
@@ -97,7 +107,7 @@ public sealed class ResultsAutoImporter(IServiceScopeFactory scopes, ILogger<Res
         return notes;
     }
 
-    private sealed record StepSettings(bool Splits, bool RowPlayers, bool Gender);
+    private sealed record StepSettings(bool Splits, bool RowPlayers, bool Gender, bool Loglig2053);
 
     /// <summary>Тумблеры шагов loglig (Admin/Settings).</summary>
     private StepSettings ReadSettings()
@@ -107,7 +117,8 @@ public sealed class ResultsAutoImporter(IServiceScopeFactory scopes, ILogger<Res
         return new StepSettings(
             s.GetValue(SplitAutoAttachRules.SettingKey, true),
             s.GetValue(LogligRowPlayerRules.SettingKey, true),
-            s.GetValue(LogligCardGenderRule.SettingKey, true));
+            s.GetValue(LogligCardGenderRule.SettingKey, true),
+            OutboundPaceRules.Loglig2053Allowed(s));
     }
 
     /// <summary>

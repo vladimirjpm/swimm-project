@@ -173,7 +173,15 @@ public sealed class ImportBackgroundService : BackgroundService
         if (!ImportPostStepRules.Succeeded(result) || orgCompId is not int compId) return null;
         try
         {
-            if (!sp.GetRequiredService<ISettingsService>().GetValue(SplitAutoAttachRules.SettingKey, true)) return null;
+            var settings = sp.GetRequiredService<ISettingsService>();
+            if (!settings.GetValue(SplitAutoAttachRules.SettingKey, true)) return null;
+            // Промежуточные — целиком loglig.com:2053; выключен (решение Влада 09.12.2026) — не ставим вовсе.
+            if (!OutboundPaceRules.Loglig2053Allowed(settings))
+            {
+                _logger.LogInformation("Import job {JobId}: промежуточные compID {OrgCompId} — {Skipped}",
+                    jobId, compId, OutboundPaceRules.Loglig2053SkippedText());
+                return null;
+            }
             _queue.SetSplits(jobId, new ImportSplitsStatus { State = "queued" });
             return new LogligStep(jobId, compId);
         }
@@ -194,6 +202,14 @@ public sealed class ImportBackgroundService : BackgroundService
     {
         try
         {
+            // Зачёт читается со страниц loglig.com:2053; выключен (09.12.2026) — флаг останется «не проверяли».
+            if (!OutboundPaceRules.Loglig2053Allowed(sp.GetRequiredService<ISettingsService>()))
+            {
+                _logger.LogInformation("Import job {JobId}: клубный зачёт compID {OrgCompId} — {Skipped}",
+                    jobId, compId, OutboundPaceRules.Loglig2053SkippedText());
+                return;
+            }
+
             var standings = sp.GetRequiredService<IOfficialClubStandingService>();
             var probe = await standings.ProbeAndStampAsync(compId, stoppingToken);
             _logger.LogInformation("Import job {JobId}: клубный зачёт compID {OrgCompId} — {Message}",

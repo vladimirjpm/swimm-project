@@ -39,7 +39,8 @@
     {
         @foreach (var (host, until) in Model.BlockedHosts)
         {
-            <span class="font-semibold text-admin-warning">этот процесс: <span class="font-mono">@host</span> остановлен до @until.ToString("dd.MM HH:mm") UTC</span>
+            <span class="font-semibold text-admin-warning">этот процесс: <span class="font-mono">@host</span> остановлен до @until.ToString("dd.MM HH:mm") UTC
+                <span class="font-normal">(Retry-After: <span class="font-mono">@(Model.LastRetryAfter.TryGetValue(host, out var ra) ? ra : "нет")</span>)</span></span>
         }
         <span>остальные адреса — идут</span>
     }

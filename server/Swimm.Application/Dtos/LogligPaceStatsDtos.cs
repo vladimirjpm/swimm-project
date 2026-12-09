@@ -23,9 +23,10 @@ public sealed record LogligPaceStats(
 /// <param name="LastRefusedAt">Последний ответ 429 серии.</param>
 /// <param name="Before5">Успешных запросов за 5 минут до отказа — самая прямая оценка порога.</param>
 /// <param name="NextOkAt">Первый успешный запрос после серии; null — после отказа процесс туда ещё не ходил.</param>
+/// <param name="RetryAfter">Заголовок <c>Retry-After</c> первого 429 серии из лога («300 с», «нет»…); пусто — записи нет (серии до 09.12.2026).</param>
 public sealed record LogligPaceBlock(
     string Role, DateTime BlockAt, long Refused, DateTime LastRefusedAt,
-    long Before5, long Before10, long Before30, long Before60, DateTime? NextOkAt);
+    long Before5, long Before10, long Before30, long Before60, DateTime? NextOkAt, string RetryAfter = "");
 
 /// <summary>Сутки (UTC) одного процесса.</summary>
 /// <param name="OtherFailed">Отказы кроме 429 (таймаут, 403, 5xx…) — «другие блоки».</param>
