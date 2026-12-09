@@ -444,6 +444,9 @@ UNIQUE на нормализованной форме во всём справо
 [jobs.md](../admin-pages/jobs.md) «Результаты прошедших стартов», чип и фильтр —
 [competitions.md](../admin-pages/competitions.md) «results-auto», блок — [index.md](../admin-pages/index.md) п. 3.
 
+**09.12.2026 — только вечером.** `ResultsAutoFromLocalHour` (20): тики с 20:00 по Израилю до полуночи
+(`ResultsAutoTickWindow`), Влад: «PDF протокола пока раз в день вечером» — loglig закрыл нам :2053. 0 — как раньше.
+
 **Что сделано.** Задача `results-auto` (`JobNames.All`: `ResultsAutoEnabled`, `ResultsAutoIntervalHours`) —
 третий проход `CompetitionDiscoveryBackgroundService` через `ScheduledJob.RunIfDueAsync` (заявка П1 сама);
 работа — `IResultsAutoService` (`ResultsAutoService`), правила — чистые `ResultsAutoRules` (выбор, гейты,

@@ -226,6 +226,10 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
                 "Шаг тика results-auto в часах (минимум 1); за тик одна строка. Перепроверка строки — своя: " +
                 "«ещё идёт» через 2 ч, сбой через 3 ч, «протокола нет» через 6 ч, остальное раз в сутки; " +
                 "«импорт не удался» — никогда (ждёт тебя)"),
+            new(ResultsAutoTickWindow.FromLocalHourKey, ResultsAutoTickWindow.DefaultFromLocalHour.ToString(), "int", "admin",
+                "С какого часа по Израилю results-auto ходит за протоколами — и до полуночи (0–23; 0 — круглосуточно). " +
+                "С 09.12.2026 — 20: loglig закрыл нам :2053, на открытый loglig.com ходим раз в вечер. Внутри окна — " +
+                "шаг ResultsAutoIntervalHours, одна строка за тик (20 и 1 ч — до 4 стартов за вечер)"),
             // П6 (Р-5): сводное письмо results-auto раз в сутки.
             new("ResultsAutoMailEnabled", "true", "bool", "admin",
                 "Сводка results-auto письмом раз в сутки (с 08:00 по Израилю), пока ResultsAutoMode не off: что " +

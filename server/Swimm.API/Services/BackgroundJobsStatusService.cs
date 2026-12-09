@@ -291,6 +291,7 @@ public sealed class BackgroundJobsStatusService(
             if (k.Key == key) return k.Default.ToString();
         if (key == JobNames.StartListDaysAheadKey) return "14";
         if (key == ResultsAutoModes.SettingKey) return ResultsAutoModes.Off;
+        if (key == ResultsAutoTickWindow.FromLocalHourKey) return ResultsAutoTickWindow.DefaultFromLocalHour.ToString();
         foreach (var j in JobNames.All)
             if (j.IntervalKey == key) return j.DefaultIntervalHours.ToString();
         return null;
@@ -405,8 +406,16 @@ public sealed class BackgroundJobsStatusService(
             && ResultsAutoModes.Parse(settings.Get(ResultsAutoModes.SettingKey)?.Value) == ResultsAutoModes.Off;
         var offKey = modeOff && enabled ? ResultsAutoModes.SettingKey : job.EnabledKey;
         enabled &= !modeOff;
+        // results-auto с вечерним окном (09.12.2026): следующий прогон — не раньше открытия окна, иначе днём
+        // карточка желтила бы «просрочена». Шаг для расчёта растягиваем до ближайшего открытия.
+        var dueInterval = interval;
+        if (job.Name == JobNames.ResultsAuto && state?.LastAttemptAt is { } lastAt)
+        {
+            var dueAt = ResultsAutoTickWindow.NextOpenUtc(lastAt + interval, ResultsAutoTickWindow.FromHour(settings));
+            dueInterval = dueAt - lastAt;
+        }
         // Следим за прод-джобом как за своим: просрочка и упавший прогон должны желтить/краснить и здесь.
-        var s = JobsOverviewBuilder.Schedule(processOn || watching, enabled, offKey, state, interval, now);
+        var s = JobsOverviewBuilder.Schedule(processOn || watching, enabled, offKey, state, dueInterval, now);
 
         var facts = new List<JobFact>
         {
@@ -471,7 +480,9 @@ public sealed class BackgroundJobsStatusService(
                 Settings =
                 [
                     SettingValue(job.IntervalKey),
-                    .. job.Name == JobNames.ResultsAuto ? [SettingValue(ResultsAutoModes.SettingKey)] : Array.Empty<JobSettingValue>(),
+                    .. job.Name == JobNames.ResultsAuto
+                        ? [SettingValue(ResultsAutoModes.SettingKey), SettingValue(ResultsAutoTickWindow.FromLocalHourKey)]
+                        : Array.Empty<JobSettingValue>(),
                     .. info.SettingsExtra is { } extra ? [SettingValue(extra)] : Array.Empty<JobSettingValue>(),
                     // Времена обхода старт-листов (08.12.2026) — правятся прямо в карточке.
                     .. job.Name == JobNames.StartList
@@ -484,7 +495,8 @@ public sealed class BackgroundJobsStatusService(
                 NextIsRetry = s.Failed,
                 // start-list (П3): шаг — только тик; забор конкретного старта решает правило близости.
                 // сводка ещё ждёт 08:00 по Израилю, игроки ночью — 01:00
-                NextApprox = job.Name is JobNames.StartList or JobNames.ResultsAutoMail or JobNames.LogligRowsNight,
+                // results-auto — ждёт вечернего окна (ResultsAutoFromLocalHour)
+                NextApprox = job.Name is JobNames.StartList or JobNames.ResultsAuto or JobNames.ResultsAutoMail or JobNames.LogligRowsNight,
                 Claim = Claim(state, now),
                 LastError = s.Failed ? state?.LastError : null,
                 Actions = ScheduleActions(job.Name),

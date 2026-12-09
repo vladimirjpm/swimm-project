@@ -109,14 +109,19 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                 if (resultsJob.IsEnabled(settings)
                     && ResultsAutoModes.Parse(settings.Get(ResultsAutoModes.SettingKey)?.Value) != ResultsAutoModes.Off)
                 {
-                    await ScheduledJob.RunIfDueAsync(_scopeFactory, JobNames.ResultsAuto, resultsJob.Interval(settings), async ct =>
+                    // Вечернее окно (09.12.2026, ResultsAutoFromLocalHour): до него тик даже не «пора» —
+                    // журнал не трогается. Сводка ниже от окна не зависит, у неё своё (с 08:00).
+                    if (ResultsAutoTickWindow.IsOpen(DateTime.UtcNow, ResultsAutoTickWindow.FromHour(settings)))
                     {
-                        await using var jobScope = _scopeFactory.CreateAsyncScope();
-                        var report = await jobScope.ServiceProvider.GetRequiredService<IResultsAutoService>().RunTickAsync(ct);
-                        var summary = JobRunSummaries.ResultsAuto(report);
-                        _logger.LogInformation("Результаты (фон): {Summary}", summary);
-                        return new JobRunOutcome(summary, JobRunDetails.ResultsAuto(report));
-                    }, _logger, stoppingToken);
+                        await ScheduledJob.RunIfDueAsync(_scopeFactory, JobNames.ResultsAuto, resultsJob.Interval(settings), async ct =>
+                        {
+                            await using var jobScope = _scopeFactory.CreateAsyncScope();
+                            var report = await jobScope.ServiceProvider.GetRequiredService<IResultsAutoService>().RunTickAsync(ct);
+                            var summary = JobRunSummaries.ResultsAuto(report);
+                            _logger.LogInformation("Результаты (фон): {Summary}", summary);
+                            return new JobRunOutcome(summary, JobRunDetails.ResultsAuto(report));
+                        }, _logger, stoppingToken);
+                    }
 
                     // П6 (Р-5): сводка Владу раз в сутки. Час — правилом до заявки: до восьми утра
                     // задача даже не «пора», журнал не трогается. Период — с прошлой отправки.
