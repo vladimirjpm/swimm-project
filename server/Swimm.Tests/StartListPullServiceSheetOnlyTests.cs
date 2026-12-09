@@ -14,7 +14,7 @@ using Xunit;
 namespace Swimm.Tests;
 
 /// <summary>
-/// «Just SL» (решение Влада 09.12.2026): посев изменился — заявки из самого общего листа, страницы
+/// «One SL» (решение Влада 09.12.2026): посев изменился — заявки из самого общего листа, страницы
 /// заплывов не спрашиваются; тот же путь, что ручная загрузка PDF.
 /// </summary>
 public partial class StartListPullServiceTests
@@ -49,7 +49,7 @@ public partial class StartListPullServiceTests
         Assert.Equal(StartListPullStatus.Ok, report.Status);
         Assert.Equal(StartListSheetOutcome.Changed, report.Sheet);
         Assert.Equal((3, 3, 0), (report.Entries, report.Added, report.EventsFetched));
-        Assert.Contains("Just SL", report.Error);
+        Assert.Contains("One SL", report.Error);
         Assert.All(await db.CompetitionEntries.ToListAsync(), e => Assert.True(e.OrgDisciplineId < 0));
         Assert.Equal(HashOf("B"), (await db.StartListPulls.OrderByDescending(p => p.Id).FirstAsync()).SourceHash);
     }
@@ -104,8 +104,8 @@ public partial class StartListPullServiceTests
 
     [Theory]
     [InlineData(null, "full", "Full SL")]
-    [InlineData("sheet", "sheet", "Just SL")]
-    [InlineData(" SHEET ", "sheet", "Just SL")]
+    [InlineData("sheet", "sheet", "One SL")]
+    [InlineData(" SHEET ", "sheet", "One SL")]
     [InlineData("что-то", "full", "Full SL")]
     public void StartListModes_ParseAndSwitch(string? stored, string mode, string label)
     {
@@ -116,7 +116,7 @@ public partial class StartListPullServiceTests
 
     [Theory]
     [InlineData(null, "full", "Full")]
-    [InlineData("protocol", "protocol", "Just PDF")]
+    [InlineData("protocol", "protocol", "One PDF")]
     [InlineData("всё", "full", "Full")]
     public void ResultsAutoScopes_ParseAndSwitch(string? stored, string scope, string label)
     {

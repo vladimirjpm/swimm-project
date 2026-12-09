@@ -101,7 +101,7 @@
         const m = M.st(s);
         return `<span class="${size} ${m.bg} inline-flex shrink-0 items-center justify-center rounded-full text-admin-bg">${M.icon(m.icon, 'size-3')}</span>`;
     };
-    // Режим забора (09.12.2026): «Just SL» / «Full SL» у start-list, «Just PDF» / «Full» у results-auto.
+    // Режим забора (09.12.2026): «One SL» / «Full SL» у start-list, «One PDF» / «Full» у results-auto.
     // Лёгкий режим — цветом акцента, полный — приглушённо. Переключатель — в панели деталей.
     M.modeBadge = j => {
         if (!j.mode) return '';

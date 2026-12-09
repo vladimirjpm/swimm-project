@@ -9,7 +9,7 @@ public static class ResultsAutoScopes
 {
     public const string SettingKey = "ResultsAutoScope";
 
-    /// <summary>«Just PDF»: только протокол (PDF loglig.com) и импорт; шаги после импорта на :2053 не идут.</summary>
+    /// <summary>«One PDF»: только протокол (PDF loglig.com) и импорт; шаги после импорта на :2053 не идут.</summary>
     public const string Protocol = "protocol";
 
     /// <summary>
@@ -23,7 +23,7 @@ public static class ResultsAutoScopes
     public static string Parse(string? value) =>
         value?.Trim().ToLowerInvariant() == Protocol ? Protocol : Full;
 
-    public static string Label(string scope) => scope == Protocol ? "Just PDF" : "Full";
+    public static string Label(string scope) => scope == Protocol ? "One PDF" : "Full";
 
     /// <summary>Коротко для переключателя в панели задачи.</summary>
     public static string Hint(string scope) => scope == Protocol
@@ -31,7 +31,7 @@ public static class ResultsAutoScopes
         : "Протокол и за ним клубный зачёт, промежуточные, игроки loglig, пол — десятки запросов к :2053 на старт.";
 
     /// <summary>Заметка итога, когда шаги после импорта пропущены режимом.</summary>
-    public const string SkippedText = "пропущено — режим Just PDF (ResultsAutoScope = protocol)";
+    public const string SkippedText = "пропущено — режим One PDF (ResultsAutoScope = protocol)";
 
     /// <summary>Переключатель для панели задачи на /Admin/Jobs.</summary>
     public static Dtos.JobModeSwitch Switch(string? stored)

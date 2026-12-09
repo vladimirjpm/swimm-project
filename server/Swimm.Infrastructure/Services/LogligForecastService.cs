@@ -41,7 +41,7 @@ internal sealed class LogligForecastService(
             }
 
             var runs = enabled ? LogligForecastRules.RunTimes(now, last, def.Interval(settings)).Count : 0;
-            // Режим start-list (09.12.2026): в Just SL заход — программа и лист за каждый день, без обхода заплывов.
+            // Режим start-list (09.12.2026): в One SL заход — программа и лист за каждый день, без обхода заплывов.
             var note = name == JobNames.StartList
                 ? $"режим {StartListModes.Label(StartListModes.Parse(settings.Get(StartListModes.SettingKey)?.Value))}" +
                   (StartListModes.Parse(settings.Get(StartListModes.SettingKey)?.Value) == StartListModes.Sheet

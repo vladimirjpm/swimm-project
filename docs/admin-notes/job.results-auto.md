@@ -58,8 +58,8 @@ SELECT "OrgCompId", "Name", "AutoPullVerdict", "AutoPullBlockedReason", "AutoPul
  ORDER BY "AutoPullCheckedAt" DESC;
 ```
 
-**Режим Just PDF / Full** (`ResultsAutoScope`, 09.12.2026) — переключатель в этой панели, бейдж в строке. Full:
-протокол и за ним клубный зачёт, промежуточные, игроки loglig, пол (всё на :2053). Just PDF: только протокол,
+**Режим One PDF / Full** (`ResultsAutoScope`, 09.12.2026) — переключатель в этой панели, бейдж в строке. Full:
+протокол и за ним клубный зачёт, промежуточные, игроки loglig, пол (всё на :2053). One PDF: только протокол,
 шаги после импорта пропускаются — догнать вручную шагами 5–9 страницы соревнования.
 
 Подробно — [jobs.md](../admin-pages/jobs.md) «Результаты прошедших стартов», план —
