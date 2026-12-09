@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using OpenTelemetry;
+using Swimm.Application.Mapping;
 
 namespace Swimm.API.Telemetry;
 
@@ -9,7 +10,7 @@ namespace Swimm.API.Telemetry;
 /// <c>swimm.source=job</c> и <c>swimm.job=&lt;имя задачи&gt;</c>. Когда забор пойдёт с прода, на
 /// /Admin/AppInsights фон не смешается с посетителями.
 ///
-/// Как: <see cref="Begin"/> кладёт имя задачи в <see cref="AsyncLocal{T}"/> на время работы
+/// Как: <see cref="Begin"/> кладёт имя задачи в <see cref="BackgroundJobScope"/> на время работы
 /// (<c>ScheduledJob</c>), а <see cref="JobTelemetryProcessor"/> в момент старта спана читает его —
 /// спан HttpClient/Npgsql создаётся в том же асинхронном потоке. Ни нового спана, ни заголовка
 /// наружу (baggage ушёл бы к loglig в каждом запросе) — только теги на уже существующих.
@@ -19,23 +20,13 @@ internal static class JobTelemetry
 {
     internal const string JobTag = "swimm.job";
 
-    private static readonly AsyncLocal<string?> CurrentJob = new();
-
     /// <summary>Имя задачи, внутри прогона которой идёт код; null — не в фоне.</summary>
-    internal static string? Current => CurrentJob.Value;
+    internal static string? Current => BackgroundJobScope.Current;
 
-    /// <summary>Пометить всё, что сделает этот асинхронный поток до Dispose, как работу задачи.</summary>
-    internal static IDisposable Begin(string jobName)
-    {
-        var previous = CurrentJob.Value;
-        CurrentJob.Value = jobName;
-        return new Scope(previous);
-    }
-
-    private sealed class Scope(string? previous) : IDisposable
-    {
-        public void Dispose() => CurrentJob.Value = previous;
-    }
+    /// <summary>Пометить всё, что сделает этот асинхронный поток до Dispose, как работу задачи.
+    /// Само значение живёт в <see cref="BackgroundJobScope"/> — его же читает выключатель
+    /// loglig.com:2053 в <c>OutboundPaceHandler</c>.</summary>
+    internal static IDisposable Begin(string jobName) => BackgroundJobScope.Begin(jobName);
 }
 
 /// <summary>

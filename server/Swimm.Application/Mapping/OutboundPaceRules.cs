@@ -59,6 +59,32 @@ public static class OutboundPaceRules
     /// </summary>
     public static string BlockKey(Uri uri) => uri.Authority.ToLowerInvariant();
 
+    /// <summary>
+    /// Выключатель «ходить ли на loglig.com:2053» для ручной работы — всё, что запускает админ:
+    /// превью и импорт протокола (карточки пловцов, сезон, участники), «После импорта» (Loglig-id,
+    /// промежуточные), проверки пар клубов, CLI. Решение Влада 09.12.2026: пока :2053 отвечает
+    /// нам 429, не стучаться туда вовсе — и не продлевать бан.
+    /// </summary>
+    public const string Loglig2053ManualKey = "Loglig2053ManualEnabled";
+
+    /// <summary>
+    /// То же для фоновых задач расписания (<c>ScheduledJob</c>: results-auto, start-list, ночной
+    /// обход loglig-строк и др.). Отдельно от ручного: открыть админу :2053 для одного протокола,
+    /// не выпуская туда фон.
+    /// </summary>
+    public const string Loglig2053JobsKey = "Loglig2053JobsEnabled";
+
+    /// <summary>Без записи в базе — ходим, как до выключателя.</summary>
+    public const bool DefaultLoglig2053Enabled = true;
+
+    /// <summary>Запрос к страницам loglig на порту 2053 (программа, старт-листы, карточки, заплывы).</summary>
+    public static bool IsLoglig2053(Uri? uri) =>
+        uri is { IsAbsoluteUri: true } && uri.Port == 2053 && IsHostOrSubdomain(uri.Host, "loglig.com");
+
+    /// <summary>Какой выключатель смотреть: внутри прогона расписания — фоновый, иначе — ручной.</summary>
+    public static string Loglig2053KeyFor(string? currentJob) =>
+        currentJob is null ? Loglig2053ManualKey : Loglig2053JobsKey;
+
     private static bool IsHostOrSubdomain(string host, string domain) =>
         host.Equals(domain, StringComparison.OrdinalIgnoreCase)
         || host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase);
