@@ -26,4 +26,13 @@ public interface IStartListPullService
     /// Кнопка и CLI ходят полным обходом (перегрузка выше).
     /// </summary>
     Task<StartListPullReport> PullAsync(int orgCompId, StartListPullOptions options, CancellationToken ct);
+
+    /// <summary>
+    /// Загрузить стартовый протокол из PDF общего листа дня («SL»), который админ скачал в браузере
+    /// (09.12.2026: страницы loglig.com:2053 отвечают нашему клиенту 429). Сеть не трогает: сверка
+    /// и применение — те же, что у забора со страниц; скоуп — события из файла. Номер заплыва loglig
+    /// берётся из прошлого забора по номеру события; не было его — временный отрицательный, который
+    /// следующий удачный забор со страниц заменит настоящим. Пишет строку журнала, как забор.
+    /// </summary>
+    Task<StartListPullReport> ImportSheetPdfAsync(int orgCompId, LogligStartListPdfDto sheet, CancellationToken ct = default);
 }

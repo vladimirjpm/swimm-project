@@ -2302,13 +2302,13 @@
                 }
             });
 
-            window.discStartList = async (id, btn) => {
+            // Общий показ ответа забора — у кнопки «Обновить» и у загрузки PDF «SL».
+            const slRun = async (id, btn, url, busyText, init) => {
                 adminBusy(btn, true);
-                const url = `${API}/${id}/start-list`;
                 slReport = '';
                 slLog.textContent = '';
                 slTitle.textContent = discName(id);
-                slSet('Тяну с loglig… (может занять несколько минут)', 'text-admin-text-muted', true);
+                slSet(busyText, 'text-admin-text-muted', true);
                 slLine(`POST ${url}`);
                 slLine(`Соревнование: ${discName(id)} (discoveredId ${id})`);
                 if (!slDlg.open) slDlg.showModal();
@@ -2318,7 +2318,8 @@
                     const res = await fetch(url, {
                         method: 'POST',
                         credentials: 'same-origin',
-                        headers: { 'X-XSRF-TOKEN': _csrfToken }
+                        headers: { 'X-XSRF-TOKEN': _csrfToken },
+                        ...init
                     });
                     const raw = await res.text();
                     slLine(`HTTP ${res.status} ${res.statusText}`);
@@ -2347,7 +2348,9 @@
                         slSet(`Готово (compID ${r.orgCompId}): ${r.status} — `
                             + `заплывов ${r.eventsFetched}/${r.events}, строк ${r.entries}; `
                             + `новых ${r.added}, пересев ${r.moved}, снялись ${r.removed}, `
-                            + `без изменений ${r.unchanged}`, 'text-emerald-400');
+                            + `без изменений ${r.unchanged}`
+                            + (r.swimmersCreated ? `; новых пловцов ${r.swimmersCreated}` : '')
+                            + (r.error ? ` (${r.error})` : ''), 'text-emerald-400');
                     }
                 } catch (e) {
                     // Сеть/прерванный запрос: HTTP-кода нет, но имя и текст ошибки есть.
@@ -2357,6 +2360,25 @@
                 } finally {
                     adminBusy(btn, false);
                 }
+            };
+
+            window.discStartList = (id, btn) =>
+                slRun(id, btn, `${API}/${id}/start-list`, 'Тяну с loglig… (может занять несколько минут)');
+
+            // Стартовый протокол из PDF общего листа дня («SL»), скачанного в браузере (09.12.2026:
+            // loglig отвечает нашему клиенту 429). Файл выбирается здесь же, сеть сервер не трогает.
+            window.discStartListPdf = (id, btn) => {
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.accept = 'application/pdf,.pdf';
+                input.addEventListener('change', () => {
+                    const file = input.files?.[0];
+                    if (!file) return;
+                    const body = new FormData();
+                    body.append('file', file);
+                    slRun(id, btn, `${API}/${id}/start-list/pdf`, `Разбираю «${file.name}»…`, { body });
+                });
+                input.click();
             };
 
             // Справка о старте (Т1): разминка по дням руками + переопределение флага

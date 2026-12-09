@@ -34,7 +34,7 @@ namespace Swimm.Infrastructure.Services;
 /// Повторный запуск идемпотентен: он же и есть штатный режим, потому что посев меняется
 /// до последнего дня.
 /// </summary>
-public sealed class StartListPullService : IStartListPullService
+public sealed partial class StartListPullService : IStartListPullService
 {
     /// <summary>Псевдоклуб для строк без опознанного клуба — тот же, что у импорта результатов.</summary>
     private const string NoClubName = "No club";
@@ -204,16 +204,47 @@ public sealed class StartListPullService : IStartListPullService
                     "Заявки без заплыва и дорожки не тянем (решение В4) — повторите ближе к старту.")
                     with { Events = grid.Count, EventsFetched = fetchedDisciplines.Count, Sheet = sheetOutcome }, ct);
 
-        // ── Фаза B: справочники. Пловцы и стили могут создаваться, клубы — нет ──
-        var resolution = await ResolveReferencesAsync(raw, ct);
+        // ── Фазы B и C: справочники, сверка с тем, что лежит, применение ─────
+        // Полный удачный обход заодно убирает временные заявки из PDF «SL» (отрицательный номер
+        // заплыва, StartListPullService.Pdf.cs): теперь у тех же заплывов есть настоящие номера.
+        var applied = await ApplyAsync(raw, discovered, fetchedDisciplines, dropProvisional: failed == 0, ct);
 
-        // ── Фаза C: сверяем с тем, что уже лежит, и применяем ────────────────
+        var status = failed > 0 ? StartListPullStatus.Partial : StartListPullStatus.Ok;
+        return await FinishAsync(new StartListPullReport(
+            orgCompId, logligId, status,
+            failed > 0 ? $"Не прочиталось заплывов: {failed} из {grid.Count}." : null,
+            grid.Count, fetchedDisciplines.Count, applied.Drafts,
+            applied.Added, applied.Moved, applied.Removed, applied.Matched,
+            applied.SwimmersCreated, applied.SwimmersStamped, applied.ClubsUnmatched,
+            applied.PulledAt,
+            // Отпечаток — только полному удачному: при partial часть заявок не сверена.
+            status == StartListPullStatus.Ok ? sheetHash : null,
+            sheetOutcome), ct);
+    }
+
+    /// <summary>Итог фаз B и C — общий у забора со страниц и у загрузки PDF «SL».</summary>
+    private sealed record ApplyResult(
+        int Drafts, int Added, int Moved, int Removed, int Matched,
+        int SwimmersCreated, int SwimmersStamped, int ClubsUnmatched, DateTime PulledAt);
+
+    /// <summary>
+    /// Фазы B и C: справочники (пловцы и стили могут создаваться, клубы — нет), сверка с тем, что
+    /// уже лежит, применение. Скоуп сверки — ТОЛЬКО прочитанные заплывы (<paramref name="scope"/>):
+    /// иначе оборванная сеть на середине выглядела бы как «все снялись» и вычистила бы половину
+    /// протокола. <paramref name="dropProvisional"/> — в скоуп входят и временные заявки из PDF
+    /// (отрицательный номер заплыва) этого соревнования.
+    /// </summary>
+    private async Task<ApplyResult> ApplyAsync(
+        List<(LogligDisciplineGridRowDto Event, LogligStartListRowDto Row)> raw,
+        DiscoveredCompetition discovered, List<int> scope, bool dropProvisional, CancellationToken ct)
+    {
+        var resolution = await ResolveReferencesAsync(raw, ct);
         var drafts = BuildDrafts(raw, resolution, discovered);
 
-        // Скоуп сверки — ТОЛЬКО успешно прочитанные заплывы: иначе оборванная сеть на
-        // середине выглядела бы как «все снялись» и вычистила бы половину протокола.
+        var orgCompId = discovered.OrgCompId;
         var existing = await _db.CompetitionEntries
-            .Where(e => e.OrgCompId == orgCompId && fetchedDisciplines.Contains(e.OrgDisciplineId))
+            .Where(e => e.OrgCompId == orgCompId
+                        && (scope.Contains(e.OrgDisciplineId) || (dropProvisional && e.OrgDisciplineId < 0)))
             .ToListAsync(ct);
 
         var match = StartListMatcher.Match(
@@ -229,17 +260,9 @@ public sealed class StartListPullService : IStartListPullService
 
         await _db.SaveChangesAsync(ct);
 
-        var status = failed > 0 ? StartListPullStatus.Partial : StartListPullStatus.Ok;
-        return await FinishAsync(new StartListPullReport(
-            orgCompId, logligId, status,
-            failed > 0 ? $"Не прочиталось заплывов: {failed} из {grid.Count}." : null,
-            grid.Count, fetchedDisciplines.Count, drafts.Count,
-            match.Added.Count, match.Moved.Count, match.Removed.Count, match.Matched.Count,
-            resolution.SwimmersCreated, resolution.SwimmersStamped, resolution.ClubsUnmatched,
-            pulledAt,
-            // Отпечаток — только полному удачному: при partial часть заявок не сверена.
-            status == StartListPullStatus.Ok ? sheetHash : null,
-            sheetOutcome), ct);
+        return new ApplyResult(
+            drafts.Count, match.Added.Count, match.Moved.Count, match.Removed.Count, match.Matched.Count,
+            resolution.SwimmersCreated, resolution.SwimmersStamped, resolution.ClubsUnmatched, pulledAt);
     }
 
     /// <summary>

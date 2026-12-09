@@ -384,6 +384,9 @@
                                     {
                                         <button type="button" class="@ghost" onclick="discStartList(@id, this)"
                                                 title="Затянуть стартовый протокол (программа + заявки) с loglig">Обновить</button>
+                                        @* Ручной путь (09.12.2026): loglig отвечает нашему клиенту 429 — лист дня «SL» скачивается в браузере и грузится сюда. *@
+                                        <button type="button" class="@ghost" onclick="discStartListPdf(@id, this)"
+                                                title="Загрузить стартовый протокол из PDF общего листа дня («Start list» на loglig), скачанного в браузере">Из PDF</button>
                                     }
                                     @* «Источники» привязываются к соревнованию в базе — у строки до импорта их нет. *@
                                     @if ((db?.Single ?? db?.Days.FirstOrDefault()) is { } head)
