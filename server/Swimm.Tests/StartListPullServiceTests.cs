@@ -138,6 +138,32 @@ public partial class StartListPullServiceTests
         IRegulationFetchService? regulations = null) =>
         new(db, provider, regulations ?? new FakeRegulations(), NullLogger<StartListPullService>.Instance);
 
+    // ── :2053 закрыт настройкой (09.12.2026) ────────────────────────────────
+
+    [Fact]
+    public async Task Pull_Port2053Off_RefusesWithoutJournalRow_LastPdfPullStaysLast()
+    {
+        await using var db = await SeedAsync(nameof(Pull_Port2053Off_RefusesWithoutJournalRow_LastPdfPullStaysLast));
+        db.StartListPulls.Add(new Swimm.Domain.Entities.StartListPull
+        {
+            OrgCompId = OrgCompId, PulledAt = DateTime.UtcNow.AddMinutes(-1), Events = 32, Entries = 254, Status = "ok", Error = "Из PDF «SL»",
+        });
+        await db.SaveChangesAsync();
+        var settings = new AdminSettingsService(new Microsoft.Extensions.Caching.Memory.MemoryCache(
+            Microsoft.Extensions.Options.Options.Create(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())));
+        settings.Update(Swimm.Application.Mapping.OutboundPaceRules.Loglig2053ManualKey, "false");
+        var provider = new FakeProvider(SixEvents(), Lists());
+
+        var report = await new StartListPullService(db, provider, new FakeRegulations(), NullLogger<StartListPullService>.Instance, settings: settings)
+            .PullAsync(OrgCompId, new StartListPullOptions(), default);
+
+        Assert.Equal(StartListPullStatus.Error, report.Status);
+        Assert.Contains("Loglig2053ManualEnabled", report.Error);
+        Assert.Empty(provider.StartListCalls);
+        var pull = Assert.Single(db.StartListPulls.AsNoTracking());
+        Assert.Equal("ok", pull.Status);
+    }
+
     // ── Ранняя остановка у дальних стартов (07.12.2026) ─────────────────────
 
     /// <summary>Программа из шести заплывов: первая — эстафета, дальше личные 2…6.</summary>

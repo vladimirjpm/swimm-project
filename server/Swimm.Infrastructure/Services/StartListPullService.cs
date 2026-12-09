@@ -105,9 +105,12 @@ public sealed partial class StartListPullService : IStartListPullService
         // независимо от того, сделан ли посев: флаг нужен табу Start list и тогда, когда
         // тянуть ещё нечего. Свои ошибки эта ветка глотает — регламент не повод завалить забор.
         // Программа, SL, заплывы и регламент — всё на loglig.com:2053 (09.12.2026): закрыт — честный отказ.
+        // В журнал заборов отказ НЕ пишется: забора не было, а последняя запись журнала — это шаг
+        // «Стартовый протокол» в чек-листе. Иначе «Обновить» после удачного «Из PDF» перекрашивал
+        // шаг в «сорвался» при целых заявках (Влад, 09.12.2026, compID 16919).
         if (_settings is not null && !Swimm.Application.Mapping.OutboundPaceRules.Loglig2053Allowed(_settings))
-            return await FinishAsync(Fail(orgCompId, logligId,
-                $"Стартовый протокол не забран: {Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText()}."), ct);
+            return Fail(orgCompId, logligId,
+                $"Стартовый протокол не забран: {Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText()}. Журнал заборов не тронут.");
 
         await RefreshMeetInfoAsync(orgCompId, logligId, ct);
 

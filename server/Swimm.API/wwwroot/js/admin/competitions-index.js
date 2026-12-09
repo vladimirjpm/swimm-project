@@ -2292,6 +2292,10 @@
             };
             document.getElementById('startlist-close')
                 .addEventListener('click', () => slDlg.close());
+            // Забор записал что-то в журнал — шаг «Стартовый протокол» в чек-листе (серверная
+            // разметка) устарел. Закрыли окно (кнопкой или Esc) — перечитываем страницу (09.12.2026).
+            let slChanged = false;
+            slDlg.addEventListener('close', () => { if (slChanged) location.reload(); });
             document.getElementById('startlist-copy').addEventListener('click', async () => {
                 const hint = document.getElementById('startlist-copy-hint');
                 try {
@@ -2339,18 +2343,22 @@
                     }
                     slLine('Ответ сервера:');
                     slLine(JSON.stringify(r, null, 2));
+                    // Заявки прочитаны (ok / partial / empty) — шаг чек-листа устарел. Отказ («:2053 закрыт»)
+                    // в журнал не пишется и страницу не трогает.
+                    if (r.status !== 'error') slChanged = true;
 
                     if (r.status === 'error') {
                         slSet(`ОШИБКА (compID ${r.orgCompId}) — ${r.error || 'неизвестная ошибка'}`, 'text-red-400');
                     } else if (r.status === 'empty') {
                         slSet(`Пусто (compID ${r.orgCompId}): ${r.error || 'нечего тянуть'}`, 'text-amber-400');
                     } else {
-                        slSet(`Готово (compID ${r.orgCompId}): ${r.status} — `
-                            + `заплывов ${r.eventsFetched}/${r.events}, строк ${r.entries}; `
+                        slSet(`Готово (compID ${r.orgCompId}): стартовый протокол в базе — ${r.entries} заявок `
+                            + `в ${r.eventsFetched}/${r.events} заплывах (${r.status}); `
                             + `новых ${r.added}, пересев ${r.moved}, снялись ${r.removed}, `
                             + `без изменений ${r.unchanged}`
                             + (r.swimmersCreated ? `; новых пловцов ${r.swimmersCreated}` : '')
-                            + (r.error ? ` (${r.error})` : ''), 'text-emerald-400');
+                            + (r.error ? ` (${r.error})` : '')
+                            + '. Чек-лист обновится, когда закроешь окно.', 'text-emerald-400');
                     }
                 } catch (e) {
                     // Сеть/прерванный запрос: HTTP-кода нет, но имя и текст ошибки есть.
