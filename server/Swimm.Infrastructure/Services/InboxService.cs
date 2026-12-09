@@ -13,7 +13,7 @@ namespace Swimm.Infrastructure.Services;
 /// <see cref="SwimmDbContext"/>: ключи и «Входящие» — Sys_-таблицы, swimm_ro их не видит.
 ///
 /// Первая версия — на данных, что уже есть в базе: «Входящие» (даты, loglig-id, отмена),
-/// заявки и журнал заборов старт-листа, затянутые дни с результатами. Журнал папки
+/// заявки и журнал заборов старт-листа, сохранённый разбор регламента, затянутые дни с результатами. Журнал папки
 /// (<c>Sys_InboxFiles</c>, И1) появится позже — тогда сюда добавится «что пришло в папку».
 /// </summary>
 public sealed class InboxService : IInboxService
@@ -105,9 +105,16 @@ public sealed class InboxService : IInboxService
             }
         }
 
+        // Сохранённый разбор регламента (Р139): без него results-auto строку не затягивает.
+        var regulations = await _db.CompetitionMeetInfos.AsNoTracking()
+            .Where(m => ids.Contains(m.OrgCompId) && m.RegulationAnalysisJson != null)
+            .Select(m => new { m.OrgCompId, m.RegulationSource, m.RegulationCheckedAt })
+            .ToDictionaryAsync(m => m.OrgCompId, ct);
+
         var facts = discovered.Select(d =>
         {
             pulls.TryGetValue(d.OrgCompId, out var pull);
+            regulations.TryGetValue(d.OrgCompId, out var regulation);
             return new InboxStatusFacts
             {
                 OrgCompId = d.OrgCompId,
@@ -124,6 +131,9 @@ public sealed class InboxService : IInboxService
                 ProtocolPulled = pulled.Contains(d.OrgCompId) || d.Status == DiscoveredCompetitionStatus.Imported,
                 ProtocolPartial = partial.Contains(d.OrgCompId),
                 EmptySource = d.Empty,
+                RegulationSaved = regulation is not null,
+                RegulationSource = regulation?.RegulationSource,
+                RegulationCheckedAt = regulation?.RegulationCheckedAt,
             };
         });
 

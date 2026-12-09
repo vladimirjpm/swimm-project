@@ -83,6 +83,11 @@ public class InboxServiceTests
         db.StartListPulls.AddRange(
             new StartListPull { OrgCompId = 101, PulledAt = Now.AddHours(-5), Status = StartListPullStatus.Error },
             new StartListPull { OrgCompId = 101, PulledAt = Now.AddHours(-1), Status = StartListPullStatus.Empty });
+        db.CompetitionMeetInfos.AddRange(
+            // разбор регламента сохранён из PDF
+            new CompetitionMeetInfo { OrgCompId = 100, RegulationAnalysisJson = "{}", RegulationSource = "pdf", RegulationCheckedAt = Now.AddHours(-2), UpdatedAt = Now },
+            // справка есть, а разбора нет — регламент всё ещё нужен
+            new CompetitionMeetInfo { OrgCompId = 103, RegulationCheckedAt = Now.AddHours(-3), UpdatedAt = Now });
 
         var ev = new CompetitionEvent { Name = "C", OrgCompId = 102 };
         db.Add(ev);
@@ -104,23 +109,33 @@ public class InboxServiceTests
         Assert.Equal(2, a.StartListEntries);
         Assert.Empty(a.Needs);
         Assert.Equal("https://loglig.com:2053/LeagueTable/AthleticsDisciplines/16322", a.LogligUrl);
+        Assert.Equal(InboxStatusRules.RegulationStates.Have, a.RegulationState);
+        Assert.Equal("pdf", a.RegulationSource);
+        Assert.Equal(Now.AddHours(-2), a.RegulationCheckedAt);
 
         var b = status.Competitions.Single(c => c.OrgCompId == 101);
         Assert.Equal(StartListPullStatus.Empty, b.StartListPullStatus);
-        Assert.Equal([InboxStatusRules.NeedStartList], b.Needs);
+        Assert.Equal([InboxStatusRules.NeedStartList, InboxStatusRules.NeedRegulation], b.Needs);
 
         var c = status.Competitions.Single(c => c.OrgCompId == 102);
         Assert.Equal(InboxStatusRules.ProtocolStates.Partial, c.ProtocolState);
+        Assert.Equal(InboxStatusRules.RegulationStates.NotNeeded, c.RegulationState);
 
         var d = status.Competitions.Single(c => c.OrgCompId == 103);
         Assert.Equal(InboxStatusRules.ProtocolStates.Needed, d.ProtocolState);
-        Assert.Equal([InboxStatusRules.NeedProtocol], d.Needs);
+        Assert.Equal(InboxStatusRules.RegulationStates.Needed, d.RegulationState);
+        Assert.Null(d.RegulationCheckedAt);
+        Assert.Equal([InboxStatusRules.NeedRegulation, InboxStatusRules.NeedProtocol], d.Needs);
 
         // HTML: названия экранированы, ссылки без referrer.
         var html = InboxStatusHtml.Render(status);
         Assert.Contains("<meta name=\"referrer\" content=\"no-referrer\">", html);
         Assert.Contains("rel=\"noreferrer noopener\"", html);
         Assert.Contains("нужен", html);
+        Assert.Contains("<th>Регламент</th>", html);
+        Assert.Contains("✓ есть", html);
+        Assert.Contains("регламент, протокол", html);
+        Assert.Contains("Папка: <span dir=\"ltr\">inbox/ISR/", html);
     }
 
     [Fact]

@@ -18,8 +18,17 @@ public static class InboxStatusRules
 
     public const string NeedStartList = "start-list";
     public const string NeedProtocol = "protocol";
+    public const string NeedRegulation = "regulation";
 
     public static class StartListStates
+    {
+        public const string Have = "have";
+        public const string Needed = "needed";
+        public const string NotNeeded = "not-needed";
+    }
+
+    /// <summary>Регламент (תקנון): без сохранённого разбора results-auto строку не затягивает (Р139).</summary>
+    public static class RegulationStates
     {
         public const string Have = "have";
         public const string Needed = "needed";
@@ -48,17 +57,23 @@ public static class InboxStatusRules
 
     public static string IsrUrl(int orgCompId) => $"https://isr.org.il/comp.asp?compID={orgCompId}";
 
+    /// <summary>Контейнер Azure Blob для файлов друга (план §1). Единственное место этого имени.</summary>
+    public const string Container = "inbox";
+
+    /// <summary>Папка страны в контейнере: «Входящие» и compID — только у Израиля (план §2, §8).</summary>
+    public const string CountryIsr = "ISR";
+
     /// <summary>
-    /// Имя папки по плану §2: <c>ISR/20261210_comp16929_loglig16322_גביע קרן טנדלר</c>.
-    /// Главное — compID; без loglig-id эта часть пропускается. Из названия убираются знаки,
-    /// которые ломают путь в Blob.
+    /// Полный путь папки по плану §2, с контейнером и завершающим «/»:
+    /// <c>inbox/ISR/20261210_comp16929_loglig16322_גביע קרן טנדלר/</c>. Главное — compID; без loglig-id
+    /// эта часть пропускается. Из названия убираются знаки, которые ломают путь в Blob.
     /// </summary>
     public static string Folder(InboxStatusFacts f)
     {
         var date = f.Start.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var loglig = f.LogligId is int l ? $"_loglig{l}" : "";
         var name = SafeName(f.Name);
-        return $"ISR/{date}_comp{f.OrgCompId}{loglig}" + (name.Length > 0 ? "_" + name : "");
+        return $"{Container}/{CountryIsr}/{date}_comp{f.OrgCompId}{loglig}" + (name.Length > 0 ? "_" + name : "") + "/";
     }
 
     private static string SafeName(string name)
@@ -74,9 +89,11 @@ public static class InboxStatusRules
     {
         var protocol = ProtocolState(f, today);
         var startList = StartListState(f, today);
+        var regulation = RegulationState(f);
 
-        var needs = new List<string>(2);
+        var needs = new List<string>(3);
         if (startList == StartListStates.Needed) needs.Add(NeedStartList);
+        if (regulation == RegulationStates.Needed) needs.Add(NeedRegulation);
         if (protocol is ProtocolStates.Needed or ProtocolStates.Partial or ProtocolStates.Today) needs.Add(NeedProtocol);
 
         return new InboxCompetitionStatusDto
@@ -97,6 +114,9 @@ public static class InboxStatusRules
             StartListPullStatus = f.LastPullStatus,
             ProtocolState = protocol,
             EmptySource = f.EmptySource,
+            RegulationState = regulation,
+            RegulationSource = f.RegulationSaved ? f.RegulationSource : null,
+            RegulationCheckedAt = f.RegulationSaved ? f.RegulationCheckedAt : null,
             Needs = needs,
         };
     }
@@ -136,5 +156,19 @@ public static class InboxStatusRules
         if (f.Entries > 0) return StartListStates.Have;
         if (f.Cancelled || f.ProtocolPulled || today > f.End) return StartListStates.NotNeeded;
         return StartListStates.Needed;
+    }
+
+    /// <summary>
+    /// Регламент нужен, пока протокол не затянут: без сохранённого разбора results-auto строку
+    /// не берёт (Р139), а сам забрать его не может, пока :2053 закрыт. Поэтому и после старта,
+    /// пока протокола нет, регламент всё ещё нужен. Затянутому протоколу и отменённому старту — нет.
+    /// Как у старт-листа, loglig-id на ответ не влияет: «нужен» — про нашу базу, а есть ли
+    /// откуда качать, видно в колонке loglig.
+    /// </summary>
+    private static string RegulationState(InboxStatusFacts f)
+    {
+        if (f.RegulationSaved) return RegulationStates.Have;
+        if (f.Cancelled || f.ProtocolPulled) return RegulationStates.NotNeeded;
+        return RegulationStates.Needed;
     }
 }

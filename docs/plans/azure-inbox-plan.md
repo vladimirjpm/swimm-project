@@ -196,6 +196,9 @@ inbox/ISR/20261210_comp16929_loglig16322_גביע קרן טנדלר/
 - **Код**: контроллер `InboxController` (`GET /api/inbox/status`), сервис `InboxService` (Infrastructure),
   правила `Swimm.Application/Inbox/InboxKeyRules` (ключ) и `InboxStatusRules` (окно, состояния, «чего не хватает»),
   HTML — `Swimm.API/Inbox/InboxStatusHtml`, CLI — `Cli/InboxCli.cs`, таблица `Sys_InboxKeys` (миграция `AddInboxKeys`).
+- **Папка** (10.12.2026, просьба Влада «добавь путь до папки»): поле `folder` — полный путь по §2, с контейнером
+  и «/» в конце: `inbox/ISR/20261210_comp16929_loglig16322_גביע קרן טנדלר/`. В HTML — серой строкой «Папка: …».
+  Имя контейнера и страны — константы `InboxStatusRules.Container` / `CountryIsr`, в коде больше нигде не пишутся (контейнер — тот же `inbox` в `swimhubinbox`, §1-бис).
 - **Ключ**: 8 групп по 4 знака Crockford base32 = 160 бит. При вводе прощаются регистр, пробелы, O→0, I/L→1.
   В базе — SHA-256; действующие ключи сверяются все, через `FixedTimeEquals`. Срок по умолчанию — 365 дней.
 - **Выдать / посмотреть / отозвать** (для прода — из ProdAdmin):
@@ -206,7 +209,14 @@ inbox/ISR/20261210_comp16929_loglig16322_גביע קרן טנדלר/
   последний `Sys_StartListPulls`. Протокол затянут — есть результаты у дня со штампом compID (`Competitions.OrgCompId`
   или `CompetitionEvents.OrgCompId`) либо «Входящие» в статусе `imported`; «неполный» — `PartialResultsEn` не принят.
 - **Чего не хватает**: старт-лист — пока старт не кончился, заявок нет и протокол не затянут. Протокол — со дня
-  старта (в дни старта — «когда выложат»), у неполного — «полный протокол». Пропавшие с isr.org.il — без требований.
+  старта (в дни старта — «когда выложат»), у неполного — «полный протокол». Регламент — пока протокол не затянут.
+  Пропавшие с isr.org.il — без требований.
+- **Регламент (תקנון) — сделано 10.12.2026** (заказ Влада 09.12, вне заморозки inbox). Есть — у
+  `CompetitionMeetInfos` по compID заполнен `RegulationAnalysisJson` (Р139); источник `RegulationSource`
+  (`loglig`/`pdf`), дата `RegulationCheckedAt`. Состояние `regulationState`: `have` / `needed` / `not-needed`
+  (протокол затянут или старт отменён); код `regulation` в `needs`. Нужен и после старта: без разбора results-auto
+  строку не затягивает. Как у старт-листа, loglig-id на состояние не влияет. Колонка «Регламент» в HTML.
+  Тесты `InboxStatusRulesTests.Regulation_*`, `InboxServiceTests.Status_CollectsFacts`.
 - **Защита**: нет ключа, неверный, истёк, отозван — 404 с пустым телом, как у несуществующего адреса (контроллер
   без `[ApiController]`, иначе у 404 было бы тело ProblemDetails). Лимит — политика `inbox`, 20 запросов в минуту
   с IP. `Cache-Control: no-store`, `noindex`, `Referrer-Policy: no-referrer` и `rel="noreferrer"` у ссылок: переход

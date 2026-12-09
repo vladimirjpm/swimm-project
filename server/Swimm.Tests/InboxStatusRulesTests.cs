@@ -11,8 +11,13 @@ public class InboxStatusRulesTests
     private static readonly DateOnly Today = new(2026, 12, 9);
 
     private static InboxStatusFacts Comp(int startOffset, int? endOffset = null, int entries = 0,
-        bool pulled = false, bool partial = false, bool cancelled = false, int? loglig = 16322) => new()
+        bool pulled = false, bool partial = false, bool cancelled = false, int? loglig = 16322,
+        bool regulation = true) => new()
     {
+        // По умолчанию регламент сохранён — старые проверки старт-листа и протокола от него не зависят.
+        RegulationSaved = regulation,
+        RegulationSource = regulation ? "pdf" : null,
+        RegulationCheckedAt = regulation ? new DateTime(2026, 12, 9, 8, 0, 0, DateTimeKind.Utc) : null,
         OrgCompId = 16929,
         Name = "גביע קרן טנדלר",
         Start = Today.AddDays(startOffset),
@@ -90,12 +95,75 @@ public class InboxStatusRulesTests
     }
 
     [Fact]
+    public void Regulation_Saved_Have_WithSourceAndDate()
+    {
+        var s = Build(Comp(1, entries: 10), Today);
+        Assert.Equal(RegulationStates.Have, s.RegulationState);
+        Assert.Equal("pdf", s.RegulationSource);
+        Assert.Equal(new DateTime(2026, 12, 9, 8, 0, 0, DateTimeKind.Utc), s.RegulationCheckedAt);
+        Assert.Empty(s.Needs);
+    }
+
+    [Theory]
+    [InlineData(3, null)]    // старт впереди
+    [InlineData(-1, 1)]      // идёт
+    [InlineData(-3, null)]   // прошёл, протокола нет — без регламента results-auto его не затянет
+    public void Regulation_Missing_Needed(int start, int? end)
+    {
+        var s = Build(Comp(start, end, entries: 10, regulation: false), Today);
+        Assert.Equal(RegulationStates.Needed, s.RegulationState);
+        Assert.Null(s.RegulationSource);
+        Assert.Null(s.RegulationCheckedAt);
+        Assert.Contains(NeedRegulation, s.Needs);
+    }
+
+    [Fact]
+    public void Regulation_Missing_WithoutLoglig_StillNeeded_LikeStartList()
+    {
+        var s = Build(Comp(2, loglig: null, regulation: false), Today);
+        Assert.Equal(StartListStates.Needed, s.StartListState);
+        Assert.Equal(RegulationStates.Needed, s.RegulationState);
+        Assert.Equal([NeedStartList, NeedRegulation], s.Needs);
+    }
+
+    [Fact]
+    public void Regulation_NeedsOrder_StartList_Regulation_Protocol()
+    {
+        var s = Build(Comp(-1, 1, regulation: false), Today);
+        Assert.Equal([NeedStartList, NeedRegulation, NeedProtocol], s.Needs);
+    }
+
+    [Fact]
+    public void Regulation_ProtocolPulled_NotNeeded()
+    {
+        var s = Build(Comp(-3, pulled: true, regulation: false), Today);
+        Assert.Equal(RegulationStates.NotNeeded, s.RegulationState);
+        Assert.Empty(s.Needs);
+    }
+
+    [Fact]
+    public void Regulation_Cancelled_NotNeeded()
+    {
+        var s = Build(Comp(2, cancelled: true, regulation: false), Today);
+        Assert.Equal(RegulationStates.NotNeeded, s.RegulationState);
+        Assert.Empty(s.Needs);
+    }
+
+    [Fact]
+    public void Regulation_Saved_WinsOverPulled()
+    {
+        var s = Build(Comp(-3, pulled: true), Today);
+        Assert.Equal(RegulationStates.Have, s.RegulationState);
+    }
+
+    [Fact]
     public void Links_And_Folder()
     {
         var s = Build(Comp(1), Today);
         Assert.Equal("https://loglig.com:2053/LeagueTable/AthleticsDisciplines/16322", s.LogligUrl);
         Assert.Equal("https://isr.org.il/comp.asp?compID=16929", s.IsrUrl);
-        Assert.Equal("ISR/20261210_comp16929_loglig16322_גביע קרן טנדלר", s.Folder);
+        // Полный путь по плану §2: контейнер, страна, папка соревнования и «/» в конце.
+        Assert.Equal("inbox/ISR/20261210_comp16929_loglig16322_גביע קרן טנדלר/", s.Folder);
     }
 
     [Fact]
@@ -103,7 +171,23 @@ public class InboxStatusRulesTests
     {
         var s = Build(Comp(1, loglig: null) with { Name = "a/b: \"c\"?" }, Today);
         Assert.Null(s.LogligUrl);
-        Assert.Equal("ISR/20261210_comp16929_ab c", s.Folder);
+        Assert.Equal("inbox/ISR/20261210_comp16929_ab c/", s.Folder);
+    }
+
+    [Fact]
+    public void Folder_EmptyName_NoTrailingUnderscore()
+    {
+        var s = Build(Comp(1) with { Name = "///" }, Today);
+        Assert.Equal("inbox/ISR/20261210_comp16929_loglig16322/", s.Folder);
+    }
+
+    [Fact]
+    public void Folder_StartsWithContainer_EndsWithSlash()
+    {
+        var s = Build(Comp(1), Today);
+        Assert.StartsWith(Container + "/" + CountryIsr + "/", s.Folder);
+        Assert.EndsWith("/", s.Folder);
+        Assert.Equal(3, s.Folder.Count(c => c == '/'));   // одна папка соревнования, без вложенных
     }
 
     [Fact]
