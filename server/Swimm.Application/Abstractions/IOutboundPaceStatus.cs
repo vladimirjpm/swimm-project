@@ -13,4 +13,10 @@ public interface IOutboundPaceStatus
     /// а PDF протокола на loglig.com и isr.org.il отвечали 200).
     /// </summary>
     IReadOnlyDictionary<string, DateTime> BlockedHosts { get; }
+
+    /// <summary>
+    /// Что прислал в заголовке <c>Retry-After</c> последний ответ 429 каждого адреса — строкой
+    /// (<c>OutboundPaceRules.DescribeRetryAfter</c>: «300 с», «до …Z», «нет»). Пусто — 429 этот процесс не получал.
+    /// </summary>
+    IReadOnlyDictionary<string, string> LastRetryAfter { get; }
 }

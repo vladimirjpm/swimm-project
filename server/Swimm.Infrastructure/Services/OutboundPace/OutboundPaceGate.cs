@@ -19,6 +19,7 @@ public sealed class OutboundPaceGate : Swimm.Application.Abstractions.IOutboundP
 
     private DateTime _lastRequestUtc = DateTime.MinValue;
     private readonly ConcurrentDictionary<string, DateTime> _blockedUntil = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, string> _retryAfter = new(StringComparer.OrdinalIgnoreCase);
 
     public OutboundPaceGate() : this(null, null) { }
 
@@ -65,6 +66,13 @@ public sealed class OutboundPaceGate : Swimm.Application.Abstractions.IOutboundP
             _turn.Release();
         }
     }
+
+    /// <inheritdoc />
+    public IReadOnlyDictionary<string, string> LastRetryAfter =>
+        _retryAfter.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Запомнить <c>Retry-After</c> последнего 429 адреса (для /Admin/Jobs).</summary>
+    public void NoteRetryAfter(string host, string retryAfter) => _retryAfter[host] = retryAfter;
 
     /// <summary>Адрес ответил 429 — замолчать на него. Уже идущее молчание не укорачиваем.</summary>
     public DateTime Block(string host, TimeSpan pause)

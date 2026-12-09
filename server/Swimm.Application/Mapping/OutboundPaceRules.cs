@@ -60,6 +60,22 @@ public static class OutboundPaceRules
     public static string BlockKey(Uri uri) => uri.Authority.ToLowerInvariant();
 
     /// <summary>
+    /// Заголовок <c>Retry-After</c> ответа 429 — строкой для лога: «нет», «300 с» или
+    /// «до 2026-12-09 15:00:00Z (через 300 с)»; не разобрался — как прислали. Узнать, просит ли loglig
+    /// переждать и сколько (09.12.2026: заголовок ни разу не смотрели, в телеметрии только код).
+    /// </summary>
+    public static string DescribeRetryAfter(TimeSpan? delta, DateTimeOffset? date, string? raw, DateTime nowUtc)
+    {
+        if (delta is { } d) return $"{(long)d.TotalSeconds} с";
+        if (date is { } at)
+        {
+            var left = (long)Math.Max(0, (at.UtcDateTime - nowUtc).TotalSeconds);
+            return $"до {at.UtcDateTime:yyyy-MM-dd HH:mm:ss}Z (через {left} с)";
+        }
+        return string.IsNullOrWhiteSpace(raw) ? "нет" : raw.Trim();
+    }
+
+    /// <summary>
     /// Выключатель «ходить ли на loglig.com:2053» для ручной работы — всё, что запускает админ:
     /// превью и импорт протокола (карточки пловцов, сезон, участники), «После импорта» (Loglig-id,
     /// промежуточные), проверки пар клубов, CLI. Решение Влада 09.12.2026: пока :2053 отвечает
@@ -84,6 +100,20 @@ public static class OutboundPaceRules
     /// <summary>Какой выключатель смотреть: внутри прогона расписания — фоновый, иначе — ручной.</summary>
     public static string Loglig2053KeyFor(string? currentJob) =>
         currentJob is null ? Loglig2053ManualKey : Loglig2053JobsKey;
+
+    /// <summary>
+    /// Можно ли сейчас на loglig.com:2053 — тот же выключатель, что смотрит <c>OutboundPaceHandler</c>
+    /// (фон или ручная работа — по <see cref="BackgroundJobScope"/>). Шаги после импорта, которые
+    /// целиком живут на :2053 (клубный зачёт, промежуточные, игроки по строкам, пол с карточек),
+    /// спрашивают это ДО запуска: выключено — шаг не стартует и пишет почему, а не падает на отказе
+    /// (решение Влада 09.12.2026).
+    /// </summary>
+    public static bool Loglig2053Allowed(Abstractions.ISettingsService settings) =>
+        settings.GetValue(Loglig2053KeyFor(BackgroundJobScope.Current), DefaultLoglig2053Enabled);
+
+    /// <summary>Итог пропущенного шага: «пропущено — loglig.com:2053 выключен (Loglig2053ManualEnabled)».</summary>
+    public static string Loglig2053SkippedText() =>
+        $"пропущено — loglig.com:2053 выключен ({Loglig2053KeyFor(BackgroundJobScope.Current)})";
 
     private static bool IsHostOrSubdomain(string host, string domain) =>
         host.Equals(domain, StringComparison.OrdinalIgnoreCase)

@@ -25,6 +25,9 @@ public class JobsModel(ISettingsService settings, IOutboundPaceStatus pace) : Pa
     /// <summary>Куда ЭТОТ процесс сейчас не ходит после 429: адрес → до какого времени (UTC). Пусто — ходит везде.</summary>
     public IReadOnlyDictionary<string, DateTime> BlockedHosts { get; private set; } = new Dictionary<string, DateTime>();
 
+    /// <summary><c>Retry-After</c> последнего 429 адреса — рядом с «остановлен до» (09.12.2026).</summary>
+    public IReadOnlyDictionary<string, string> LastRetryAfter { get; private set; } = new Dictionary<string, string>();
+
     /// <summary>«10 в минуту» / «без паузы» — та же цифра, что пауза, но в понятных единицах.</summary>
     public string RateLabel => GapMs <= 0
         ? "без паузы"
@@ -35,5 +38,6 @@ public class JobsModel(ISettingsService settings, IOutboundPaceStatus pace) : Pa
         GapMs = settings.GetValue(OutboundPaceRules.GapKey, OutboundPaceRules.DefaultGapMs);
         BlockPauseMinutes = settings.GetValue(OutboundPaceRules.BlockPauseKey, OutboundPaceRules.DefaultBlockPauseMinutes);
         BlockedHosts = pace.BlockedHosts;
+        LastRetryAfter = pace.LastRetryAfter;
     }
 }

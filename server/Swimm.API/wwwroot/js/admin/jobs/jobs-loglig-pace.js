@@ -25,7 +25,7 @@
     function blocks(rows) {
         if (!rows.length) return `<p class="m-0 text-xs text-admin-text-muted">Отказов 429 за 7 дней нет.</p>`;
         return `<div class="overflow-x-auto"><table class="admin-table">
-            <thead><tr><th>Отказ 429 (UTC)</th><th>Кто</th><th>Запросов до отказа: 5 мин</th><th>10 мин</th><th>30 мин</th><th>60 мин</th><th>Получили 429</th><th>Снова прошёл (UTC)</th><th>Блок держался не дольше</th></tr></thead>
+            <thead><tr><th>Отказ 429 (UTC)</th><th>Кто</th><th>Запросов до отказа: 5 мин</th><th>10 мин</th><th>30 мин</th><th>60 мин</th><th>Получили 429</th><th>Retry-After</th><th>Снова прошёл (UTC)</th><th>Блок держался не дольше</th></tr></thead>
             <tbody>${rows.map(b => `<tr>
                 <td class="whitespace-nowrap font-mono text-xs">${utc(b.blockAt)}</td>
                 <td class="whitespace-nowrap text-xs">${role(b.role)}</td>
@@ -34,6 +34,7 @@
                 <td class="font-mono text-xs">${b.before30}</td>
                 <td class="font-mono text-xs">${b.before60}</td>
                 <td class="font-mono text-xs">${b.refused}</td>
+                <td class="whitespace-nowrap font-mono text-xs">${b.retryAfter ? esc(b.retryAfter) : '<span class="text-admin-text-muted">—</span>'}</td>
                 <td class="whitespace-nowrap font-mono text-xs">${b.nextOkAt ? utc(b.nextOkAt) : '—'}</td>
                 <td class="whitespace-nowrap text-xs">${b.nextOkAt ? lasted(b.blockAt, b.nextOkAt) : 'ещё не ходил'}</td>
             </tr>`).join('')}</tbody></table></div>`;

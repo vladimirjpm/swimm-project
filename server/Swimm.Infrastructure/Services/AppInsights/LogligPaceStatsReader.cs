@@ -42,13 +42,28 @@ internal sealed class LogligPaceStatsReader(
         $"let dep = {Source} | project T=TimeGenerated, AppRoleName, ResultCode; "
         + "let blocks = dep | where ResultCode == '429' "
         + "| summarize BlockAt=min(T), Refused=count(), LastRefusedAt=max(T) by AppRoleName, Slot=bin(T, 6h); "
+        + RetryAfterLet
         + "blocks | join kind=inner (dep | where ResultCode != '429' | project AppRoleName, T) on AppRoleName "
         + "| summarize Before5=countif(T between ((BlockAt-5m) .. BlockAt)), "
         + "Before10=countif(T between ((BlockAt-10m) .. BlockAt)), "
         + "Before30=countif(T between ((BlockAt-30m) .. BlockAt)), "
         + "Before60=countif(T between ((BlockAt-60m) .. BlockAt)), "
-        + "NextOkAt=minif(T, T > LastRefusedAt) by AppRoleName, BlockAt, Refused, LastRefusedAt "
+        + "NextOkAt=minif(T, T > LastRefusedAt) by AppRoleName, BlockAt, Refused, LastRefusedAt, Slot "
+        + "| join kind=leftouter ra on AppRoleName, Slot "
+        + "| project AppRoleName, BlockAt, Refused, LastRefusedAt, Before5, Before10, Before30, Before60, NextOkAt, RetryAfter "
         + "| order by BlockAt desc";
+
+    /// <summary>
+    /// <c>Retry-After</c> первого 429 серии — из строки лога <c>OutboundPaceHandler</c> «ответил 429 …
+    /// (Retry-After: …)» (с 09.12.2026; в <c>AppDependencies</c> заголовков нет). Берём свойство
+    /// <c>RetryAfter</c> записи, нет его — вырезаем из текста. У серий до 09.12 колонка пустая.
+    /// </summary>
+    private const string RetryAfterLet =
+        "let ra = AppTraces | where TimeGenerated > ago(7d) "
+        + "| where tostring(Properties['CategoryName']) endswith 'OutboundPaceHandler' and Message has 'Retry-After' "
+        + "| extend RetryAfter=coalesce(tostring(Properties['RetryAfter']), extract(@'Retry-After: ([^)]*)\\)', 1, Message)) "
+        + "| summarize arg_min(TimeGenerated, RetryAfter) by AppRoleName, Slot=bin(TimeGenerated, 6h) "
+        + "| project AppRoleName, Slot, RetryAfter; ";
 
     /// <summary>По суткам (UTC) и ролям: всего, пик за минуту и за 10 минут, 429 и прочие отказы с кодами.</summary>
     internal static readonly string DaysKql =
@@ -103,7 +118,7 @@ internal sealed class LogligPaceStatsReader(
         AppInsightsRowMapper.Date(r, "LastRefusedAt") ?? default,
         AppInsightsRowMapper.Long(r, "Before5"), AppInsightsRowMapper.Long(r, "Before10"),
         AppInsightsRowMapper.Long(r, "Before30"), AppInsightsRowMapper.Long(r, "Before60"),
-        AppInsightsRowMapper.Date(r, "NextOkAt"));
+        AppInsightsRowMapper.Date(r, "NextOkAt"), AppInsightsRowMapper.Text(r, "RetryAfter"));
 
     private static LogligPaceDay Day(IReadOnlyDictionary<string, object?> r) => new(
         AppInsightsRowMapper.Date(r, "Day") ?? default, Role(r),
