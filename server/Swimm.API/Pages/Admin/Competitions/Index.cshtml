@@ -695,6 +695,14 @@
     // ── Правая панель-чек-лист (вариант E, этапы 4 и 6; хэндофф 3.5) ────────────────────────
     // С этапа 6 — у строк ВСЕХ состояний. Прежней панели строки больше нет.
 
+    // Шаг 4 называется по состоянию (Влад, 09.12.2026: «почему ПРОШЁЛ?» у старта через 2 дня).
+    static string StartStepTitle(Swimm.Application.Mapping.CompetitionRowState state) => state switch
+    {
+        Swimm.Application.Mapping.CompetitionRowState.Ahead => "Старт",
+        Swimm.Application.Mapping.CompetitionRowState.Running => "Старт идёт",
+        _ => "Старт прошёл",
+    };
+
     (string Text, string? Title) StartListCaption(Swimm.Application.Dtos.UnifiedSiteInfo s)
     {
         if (s.StartList is not { } b) return ("не забирали", "Стартовый протокол с loglig ещё не затягивали");
@@ -855,7 +863,7 @@
             new(1, "Найден у федерации", found, headNone[0], "Когда забор «Входящих» впервые увидел старт на isr.org.il"),
             new(2, "Стартовый протокол", sl.Item1, headNone[1], sl.Item2),
             new(3, "Разминка", warm, headNone[2], "Время разминки по дням — руками, из регламента (תקנון)"),
-            new(4, "Старт прошёл", started, headNone[3]),
+            new(4, StartStepTitle(st.State), started, headNone[3]),
         };
 
         var enc = (string? x) => System.Net.WebUtility.HtmlEncode(x ?? "");
