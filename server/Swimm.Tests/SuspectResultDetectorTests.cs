@@ -448,6 +448,99 @@ public class SuspectResultDetectorTests
         Assert.Empty(Detect(rows, history));
     }
 
+    /* ── Широкое окно ±365 дней для пловца с редкими стартами ─────────────────────
+     * Живой случай (прод, comp 1942, 08.12.2026): девочка 2017 г.р., 100 баттерфляем 25 м
+     * за 01:04.03 = 557 очков при лучшем за год 101 очко (её 50 баттерфляем — 01:01.13).
+     * За ±120 дней у неё один другой старт, и правило молчало. Заплыв 100 баттерфляем
+     * девочек 13–14 лет — 1:19…1:32, то есть и заплыв её время не подтверждает.
+     */
+    private static SuspectCandidateRow FlyRow(long id, int ms, int swimmerId, int? points = null)
+        => new(id, swimmerId, "butterfly", "100", "female", ms, new DateTime(2026, 12, 8), false, false,
+            "9-10", points, Heat: 1, PoolType: "25m");
+
+    private static IReadOnlyDictionary<int, IReadOnlyList<PersonalSwim>> SparseKidHistory()
+    {
+        var day = new DateTime(2026, 12, 8);
+        return new Dictionary<int, IReadOnlyList<PersonalSwim>>
+        {
+            [6158] =
+            [
+                new PersonalSwim(6220208, 101, day),                     // 100 комплекс, тот же день
+                new PersonalSwim(6031612, 99, new DateTime(2026, 7, 16)), // 100 вольный 01:51.49
+                new PersonalSwim(6031265, 49, new DateTime(2026, 7, 16)), // 50 баттерфляй 01:06.59
+                new PersonalSwim(17600, 60, new DateTime(2026, 2, 16)),   // 50 баттерфляй 01:01.13
+                new PersonalSwim(17928, 78, new DateTime(2026, 2, 16)),
+                new PersonalSwim(6105559, 61, new DateTime(2025, 12, 18)),
+            ],
+        };
+    }
+
+    [Fact]
+    public void PersonalOutlier_SparseRecentHistory_WideWindowCatchesImpossibleTime()
+    {
+        var rows = new List<SuspectCandidateRow>
+        {
+            FlyRow(6220362, 64_030, swimmerId: 6158, points: 557),
+            FlyRow(2, 79_880, swimmerId: 21),
+            FlyRow(3, 84_500, swimmerId: 22),
+            FlyRow(4, 92_100, swimmerId: 23),
+        };
+
+        var v = Assert.Single(Detect(rows, SparseKidHistory()));
+        Assert.Equal(6220362, v.ResultId);
+        Assert.Equal(SuspectReasons.PersonalOutlier, v.Reason);
+        Assert.Contains("±365", v.Note);
+        Assert.Contains("101", v.Note);
+    }
+
+    [Fact]
+    public void PersonalOutlier_WideWindow_FastChildProgress_NotFlagged()
+    {
+        // Ребёнок с редкими стартами прибавил ~20% по времени за полгода: 50 вольным с 55.0
+        // до 44.0 — по очкам это ≈ ×1.95. Законный рост: в широком окне порог втрое.
+        var day = new DateTime(2026, 12, 8);
+        var rows = new[]
+        {
+            new SuspectCandidateRow(1, 7, "freestyle", "50", "female", 44_000, day, false, false, "9-10", 137),
+        };
+        var history = History(
+            new PersonalSwim(2, 70, day.AddDays(-180)),
+            new PersonalSwim(3, 65, day.AddDays(-200)),
+            new PersonalSwim(4, 58, day.AddDays(-300)));
+
+        Assert.Empty(Detect(rows, history));
+    }
+
+    [Fact]
+    public void PersonalOutlier_WideWindow_TwiceBestOnly_NotFlagged()
+    {
+        // ×2 к лучшему за год — уже пометка в узком окне, но не в широком: через полгода и
+        // больше это рост, а не ошибка (на проде так выглядят 2.78, 2.74, 2.72 … у детей).
+        var rows = new[] { PointRow(1, 280) };
+        var history = History(
+            new PersonalSwim(2, 100, Day1.AddDays(-200)),
+            new PersonalSwim(3, 95, Day1.AddDays(-250)),
+            new PersonalSwim(4, 90, Day1.AddDays(-300)));
+
+        Assert.Empty(Detect(rows, history));
+    }
+
+    [Fact]
+    public void PersonalOutlier_NarrowWindowHasProfile_WideWindowNotUsed()
+    {
+        // В узком окне профиль есть (3 старта, лучший 312) — сравниваем с ним и порогом ×2,
+        // а давний выдающийся старт из широкого окна (700) не прячет ошибку.
+        var rows = new[] { PointRow(1, 678) };
+        var history = History(
+            new PersonalSwim(2, 312, Day1.AddDays(-8)),
+            new PersonalSwim(3, 290, Day1.AddDays(-30)),
+            new PersonalSwim(4, 275, Day1.AddDays(-60)),
+            new PersonalSwim(5, 700, Day1.AddDays(-300)));
+
+        var v = Assert.Single(Detect(rows, history));
+        Assert.Contains("±120", v.Note);
+    }
+
     [Fact]
     public void PersonalOutlier_NoHistory_RuleSilent_OthersStillWork()
     {

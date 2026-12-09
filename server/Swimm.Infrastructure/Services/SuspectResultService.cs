@@ -135,7 +135,7 @@ public class SuspectResultService(SwimmDbContext db) : ISuspectResultService
     ///
     /// Тянем только личные зачтённые заплывы с очками и только в окне вокруг дат
     /// соревнования — иначе на пловца с десятилетней историей приезжали бы сотни строк,
-    /// из которых правило всё равно смотрит лишь ближайшие ±120 дней.
+    /// из которых правило всё равно смотрит лишь ±120 дней (±365, если узкое окно пусто).
     /// </summary>
     /// <summary>
     /// Мировые рекорды из справочника <c>Records</c> — тот же источник, что у попапа
@@ -161,9 +161,9 @@ public class SuspectResultService(SwimmDbContext db) : ISuspectResultService
         var swimmerIds = rows.Select(r => r.SwimmerId).Distinct().ToList();
         if (swimmerIds.Count == 0) return new Dictionary<int, IReadOnlyList<PersonalSwim>>();
 
-        // Запас к окну правила: даты дней многодневки разъезжаются, и жёсткая граница
-        // отрезала бы сравнения у крайних дней.
-        const int windowDays = 150;
+        // Широкое окно правила (365 дней — у пловца с редкими стартами) плюс запас: даты
+        // дней многодневки разъезжаются, и жёсткая граница отрезала бы сравнения у крайних дней.
+        const int windowDays = 395;
         var from = rows.Min(r => r.CompetitionDate).AddDays(-windowDays);
         var to = rows.Max(r => r.CompetitionDate).AddDays(windowDays);
 
