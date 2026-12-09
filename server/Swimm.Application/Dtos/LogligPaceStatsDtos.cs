@@ -9,12 +9,14 @@ namespace Swimm.Application.Dtos;
 /// <param name="Connection">Состояние чтения из Azure — как у /Admin/AppInsights (не настроено, нет входа az…).</param>
 /// <param name="Blocks">Отказы 429, свежие первыми.</param>
 /// <param name="Days">По дням и процессам, свежие первыми.</param>
+/// <param name="JobCosts">Запросов за заход каждой задачи расписания (самый лёгкий / тяжёлый) — для прогноза на 24 ч.</param>
 public sealed record LogligPaceStats(
     AppInsightsConnection Connection,
     int Days7,
     IReadOnlyList<LogligPaceBlock> Blocks,
     IReadOnlyList<LogligPaceDay> Days,
-    DateTime GeneratedAt);
+    DateTime GeneratedAt,
+    IReadOnlyList<LogligPaceJobCost>? JobCosts = null);
 
 /// <summary>Один отказ: серия ответов 429 в шестичасовом окне.</summary>
 /// <param name="Role">prod | prodadmin | имя роли как есть.</param>

@@ -85,3 +85,83 @@
 
     box.addEventListener('toggle', () => { if (box.open && !loaded) load(false); });
 })();
+
+// /Admin/Jobs — «Прогноз обращений к loglig и :2053 на 24 часа» (09.12.2026).
+// GET /api/admin/appinsights/loglig-forecast: заходы расписаний по настройкам и «Входящим», запросов за заход —
+// замер телеметрии за 7 дней. Два сценария: «данные есть сразу» и «данных ещё нет».
+(function () {
+    const M = window.JobsMon;
+    const esc = M.esc;
+    const URL_FORECAST = '/api/admin/appinsights/loglig-forecast';
+    const box = document.getElementById('jobs-loglig-forecast');
+    const body = document.getElementById('jobs-loglig-forecast-body');
+    if (!box || !body) return;
+
+    const p = n => String(n).padStart(2, '0');
+    const local = iso => {
+        const d = new Date(iso);
+        return `${p(d.getDate())}.${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    };
+    const num = (req, key) => req ? String(req[key]) : '—';
+    const pair = (a, b) => a === b ? a : `${a} / ${b}`;
+
+    function table(rows) {
+        const sum = (key, part) => rows.reduce((t, r) => t + (r[key] ? r[key][part] : 0), 0);
+        const unknown = rows.some(r => r.enabled && (!r.withData || !r.noData));
+        return `<div class="overflow-x-auto"><table class="admin-table">
+            <thead><tr><th>Задача</th><th>Где</th><th>Заходов: есть данные / нет</th>
+                <th>loglig всего: есть данные</th><th>нет данных</th>
+                <th>из них :2053: есть данные</th><th>нет данных</th><th>Пояснение</th></tr></thead>
+            <tbody>${rows.map(r => `<tr class="${r.enabled ? '' : 'text-admin-text-muted'}">
+                <td class="whitespace-nowrap font-mono text-xs">${esc(r.job)}</td>
+                <td class="whitespace-nowrap text-xs">${esc(r.where || '—')}</td>
+                <td class="font-mono text-xs">${r.enabled ? pair(r.runsWithData, r.runsNoData) : 'выкл'}</td>
+                <td class="font-mono text-xs">${num(r.withData, 'loglig')}</td>
+                <td class="font-mono text-xs">${num(r.noData, 'loglig')}</td>
+                <td class="font-mono text-xs ${r.withData && r.withData.port2053 ? 'font-semibold text-admin-warning' : ''}">${num(r.withData, 'port2053')}</td>
+                <td class="font-mono text-xs ${r.noData && r.noData.port2053 ? 'font-semibold text-admin-warning' : ''}">${num(r.noData, 'port2053')}</td>
+                <td class="text-xs text-admin-text-muted">${esc(r.note || '')}</td>
+            </tr>`).join('')}
+            <tr class="font-semibold">
+                <td class="text-xs" colspan="3">Всего${unknown ? ' (без незамеренных)' : ''}</td>
+                <td class="font-mono text-xs">${sum('withData', 'loglig')}</td>
+                <td class="font-mono text-xs">${sum('noData', 'loglig')}</td>
+                <td class="font-mono text-xs">${sum('withData', 'port2053')}</td>
+                <td class="font-mono text-xs">${sum('noData', 'port2053')}</td>
+                <td></td>
+            </tr></tbody></table></div>`;
+    }
+
+    function render(f) {
+        const costs = f.costs.state === 'ok'
+            ? ''
+            : `<p class="m-0 mb-2 text-xs text-admin-warning">Число запросов за заход не прочиталось (${esc(f.costs.title)}: ${esc(f.costs.text)}) — показаны только заходы.</p>`;
+        body.innerHTML = `
+            <p class="m-0 mb-2 text-xs text-admin-text-muted">Расписания с ${local(f.from)} до ${local(f.to)} (время браузера).
+                «Есть данные» — каждую строку забирают один раз и целиком (заходы тяжелее, их меньше);
+                «нет данных» — заходят и уходят ни с чем, перепроверяя (заходы лёгкие, их больше).
+                Запросов за заход — как в самом тяжёлом / самом лёгком заходе задачи за 7 дней по телеметрии.
+                Ручная работа из админки (Затянуть, кнопки) сюда не входит.</p>
+            <p class="m-0 mb-2 text-xs ${f.jobs2053Enabled ? 'text-admin-warning' : 'text-admin-text-muted'}">
+                :2053 для расписаний — ${f.jobs2053Enabled ? 'ВКЛЮЧЁН' : 'выключен (Loglig2053JobsEnabled = false), к :2053 ноль'}.</p>
+            ${costs}
+            ${table(f.rows)}
+            <p class="m-0 mt-2"><button type="button" id="jobs-loglig-forecast-refresh" class="admin-btn admin-btn-ghost px-2.5 py-1">Обновить</button></p>`;
+        document.getElementById('jobs-loglig-forecast-refresh').addEventListener('click', () => load(true));
+    }
+
+    let loaded = false;
+    async function load(refresh) {
+        body.innerHTML = `<p class="m-0 text-xs text-admin-text-muted"><span class="admin-wait">Загрузка…</span></p>`;
+        try {
+            const res = await fetch(URL_FORECAST + (refresh ? '?refresh=true' : ''), { credentials: 'same-origin' });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            render(await res.json());
+            loaded = true;
+        } catch (e) {
+            body.innerHTML = `<p class="m-0 text-xs text-admin-warning">Прогноз не загрузился: ${esc(e.message)}</p>`;
+        }
+    }
+
+    box.addEventListener('toggle', () => { if (box.open && !loaded) load(false); });
+})();

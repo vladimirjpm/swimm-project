@@ -18,4 +18,10 @@ public interface IResultsAutoService
     /// конкретная строка (тогда окно и шаг повторной проверки не смотрятся — это диагностика).
     /// </summary>
     Task<ResultsAutoTickReport> RunOnceAsync(ResultsAutoRunOptions options, CancellationToken ct = default);
+
+    /// <summary>
+    /// Строки «Входящих» глазами задачи (то же, из чего выбирает тик) — без сети. Нужны прогнозу
+    /// обращений к loglig на /Admin/Jobs (<c>LogligForecastRules</c>).
+    /// </summary>
+    Task<IReadOnlyList<Mapping.ResultsAutoCandidate>> ListCandidatesAsync(CancellationToken ct = default);
 }

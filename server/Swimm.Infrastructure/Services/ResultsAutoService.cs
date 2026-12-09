@@ -54,15 +54,13 @@ public sealed class ResultsAutoService(
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
-    public Task<ResultsAutoTickReport> RunTickAsync(CancellationToken ct = default) => RunOnceAsync(new(), ct);
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ResultsAutoCandidate>> ListCandidatesAsync(CancellationToken ct = default) =>
+        (await LoadCandidatesAsync(ct)).Candidates;
 
-    public async Task<ResultsAutoTickReport> RunOnceAsync(ResultsAutoRunOptions options, CancellationToken ct = default)
+    /// <summary>Строки «Входящих» и они же глазами results-auto — общий вход тика и прогноза /Admin/Jobs.</summary>
+    private async Task<(IReadOnlyList<DiscoveredCompetitionDto> Rows, List<ResultsAutoCandidate> Candidates)> LoadCandidatesAsync(CancellationToken ct)
     {
-        var mode = ResultsAutoModes.Parse(options.Mode ?? settings.Get(ResultsAutoModes.SettingKey)?.Value);
-        if (mode == ResultsAutoModes.Off)
-            return new ResultsAutoTickReport(mode, 0, 0, null);
-
-        var now = _time.GetUtcNow().UtcDateTime;
         var rows = await discovery.GetAllAsync(ct);
         var state = await db.DiscoveredCompetitions.AsNoTracking()
             .Select(d => new { d.Id, d.Discipline, d.EmptySourceAt, d.EmptySourceBy, d.MissingSince, d.AutoPullCheckedAt, d.AutoPullVerdict })
@@ -87,6 +85,19 @@ public sealed class ResultsAutoService(
                     s.MissingSince, s.AutoPullCheckedAt, s.AutoPullVerdict);
             })
             .ToList();
+        return (rows, candidates);
+    }
+
+    public Task<ResultsAutoTickReport> RunTickAsync(CancellationToken ct = default) => RunOnceAsync(new(), ct);
+
+    public async Task<ResultsAutoTickReport> RunOnceAsync(ResultsAutoRunOptions options, CancellationToken ct = default)
+    {
+        var mode = ResultsAutoModes.Parse(options.Mode ?? settings.Get(ResultsAutoModes.SettingKey)?.Value);
+        if (mode == ResultsAutoModes.Off)
+            return new ResultsAutoTickReport(mode, 0, 0, null);
+
+        var now = _time.GetUtcNow().UtcDateTime;
+        var (rows, candidates) = await LoadCandidatesAsync(ct);
 
         var pick = ResultsAutoRules.Pick(candidates, now);
         if (options.DiscoveredId is int forced)
