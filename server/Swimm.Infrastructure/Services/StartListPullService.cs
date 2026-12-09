@@ -49,18 +49,21 @@ public sealed partial class StartListPullService : IStartListPullService
     private readonly SwimmDbContext _db;
     private readonly ICompetitionDiscoveryProvider _provider;
     private readonly IRegulationFetchService _regulations;
+    private readonly IStartListPdfParser? _sheetParser;
     private readonly ILogger<StartListPullService> _logger;
 
     public StartListPullService(
         SwimmDbContext db,
         ICompetitionDiscoveryProvider provider,
         IRegulationFetchService regulations,
-        ILogger<StartListPullService> logger)
+        ILogger<StartListPullService> logger,
+        IStartListPdfParser? sheetParser = null)
     {
         _db = db;
         _provider = provider;
         _regulations = regulations;
         _logger = logger;
+        _sheetParser = sheetParser;
     }
 
     public Task<StartListPullReport> PullAsync(int orgCompId, CancellationToken ct = default) =>
@@ -116,7 +119,7 @@ public sealed partial class StartListPullService : IStartListPullService
         var sheetOutcome = StartListSheetOutcome.NotAsked;
         if (options.SheetFirst && grid.Count > 0)
         {
-            var sheet = await ReadSheetAsync(orgCompId, logligId, grid, discovered, ct);
+            var (sheet, daySheets) = await ReadSheetAsync(orgCompId, logligId, grid, discovered, ct);
             if (sheet is null)
             {
                 // SL не прочитался — обход как без него, с ранней остановкой, если она просилась.
@@ -147,6 +150,10 @@ public sealed partial class StartListPullService : IStartListPullService
                         last.Events, 0, last.Entries, 0, 0, 0, last.Entries, 0, 0, 0,
                         DateTime.UtcNow, sheet.Hash, StartListSheetOutcome.Unchanged), ct);
                 }
+
+                // «Just SL» (09.12.2026): посев изменился — заявки из самого листа, заплывы не спрашиваем.
+                if (options.SheetOnly && _sheetParser is not null)
+                    return await ImportFetchedSheetsAsync(discovered, logligId, grid.Count, daySheets, sheet.Hash, ct);
 
                 // Посев есть и изменился: полный обход, без ранней остановки — SL уже сказал, что сеять есть что.
                 sheetHash = sheet.Hash;
@@ -269,7 +276,7 @@ public sealed partial class StartListPullService : IStartListPullService
     /// SL каждого дня программы (<see cref="StartListSheetRules.Days"/>) → итог. null — хоть один день не
     /// прочитался: сравнивать половину посева нельзя, вызывающий идёт обходом как без SL.
     /// </summary>
-    private async Task<StartListSheetSummary?> ReadSheetAsync(
+    private async Task<(StartListSheetSummary? Summary, IReadOnlyList<LogligStartListSheetDto> Sheets)> ReadSheetAsync(
         int orgCompId, int logligId, IReadOnlyList<LogligDisciplineGridRowDto> grid,
         DiscoveredCompetition discovered, CancellationToken ct)
     {
@@ -285,10 +292,10 @@ public sealed partial class StartListPullService : IStartListPullService
             {
                 _logger.LogWarning(ex, "Стартовый протокол {OrgCompId}: общий лист «SL» за {Day} не прочитался",
                     orgCompId, day);
-                return null;
+                return (null, []);
             }
         }
-        return StartListSheetRules.Combine(sheets);
+        return (StartListSheetRules.Combine(sheets), sheets);
     }
 
     // ── Справка о старте (Т1) ────────────────────────────────────────────────

@@ -477,6 +477,12 @@ public sealed class BackgroundJobsStatusService(
                 Interval = interval,
                 IntervalKey = job.IntervalKey,
                 Toggle = new JobToggle(job.EnabledKey, job.IsEnabled(settings), settings.Get(job.EnabledKey) is null),
+                Mode = job.Name switch
+                {
+                    JobNames.StartList => StartListModes.Switch(settings.Get(StartListModes.SettingKey)?.Value),
+                    JobNames.ResultsAuto => ResultsAutoScopes.Switch(settings.Get(ResultsAutoScopes.SettingKey)?.Value),
+                    _ => null,
+                },
                 Settings =
                 [
                     SettingValue(job.IntervalKey),

@@ -54,7 +54,7 @@ public class AdminSettingsServiceTests
         // + RowPlayerTwinAutoMerge (склейка дублей по игроку loglig, Р137, 09.12.2026)
         // + ResultsAutoFromLocalHour (results-auto только вечером, 09.12.2026)
         // + Loglig2053ManualEnabled/Loglig2053JobsEnabled (выключатели loglig.com:2053, 09.12.2026)
-        Assert.Equal(68, all.Count);
+        Assert.Equal(70, all.Count);
     }
 
     [Fact]

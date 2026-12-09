@@ -101,6 +101,13 @@
         const m = M.st(s);
         return `<span class="${size} ${m.bg} inline-flex shrink-0 items-center justify-center rounded-full text-admin-bg">${M.icon(m.icon, 'size-3')}</span>`;
     };
+    // Режим забора (09.12.2026): «Just SL» / «Full SL» у start-list, «Just PDF» / «Full» у results-auto.
+    // Лёгкий режим — цветом акцента, полный — приглушённо. Переключатель — в панели деталей.
+    M.modeBadge = j => {
+        if (!j.mode) return '';
+        const light = j.mode.value !== 'full';
+        return `<span class="admin-badge shrink-0 font-mono ${light ? 'border-admin-accent text-admin-accent' : 'border-admin-border text-admin-text-muted'}" title="Режим забора: ${esc(j.mode.label)} (${esc(j.mode.key)})">${esc(j.mode.label)}</span>`;
+    };
     // Иконка статуса без кружка цветом статуса + скрытая подпись для читалок.
     M.statusIcon = (s, withSr = true) => {
         const m = M.st(s);

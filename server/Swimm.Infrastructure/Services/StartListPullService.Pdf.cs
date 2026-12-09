@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Swimm.Application.Abstractions;
 using Swimm.Application.Dtos;
+using Swimm.Application.Mapping;
 using Swimm.Domain.Entities;
 
 namespace Swimm.Infrastructure.Services;
@@ -72,26 +74,7 @@ public sealed partial class StartListPullService
 
         var raw = new List<(LogligDisciplineGridRowDto Event, LogligStartListRowDto Row)>();
         var scope = new List<int>();
-        var relays = 0;
-        foreach (var ev in sheet.Events)
-        {
-            if (ev.IsRelay) { relays++; continue; }
-
-            var disciplineId = known.GetValueOrDefault(ev.EventNumber, ProvisionalDisciplineId(orgCompId, ev.EventNumber));
-            scope.Add(disciplineId);
-
-            // Время события — первый заплыв: программы дня с временем события в PDF нет.
-            var firstHeat = ev.Rows
-                .Select(r => ParseHeatTime(r.HeatStartAt))
-                .Where(t => t is not null)
-                .Min();
-            DateTime? startAt = firstHeat is TimeOnly t ? sheetDay.ToDateTime(t) : null;
-
-            var grid = new LogligDisciplineGridRowDto(
-                disciplineId, ev.EventNumber, ev.DisciplineRaw, ev.Category, ev.StyleName, ev.Distance,
-                ev.Gender, ev.AgeBand, IsRelay: false, MinTime: null, startAt, Registered: 0, Participants: 0);
-            foreach (var row in ev.Rows) raw.Add((grid, row));
-        }
+        var relays = SheetRows(orgCompId, sheet, sheetDay, known, raw, scope);
 
         if (raw.Count == 0)
             return await FinishAsync(Empty(orgCompId, discovered.LogligId,
@@ -114,6 +97,93 @@ public sealed partial class StartListPullService
             applied.Added, applied.Moved, applied.Removed, applied.Matched,
             applied.SwimmersCreated, applied.SwimmersStamped, applied.ClubsUnmatched,
             applied.PulledAt), ct);
+    }
+
+    /// <summary>
+    /// Личные заявки листа → сырые строки фаз B и C. Номер заплыва — из прошлого забора по номеру события,
+    /// иначе временный; время события — первый заплыв (программы дня с временем события в PDF нет).
+    /// Возвращает, сколько эстафет пропущено.
+    /// </summary>
+    private static int SheetRows(
+        int orgCompId, LogligStartListPdfDto sheet, DateOnly sheetDay, IReadOnlyDictionary<int, int> known,
+        List<(LogligDisciplineGridRowDto Event, LogligStartListRowDto Row)> raw, List<int> scope)
+    {
+        var relays = 0;
+        foreach (var ev in sheet.Events)
+        {
+            if (ev.IsRelay) { relays++; continue; }
+
+            var disciplineId = known.GetValueOrDefault(ev.EventNumber, ProvisionalDisciplineId(orgCompId, ev.EventNumber));
+            scope.Add(disciplineId);
+
+            var firstHeat = ev.Rows
+                .Select(r => ParseHeatTime(r.HeatStartAt))
+                .Where(t => t is not null)
+                .Min();
+            DateTime? startAt = firstHeat is TimeOnly t ? sheetDay.ToDateTime(t) : null;
+
+            var grid = new LogligDisciplineGridRowDto(
+                disciplineId, ev.EventNumber, ev.DisciplineRaw, ev.Category, ev.StyleName, ev.Distance,
+                ev.Gender, ev.AgeBand, IsRelay: false, MinTime: null, startAt, Registered: 0, Participants: 0);
+            foreach (var row in ev.Rows) raw.Add((grid, row));
+        }
+        return relays;
+    }
+
+    /// <summary>
+    /// «Just SL» фонового обхода (<see cref="StartListModes.Sheet"/>, решение Влада 09.12.2026): посев
+    /// изменился — заявки из уже скачанных листов дней, страницы заплывов не спрашиваются. Тот же путь, что
+    /// ручная загрузка PDF: пловец по имени и году, заплыв по номеру события, эстафеты не грузим. День —
+    /// тот, за который лист запрошен. Лист не разобрался — забор ошибкой, повтор по расписанию.
+    /// </summary>
+    private async Task<StartListPullReport> ImportFetchedSheetsAsync(
+        DiscoveredCompetition discovered, int logligId, int gridEvents,
+        IReadOnlyList<LogligStartListSheetDto> sheets, string hash, CancellationToken ct)
+    {
+        var orgCompId = discovered.OrgCompId;
+        var known = await KnownDisciplinesAsync(orgCompId, ct);
+        var raw = new List<(LogligDisciplineGridRowDto Event, LogligStartListRowDto Row)>();
+        var scope = new List<int>();
+        var relays = 0;
+        foreach (var day in sheets.Where(x => !x.Empty && x.Pdf is { Length: > 0 }))
+        {
+            LogligStartListPdfDto parsed;
+            try
+            {
+                parsed = _sheetParser!.Parse(day.Pdf!);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Стартовый протокол {OrgCompId}: лист «SL» за {Day} не разобрался", orgCompId, day.Day);
+                return await FinishAsync(Fail(orgCompId, logligId, $"Лист «SL» за {day.Day:dd.MM.yyyy} не разобрался: {ex.Message}")
+                    with { Events = gridEvents, Sheet = StartListSheetOutcome.Changed }, ct);
+            }
+            var tooBig = parsed.Events.FirstOrDefault(e => e.EventNumber is <= 0 or >= MaxEventNumber);
+            if (tooBig is not null)
+                return await FinishAsync(Fail(orgCompId, logligId,
+                    $"Лист «SL» за {day.Day:dd.MM.yyyy}: номер события {tooBig.EventNumber} вне 1–{MaxEventNumber - 1} — файл разобрался неверно.")
+                    with { Events = gridEvents, Sheet = StartListSheetOutcome.Changed }, ct);
+            relays += SheetRows(orgCompId, parsed, day.Day, known, raw, scope);
+        }
+
+        if (raw.Count == 0)
+            return await FinishAsync(Empty(orgCompId, logligId,
+                $"Just SL: в листах ни одной личной заявки" + (relays > 0 ? $" (эстафет {relays} — из листа не грузим)." : "."))
+                with { Events = gridEvents, Sheet = StartListSheetOutcome.Changed }, ct);
+
+        var applied = await ApplyAsync(raw, discovered, scope, dropProvisional: false, ct);
+        _logger.LogInformation(
+            "Стартовый протокол {OrgCompId}: Just SL — событий {Events}, строк {Rows}, временных номеров заплыва {Provisional}, эстафет пропущено {Relays}",
+            orgCompId, scope.Count, applied.Drafts, scope.Count(id => id < 0), relays);
+
+        var note = "Just SL: заявки из общего листа, страницы заплывов не спрашивали" +
+                   (relays > 0 ? $"; эстафет {relays} — из листа не грузим" : string.Empty) + ".";
+        return await FinishAsync(new StartListPullReport(
+            orgCompId, logligId, StartListPullStatus.Ok, note,
+            gridEvents, 0, applied.Drafts,
+            applied.Added, applied.Moved, applied.Removed, applied.Matched,
+            applied.SwimmersCreated, applied.SwimmersStamped, applied.ClubsUnmatched,
+            applied.PulledAt, hash, StartListSheetOutcome.Changed), ct);
     }
 
     /// <summary>

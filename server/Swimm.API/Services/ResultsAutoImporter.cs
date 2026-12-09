@@ -67,6 +67,13 @@ public sealed class ResultsAutoImporter(IServiceScopeFactory scopes, ILogger<Res
 
         // Выключатель :2053 (решение Влада 09.12.2026): клубный зачёт, промежуточные, игроки и пол живут
         // целиком на loglig.com:2053 — выключен, шаги не стартуют и пишут почему.
+        if (!settings.Full)
+        {
+            notes.Add($"клубный зачёт, промежуточные, игроки loglig, пол с карточек: {ResultsAutoScopes.SkippedText}");
+            logger.LogInformation("results-auto: шаги после импорта compID {OrgCompId} — {Skipped}", compId, ResultsAutoScopes.SkippedText);
+            return notes;
+        }
+
         if (!settings.Loglig2053)
         {
             var skipped = OutboundPaceRules.Loglig2053SkippedText();
@@ -107,7 +114,7 @@ public sealed class ResultsAutoImporter(IServiceScopeFactory scopes, ILogger<Res
         return notes;
     }
 
-    private sealed record StepSettings(bool Splits, bool RowPlayers, bool Gender, bool Loglig2053);
+    private sealed record StepSettings(bool Splits, bool RowPlayers, bool Gender, bool Loglig2053, bool Full);
 
     /// <summary>Тумблеры шагов loglig (Admin/Settings).</summary>
     private StepSettings ReadSettings()
@@ -118,7 +125,8 @@ public sealed class ResultsAutoImporter(IServiceScopeFactory scopes, ILogger<Res
             s.GetValue(SplitAutoAttachRules.SettingKey, true),
             s.GetValue(LogligRowPlayerRules.SettingKey, true),
             s.GetValue(LogligCardGenderRule.SettingKey, true),
-            OutboundPaceRules.Loglig2053Allowed(s));
+            OutboundPaceRules.Loglig2053Allowed(s),
+            ResultsAutoScopes.Parse(s.Get(ResultsAutoScopes.SettingKey)?.Value) == ResultsAutoScopes.Full);
     }
 
     /// <summary>

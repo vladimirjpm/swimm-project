@@ -25,7 +25,7 @@ public static class LogligStartListSheet
             throw new InvalidOperationException(
                 $"loglig: общий стартовый лист за {day:dd.MM.yyyy} пришёл не PDF и не пустой — экспорт «SL» изменился.");
 
-        return new LogligStartListSheetDto(day, false, Fingerprint(bytes));
+        return new LogligStartListSheetDto(day, false, Fingerprint(bytes), bytes);
     }
 
     /// <summary>SHA-256 (hex) текста всех страниц по порядку; дата создания файла в него не входит.</summary>

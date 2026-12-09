@@ -246,6 +246,15 @@ loglig-verify, loglig-batch); ручная работа из админки не
 
 ## Частота стартовых протоколов (`start-list`, П3, 20.11.2026)
 
+**Режим забора — Just SL / Full SL** (`StartListMode`, решение Влада 09.12.2026; бейдж в строке, переключатель
+«Режим забора» в панели задачи, `StartListModes`). Оба режима сначала берут общий лист дня (SL): пуст или не
+изменился — заплывы не спрашиваются. Изменился: **Full SL** (`full`, умолчание) — обход страниц всех заплывов
+(настоящие id заплывов, loglig-id пловцов, эстафеты; десятки–сотни запросов к :2053); **Just SL** (`sheet`) —
+заявки из самого листа тем же путём, что ручная загрузка PDF (`StartListPullService.ImportFetchedSheetsAsync`):
+пловец по имени и году, заплыв по номеру события (из прошлого забора, иначе временный отрицательный), эстафет нет;
+2–4 запроса на старт. Кнопка «Затянуть» и CLI режим не смотрят — всегда полный обход. Тесты
+`StartListPullServiceSheetOnlyTests`.
+
 План — [prod-auto-pull-plan.md](../plans/prod-auto-pull-plan.md) §4.3 (решение Р-4). Посев выкладывают за
 12–36 ч до старта; суточный шаг на всё окно опаздывал на сутки.
 
@@ -335,6 +344,12 @@ loglig-verify, loglig-batch); ручная работа из админки не
 План — [prod-auto-pull-plan.md](../plans/prod-auto-pull-plan.md) §4.4–4.5, «П5 — ход», «П6 — ход» (решение Р-2).
 В `report` **ничего не импортирует** — только вердикт и причина у строки «Входящих»; в `import` зелёную
 строку затягивает сама (ниже «Импорт»).
+
+**Режим забора — Just PDF / Full** (`ResultsAutoScope`, решение Влада 09.12.2026; бейдж в строке, переключатель
+в панели, `ResultsAutoScopes`): **Full** (`full`, умолчание) — протокол и за ним шаги после импорта на :2053
+(клубный зачёт, промежуточные, игроки loglig, пол); **Just PDF** (`protocol`) — только протокол, шаги после
+импорта пропускаются с заметкой в итоге; догоняются вручную шагами 5–9 страницы соревнования. Разбор перед
+импортом (сезон, участники, регламент с :2053) режим не меняет — его отключает только `Loglig2053JobsEnabled`.
 
 - **Где идёт:** третий проход `CompetitionDiscoveryBackgroundService` после `discovery` и `start-list` —
   то же правило `HostingMode.DiscoveryScheduleEnabled` (сейчас ProdAdmin, после включения
@@ -568,6 +583,7 @@ JSON — camelCase, время — UTC ISO 8601 (`2026-11-20T14:20:00Z`); фор
 | `alert`, `active` | проблема `danger`/`warning`/null (как в `summary.problems`); работает (здесь или наблюдается) и не выключена |
 | `what`, `service` | «что делает» и имя класса службы |
 | `intervalSeconds`, `intervalKey` | интервал (расписания — из Admin/Settings; напоминания 300, пинг 30, сверка с продом 900; очереди и мост — null) |
+| `mode` | режим забора (с 09.12.2026): `key`, `value`, `label` («Just SL» / «Full SL», «Just PDF» / «Full»), `isDefault`, `options[]` (`value`, `label`, `hint`) — бейдж строки и переключатель панели; null — режима нет (только start-list и results-auto) |
 | `toggle` | выключатель расписания: `key`, `value`, `isDefault` (ключа в Admin/Settings нет); у очередей/служебных null — их включают флаги процесса |
 | `settings[]` | параметры: `key`, `value` (как хранится; null — умолчание), `isDefault`, `dataType`, `description` (из реестра настроек), `defaultValue` (умолчание кода, `BackgroundJobsStatusService.DefaultOf`; null — не известно) — интервал, `ResultsAutoMode` у results-auto, `StartListDaysAhead` и восемь времён `StartListSweepOptions` у start-list, `LogligBatchPerRun` |
 | `lastRunAt`, `lastSuccessAt` | последняя попытка/тик/пинг/сверка и последний успех |

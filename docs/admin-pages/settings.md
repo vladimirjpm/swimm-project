@@ -28,6 +28,10 @@ isr.org.il, одна на весь процесс (обработчик `Outboun
 `StartListNearSeededIntervalHours` (6), `StartListStartDayIntervalHours` (3), `StartListRetryAfterErrorHours` (3),
 тихие часы `StartListQuietFromHour` / `StartListQuietToHour` (0 / 6, по Израилю). Те же ключи правятся в
 карточке службы на /Admin/Jobs; границы — `StartListSweepOptions.Keys`.
+`StartListMode` (09.12.2026, дефолт **full**) — как start-list забирает изменившийся посев: `full` (Full SL — обход
+страниц заплывов) / `sheet` (Just SL — заявки из общего листа, 2–4 запроса); `ResultsAutoScope` (09.12.2026, дефолт
+**full**) — `full` (протокол + шаги после импорта на :2053) / `protocol` (Just PDF — только протокол). Оба —
+переключателем в панели задачи на /Admin/Jobs; незнакомое значение = full.
 `ResultsAutoMode` (с 20.11.2026, П5, дефолт **off**) — задача `results-auto`: `off` / `report` (разбирает
 прошедшие старты и пишет вердикт «взяла бы сама» / «ждёт тебя», НЕ импортирует) / `import` (П6, 07.12.2026: зелёную
 строку затягивает сама, расхождение — письмо сразу); незнакомое значение = off.
