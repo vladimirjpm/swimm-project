@@ -78,6 +78,9 @@ public sealed class StartListScheduleService : IStartListScheduleService
 
             await using var scope = _scopeFactory.CreateAsyncScope();
             var startList = scope.ServiceProvider.GetRequiredService<IStartListPullService>();
+            // Режим забора (09.12.2026): Just SL — заявки из общего листа, Full SL — обход заплывов.
+            var sheetOnly = StartListModes.Parse(scope.ServiceProvider.GetService<ISettingsService>()?
+                .Get(StartListModes.SettingKey)?.Value) == StartListModes.Sheet;
             try
             {
                 // Сначала SL (лист дня одним запросом): пуст или не изменился — заплывы не спрашиваем.
@@ -85,7 +88,7 @@ public sealed class StartListScheduleService : IStartListScheduleService
                 var pull = await startList.PullAsync(orgCompId,
                     new StartListPullOptions(
                         StopEarlyIfNoSeed: StartListSweepRules.StopEarlyIfNoSeed(candidate, now, o),
-                        SheetFirst: true), ct);
+                        SheetFirst: true, SheetOnly: sheetOnly), ct);
                 // Забор с ошибкой (429 loglig, страница не прочиталась) исключения не бросает — он пишет
                 // строку error в журнал. Считать его «забранным» нельзя: 09.12.2026 итог гласил
                 // «забрано 10 из 10» при 10 ошибках.

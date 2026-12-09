@@ -108,6 +108,26 @@
         </div>`;
     }
 
+    // Режим забора (решение Влада 09.12.2026): две кнопки и пояснение к каждой. Сохраняет тот же
+    // PUT /api/admin/settings/{key}; новое значение действует со следующего тика.
+    function modeBlock(j) {
+        const m = j.mode;
+        if (!m) return '';
+        const key = esc(m.key);
+        const buttons = m.options.map(o => `<button type="button" data-mode-key="${key}" data-mode-value="${esc(o.value)}" aria-pressed="${o.value === m.value}"
+                class="admin-btn ${o.value === m.value ? 'admin-btn-primary' : 'admin-btn-ghost'} px-2.5 py-1 font-mono">${esc(o.label)}</button>`).join('');
+        const hints = m.options.map(o => `<li class="${o.value === m.value ? 'text-admin-text' : 'text-admin-text-muted'}"><b class="font-mono">${esc(o.label)}</b> — ${esc(o.hint)}</li>`).join('');
+        return section('Режим забора', `<div class="flex flex-col gap-2 text-[13px]">
+            <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Режим забора">
+                ${buttons}
+                <code class="font-mono text-[11px] text-admin-text-muted">${key}${m.isDefault ? ' · умолчание' : ''}</code>
+                <span role="status" aria-live="polite" data-setting-status="${key}" class="text-[11px] text-admin-text-muted">${esc(settingStatus[m.key] || '')}</span>
+            </div>
+            <ul class="m-0 flex list-none flex-col gap-1 p-0 text-xs leading-snug">${hints}</ul>
+            <p class="m-0 text-[11px] text-admin-text-muted">Действует со следующего тика, деплой не нужен.</p>
+        </div>`);
+    }
+
     function settingsBlock(j) {
         const rows = [];
         if (j.toggle) rows.push({ key: j.toggle.key, value: String(j.toggle.value), isDefault: j.toggle.isDefault, dataType: 'bool' });
@@ -195,6 +215,8 @@
             </div>` : ''}
         </section>`;
 
+        html += modeBlock(j);
+
         if (j.lastError)
             html += section('Последняя ошибка', `<pre class="m-0 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-md border border-admin-danger/40 bg-admin-danger/10 p-3 font-mono text-xs text-admin-danger" dir="auto">${esc(j.lastError)}</pre>`);
 
@@ -229,6 +251,7 @@
         const f = document.activeElement && b.contains(document.activeElement) ? document.activeElement : null;
         const fSel = f && f.dataset.setting ? `[data-setting="${CSS.escape(f.dataset.setting)}"]`
             : f && f.dataset.settingSave ? `[data-setting-save="${CSS.escape(f.dataset.settingSave)}"]`
+            : f && f.dataset.modeValue ? `[data-mode-value="${CSS.escape(f.dataset.modeValue)}"]`
             : f ? (f.dataset.run ? `[data-run="${f.dataset.run}"]` : f.dataset.post ? `[data-post="${f.dataset.post}"]` : f.dataset.noteBtn ? `[data-note-btn="${CSS.escape(f.dataset.noteBtn)}"]` : f.hasAttribute('data-close-detail') ? '[data-close-detail]' : null) : null;
         b.innerHTML = html;
         lastHtml = html;
@@ -358,6 +381,8 @@
             if (run) { openRun(run.dataset.run, run); return; }
             const pb = e.target.closest('[data-post]');
             if (pb) { post(pb); return; }
+            const mb = e.target.closest('[data-mode-key]');
+            if (mb) { if (mb.getAttribute('aria-pressed') !== 'true') saveSetting(mb.dataset.modeKey, mb.dataset.modeValue); return; }
             const sb = e.target.closest('[data-setting-save]');
             if (sb) {
                 const inp = body().querySelector(`input[data-setting="${CSS.escape(sb.dataset.settingSave)}"]`);

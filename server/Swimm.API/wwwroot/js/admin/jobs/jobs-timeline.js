@@ -104,7 +104,7 @@
                 class="${LANE_GRID} w-full cursor-pointer rounded-md border-0 bg-transparent px-1 py-1 text-left text-admin-text hover:bg-white/[.04] focus-visible:outline-2 focus-visible:outline-admin-accent 2xl:min-h-10">
             <span class="flex min-w-0 items-center gap-2" title="${esc(j.badge.text)}">
                 ${M.statusIcon(j.status, false)}
-                <span class="min-w-0 flex-1 truncate font-semibold text-white">${esc(j.title)}</span><span data-note-mark="job.${esc(j.key)}"></span>
+                <span class="min-w-0 flex-1 truncate font-semibold text-white">${esc(j.title)}</span><span data-note-mark="job.${esc(j.key)}"></span>${M.modeBadge(j)}
                 <span class="hidden whitespace-nowrap text-[11px] font-semibold 2xl:inline ${m.text}">${esc(m.word)}</span>
             </span>
             ${bar(d, w, j, ticks)}

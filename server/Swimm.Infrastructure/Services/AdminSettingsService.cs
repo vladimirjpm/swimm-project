@@ -229,6 +229,16 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
                 "НЕ импортирует; import (П6) — то же, но «взяла бы сама» тут же импортирует тем же сервисом, " +
                 "что «Затянуть», сверяет итог (сверка с файлом, новые ошибки проверок) и при расхождении " +
                 "пишет письмо; чемпионаты, многодневки и рекорды — никогда сами. Идёт там же, где discovery"),
+            // Режимы забора (решение Влада 09.12.2026): переключатель и бейдж — /Admin/Jobs.
+            new(Swimm.Application.Mapping.ResultsAutoScopes.SettingKey, Swimm.Application.Mapping.ResultsAutoScopes.Default, "string", "admin",
+                "Что results-auto забирает со строки: full — протокол и за ним шаги после импорта на loglig.com:2053 " +
+                "(клубный зачёт, промежуточные, игроки loglig, пол с карточек); protocol — только протокол (2 запроса " +
+                "за PDF), шаги после импорта пропускаются — их можно догнать вручную шагами 5–9 страницы соревнования"),
+            new(Swimm.Application.Mapping.StartListModes.SettingKey, Swimm.Application.Mapping.StartListModes.Default, "string", "admin",
+                "Как start-list забирает посев: full (Full SL) — общий лист дня проверяет, есть ли посев и изменился " +
+                "ли; изменился — обход страниц всех заплывов на :2053 (loglig-id пловцов, эстафеты; десятки–сотни " +
+                "запросов); sheet (Just SL) — заявки из самого общего листа, 2–4 запроса на старт: пловец по имени и " +
+                "году, заплыв по номеру события, эстафет до результатов нет. Кнопка «Затянуть» всегда полная"),
             new("ResultsAutoEnabled", "true", "bool", "admin",
                 "Аварийный выключатель results-auto: false — задача не работает при любом ResultsAutoMode"),
             new("ResultsAutoIntervalHours", "1", "int", "admin",

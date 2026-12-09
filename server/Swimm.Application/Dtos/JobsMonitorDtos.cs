@@ -99,6 +99,15 @@ public sealed record JobsCounters(int Failed, int Overdue, int Running, int Wait
 public sealed record JobToggle(string Key, bool Value, bool IsDefault);
 
 /// <summary>
+/// Режим забора задачи (решение Влада 09.12.2026): короткая метка — бейдж в строке таймлайна и стены, варианты —
+/// переключатель в панели деталей (тот же PUT /api/admin/settings/{key}). <paramref name="IsDefault"/> — ключа в базе нет.
+/// </summary>
+public sealed record JobModeSwitch(string Key, string Value, string Label, bool IsDefault, IReadOnlyList<JobModeOption> Options);
+
+/// <summary>Вариант режима: значение настройки, метка («Just SL») и пояснение одной фразой.</summary>
+public sealed record JobModeOption(string Value, string Label, string Hint);
+
+/// <summary>
 /// Параметр задачи из Admin/Settings (интервал, режим, лимит). Value — как хранится; IsDefault — ключа нет.
 /// С 08.12.2026 карточка правит его на месте (PUT /api/admin/settings/{key}): <paramref name="DataType"/> и
 /// <paramref name="Description"/> — из реестра настроек, <paramref name="DefaultValue"/> — умолчание кода
@@ -163,6 +172,8 @@ public sealed record JobMonitorExtras
     public TimeSpan? Interval { get; init; }
     public string? IntervalKey { get; init; }
     public JobToggle? Toggle { get; init; }
+    /// <summary>Режим забора задачи (Just SL / Full SL, Just PDF / Full): бейдж в строке и переключатель в панели; null — режима нет.</summary>
+    public JobModeSwitch? Mode { get; init; }
     public IReadOnlyList<JobSettingValue> Settings { get; init; } = [];
 
     /// <summary>Последний запуск/тик/пинг/сверка (UTC).</summary>
@@ -230,6 +241,8 @@ public sealed record JobMonitorItem
     public int? IntervalSeconds { get; init; }
     public string? IntervalKey { get; init; }
     public JobToggle? Toggle { get; init; }
+    /// <summary>Режим забора задачи (Just SL / Full SL, Just PDF / Full): бейдж в строке и переключатель в панели; null — режима нет.</summary>
+    public JobModeSwitch? Mode { get; init; }
     public IReadOnlyList<JobSettingValue> Settings { get; init; } = [];
 
     public DateTime? LastRunAt { get; init; }

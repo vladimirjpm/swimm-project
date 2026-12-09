@@ -41,7 +41,14 @@ internal sealed class LogligForecastService(
             }
 
             var runs = enabled ? LogligForecastRules.RunTimes(now, last, def.Interval(settings)).Count : 0;
-            rows.Add(LogligForecastRules.Row(name, enabled, runs, runs, cost, port2053));
+            // Режим start-list (09.12.2026): в Just SL заход — программа и лист за каждый день, без обхода заплывов.
+            var note = name == JobNames.StartList
+                ? $"режим {StartListModes.Label(StartListModes.Parse(settings.Get(StartListModes.SettingKey)?.Value))}" +
+                  (StartListModes.Parse(settings.Get(StartListModes.SettingKey)?.Value) == StartListModes.Sheet
+                      ? " — заход 2–4 запроса на старт; замер за 7 дней мог быть в Full SL и завышает"
+                      : string.Empty)
+                : null;
+            rows.Add(LogligForecastRules.Row(name, enabled, runs, runs, cost, port2053, note));
         }
 
         return new LogligForecast(now, now + LogligForecastRules.Horizon, port2053, stats.Connection, rows);
@@ -61,8 +68,11 @@ internal sealed class LogligForecastService(
         var candidates = await resultsAuto.ListCandidatesAsync(ct);
         var withData = LogligForecastRules.ResultsAutoPulls(candidates, runTimes, dataAvailable: true);
         var noData = LogligForecastRules.ResultsAutoPulls(candidates, runTimes, dataAvailable: false);
+        var scope = ResultsAutoScopes.Parse(settings.Get(ResultsAutoScopes.SettingKey)?.Value);
         return LogligForecastRules.Row(def.Name, true, withData, noData, cost, port2053,
-            $"заходов в окне с {fromHour}:00 — {runTimes.Count}, строк возьмёт: {withData} / {noData}; " +
-            "шаги после импорта (промежуточные, игроки, пол) в числе запросов за заход не учтены");
+            $"режим {ResultsAutoScopes.Label(scope)}; заходов в окне с {fromHour}:00 — {runTimes.Count}, строк возьмёт: {withData} / {noData}; " +
+            (scope == ResultsAutoScopes.Full
+                ? "шаги после импорта (промежуточные, игроки, пол) в числе запросов за заход не учтены"
+                : "шаги после импорта не идут"));
     }
 }

@@ -183,6 +183,7 @@ public static class JobsMonitorBuilder
             IntervalSeconds = m.Interval is { } i ? (int)i.TotalSeconds : null,
             IntervalKey = m.IntervalKey,
             Toggle = m.Toggle,
+            Mode = m.Mode,
             Settings = m.Settings,
             LastRunAt = m.LastRunAt,
             LastSuccessAt = m.LastSuccessAt,
