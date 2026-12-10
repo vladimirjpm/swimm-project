@@ -86,6 +86,26 @@ public static class LogligForecastRules
         return new LogligForecastRequests(pdf + p2053, p2053);
     }
 
+    /// <summary>
+    /// Работа ночной очереди :2053 в запросах (этап 2б, spec §8): страницы в планах + <see cref="LogligNightQueueRules.UnplannedPagesEstimate"/>
+    /// на элемент <c>heat-pages</c> без плана (и запрос на сетку) + кандидаты смены клуба + предложенные loglig-id + страницы
+    /// шкалы. Пол не оценивается: его кандидатов даёт сам шаг страниц.
+    /// </summary>
+    public static int NightWork(Abstractions.LogligNightQueueCounts c) =>
+        c.PagesPlanned + c.Unplanned * (LogligNightQueueRules.UnplannedPagesEstimate + 1)
+        + c.Candidates + c.Suggestions + c.LiveScale * LogligNightQueueRules.ScalePagesNeeded;
+
+    /// <summary>
+    /// Ночь за <see cref="Horizon"/> — ожидаемо <c>min(остаток, работа)</c>; остаток — сумма чисел видов ночи на уровне, не
+    /// больше потолка дня. Уровень 1 — 0: ночь только ставит в очередь.
+    /// </summary>
+    public static int NightRequests(int level, Loglig2053Table table, int dayCap, Abstractions.LogligNightQueueCounts counts)
+    {
+        if (level <= LogligLevels.Level1) return 0;
+        var room = Math.Min(dayCap, LogligNightRules.Rows.Sum(r => table.Quota(r, level)));
+        return Math.Min(room, NightWork(counts));
+    }
+
     /// <summary>Строка прогноза одной задачи.</summary>
     public static LogligForecastRow Row(
         string job, bool enabled, int runsWithData, int runsNoData, LogligPaceJobCost? cost, bool port2053On, string? note = null)

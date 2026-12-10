@@ -114,6 +114,18 @@ public static class Loglig2053BudgetRules
         return Decide(pull, used, reserve, cap);
     }
 
+    /// <summary>
+    /// Сколько запросов вида фон может сделать прямо сейчас (этап 2б, docs/plans/loglig-2b-night-queue-spec.md §4):
+    /// <c>min(число вида − ушло вида, потолок − ушло − резерв)</c>, не меньше 0. Забору (<paramref name="pull"/>) резерв
+    /// не вычитается — как в <see cref="Decide(bool,bool,int,int,int,int,int)"/>.
+    /// </summary>
+    public static int Room(int quota, int usedRow, int used, int reserve, int cap, bool pull)
+    {
+        var byRow = quota - usedRow;
+        var byDay = cap - used - (pull ? 0 : Math.Max(0, reserve));
+        return Math.Max(0, Math.Min(byRow, byDay));
+    }
+
     /// <summary>Текст отказа по таблице.</summary>
     public static string RowRefusalText(Loglig2053Verdict verdict, string row, int usedRow, int quota, int level) =>
         verdict == Loglig2053Verdict.RowOff

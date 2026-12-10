@@ -21,17 +21,6 @@ public sealed record LogligRowsNightTarget(int OrgCompId, int? DayId, int? Logli
     public string Label => DayId is int day ? $"день #{day} (loglig {LogligId})" : $"compID {OrgCompId}";
 }
 
-/// <summary>Итог ночного прогона: сколько ждало, сколько пройдено, что записано.</summary>
-/// <param name="Pending">Стартов к обходу (после склейки дней в соревнования).</param>
-/// <param name="NoLoglig">Дней без игрока, у которых loglig-id взять неоткуда — их не обойти.</param>
-/// <param name="Done">Пройдено (шаг игроков отработал, пусть и неполно).</param>
-/// <param name="Failed">Шаг игроков не состоялся или сорвался.</param>
-/// <param name="NotReached">Не начаты: кончился бюджет ночи — следующая ночь.</param>
-public sealed record LogligRowsNightReport(
-    int Pending, int NoLoglig, int Done, int Failed, int NotReached,
-    int Requests, int RowsWritten, int CardsLinked, int GenderSet, IReadOnlyList<string> Lines,
-    string? Skipped = null);
-
 /// <summary>
 /// Ночная служба «игроки loglig по строкам + пол» (prod-auto-pull-plan, «Страницы заплывов после
 /// импорта», решение Влада 08.12.2026). Импорт из ProdAdmin страницы дисциплин loglig больше не

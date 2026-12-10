@@ -31,10 +31,15 @@ public interface ILogligCardGenderService
     Task<LogligGenderButtonRun?> LastButtonRunAsync(CancellationToken ct = default);
 
     /// <summary>После импорта: пловцы соревнования с этим compID isr.org.il.</summary>
-    Task<LogligCardGenderReport> FillAfterImportAsync(int orgCompId, CancellationToken ct = default);
+    /// <param name="maxRequests">
+    /// Ночь (этап 2б): лимит карточек вместо <see cref="LogligCardGenderRule.MaxRequestsPerImport"/>; ответ из суточной
+    /// памяти в лимит не идёт; после отказа :2053 остальные не трогаются (<see cref="LogligCardGenderReport.Stopped"/>).
+    /// null — как раньше.
+    /// </param>
+    Task<LogligCardGenderReport> FillAfterImportAsync(int orgCompId, CancellationToken ct = default, int? maxRequests = null);
 
     /// <summary>После импорта дня-соседа (Р124): пловцы одного дня.</summary>
-    Task<LogligCardGenderReport> FillDayAfterImportAsync(int competitionId, CancellationToken ct = default);
+    Task<LogligCardGenderReport> FillDayAfterImportAsync(int competitionId, CancellationToken ct = default, int? maxRequests = null);
 
     /// <summary>
     /// «Проставить» в находке ручной проверки: человек видел последствия и согласен. Пол — с
@@ -74,12 +79,13 @@ public sealed record LogligGenderConfirmResult(string Gender, int Rows, int Reca
 /// <param name="Notes">Строки про несовпавших, неоткрывшихся и ждущих проверки — кого смотреть руками.</param>
 /// <param name="ReviewIdentity">Из <paramref name="Review"/>: личность не подтверждена заплывом.</param>
 /// <param name="ReviewImpact">Из <paramref name="Review"/>: есть серьёзные последствия (у пловца могут быть обе причины).</param>
+/// <param name="Stopped">Этап 2б: текст отказа :2053 (потолок / 429), после которого карточки не открывались; они в <paramref name="OverLimit"/>.</param>
 public sealed record LogligCardGenderReport(
     int Candidates, int Set, int Rows, int CardWithoutGender, int Failed, int Mismatch,
     int NotVerified, int OverLimit, int Requests, int FromCache, int AlreadyKnown,
     string Message, IReadOnlyList<string> Notes,
     int Review = 0, int DbFailed = 0, bool Interrupted = false, int Reached = 0,
-    int ReviewIdentity = 0, int ReviewImpact = 0);
+    int ReviewIdentity = 0, int ReviewImpact = 0, string? Stopped = null);
 
 /// <summary>Итог прошлого нажатия кнопки «взять пол с карточек loglig» — из журнала аудита.</summary>
 public sealed record LogligGenderButtonRun(DateTime At, string By, string Message, IReadOnlyList<string> Notes);

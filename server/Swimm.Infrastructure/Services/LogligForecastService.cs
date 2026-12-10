@@ -15,7 +15,8 @@ internal sealed class LogligForecastService(
     IResultsAutoService resultsAuto,
     ILogligPaceStatsReader paceStats,
     IStartListScheduleService startLists,
-    TimeProvider? time = null) : ILogligForecastService
+    TimeProvider? time = null,
+    ILogligNightQueue? nightQueue = null) : ILogligForecastService
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
@@ -42,10 +43,16 @@ internal sealed class LogligForecastService(
                 continue;
             }
 
-            // Службы карточек на этапе 1 не идут ни на одном уровне; start-list — по слотам на всех уровнях (loglig-week-budget-plan §8).
+            // Ночь :2053 (этап 2б): min(остаток видов ночи, работа в очереди) — расчёт, не замер; уровень 1 — только постановка.
+            if (name == JobNames.LogligRowsNight && nightQueue is not null && !LogligLevels.Skips(name, settings))
+            {
+                rows.Add(await NightRowAsync(enabled, cost, port2053, ct));
+                continue;
+            }
+            // Службы карточек по уровню (этап 2б, LogligLevels.Skips); start-list — по слотам на всех уровнях (loglig-week-budget-plan §8).
             if (LogligLevels.Skips(name, settings))
             {
-                rows.Add(LogligForecastRules.Row(name, false, 0, 0, cost, port2053, "не запускается ни на одном уровне — карточки в остаток, этап 2"));
+                rows.Add(LogligForecastRules.Row(name, false, 0, 0, cost, port2053, $"не запускается: {LogligLevels.SkipText(name)}"));
                 continue;
             }
             if (gentle && name == JobNames.StartList)
@@ -97,6 +104,21 @@ internal sealed class LogligForecastService(
     }
 
     /// <summary>start-list уровня 1: по стартам окна и слотам их полос, проверка — SL за даты федерации (§6.3).</summary>
+    private async Task<LogligForecastRow> NightRowAsync(bool enabled, LogligPaceJobCost? cost, bool port2053, CancellationToken ct)
+    {
+        if (!enabled) return LogligForecastRules.Row(JobNames.LogligRowsNight, false, 0, 0, cost, port2053);
+        var counts = await nightQueue!.CountsAsync(ct);
+        var level = LogligLevels.Current(settings);
+        var requests = port2053
+            ? LogligForecastRules.NightRequests(level, Loglig2053Table.From(settings), Loglig2053BudgetRules.CapFor(level, settings), counts)
+            : 0;
+        var req = new LogligForecastRequests(requests, requests);
+        var where = cost?.Role switch { "prod" => "прод", "prodadmin" => "ProdAdmin", null => "", var r => r };
+        return new LogligForecastRow(JobNames.LogligRowsNight, where, true, 1, 1, req, req,
+            $"ночь 01–06: min(остаток видов ночи, работа в очереди {LogligForecastRules.NightWork(counts)}) — расчёт, не замер" +
+            (port2053 ? "" : "; к :2053 не ходит — выключено (Loglig2053JobsEnabled)"));
+    }
+
     private async Task<LogligForecastRow> StartListLevel1RowAsync(
         bool enabled, DateTime now, LogligPaceJobCost? cost, bool port2053, CancellationToken ct)
     {

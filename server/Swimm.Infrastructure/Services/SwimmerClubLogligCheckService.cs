@@ -42,13 +42,18 @@ public sealed class SwimmerClubLogligCheckService(
 
     private sealed record Item(int SwimmerId, int? FromClubId, int ToClubId, DateOnly LastSwimDate, SwimmerClubCandidate? Stored);
 
-    public async Task<SwimmerClubCheckReport> CheckPendingAsync(SwimmerClubCheckScope scope, CancellationToken ct = default)
+    public async Task<SwimmerClubCheckReport> CheckPendingAsync(
+        SwimmerClubCheckScope scope, CancellationToken ct = default, int? maxRequests = null)
     {
         var query = db.SwimmerClubCandidates.AsQueryable();
         if (scope == SwimmerClubCheckScope.Unchecked) query = query.Where(c => c.Verdict == null);
-        var candidates = await query.OrderByDescending(c => c.LastSwimDate).ThenBy(c => c.SwimmerId).ToListAsync(ct);
+        // Ночь (этап 2б, решение 2б-6): при 2 карточках в сутки старые кандидаты первыми — иначе не дождутся никогда.
+        var ordered = maxRequests is null
+            ? query.OrderByDescending(c => c.LastSwimDate).ThenBy(c => c.SwimmerId)
+            : query.OrderBy(c => c.CreatedAt).ThenBy(c => c.SwimmerId);
+        var candidates = await ordered.ToListAsync(ct);
         var items = candidates.Select(c => new Item(c.SwimmerId, c.FromClubId, c.ToClubId, c.LastSwimDate, c)).ToList();
-        return await RunAsync(items, apply: true, ignoreCache: false, progress: null, ct);
+        return await RunAsync(items, apply: true, ignoreCache: false, progress: null, ct, maxRequests);
     }
 
     public async Task<SwimmerClubVerdictDto?> CheckSwimmerAsync(int swimmerId, CancellationToken ct = default)
@@ -74,7 +79,8 @@ public sealed class SwimmerClubLogligCheckService(
     }
 
     private async Task<SwimmerClubCheckReport> RunAsync(
-        List<Item> items, bool apply, bool ignoreCache, Action<int, int>? progress, CancellationToken ct)
+        List<Item> items, bool apply, bool ignoreCache, Action<int, int>? progress, CancellationToken ct,
+        int? maxRequests = null)
     {
         if (items.Count == 0)
             return new SwimmerClubCheckReport(0, 0, 0, 0, new Dictionary<string, int>(), []);
@@ -92,6 +98,9 @@ public sealed class SwimmerClubLogligCheckService(
         // трогаем. Раньше отказ до сети становился unavailable и затирал old/archive у всех кандидатов.
         var allowed = settings is null || OutboundPaceRules.Loglig2053Allowed(settings);
         var notAsked = 0;
+        // Ночь: сверх лимита и после отказа :2053 кандидат не трогается — без вердикта до следующей ночи.
+        var overLimit = 0;
+        string? stopped = null;
 
         var verdicts = new List<SwimmerClubVerdictDto>(items.Count);
         int requests = 0, fromCache = 0, applied = 0, done = 0;
@@ -136,8 +145,23 @@ public sealed class SwimmerClubLogligCheckService(
                 }
                 else
                 {
+                    if (Loglig2053Stop.Requested || (maxRequests is int max && requests >= max))
+                    {
+                        stopped ??= Loglig2053Stop.Reason;
+                        overLimit++;
+                        progress?.Invoke(++done, items.Count);
+                        continue;
+                    }
                     await ThrottleAsync(ct);
                     var card = await loglig.GetPlayerCardAsync(lid, ct: ct);
+                    if (card is null && Loglig2053Stop.Requested)
+                    {
+                        // Не «карточка не открылась», а отказ потолка / 429: вердикт не трогаем.
+                        stopped ??= Loglig2053Stop.Reason;
+                        overLimit++;
+                        progress?.Invoke(++done, items.Count);
+                        continue;
+                    }
                     requests++;
                     answer = card is null ? new LogligClubAnswer(false, null) : new LogligClubAnswer(true, card.ClubName?.Trim());
                     if (apply && card is not null)
@@ -174,7 +198,7 @@ public sealed class SwimmerClubLogligCheckService(
                 "Клуб пловца ↔ loglig: сверено {Checked}, запросов {Requests}, из кэша {Cached}, применено {Applied}",
                 verdicts.Count, requests, fromCache, applied);
         return new SwimmerClubCheckReport(verdicts.Count, requests, fromCache, applied, byVerdict, verdicts,
-            notAsked > 0 ? OutboundPaceRules.Loglig2053SkippedText() : null);
+            notAsked > 0 ? OutboundPaceRules.Loglig2053SkippedText() : null, overLimit, stopped);
     }
 
     /// <summary>

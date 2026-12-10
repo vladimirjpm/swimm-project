@@ -97,6 +97,14 @@
     <div id="jobs-loglig-forecast-body" class="mt-2"></div>
 </details>
 
+@* Ночная очередь :2053 (этап 2б): элементы Sys_LogligNightQueue, остаток дня по видам ночи, «вернуть в очередь».
+   Грузится при раскрытии (jobs-loglig-night.js, GET /api/admin/jobs/loglig-night-queue). *@
+<details id="jobs-loglig-night" class="mb-3 rounded-md border border-admin-border px-3 py-2">
+    <summary class="cursor-pointer text-xs font-semibold text-white">Ночная очередь :2053
+        <span id="jobs-loglig-night-sum" class="font-mono font-normal text-admin-text-muted"></span></summary>
+    <div id="jobs-loglig-night-body" class="mt-2"></div>
+</details>
+
 <div id="jobs-counters" class="mb-3"></div>
 
 <div id="jobs-view" class="min-w-0">
@@ -128,4 +136,5 @@
 <script src="~/js/admin/jobs/jobs-page.js" asp-append-version="true"></script>
 <script src="~/js/admin/jobs/jobs-loglig-pace.js" asp-append-version="true"></script>
 <script src="~/js/admin/jobs/jobs-loglig-level.js" asp-append-version="true"></script>
+<script src="~/js/admin/jobs/jobs-loglig-night.js" asp-append-version="true"></script>
 }

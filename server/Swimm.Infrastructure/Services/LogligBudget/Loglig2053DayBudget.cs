@@ -79,6 +79,27 @@ public sealed class Loglig2053DayBudget(
         return new(false, text, day, job, kind, level, cap);
     }
 
+    public async Task<int> RoomAsync(string row, CancellationToken ct)
+    {
+        var now = _time.GetUtcNow();
+        var day = Loglig2053BudgetRules.Day(now);
+        var kind = Loglig2053Rows.Get(row).Key;
+        var pull = Loglig2053Rows.Get(kind).Pull;
+        var level = Loglig2053BudgetRules.CurrentLevel(settings);
+        var cap = Loglig2053BudgetRules.CapFor(level, settings);
+        var quota = Loglig2053Table.From(settings).Quota(kind, level);
+        // Тот же резерв, что у AdmitAsync: сбой прогноза → резерв = потолок → необязательному 0.
+        var reserveNow = pull || !process.RunsPulls ? 0 : await ReserveAsync(cap, ct);
+
+        await SyncAsync(day, now, ct);
+
+        lock (_lock)
+        {
+            RollTo(day);
+            return Loglig2053BudgetRules.Room(quota, _usedByRow.GetValueOrDefault(kind), _used, reserveNow, cap, pull);
+        }
+    }
+
     public void Release(Loglig2053Admission admission)
     {
         if (!admission.Allowed) return;

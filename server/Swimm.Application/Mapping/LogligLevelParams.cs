@@ -67,7 +67,9 @@ public static class LogligLevelParams
         };
 
         foreach (var job in LogligLevels.CardJobs.OrderBy(j => j))
-            rows.Add(new(job, job, "Запуск", Txt("не запускается ни на одном уровне: карточки в остаток — этап 2")));
+            rows.Add(new(job, job, "Запуск", Txt(job == JobNames.LogligRowsNight
+                ? "уровень 1 — только постановка в очередь; уровни 2–3 — ночь 01–06, шаги в остаток дня (этап 2б)"
+                : $"не запускается ни на одном уровне: {LogligLevels.SkipText(job)}")));
         return rows;
     }
 }

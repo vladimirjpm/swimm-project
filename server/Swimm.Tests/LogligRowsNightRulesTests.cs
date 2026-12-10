@@ -64,21 +64,6 @@ public class LogligRowsNightRulesTests
     }
 
     [Fact]
-    public void Summary_NothingPending()
-    {
-        Assert.Equal("стартов без игроков loglig нет",
-            JobRunSummaries.LogligRowsNight(new LogligRowsNightReport(0, 0, 0, 0, 0, 0, 0, 0, 0, [])));
-        Assert.Equal("стартов без игроков loglig нет; без loglig-id 2 дн.",
-            JobRunSummaries.LogligRowsNight(new LogligRowsNightReport(0, 2, 0, 0, 0, 0, 0, 0, 0, [])));
-    }
-
-    [Fact]
-    public void Summary_WithWorkFailuresAndLeftover() =>
-        Assert.Equal("к обходу 4: пройдено 2, не удалось 1, не успели 1 — следующей ночью — запросов 74, " +
-                     "игрок записан 412, карточек привязано 9, пол 1",
-            JobRunSummaries.LogligRowsNight(new LogligRowsNightReport(4, 0, 2, 1, 1, 74, 412, 9, 1, [])));
-
-    [Fact]
     public void Job_IsScheduledOncePerNight_EnabledByDefault()
     {
         var job = JobNames.Get(JobNames.LogligRowsNight);

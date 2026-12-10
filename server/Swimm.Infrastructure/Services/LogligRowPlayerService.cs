@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -11,7 +10,7 @@ using Swimm.Infrastructure.Data;
 namespace Swimm.Infrastructure.Services;
 
 /// <inheritdoc cref="ILogligRowPlayerService"/>
-public sealed class LogligRowPlayerService(
+public sealed partial class LogligRowPlayerService(
     SwimmDbContext db,
     ICompetitionDiscoveryProvider provider,
     IAdminAuditService audit,
@@ -88,8 +87,24 @@ public sealed class LogligRowPlayerService(
     {
         var headDay = dayIds.Min();
 
-        var read = await ReadPagesAsync(competitionLogligId, singleDayDate, readBudget, ct);
+        var eventIds = await provider.FetchEventIdsAsync(competitionLogligId, ct);
+        var read = await Pages.ReadAsync(eventIds, requestsBefore: 1, singleDayDate, readBudget, maxRequests: null, ct);
+        // Прочитано не всё — строки без времени не сводим: их двойник мог остаться на
+        // непрочитанной странице (LogligRowPlayerMatcher.Build, allowUntimed).
+        var complete = read.Unreadable.Count == 0 && read.NotReached == 0;
+        return (await ApplyAsync(read, dayIds, complete, "повторите: " + retryHint, ct), headDay);
+    }
 
+    private LogligRowPlayerPages Pages => new(provider, logger);
+
+    /// <summary>
+    /// Сопоставить прочитанное с нашими строками дней <paramref name="dayIds"/> и записать: <c>Results.LogligPlayerId</c>,
+    /// имена игроков, Р132, Р137. Общее у полного прогона и ночного по плану (там <paramref name="allowUntimed"/> всегда false).
+    /// </summary>
+    internal async Task<LogligRowPlayerReport> ApplyAsync(LogligRowPlayerPagesRead read, List<int> dayIds, bool allowUntimed,
+        string retryText, CancellationToken ct, string notReachedWhy = "истекло время чтения")
+    {
+        var complete = allowUntimed;
         var rows = await db.Results.AsNoTracking()
             .Where(r => dayIds.Contains(r.CompetitionId) && r.RelayId == null)
             .Select(r => new
@@ -99,9 +114,6 @@ public sealed class LogligRowPlayerService(
             })
             .ToListAsync(ct);
 
-        // Прочитано не всё — строки без времени не сводим: их двойник мог остаться на
-        // непрочитанной странице (LogligRowPlayerMatcher.Build, allowUntimed).
-        var complete = read.Unreadable.Count == 0 && read.NotReached == 0;
         var plan = LogligRowPlayerMatcher.Build(read.Source, rows.Select(r => new RowPlayerInDb(
                 r.Id, r.CompetitionDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
                 r.Style, r.Distance, r.Gender, r.Heat, r.Lane,
@@ -169,89 +181,16 @@ public sealed class LogligRowPlayerService(
             (plan.SourceUnmatched > 0 ? $", без пары {plan.SourceUnmatched}" : "") +
             (read.NoLink > 0 ? $", без ссылки на игрока {read.NoLink}" : "") +
             (read.Unreadable.Count > 0 ? $", не прочитано дисциплин {read.Unreadable.Count}" : "") +
-            (read.NotReached > 0 ? $", не дошли до {read.NotReached} дисциплин (истекло время чтения)" : "") +
-            (complete ? "" : " — строки без времени не сопоставлялись, повторите: " + retryHint) +
+            (read.NotReached > 0 ? $", не дошли до {read.NotReached} дисциплин ({notReachedWhy})" : "") +
+            (complete ? "" : " — строки без времени не сопоставлялись, " + retryText) +
             $"; {read.Requests} запросов за {read.Elapsed.TotalSeconds:0} с" +
             (link is { Linked: > 0 } ? $"; карточек привязано к loglig по игроку {link.Linked}" : "") +
             (merged is { Merged.Count: > 0 } ? $"; склеено дублей по игроку {merged.Merged.Count}: {string.Join(", ", merged.Merged)}" : "") +
             (twoPlayerCards > 0 ? $". ⚠ Карточек с двумя игроками loglig: {twoPlayerCards} — см. /Admin/Health" : "");
 
-        return (new LogligRowPlayerReport(true, message, read.Events, read.Requests, read.SourceRows, read.NoLink,
+        return new LogligRowPlayerReport(true, message, read.Events, read.Requests, read.SourceRows, read.NoLink,
             rows.Count, plan.Matches.Count, toWrite.Count, plan.Ambiguous, plan.SourceUnmatched, twoPlayerCards,
-            read.Unreadable, read.NotReached, link?.Linked ?? 0, merged?.Merged.Count ?? 0), headDay);
-    }
-
-    private sealed record PagesRead(
-        List<RowPlayerFromSource> Source, Dictionary<int, (string Name, int? Year)> Players,
-        int Events, int Requests, int SourceRows, int NoLink, List<int> Unreadable, int NotReached, TimeSpan Elapsed);
-
-    /// <summary>
-    /// Читает страницы дисциплин, пока есть время. Сбой или таймаут ОДНОЙ страницы — «дисциплина
-    /// не прочитана», прогон идёт дальше; отмена нашего токена — наружу.
-    /// </summary>
-    private async Task<PagesRead> ReadPagesAsync(
-        int competitionLogligId, string singleDayDate, TimeSpan? readBudget, CancellationToken ct)
-    {
-        var clock = Stopwatch.StartNew();
-        var eventIds = await provider.FetchEventIdsAsync(competitionLogligId, ct);
-        var requests = 1;
-        var source = new List<RowPlayerFromSource>();
-        var players = new Dictionary<int, (string Name, int? Year)>();
-        var unreadable = new List<int>();
-        int events = 0, sourceRows = 0, noLink = 0, notReached = 0;
-        // Полная страница — запасной источник ссылок. Если и она в первый раз вернула ноль
-        // ссылок, вёрстка сменилась у обеих — больше в этом прогоне её не дёргаем.
-        var fullPageHelps = true;
-
-        for (var i = 0; i < eventIds.Count; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            if (readBudget is { } budget && clock.Elapsed > budget)
-            {
-                notReached = eventIds.Count - i;
-                break;
-            }
-
-            var eventId = eventIds[i];
-            LogligEventResultsDto ev;
-            try
-            {
-                requests++;
-                ev = await provider.FetchEventResultsAsync(eventId, ct);
-                if (fullPageHelps && !ev.IsRelay && ev.Rows.Count > 0 && ev.Rows.All(r => r.PlayerId is null))
-                {
-                    requests++;
-                    var full = await provider.FetchEventResultsFullPageAsync(eventId, ct);
-                    if (full.Rows.Any(r => r.PlayerId is not null)) ev = full;
-                    else fullPageHelps = false;
-                }
-            }
-            // Таймаут HttpClient — TaskCanceledException при НЕотменённом нашем токене.
-            catch (Exception ex) when (ex is HttpRequestException or TimeoutException
-                                       || (ex is OperationCanceledException && !ct.IsCancellationRequested))
-            {
-                logger.LogWarning("loglig дисциплина {EventId} не прочитана: {Error}", eventId, ex.Message);
-                unreadable.Add(eventId);
-                continue;
-            }
-            if (ev.IsRelay) continue;
-
-            events++;
-            var date = ev.Date.Length > 0 ? ev.Date : singleDayDate;
-            foreach (var r in ev.Rows)
-            {
-                sourceRows++;
-                if (r.PlayerId is not int playerId) { noLink++; continue; }
-                players[playerId] = (r.FullName, r.BirthYear);
-                // «00:00.00» страница печатает, когда времени нет.
-                int? timeMs = SwimTime.ParseToMs(r.Time) is int ms and > 0 ? ms : null;
-                source.Add(new RowPlayerFromSource(
-                    date, ev.StyleName, ev.Distance, LogligPlaceMatcher.SectionGender(r.Category, ev.Gender),
-                    r.Heat, r.Lane, timeMs, playerId));
-            }
-        }
-
-        return new PagesRead(source, players, events, requests, sourceRows, noLink, unreadable, notReached, clock.Elapsed);
+            read.Unreadable, read.NotReached, link?.Linked ?? 0, merged?.Merged.Count ?? 0);
     }
 
     /// <summary>

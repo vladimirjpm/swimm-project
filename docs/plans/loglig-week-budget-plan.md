@@ -1,6 +1,6 @@
 # Дневной потолок `loglig.com:2053`: три уровня (30 / 60 / 80), счётчик и карточка «loglig» на дашборде
 
-**10.12.2026, план под решения Влада от 10.12. Этап 1 (шаги 1а–1е, 1г) — на проде с 10.12 (PR #461, миграция `Loglig2053CountsAndBlocks` применена). Дальше — этапы 2а и 2б: спецификации написаны 10.12, кода нет, ждут ответов Влада на вопросы в них.**
+**10.12.2026, план под решения Влада от 10.12. Этап 1 (шаги 1а–1е, 1г) — на проде с 10.12 (PR #461, миграция `Loglig2053CountsAndBlocks` применена). Этапы 2а (PR #464) и 2б — код написан 10.12 (2а на проде). Этап 3 — спецификация [loglig-3-level3-spec.md](loglig-3-level3-spec.md), кода нет, ждёт ответов Влада на вопросы 3-1…3-5.**
 Продолжение [loglig-request-levels-plan.md](loglig-request-levels-plan.md) (уровни, В1–В15). Имя файла историческое:
 недельного потолка больше нет, потолок дневной. Ветка — `claude/rows-night-flag`; в ней лежит незакоммиченная основа
 (§9). Черновики до переписывания (недельный потолок 300, ночь на уровне 1, кошелёк ночи) отменены и здесь не
@@ -197,7 +197,7 @@ Reserve  = обязательные запросы, которые распис�
 
 Спецификации (10.12.2026, кода нет): **2а** — [loglig-2a-probe-spec.md](loglig-2a-probe-spec.md), **2б** —
 [loglig-2b-night-queue-spec.md](loglig-2b-night-queue-spec.md). Вопросы Влада закрыты 10.12 (ответы — в спецификациях). По решению 2а-2 проба: уровень 2 — одна дисциплина, уровень 3 — две. До слова Влада
-подчаты не запускать. Спецификация этапа 3 пишется после 2б.
+подчаты не запускать. Спецификация этапа 3 — [loglig-3-level3-spec.md](loglig-3-level3-spec.md) (10.12, кода нет).
 
 ## 11. Шаги, файлы, кто делает
 
@@ -212,8 +212,10 @@ Reserve  = обязательные запросы, которые распис�
 | 1б | **Сделано 10.12.** `ImportClubEvidenceL1MaxCards` = 0 (настройка, уровень 1), отказ у потолка в `ImportClubEvidence` — штатная ветка (`LogligLevelCost` сделан в 1в) | `ImportClubEvidence`, `LogligLevelCost`, реестр настроек, тесты | Sonnet по спецификации |
 | 1в | **Сделано 10.12 (не закоммичено; 6763 теста зелёные).** Три уровня в `LogligLevels` и всё, что на них смотрит (§8); `LogligLevelParams`; прогноз по дням (§6) и настоящий `ILoglig2053Reserve`; проверка «программа у results-auto» (§2) | `LogligLevels`, `LogligLevelParams`, `StartListSweepOptions`, `ResultsAutoLevelRules`, `jobs-loglig-level.js`, новый `LogligDayForecastRules` + сервис, тесты | Opus |
 | 1г | **Сделано 10.12 (не закоммичено), проверено в браузере на локальной базе.** Карточка дашборда (§7), справка, доки админки. Отступление от §7: данные — свой запрос `GET /api/admin/dashboard/loglig`, а не поле в `dashboard/status` (сбой счётчика или прогноза не роняет остальные блоки) | `LogligDayCardService`, `LogligDayCardRules`, `LogligDayCardModels`, `LogligDayCardRulesTests`, `dashboard-loglig.js`, `dashboard.loglig.md`, `admin-pages/index.md`, `jobs.md` | Fable |
-| 2а | **Сделано 10.12.2026 (не закоммичено).** Проба промежуточных: три колонки у `Competitions` (миграция `CompetitionLogligSplitsProbe`), `LogligSplitProbeRules` / `Service` / `Source`, проход в results-auto, CLI `--probe-splits`, прогноз, поле в Edit, подпись шага 9. Проба стоит 2 запроса (сетка в «программу» + PDF в «проба»): сетка идёт мимо 5-минутной памяти `LogligClient`. Исполнитель — Sonnet, проверил — основной чат | [loglig-2a-probe-spec.md](loglig-2a-probe-spec.md) | Sonnet |
-| 2б, 3, Ч | §10, §8 | — | 3 — Sonnet, 2б — Opus, Ч — Sonnet |
+| 2а | **Сделано 10.12.2026 (на проде, PR #464).** Проба промежуточных: три колонки у `Competitions` (миграция `CompetitionLogligSplitsProbe`), `LogligSplitProbeRules` / `Service` / `Source`, проход в results-auto, CLI `--probe-splits`, прогноз, поле в Edit, подпись шага 9. Проба стоит 2 запроса (сетка в «программу» + PDF в «проба»): сетка идёт мимо 5-минутной памяти `LogligClient`. Исполнитель — Sonnet, проверил — основной чат | [loglig-2a-probe-spec.md](loglig-2a-probe-spec.md) | Sonnet |
+| 2б | **Сделано 10.12.2026 (исполнитель — Opus, проверил основной чат).** Ночная очередь :2053: `RoomAsync`, `Sys_LogligNightQueue` (миграция `LogligNightQueue`), П2 — план страниц по стилю + дистанции + полу, лимиты у сверки клуба, пола и проверки id, стоп по отказу :2053 (`Loglig2053Stop`), шаги ночи `Services/LogligNight/`, тонкий раннер, уровни (ночь — с уровня 2; swimmer-club-check и loglig-verify — шаги ночи), шкала 24/24, раскрывашка и кнопка «вернуть в очередь» на /Admin/Jobs, прогноз, CLI `--loglig-night --dry-run` / `--loglig-night-enqueue`. Живой ночи не было: :2053 у прода закрыт до 16.12 | [loglig-2b-night-queue-spec.md](loglig-2b-night-queue-spec.md) | Opus |
+| 3 | Спецификация [loglig-3-level3-spec.md](loglig-3-level3-spec.md): промежуточные по пробе порциями и повторная сверка смены клуба — шаги ночи. Кода нет | — | Sonnet |
+| Ч | §8 | — | Sonnet |
 
 Порядок: 1а → (1б и 1в параллельно — файлы разные) → 1г → показать Владу этап 1. Этап 1 можно выкатывать отдельно,
 до 16.12 (когда loglig откроет `:2053` адресу прода). Миграция этапа 1 — одна: счётчик и «закрыто до».

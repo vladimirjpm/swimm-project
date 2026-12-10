@@ -43,8 +43,8 @@ public class CompetitionLoglig2053MarksTests
         const string skipped = "пропущено — loglig.com:2053 выключен (Loglig2053JobsEnabled)";
 
         Assert.Contains(skipped, JobRunSummaries.LogligBatch(new Swimm.Application.Abstractions.LogligBatchReport(0, 0, 0, 0, skipped), 50));
-        Assert.Contains("помечены", JobRunSummaries.LogligRowsNight(
-            new LogligRowsNightReport(3, 0, 0, 0, 0, 0, 0, 0, 0, [], skipped)));
+        Assert.Contains("ночь не идёт: " + skipped, JobRunSummaries.LogligRowsNight(
+            new LogligNightReport(new(2, 0, 0, 0), skipped, 0, [], null, 2)));
         var sweep = new Swimm.Application.Dtos.StartListSweepReport(0, 0, 5, 0, 2, 1, 0, false, Skipped: skipped);
         Assert.Contains("заборы " + skipped, JobRunSummaries.StartList(sweep, 7));
     }

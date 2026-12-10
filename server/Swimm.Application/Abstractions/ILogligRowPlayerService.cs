@@ -31,7 +31,42 @@ public interface ILogligRowPlayerService
     /// </summary>
     Task<LogligRowPlayerReport> StampDayAsync(
         int competitionId, int logligId, string trigger, CancellationToken ct = default, TimeSpan? readBudget = null);
+
+    /// <summary>
+    /// Ночь (этап 2б, П2): какие дисциплины читать. Кого ищем — из базы, до запроса: личные строки дней без
+    /// <c>Results.LogligPlayerId</c> у пловцов без подтверждённого loglig-id. Таких нет — 0 запросов, делать нечего.
+    /// Иначе сетка дисциплин (1 запрос) → <see cref="Swimm.Application.Mapping.LogligRowPlayerPagePlanRules.Plan"/>.
+    /// Не бросает (кроме отмены).
+    /// </summary>
+    Task<LogligRowPlayerPagePlan> PlanPagesAsync(Swimm.Application.Mapping.LogligRowsNightTarget target, CancellationToken ct = default);
+
+    /// <summary>
+    /// Ночь (этап 2б): прочитать не больше <paramref name="maxRequests"/> запросов из <paramref name="pages"/> (номера
+    /// дисциплин loglig; полная страница как запасной источник ссылок — второй запрос, тоже в счёте) и записать найденное.
+    /// Сопоставление всегда без строк без времени (<c>allowUntimed: false</c>): страницы прочитаны не все по построению.
+    /// Запись, Р132, Р137 и аудит — как у <see cref="StampAsync"/>. Отказ потолка / 429 — стоп, остаток в
+    /// <see cref="LogligRowPlayerPagesReport.PagesLeft"/>. Не бросает (кроме отмены).
+    /// </summary>
+    Task<LogligRowPlayerPagesReport> StampPagesAsync(Swimm.Application.Mapping.LogligRowsNightTarget target,
+        IReadOnlyList<int> pages, int maxRequests, string trigger, CancellationToken ct = default);
 }
+
+/// <summary>План ночного шага страниц.</summary>
+/// <param name="Ok">false — план не составлен (нет loglig-id, сетка не прочиталась); элемент ждёт следующей ночи.</param>
+/// <param name="Wanted">Наших строк без игрока у пловцов без loglig-id. 0 — делать нечего.</param>
+/// <param name="Pages">Дисциплины loglig к чтению, порядок программы.</param>
+/// <param name="Requests">Запросов (0 или 1 — сетка).</param>
+/// <param name="Stopped">Сетку не дал отказ потолка / 429 — стоп ночи.</param>
+public sealed record LogligRowPlayerPagePlan(
+    bool Ok, string Message, int Wanted, IReadOnlyList<int> Pages, int Requests, bool Stopped = false);
+
+/// <summary>Итог ночного чтения страниц.</summary>
+/// <param name="PagesRead">Страниц прочитано (продвижение элемента).</param>
+/// <param name="PagesLeft">Что осталось из плана: не дошли, не прочиталась, остановлены.</param>
+/// <param name="Stopped">Отказ потолка / 429 — стоп ночи.</param>
+public sealed record LogligRowPlayerPagesReport(
+    bool Ok, string Message, int PagesRead, int Requests, IReadOnlyList<int> PagesLeft,
+    int Written = 0, int LinkedCards = 0, int MergedTwins = 0, bool Stopped = false);
 
 /// <summary>Итог прогона шага «игрок loglig у строки».</summary>
 /// <param name="Ok">false — прогон не состоялся (нет loglig-id, нет дней в базе, сайт не ответил).</param>

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Swimm.Application.Abstractions;
+using Swimm.Application.Mapping;
 using Swimm.Domain.Entities;
 using Swimm.Infrastructure.Data;
 
@@ -81,18 +82,36 @@ public class LogligSuggestionService(
         return new LogligStatusResult(row?.LogligIdStatus, profileUrl);
     }
 
-    public async Task<LogligSuggestionVerifyReport> VerifySuggestedAsync(CancellationToken ct = default)
+    public async Task<LogligSuggestionVerifyReport> VerifySuggestedAsync(CancellationToken ct = default, int? maxRequests = null)
     {
-        var pending = await db.Swimmers
-            .Where(s => s.LogligIdStatus == "Suggested" && s.LogligId != null)
-            .ToListAsync(ct);
+        var query = db.Swimmers.Where(s => s.LogligIdStatus == "Suggested" && s.LogligId != null);
+        // Ночь (этап 2б): старые предложения первыми — при 3 карточках в сутки иначе свежие оттесняли бы их вечно.
+        var pending = maxRequests is null
+            ? await query.ToListAsync(ct)
+            : await query.OrderBy(s => s.LogligIdSuggestedAt).ThenBy(s => s.Id).ToListAsync(ct);
 
-        int verified = 0, rejected = 0, skipped = 0;
+        int verified = 0, rejected = 0, skipped = 0, requests = 0, notReached = 0;
+        string? stopped = null;
         foreach (var swimmer in pending)
         {
             ct.ThrowIfCancellationRequested();
 
+            // Лимит ночи и отказ :2053 (Loglig2053Stop): остальные остаются Suggested до следующей ночи.
+            if ((maxRequests is int max && requests >= max) || Loglig2053Stop.Requested)
+            {
+                stopped ??= Loglig2053Stop.Reason;
+                notReached++;
+                continue;
+            }
+
             var card = await logligClient.GetPlayerCardAsync(swimmer.LogligId!.Value, ct: ct);
+            if (card is null && Loglig2053Stop.Requested)
+            {
+                stopped ??= Loglig2053Stop.Reason;
+                notReached++;
+                continue;
+            }
+            requests++;
             if (card is null)
             {
                 // Карточка недоступна (сеть/вёрстка/чужой сезон) — не решаем, проверим в следующий раз.
@@ -141,7 +160,7 @@ public class LogligSuggestionService(
             await db.SaveChangesAsync(ct);
         }
 
-        return new LogligSuggestionVerifyReport(pending.Count, verified, rejected, skipped);
+        return new LogligSuggestionVerifyReport(pending.Count - notReached, verified, rejected, skipped, notReached, stopped);
     }
 
     /// <summary>Имя (оба порядка, нормализованные пробелы) + год рождения совпадают с карточкой.</summary>

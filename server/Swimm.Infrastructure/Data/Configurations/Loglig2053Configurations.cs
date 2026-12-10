@@ -30,3 +30,24 @@ internal sealed class Loglig2053BlockConfiguration : IEntityTypeConfiguration<Lo
         entity.Property(e => e.RetryAfterRaw).HasMaxLength(200);
     }
 }
+
+// Ночная очередь :2053 (этап 2б, docs/plans/loglig-2b-night-queue-spec.md §5) — Sys_, без гранта swimm_ro, не в seed-tables:
+// очередь своя у каждой базы. Элемент ставится один раз: UNIQUE (Kind, OrgCompId, DayId), DayId NULL — значение.
+internal sealed class LogligNightItemConfiguration : IEntityTypeConfiguration<LogligNightItem>
+{
+    public void Configure(EntityTypeBuilder<LogligNightItem> entity)
+    {
+        entity.ToTable("Sys_LogligNightQueue", t =>
+        {
+            t.HasCheckConstraint("CK_Sys_LogligNightQueue_Kind", @"""Kind"" IN ('heat-pages', 'gender-card', 'scale')");
+            t.HasCheckConstraint("CK_Sys_LogligNightQueue_State", @"""State"" IN ('pending', 'partial', 'done', 'gave-up')");
+        });
+        entity.HasKey(e => e.Id);
+        entity.Property(e => e.Kind).HasMaxLength(16);
+        entity.Property(e => e.State).HasMaxLength(12);
+        entity.Property(e => e.LastNote).HasMaxLength(500);
+        entity.HasIndex(e => new { e.Kind, e.OrgCompId, e.DayId }).IsUnique().AreNullsDistinct(false);
+        // Ночь берёт живые элементы старыми первыми.
+        entity.HasIndex(e => new { e.State, e.QueuedAt });
+    }
+}

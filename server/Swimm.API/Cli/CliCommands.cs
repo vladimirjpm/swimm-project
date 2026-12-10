@@ -41,6 +41,8 @@ internal static class CliCommands
         (args => args.Contains("--flatten-club-merges"), MergeCli.FlattenClubMergesAsync),
         (args => args.Contains("--attach-splits"), LogligCli.AttachSplitsAsync),
         (args => args.Contains("--probe-splits"), ProbeSplitsCli.ProbeSplitsAsync),
+        (args => args.Contains("--loglig-night-enqueue"), LogligNightCli.EnqueueAsync),
+        (args => args.Contains("--loglig-night"), LogligNightCli.NightAsync),
         (args => args.Contains("--clear-implausible-legs"), LogligCli.ClearImplausibleLegsAsync),
         (args => args.Contains("--split-days"), MultidayCli.SplitDaysAsync),
         (args => args.Contains("--join-days"), MultidayCli.JoinDaysAsync),
