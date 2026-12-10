@@ -15,6 +15,7 @@
         {
             <span class="font-normal opacity-90">· ветка @branch@(branch == "master" ? "" : " — НЕ master")</span>
         }
+        <partial name="/Pages/Admin/Shared/_Loglig2053Toggle.cshtml" />
     </div>
 }
 else if (Env.IsDevelopment() && DataSync.Current?.Warning() is { } lag)
