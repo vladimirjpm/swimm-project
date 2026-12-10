@@ -199,7 +199,7 @@ public class StartListScheduleServiceTests
             seed: db => db.StartListPulls.AddRange(
                 PullRow(1, TimeSpan.FromHours(2)),                                    // дальний, смотрели 2 ч назад — рано
                 PullRow(2, TimeSpan.FromHours(30)),                                   // дальний, вчера — пора
-                PullRow(3, TimeSpan.FromHours(2.5), StartListPullStatus.Empty, 0))); // ближайший без посева — пора
+                PullRow(3, TimeSpan.FromHours(3), StartListPullStatus.Empty, 0))); // ближайший без посева — пора
 
         var report = await h.Service.RunAsync(daysAhead: 14);
 
@@ -260,6 +260,63 @@ public class StartListScheduleServiceTests
         h.Pull.Verify(p => p.PullAsync(3, It.Is<StartListPullOptions>(o => o.StopEarlyIfNoSeed && o.SheetFirst), It.IsAny<CancellationToken>()), Times.Once);
         h.Pull.Verify(p => p.PullAsync(4, It.Is<StartListPullOptions>(o => o.StopEarlyIfNoSeed && o.SheetFirst), It.IsAny<CancellationToken>()), Times.Once);
         h.Pull.VerifyNoOtherCalls();
+    }
+
+    // Уровень 1 (loglig-request-levels-plan §2.3, §2.7). Слот 00:00 — уже наступил в любое время суток, тест не
+    // зависит от часа прогона.
+    private static readonly Swimm.Application.Mapping.StartListSweepOptions L1Midnight =
+        Swimm.Application.Mapping.StartListSweepOptions.Default with { L1FarSlots = "0", L1NearSlots = "0", L1StartDaySlots = "0" };
+
+    [Fact]
+    public async Task Run_Level1_OnlyWindowOfThreeDays_SheetByFederationDates()
+    {
+        await using var h = Build(nameof(Run_Level1_OnlyWindowOfThreeDays_SheetByFederationDates),
+            [Comp(1, 100, 0), Comp(2, 200, 3), Comp(3, 300, 4), Comp(4, 400, 10)]);
+
+        var report = await h.Service.RunAsync(daysAhead: 14, options: L1Midnight);
+
+        Assert.Equal(2, report.Pulled);
+        foreach (var id in new[] { 1, 2 })
+            h.Pull.Verify(p => p.PullAsync(id, It.Is<StartListPullOptions>(o => o.SheetDaysFromFederation && o.SheetFirst),
+                It.IsAny<CancellationToken>()), Times.Once);
+        h.Pull.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Run_Level1_PulledAfterSlot_WaitsForNextSlot_EvenAfterError()
+    {
+        // В7: забор после сегодняшнего слота закрывает его, и с ошибкой тоже — повтора через 3 ч нет.
+        await using var h = Build(nameof(Run_Level1_PulledAfterSlot_WaitsForNextSlot_EvenAfterError),
+            [Comp(1, 100, 1)],
+            seed: db => db.StartListPulls.Add(new StartListPull
+            {
+                OrgCompId = 1, PulledAt = DateTime.UtcNow.AddSeconds(-30), Status = StartListPullStatus.Error,
+            }));
+
+        var report = await h.Service.RunAsync(daysAhead: 14, options: L1Midnight);
+
+        Assert.Equal(0, report.Pulled);
+        h.Pull.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Plan_Level1_ShowsRowsWithNextCheckAndRequestsPerCheck()
+    {
+        var multi = Comp(2, 200, 2);
+        multi.DateEnd = multi.DateStart.AddDays(2);
+        await using var h = Build(nameof(Plan_Level1_ShowsRowsWithNextCheckAndRequestsPerCheck),
+            [Comp(1, 100, 1), multi, Comp(3, 300, 6), Comp(4, 400, -2)]);
+
+        var plan = await h.Service.GetPlanAsync(14, L1Midnight);
+
+        Assert.Equal(1, plan.Level);
+        Assert.Equal(3, plan.Window);
+        Assert.True(plan.AnyDue);
+        Assert.Equal([1, 2, 3], plan.Rows.Select(r => r.OrgCompId).Order());       // прошедший — не в таблице
+        Assert.Equal("outOfLevelWindow", plan.Rows.Single(r => r.OrgCompId == 3).Verdict);
+        Assert.Equal(3, plan.Rows.Single(r => r.OrgCompId == 2).RequestsPerCheck); // SL за 3 даты федерации
+        Assert.Equal(1, plan.Rows.Single(r => r.OrgCompId == 1).RequestsPerCheck);
+        Assert.All(plan.Rows.Where(r => r.Verdict == "due"), r => Assert.NotNull(r.NextDueAt));
     }
 
     [Fact]

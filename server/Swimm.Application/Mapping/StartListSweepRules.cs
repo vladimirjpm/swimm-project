@@ -23,6 +23,12 @@ public enum StartListSweepVerdict
     /// деталей (<see cref="StartListSweepRules.DetailsDue"/>).
     /// </summary>
     WaitingLogligId,
+
+    /// <summary>
+    /// Уровень 1 (docs/plans/loglig-request-levels-plan.md §2.6): старт в окне StartListDaysAhead, но дальше окна
+    /// уровня (StartListL1WindowDays) — пока не смотрим; первая проверка — в слот того дня, когда войдёт в окно.
+    /// </summary>
+    OutOfLevelWindow,
 }
 
 /// <summary>
@@ -48,11 +54,16 @@ public sealed record StartListSweepCandidate(
 /// первого заплыва приходят снаружи, поэтому правило тестируется без сети и базы.
 ///
 /// Посев выкладывают за 12–36 ч до старта, и суточный шаг на всё окно опаздывал на сутки.
-/// Теперь обход тикает часто (<c>StartListIntervalHours</c>, 3 ч), а частоту для каждого старта
-/// решает таблица:
+/// С 10.12.2026 (docs/plans/loglig-request-levels-plan.md) петля просыпается каждые 5 минут и заводит тик, только
+/// если кому-то «пора» (<see cref="AnyDue"/>, ворота В9), а частоту для каждого старта решает уровень
+/// (<see cref="LogligLevels"/>):
 ///
-/// Числа таблицы — умолчания <see cref="StartListSweepOptions"/> (настройки /Admin/Settings с 08.12.2026,
-/// правятся и в карточке службы на /Admin/Jobs).
+/// Уровень 1 (умолчание) — окно <c>StartListL1WindowDays</c> (3) и слоты по Израилю: за 3 дня 06:00, за 2 и 1 день
+/// 06:00 и 20:00, в день старта 06:00. Пора, если сегодняшний слот полосы наступил, а забора после него не было;
+/// ошибка ждёт следующего слота (В7).
+///
+/// Уровень 2 (поведение до 10.12.2026) — таблица ниже. Числа таблицы — умолчания <see cref="StartListSweepOptions"/>
+/// (настройки /Admin/Settings с 08.12.2026, правятся и в карточке службы на /Admin/Jobs).
 ///
 /// | До старта (дни, по Израилю)  | Как часто                                   |
 /// |------------------------------|---------------------------------------------|
@@ -103,7 +114,7 @@ public static class StartListSweepRules
     /// всегда полным обходом: там частичный посев нельзя пропустить.
     /// </summary>
     public static bool StopEarlyIfNoSeed(StartListSweepCandidate c, DateTime nowUtc, StartListSweepOptions? options = null) =>
-        DaysToStart(c.DateStart, nowUtc) > (options ?? StartListSweepOptions.Default).NearDays;
+        DaysToStart(c.DateStart, nowUtc) > (options ?? StartListSweepOptions.Standard).EffectiveNearDays;
 
     /// <summary>
     /// Неудачный последний забор — повтор не позже, чем через столько (даже у дальних): сеть
@@ -117,7 +128,15 @@ public static class StartListSweepRules
     /// был бы «ещё рано» (2 ч 45 мин &lt; 3 ч) и уехал на 16:00. Час с запасом покрывает длину тика;
     /// меньше шага, поэтому два забора одного старта в одном тике не случаются.
     /// </summary>
-    public static readonly TimeSpan Slack = TimeSpan.FromHours(1);
+    /// 10.12.2026 (loglig-request-levels-plan §2.4): тик будят «ворота» — служба просыпается раз в 5 мин и идёт, как
+    /// только кому-то пора. Час допуска превратил бы шаг 3 ч в 2 ч, поэтому допуска больше нет.
+    public static readonly TimeSpan Slack = TimeSpan.Zero;
+
+    /// <summary>
+    /// «Пол» между тиками при воротах (§2.4): тик заводится, как только кому-то пора, но не чаще раза в 30 мин — чтобы
+    /// старт, чей забор бросил исключение и не оставил строки в журнале, не гонял петлю каждые 5 минут.
+    /// </summary>
+    public static readonly TimeSpan TickFloor = TimeSpan.FromMinutes(30);
 
     /// <summary>
     /// Сегодняшняя дата по Израилю: «день старта» — по местному календарю, не по UTC (с 00:00 до
@@ -142,7 +161,7 @@ public static class StartListSweepRules
     /// </summary>
     public static TimeSpan? Interval(StartListSweepCandidate c, DateTime nowUtc, int daysAhead, StartListSweepOptions? options = null)
     {
-        var o = options ?? StartListSweepOptions.Default;
+        var o = options ?? StartListSweepOptions.Standard;
         var days = DaysToStart(c.DateStart, nowUtc);
         if (days < 0 || days > Math.Max(1, daysAhead)) return null;
         if (days == 0) return HasStarted(c, nowUtc) ? null : o.StartDayInterval;
@@ -150,29 +169,111 @@ public static class StartListSweepRules
         return o.FarInterval;
     }
 
-    /// <summary>Решение по одному старту в момент <paramref name="nowUtc"/>.</summary>
+    /// <summary>
+    /// Слоты уровня 1 для старта, до которого <paramref name="days"/> дней: день старта, 1–2 дня, дальше (до окна).
+    /// </summary>
+    public static IReadOnlyList<int> SlotsFor(int days, StartListSweepOptions o) =>
+        days <= 0 ? o.StartDaySlots
+        : days <= StartListSweepOptions.L1NearDays ? o.NearSlots
+        : o.FarSlots;
+
+    /// <summary>
+    /// Решение по одному старту в момент <paramref name="nowUtc"/>. Без опций — прежнее правило уровня 2
+    /// (<see cref="StartListSweepOptions.Standard"/>); фон передаёт настройки с уровнем.
+    /// </summary>
     public static StartListSweepVerdict Decide(StartListSweepCandidate c, DateTime nowUtc, int daysAhead, StartListSweepOptions? options = null)
     {
-        var o = options ?? StartListSweepOptions.Default;
+        var o = options ?? StartListSweepOptions.Standard;
         var days = DaysToStart(c.DateStart, nowUtc);
         if (days < 0 || days > Math.Max(1, daysAhead)) return StartListSweepVerdict.OutOfWindow;
+        if (o.IsGentle && days > o.Window(daysAhead)) return StartListSweepVerdict.OutOfLevelWindow;
         if (days == 0 && HasStarted(c, nowUtc)) return StartListSweepVerdict.Started;
 
         // Дальнему старту без loglig-id тянуть нечем — его дочитает суточная догрузка деталей.
         // Ближайшему — тянем: забор сам дочитает comp.asp (И-54) и запишет в журнал «пусто»,
         // а журнал задаст ему 3-часовой шаг. Иначе loglig-id ближайших ждал бы суток.
-        if (!c.HasLogligId && days > o.NearDays) return StartListSweepVerdict.WaitingLogligId;
+        if (!c.HasLogligId && days > o.EffectiveNearDays) return StartListSweepVerdict.WaitingLogligId;
 
-        var interval = Interval(c, nowUtc, daysAhead, o)!.Value;
         var last = c.Pulls.MaxBy(p => p.PulledAt);
+        if (o.IsGentle)
+        {
+            // Уровень 1 (§2.3): пора, если сегодня уже наступил слот полосы, а забора после него не было. Слот
+            // закрывает любой забор, и с ошибкой (В7): повтора через 3 ч нет — следующий слот.
+            var slot = LocalHourSlots.LastTodayAt(nowUtc, SlotsFor(days, o));
+            if (slot is null) return StartListSweepVerdict.TooEarly;
+            return last is null || last.PulledAt < slot
+                ? StartListSweepVerdict.Due
+                : StartListSweepVerdict.TooEarly;
+        }
+
         if (last is null) return StartListSweepVerdict.Due;
-
-        if (last.Status == StartListPullStatus.Error && o.RetryAfterError < interval)
-            interval = o.RetryAfterError;
-
-        return nowUtc - last.PulledAt >= interval - Slack
+        return nowUtc - last.PulledAt >= EffectiveInterval(c, last, nowUtc, daysAhead, o) - Slack
             ? StartListSweepVerdict.Due
             : StartListSweepVerdict.TooEarly;
+    }
+
+    /// <summary>Шаг уровня 2 с учётом ошибки последнего забора (повтор не позже <c>RetryAfterError</c>).</summary>
+    private static TimeSpan EffectiveInterval(
+        StartListSweepCandidate c, StartListPullFact last, DateTime nowUtc, int daysAhead, StartListSweepOptions o)
+    {
+        var interval = Interval(c, nowUtc, daysAhead, o)!.Value;
+        return last.Status == StartListPullStatus.Error && o.RetryAfterError < interval ? o.RetryAfterError : interval;
+    }
+
+    /// <summary>Есть ли в окне старт, которому пора, — «ворота» тика (§2.4): нет — тик даже не заводится.</summary>
+    public static bool AnyDue(IEnumerable<StartListSweepCandidate> candidates, DateTime nowUtc, int daysAhead, StartListSweepOptions? options = null) =>
+        candidates.Any(c => Decide(c, nowUtc, daysAhead, options) == StartListSweepVerdict.Due);
+
+    /// <summary>
+    /// Когда старт посмотрят в следующий раз (§2.5): «пора» — сейчас; уровень 1 — ближайший будущий слот его полосы
+    /// (со сменой полосы по дням и входом в окно уровня), не позже первого заплыва; уровень 2 — прошлый забор + шаг.
+    /// Время в тихих часах сдвигается к их концу. null — не посмотрят (прошёл, начался, ждёт loglig-id, за окном).
+    /// </summary>
+    public static DateTime? NextDueAt(StartListSweepCandidate c, DateTime nowUtc, int daysAhead, StartListSweepOptions? options = null)
+    {
+        var o = options ?? StartListSweepOptions.Standard;
+        var verdict = Decide(c, nowUtc, daysAhead, o);
+        switch (verdict)
+        {
+            case StartListSweepVerdict.Due:
+                return InQuietHours(nowUtc, o) ? QuietEnd(nowUtc, o) : nowUtc;
+            case StartListSweepVerdict.OutOfWindow or StartListSweepVerdict.Started or StartListSweepVerdict.WaitingLogligId:
+                return null;
+        }
+
+        if (o.IsGentle)
+        {
+            var today = IsraelTime.ToLocal(nowUtc).Date;
+            var start = c.DateStart.Date;
+            for (var day = today; day <= start; day = day.AddDays(1))
+            {
+                var daysTo = (start - day).Days;
+                if (daysTo > o.Window(daysAhead)) continue;
+                foreach (var t in LocalHourSlots.OfDay(day, SlotsFor(daysTo, o)))
+                {
+                    if (t <= nowUtc) continue;
+                    if (daysTo == 0 && c.FirstHeatAt is { } first
+                        && IsraelTime.ToLocal(first).Date == start && t >= first)
+                        return null;
+                    return InQuietHours(t, o) ? QuietEnd(t, o) : t;
+                }
+            }
+            return null;
+        }
+
+        var last = c.Pulls.MaxBy(p => p.PulledAt)!;
+        var at = last.PulledAt + EffectiveInterval(c, last, nowUtc, daysAhead, o) - Slack;
+        if (at < nowUtc) at = nowUtc;
+        return InQuietHours(at, o) ? QuietEnd(at, o) : at;
+    }
+
+    /// <summary>Конец тихих часов, в которые попал момент <paramref name="atUtc"/>.</summary>
+    private static DateTime QuietEnd(DateTime atUtc, StartListSweepOptions o)
+    {
+        var local = IsraelTime.ToLocal(atUtc);
+        var end = local.Date.AddHours(o.QuietToLocalHour);
+        if (end <= local) end = end.AddDays(1);
+        return LocalHourSlots.At(end.Date, o.QuietToLocalHour) ?? atUtc;
     }
 
     /// <summary>

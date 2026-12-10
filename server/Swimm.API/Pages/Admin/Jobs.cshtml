@@ -29,6 +29,18 @@
 <div id="jobs-error" role="alert" hidden
      class="mb-3 flex items-start gap-2 rounded-md border border-admin-warning/60 bg-admin-warning/10 px-3 py-2 text-xs text-admin-warning"></div>
 
+@* Уровень обращений к loglig.com:2053 (docs/plans/loglig-request-levels-plan.md §6): переключатель, параметры
+   уровней, запросов на одно соревнование. Рисует jobs-loglig-level.js из GET /api/admin/jobs/loglig-level. *@
+<section id="jobs-loglig-level" aria-label="Уровень обращений к loglig.com:2053" class="mb-3 rounded-md border border-admin-border px-3 py-2 text-xs text-admin-text-muted">
+    <div id="jobs-loglig-level-body"><span class="admin-wait">Загрузка уровня…</span></div>
+</section>
+
+@* Старты окна start-list: следующая проверка каждого (§6.4). Грузится при раскрытии. *@
+<details id="jobs-start-list-plan" class="mb-3 rounded-md border border-admin-border px-3 py-2">
+    <summary class="cursor-pointer text-xs font-semibold text-white">Старты окна start-list: когда следующая проверка <span data-note="job.start-list"></span></summary>
+    <div id="jobs-start-list-plan-body" class="mt-2"></div>
+</details>
+
 @* Темп запросов к loglig / isr.org.il — одна очередь на процесс (OutboundPaceRules). Рисует сервер:
    значения настроек и «остановлено до» на момент загрузки страницы. Справка — docs/admin-notes. *@
 <div id="jobs-loglig-pace" class="mb-3 flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-md border border-admin-border px-3 py-2 text-xs text-admin-text-muted">
@@ -115,4 +127,5 @@
 <script src="~/js/admin/jobs/jobs-detail.js" asp-append-version="true"></script>
 <script src="~/js/admin/jobs/jobs-page.js" asp-append-version="true"></script>
 <script src="~/js/admin/jobs/jobs-loglig-pace.js" asp-append-version="true"></script>
+<script src="~/js/admin/jobs/jobs-loglig-level.js" asp-append-version="true"></script>
 }

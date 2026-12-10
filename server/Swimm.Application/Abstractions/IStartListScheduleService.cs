@@ -28,4 +28,10 @@ public interface IStartListScheduleService
     /// <param name="options">Времена обхода (настройки /Admin/Settings); null — умолчания.</param>
     Task<StartListSweepReport> RunAsync(int daysAhead, DateTime? previousRunAt = null, CancellationToken ct = default,
         StartListSweepOptions? options = null);
+
+    /// <summary>
+    /// Старты окна с решением правила и временем следующей проверки, без сети (три запроса к базе). Нужен «воротам»
+    /// тика (есть ли кому пора, docs/plans/loglig-request-levels-plan.md §2.4) и таблице «Старты окна» на /Admin/Jobs.
+    /// </summary>
+    Task<StartListSweepPlan> GetPlanAsync(int daysAhead, StartListSweepOptions options, CancellationToken ct = default);
 }

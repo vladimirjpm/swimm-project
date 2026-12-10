@@ -22,6 +22,17 @@ isr.org.il, одна на весь процесс (обработчик `Outboun
 выключены: `:2053` отвечает нам 429 (решение Влада). Шаги после импорта, живущие на `:2053` (клубный
 зачёт, промежуточные; в results-auto ещё игроки по строкам и пол), при выключенном флажке не
 стартуют и пишут «пропущено» (`OutboundPaceRules.Loglig2053Allowed`).
+`LogligLevel` (с 10.12.2026, дефолт **1**) — уровень обращений к `loglig.com:2053` для всех фоновых служб.
+`1` — бережный, `2` — как до 10.12.2026. Переключатель и таблицы — на /Admin/Jobs ([jobs.md](jobs.md) «Уровень
+обращений к :2053»). Ключи уровня 1:
+- `StartListL1WindowDays` (3, 1..14) — окно start-list в днях;
+- `StartListL1FarSlots` (`6`), `StartListL1NearSlots` (`6,20`), `StartListL1StartDaySlots` (`6`) — часы проверки
+  по Израилю через запятую: за 3 дня, за 2 и 1 день, в день старта;
+- `ResultsAutoL1Slots` (`20,22`) — часы заходов results-auto;
+- `ResultsAutoL1RowsPerSlot` (1, 1..10) — строк за заход.
+
+Часы проверяются: 0–23, без повторов; иначе сохранение отклоняется. Ключи `StartList*IntervalHours`,
+`StartListNearDays`, `StartListMode`, `ResultsAutoFromLocalHour` и `ResultsAutoScope` действуют на уровне 2.
 `StartListIntervalHours` (с 20.11.2026, П3, дефолт **3**) — шаг обхода стартовых протоколов, раньше
 был общий с `DiscoveryIntervalHours`; частоту одного старта решает правило по близости старта
 ([jobs.md](jobs.md) «Частота стартовых протоколов»). С 08.12.2026 и сами шаги — настройки:

@@ -100,7 +100,7 @@ public sealed class ResultsAutoService(
         var now = _time.GetUtcNow().UtcDateTime;
         var (rows, candidates) = await LoadCandidatesAsync(ct);
 
-        var pick = ResultsAutoRules.Pick(candidates, now);
+        var pick = ResultsAutoRules.Pick(candidates, now + (options.PickAhead ?? TimeSpan.Zero));
         if (options.DiscoveredId is int forced)
             pick = pick with { Next = candidates.FirstOrDefault(c => c.Id == forced) };
         if (pick.Next is not { } next)

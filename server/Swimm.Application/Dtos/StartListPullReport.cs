@@ -59,7 +59,13 @@ public sealed record StartListPullReport(
 /// «One SL» (<c>StartListModes.Sheet</c>, 09.12.2026): посев изменился — заявки берутся из самого листа, как
 /// при ручной загрузке PDF, заплывы не спрашиваются. Действует только вместе с <paramref name="SheetFirst"/>.
 /// </param>
-public sealed record StartListPullOptions(bool StopEarlyIfNoSeed = false, bool SheetFirst = false, bool SheetOnly = false)
+/// <param name="SheetDaysFromFederation">
+/// Уровень 1 (docs/plans/loglig-request-levels-plan.md §2.7, 10.12.2026): программу (<c>AthleticsDisciplines</c>) и
+/// регламент не запрашивать; SL — за даты федерации из «Входящих» (<c>StartListSheetRules.FederationDays</c>);
+/// изменился — заявки из листа, как в One SL; SL не прочитался — <c>error</c>, обхода заплывов нет. Только фон.
+/// </param>
+public sealed record StartListPullOptions(
+    bool StopEarlyIfNoSeed = false, bool SheetFirst = false, bool SheetOnly = false, bool SheetDaysFromFederation = false)
 {
     public static readonly StartListPullOptions Full = new();
 }
@@ -108,3 +114,36 @@ public sealed record StartListSweepReport(
     int SheetFailed = 0,
     int Failed = 0,
     string? Skipped = null);
+
+/// <summary>
+/// Старт окна глазами обхода — строка таблицы «Старты окна» на /Admin/Jobs и вход «ворот» тика
+/// (docs/plans/loglig-request-levels-plan.md §2.4, §6.4).
+/// </summary>
+/// <param name="Verdict">Решение правила сейчас: due / tooEarly / started / waitingLogligId / outOfLevelWindow.</param>
+/// <param name="NextDueAt">Когда посмотрят в следующий раз (UTC); null — не посмотрят.</param>
+/// <param name="RequestsPerCheck">Запросов к :2053 за одну проверку: уровень 1 — SL за каждую дату федерации, уровень 2 — программа + SL.</param>
+/// <param name="SheetEmptyOnStartDay">Уровень 1: сегодня день старта, слот прошёл, а SL пуст — у loglig может быть другая дата.</param>
+public sealed record StartListSweepPlanRow(
+    int OrgCompId,
+    string Name,
+    DateTime DateStart,
+    DateTime DateEnd,
+    int DaysToStart,
+    bool HasLogligId,
+    bool Seeded,
+    string Verdict,
+    DateTime? LastPullAt,
+    string? LastPullStatus,
+    int? LastEntries,
+    DateTime? NextDueAt,
+    int RequestsPerCheck,
+    bool SheetEmptyOnStartDay);
+
+/// <summary>Все старты окна StartListDaysAhead с решением правила; <see cref="AnyDue"/> — «ворота» тика.</summary>
+public sealed record StartListSweepPlan(
+    DateTime Now,
+    int Level,
+    int DaysAhead,
+    int Window,
+    bool AnyDue,
+    IReadOnlyList<StartListSweepPlanRow> Rows);

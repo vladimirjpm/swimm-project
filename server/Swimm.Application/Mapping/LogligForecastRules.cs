@@ -105,6 +105,51 @@ public static class LogligForecastRules
             string.Join("; ", notes));
     }
 
+    /// <summary>
+    /// start-list уровня 1 (loglig-request-levels-plan §6.3): считается по стартам, а не по тикам — каждый старт окна
+    /// проверяется в слоты своей полосы, проверка стоит SL за каждую дату федерации. Возвращает заходы службы
+    /// (разных моментов слотов) и запросы к :2053 за <see cref="Horizon"/>.
+    /// </summary>
+    /// <param name="starts">Старты: первый день (календарная дата), запросов за проверку, начался ли уже первый заплыв.</param>
+    public static (int Runs, int Requests) StartListLevel1(
+        IEnumerable<(DateTime DateStart, int RequestsPerCheck, bool Started)> starts,
+        DateTime nowUtc, StartListSweepOptions options, int daysAhead)
+    {
+        var end = nowUtc + Horizon;
+        var today = Constants.IsraelTime.ToLocal(nowUtc).Date;
+        var window = options.Window(daysAhead);
+        var times = new HashSet<DateTime>();
+        var requests = 0;
+        foreach (var (dateStart, perCheck, started) in starts)
+        {
+            for (var day = today; day <= today.AddDays(2); day = day.AddDays(1))
+            {
+                var daysTo = (dateStart.Date - day).Days;
+                if (daysTo < 0 || daysTo > window || (daysTo == 0 && started)) continue;
+                foreach (var t in LocalHourSlots.OfDay(day, StartListSweepRules.SlotsFor(daysTo, options)))
+                {
+                    if (t < nowUtc || t >= end || StartListSweepRules.InQuietHours(t, options)) continue;
+                    times.Add(t);
+                    requests += perCheck;
+                }
+            }
+        }
+        return (times.Count, requests);
+    }
+
+    /// <summary>Заходы results-auto уровня 1 за <see cref="Horizon"/>: слоты × строк за слот, выбор — с допуском.</summary>
+    public static IReadOnlyList<DateTime> ResultsAutoLevel1RunTimes(DateTime nowUtc, IReadOnlyList<int> slots, int rowsPerSlot)
+    {
+        var end = nowUtc + Horizon;
+        var today = Constants.IsraelTime.ToLocal(nowUtc).Date;
+        var runs = new List<DateTime>();
+        for (var day = today; day <= today.AddDays(1); day = day.AddDays(1))
+            foreach (var t in LocalHourSlots.OfDay(day, slots))
+                if (t >= nowUtc && t < end)
+                    for (var i = 0; i < rowsPerSlot; i++) runs.Add(t + ResultsAutoLevelRules.PickAhead);
+        return runs;
+    }
+
     /// <summary>Запросов за заход задачи: у кого больше заходов в замере (обычно один процесс).</summary>
     public static LogligPaceJobCost? CostOf(IEnumerable<LogligPaceJobCost> costs, string job) =>
         costs.Where(c => c.Job == job).OrderByDescending(c => c.Runs).FirstOrDefault();
