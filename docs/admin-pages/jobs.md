@@ -661,7 +661,6 @@ JSON — camelCase, время — UTC ISO 8601 (`2026-11-20T14:20:00Z`); фор
 | `alert`, `active` | проблема `danger`/`warning`/null (как в `summary.problems`); работает (здесь или наблюдается) и не выключена |
 | `what`, `service` | «что делает» и имя класса службы |
 | `intervalSeconds`, `intervalKey` | интервал (расписания — из Admin/Settings; напоминания 300, пинг 30, сверка с продом 900; очереди и мост — null) |
-| `mode` | переключатель режима: `key`, `value`, `label`, `isDefault`, `options[]` (`value`, `label`, `hint`) — бейдж строки и переключатель панели; у карточек служб сейчас всегда null (переключатель уровня :2053 — отдельный блок на странице) |
 | `toggle` | выключатель расписания: `key`, `value`, `isDefault` (ключа в Admin/Settings нет); у очередей/служебных null — их включают флаги процесса |
 | `settings[]` | параметры: `key`, `value` (как хранится; null — умолчание), `isDefault`, `dataType`, `description` (из реестра настроек), `defaultValue` (умолчание кода, `BackgroundJobsStatusService.DefaultOf`; null — не известно) — интервал, `ResultsAutoMode` у results-auto, `StartListDaysAhead`, тихие часы и слоты `StartListSweepOptions` у start-list, `LogligBatchPerRun` |
 | `lastRunAt`, `lastSuccessAt` | последняя попытка/тик/пинг/сверка и последний успех |

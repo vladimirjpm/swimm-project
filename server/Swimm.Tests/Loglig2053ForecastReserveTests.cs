@@ -80,7 +80,6 @@ public class Loglig2053ForecastReserveTests
 
     private sealed class FakeResultsAuto(IReadOnlyList<ResultsAutoCandidate> rows) : IResultsAutoService
     {
-        public Task<ResultsAutoTickReport> RunTickAsync(CancellationToken ct = default) => throw new NotSupportedException();
         public Task<ResultsAutoTickReport> RunOnceAsync(ResultsAutoRunOptions options, CancellationToken ct = default) =>
             throw new NotSupportedException();
         public Task<IReadOnlyList<ResultsAutoCandidate>> ListCandidatesAsync(CancellationToken ct = default) => Task.FromResult(rows);

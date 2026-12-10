@@ -172,8 +172,6 @@ public sealed record JobMonitorExtras
     public TimeSpan? Interval { get; init; }
     public string? IntervalKey { get; init; }
     public JobToggle? Toggle { get; init; }
-    /// <summary>Режим задачи: бейдж в строке и переключатель в панели; null — режима нет.</summary>
-    public JobModeSwitch? Mode { get; init; }
     public IReadOnlyList<JobSettingValue> Settings { get; init; } = [];
 
     /// <summary>Последний запуск/тик/пинг/сверка (UTC).</summary>
@@ -241,8 +239,6 @@ public sealed record JobMonitorItem
     public int? IntervalSeconds { get; init; }
     public string? IntervalKey { get; init; }
     public JobToggle? Toggle { get; init; }
-    /// <summary>Режим задачи: бейдж в строке и переключатель в панели; null — режима нет.</summary>
-    public JobModeSwitch? Mode { get; init; }
     public IReadOnlyList<JobSettingValue> Settings { get; init; } = [];
 
     public DateTime? LastRunAt { get; init; }

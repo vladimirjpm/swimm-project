@@ -10,9 +10,6 @@ namespace Swimm.Application.Abstractions;
 /// </summary>
 public interface IResultsAutoService
 {
-    /// <summary>Один тик расписания. Режим читает сам (<c>ResultsAutoMode</c>); off — ничего не делает.</summary>
-    Task<ResultsAutoTickReport> RunTickAsync(CancellationToken ct = default);
-
     /// <summary>
     /// Тик с переопределениями — для CLI <c>--results-auto-tick</c>: режим вместо настройки и/или
     /// конкретная строка (тогда окно и шаг повторной проверки не смотрятся — это диагностика).
