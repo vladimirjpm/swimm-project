@@ -430,6 +430,8 @@ public static class DependencyInjection
         services.AddScoped<ILogligNightStep, Services.LogligNight.LogligNightGenderStep>();
         services.AddScoped<ILogligNightStep, Services.LogligNight.LogligNightVerifyStep>();
         services.AddScoped<ILogligNightStep, Services.LogligNight.LogligNightScaleStep>();
+        services.AddScoped<ILogligNightStep, Services.LogligNight.LogligNightSplitsStep>();
+        services.AddScoped<ILogligNightStep, Services.LogligNight.LogligNightClubRepeatStep>();
 
         // Пол пловца с карточки loglig, когда у нас он пуст (Р125) — после импорта и кнопкой в Health
         services.AddScoped<ILogligCardGenderService, LogligCardGenderService>();

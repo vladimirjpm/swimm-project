@@ -32,10 +32,14 @@ public static class LogligNightRules
     public static readonly IReadOnlySet<string> Rows = new HashSet<string>
     {
         Loglig2053Rows.ClubNew, Loglig2053Rows.HeatPages, Loglig2053Rows.GenderCard, Loglig2053Rows.Verify, Loglig2053Rows.Scale,
+        Loglig2053Rows.Splits, Loglig2053Rows.ClubRepeat,
     };
 
     /// <summary>Проверка предложенного id — только при остатке от трёх (иначе карточки дробятся по ночам без толку).</summary>
     public const int VerifyMinRoom = 3;
+
+    /// <summary>Промежуточные: сетка дисциплин (1 запрос) + хотя бы одна дисциплина.</summary>
+    public const int SplitsMinRoom = 2;
 
     /// <summary>
     /// С какого остатка шаг запускается: проверка id — от <see cref="VerifyMinRoom"/>, шкала — «всё или ничего»,
@@ -45,6 +49,7 @@ public static class LogligNightRules
     {
         Loglig2053Rows.Verify => VerifyMinRoom,
         Loglig2053Rows.Scale => LogligNightQueueRules.ScalePagesNeeded,
+        Loglig2053Rows.Splits => SplitsMinRoom,
         _ => 1,
     };
 
@@ -57,7 +62,7 @@ public static class LogligNightRules
     {
         var key = row switch
         {
-            Loglig2053Rows.ClubNew => JobNames.Get(JobNames.SwimmerClubCheck) is var c && !c.IsEnabled(settings) ? c.EnabledKey : null,
+            Loglig2053Rows.ClubNew or Loglig2053Rows.ClubRepeat => JobNames.Get(JobNames.SwimmerClubCheck) is var c && !c.IsEnabled(settings) ? c.EnabledKey : null,
             Loglig2053Rows.Verify => JobNames.Get(JobNames.LogligVerify) is var v && !v.IsEnabled(settings) ? v.EnabledKey : null,
             Loglig2053Rows.GenderCard => settings.GetValue(LogligCardGenderRule.SettingKey, true) ? null : LogligCardGenderRule.SettingKey,
             _ => null,
@@ -85,6 +90,8 @@ public static class LogligNightRules
         Loglig2053Rows.GenderCard => "пол",
         Loglig2053Rows.Verify => "проверка id",
         Loglig2053Rows.Scale => "шкала",
+        Loglig2053Rows.Splits => "промежуточные",
+        Loglig2053Rows.ClubRepeat => "клуб (повтор)",
         _ => row,
     };
 

@@ -35,8 +35,12 @@ public sealed record LogligNightEnqueueReport(int Added, int Reopened, int Prune
 /// <param name="Unplanned">Живых <c>heat-pages</c> без плана — прогноз оценивает их страницами по умолчанию.</param>
 /// <param name="Candidates">Кандидатов смены клуба без вердикта — работа шага <c>club-new</c>.</param>
 /// <param name="Suggestions">Предложенных loglig-id (Suggested) — работа шага <c>verify</c>.</param>
+/// <param name="SplitsPlanned">Дисциплин в планах живых элементов <c>splits</c> (этап 3).</param>
+/// <param name="SplitsUnplanned">Живых <c>splits</c> без плана — оценка <see cref="Swimm.Application.Mapping.LogligSplitsNightRules.UnplannedEstimate"/> дисциплин.</param>
+/// <param name="RepeatDue">Кандидатов, которых пора сверить заново (этап 3, шаг <c>club-repeat</c>).</param>
 public sealed record LogligNightQueueCounts(int Live, int Partial, int GaveUp, int Done, int PagesPlanned, int Unplanned,
-    int LiveScale = 0, int LiveGender = 0, int Candidates = 0, int Suggestions = 0);
+    int LiveScale = 0, int LiveGender = 0, int Candidates = 0, int Suggestions = 0,
+    int SplitsPlanned = 0, int SplitsUnplanned = 0, int RepeatDue = 0);
 
 /// <summary>Строка раскрывашки «Ночная очередь :2053».</summary>
 /// <param name="CompetitionId">Первый день соревнования у нас — для ссылки; null — дня нет.</param>

@@ -312,4 +312,35 @@ public class SwimmerClubLogligCheckServiceTests
         var left = await db.SwimmerClubCandidates.AsNoTracking().ToDictionaryAsync(c => c.SwimmerId, c => c.Verdict);
         Assert.All(new[] { 2, 3, 4, 5 }, i => Assert.Null(left[i]));
     }
+
+    // Этап 3: повторная сверка — только сверенные старше 7 дней, старейшая сверка первой, не больше maxRequests.
+    [Fact]
+    public async Task Repeat_OnlyCheckedOlderThanWeek_OldestFirst_RespectsMaxRequests()
+    {
+        await using var db = CreateDb(nameof(Repeat_OnlyCheckedOlderThanWeek_OldestFirst_RespectsMaxRequests));
+        await SeedAsync(db);
+        void Set(int id, string? verdict, int? daysAgo)
+        {
+            var c = db.SwimmerClubCandidates.Single(x => x.SwimmerId == id);
+            c.Verdict = verdict;
+            c.CheckedAt = daysAgo is int d ? DateTime.UtcNow.AddDays(-d) : null;
+            c.LogligClubName = "ארכיון איגוד";
+        }
+        Set(1, SwimmerClubLogligVerdicts.StillOld, 20);   // самая старая сверка — первая
+        Set(2, SwimmerClubLogligVerdicts.StillOld, 10);
+        Set(3, SwimmerClubLogligVerdicts.Archive, 9);     // за лимитом
+        Set(4, SwimmerClubLogligVerdicts.OtherClub, 3);   // свежая — не берётся
+        Set(5, null, null);                               // без вердикта — работа club-new
+        await db.SaveChangesAsync();
+        var loglig = Loglig();
+
+        var report = await Service(db, loglig).CheckPendingAsync(SwimmerClubCheckScope.Repeat, maxRequests: 2);
+
+        Assert.Equal([101, 102], loglig.Calls);
+        Assert.Equal((2, 2, 1), (report.Checked + report.OverLimit - 1, report.Requests, report.OverLimit));
+        Assert.Equal(Raanana, (await db.Swimmers.AsNoTracking().SingleAsync(s => s.Id == 1)).ClubId);   // подтвердилась
+        var left = await db.SwimmerClubCandidates.AsNoTracking().ToDictionaryAsync(c => c.SwimmerId, c => c.Verdict);
+        Assert.Null(left[5]);
+        Assert.Equal(SwimmerClubLogligVerdicts.OtherClub, left[4]);
+    }
 }

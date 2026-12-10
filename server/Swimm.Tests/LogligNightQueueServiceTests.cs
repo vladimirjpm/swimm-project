@@ -126,4 +126,48 @@ public class LogligNightQueueServiceTests
         var list = await Queue(db).ListAsync();
         Assert.Equal([1, 2], list.Select(i => i.Id));
     }
+
+    // Этап 3: промежуточные ставятся там, где проба ответила «есть», отрезков нет, импорт за 30 дней, loglig-id известен.
+    [Fact]
+    public async Task Enqueue_Splits_OnlyWantedCompetitions_Once()
+    {
+        using var db = Db();
+        Day(db, 1, 101, importedDaysAgo: 5, withPlayer: true).LogligHasSplits = true;      // берётся
+        Day(db, 2, 102, importedDaysAgo: 5, withPlayer: true).LogligHasSplits = false;     // проба: «нет»
+        Day(db, 3, 103, importedDaysAgo: 5, withPlayer: true);                              // не проверяли
+        Day(db, 4, 104, importedDaysAgo: 40, withPlayer: true).LogligHasSplits = true;     // вне окна
+        var withSplits = Day(db, 5, 105, importedDaysAgo: 5, withPlayer: true);
+        withSplits.LogligHasSplits = true;
+        db.Results.Local.Single(r => r.CompetitionId == 5).TimeSplit = "31.5;34.0";       // отрезки уже лежат
+        var noId = Day(db, 6, 106, importedDaysAgo: 5, withPlayer: true);
+        noId.LogligHasSplits = true;
+        db.DiscoveredCompetitions.Local.Single(d => d.OrgCompId == 106).LogligId = null;
+        db.SaveChanges();
+
+        await Queue(db).EnqueueAsync(Now);
+        await Queue(db).EnqueueAsync(Now.AddHours(1));
+
+        var item = db.LogligNightQueue.Single(i => i.Kind == Loglig2053Rows.Splits);
+        Assert.Equal((101, (int?)null, (int?)40101, LogligNightQueueRules.Pending), (item.OrgCompId, item.DayId, item.LogligId, item.State));
+    }
+
+    [Fact]
+    public async Task Enqueue_Splits_DoneItemReopensAfterReimport_PlanReset()
+    {
+        using var db = Db();
+        Day(db, 1, 101, importedDaysAgo: 5, withPlayer: true).LogligHasSplits = true;
+        db.SaveChanges();
+        await Queue(db).EnqueueAsync(Now);
+        var item = db.LogligNightQueue.Single(i => i.Kind == Loglig2053Rows.Splits);
+        item.State = LogligNightQueueRules.Done;
+        item.PagesJson = "[]";
+        item.LastRunAt = Now.AddDays(-2);
+        db.ImportHistory.Add(new ImportHistory { CompetitionId = 1, ImportFileName = "g.json", ImportDate = Now.AddDays(-1) });
+        db.SaveChanges();
+
+        var report = await Queue(db).EnqueueAsync(Now);
+
+        Assert.Equal(1, report.Reopened);
+        Assert.Equal((LogligNightQueueRules.Pending, null), (item.State, item.PagesJson));
+    }
 }

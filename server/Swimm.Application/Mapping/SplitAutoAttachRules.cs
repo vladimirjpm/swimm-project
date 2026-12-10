@@ -150,6 +150,7 @@ public static class SplitAutoAttachRules
     private static string How(string trigger) => trigger switch
     {
         Trigger => "сами после импорта",
+        LogligSplitsNightRules.Trigger => "по ночам",
         CliTrigger => "из консоли",
         _ => "кнопкой",
     };
@@ -163,11 +164,14 @@ public static class SplitAutoAttachRules
     /// успех должен быть виден, поэтому «✓ Промежуточные: доклеено…» зелёным и жирнее обычной подписи).
     /// </returns>
     public static (string Text, string? Title, bool Danger, bool Success)? Caption(
-        SplitAttachNote? note, bool hasSplits, bool pending, bool? logligHasSplits = null, DateTime? probedAt = null)
+        SplitAttachNote? note, bool hasSplits, bool pending, bool? logligHasSplits = null, DateTime? probedAt = null,
+        (int Done, int Total)? nightQueue = null)
     {
         if (pending)
             return ("промежуточные доклеиваются сами после импорта…",
                 "Доклейка идёт в фоне за импортом; итог появится здесь после перезагрузки страницы", false, false);
+        if (nightQueue is { } q)
+            return (LogligSplitsNightRules.Caption(q.Done, q.Total), "Промежуточные затягиваются по ночам порциями (остаток дня уровня 3)", false, false);
         if (note is not null)
         {
             var when = $"{Constants.IsraelTime.ToLocal(note.At):dd.MM HH:mm}";

@@ -37,22 +37,8 @@ public class SplitAttachService : ISplitAttachService
         int competitionId, int? logligId, bool apply, CancellationToken ct = default,
         IReadOnlyCollection<int>? onlyDays = null)
     {
-        var comp = await _db.Competitions.AsNoTracking()
-            .Where(c => c.Id == competitionId)
-            .Select(c => new { c.Id, c.EventId, c.OrgCompId })
-            .FirstOrDefaultAsync(ct);
-        if (comp is null) return SplitAttachResult.Failed($"Соревнования #{competitionId} нет");
-
-        // Промежуточные качаются на ВЕСЬ турнир, а строки лежат по дням (решение §6-2):
-        // раскладываем за один заход по всем дням события, иначе день легко забыть.
-        var days = (await _db.Competitions.AsNoTracking()
-            .Where(c => comp.EventId != null ? c.EventId == comp.EventId : c.Id == comp.Id)
-            .Select(c => new { c.Id, c.Name, c.Date, c.IsChampionship })
-            .ToListAsync(ct))
-            // Автозапуск после импорта: только дни импортированного compID (см. onlyDays).
-            .Where(d => onlyDays == null || onlyDays.Contains(d.Id))
-            .ToList();
-        if (days.Count == 0) return SplitAttachResult.Failed($"У соревнования #{competitionId} нет дней в прогоне");
+        var (days, failure) = await LoadDaysAsync(competitionId, onlyDays, ct);
+        if (days is null) return SplitAttachResult.Failed(failure!);
         var dayIds = days.Select(d => d.Id).ToList();
 
         // LogligId: параметром (у склеенных стартов строки discovery нет) или из discovery
@@ -69,9 +55,6 @@ public class SplitAttachService : ISplitAttachService
             return SplitAttachResult.Failed(
                 "LogligId не найден: у соревнования нет строки discovery — передай его параметром");
 
-        var (relayRows, relayDay) = await ReadRelayRowsAsync(dayIds, ct);
-        var (swimRows, swimDay) = await ReadSwimRowsAsync(dayIds, ct);
-
         SplitSource source;
         try
         {
@@ -84,6 +67,50 @@ public class SplitAttachService : ISplitAttachService
             _logger.LogWarning(ex, "Промежуточные loglig {LogligId} не прочитаны", loglig);
             return SplitAttachResult.Failed($"промежуточные не прочитаны: {ex.Message}");
         }
+
+        return await ApplySourceAsync(days, loglig, source, apply, ct);
+    }
+
+    public async Task<SplitAttachResult> AttachSourceAsync(
+        int competitionId, int logligId, SplitSource source, bool apply, CancellationToken ct = default,
+        IReadOnlyCollection<int>? onlyDays = null)
+    {
+        var (days, failure) = await LoadDaysAsync(competitionId, onlyDays, ct);
+        if (days is null) return SplitAttachResult.Failed(failure!);
+        return await ApplySourceAsync(days, logligId, source, apply, ct);
+    }
+
+    private sealed record DayInfo(int Id, string Name, string Date, bool IsChampionship);
+
+    /// <summary>
+    /// Дни прогона: все дни события (решение §6-2; промежуточные качаются на весь турнир, а строки лежат по дням) или
+    /// только <paramref name="onlyDays"/> (автозапуск после импорта).
+    /// </summary>
+    private async Task<(List<DayInfo>? Days, string? Failure)> LoadDaysAsync(
+        int competitionId, IReadOnlyCollection<int>? onlyDays, CancellationToken ct)
+    {
+        var comp = await _db.Competitions.AsNoTracking()
+            .Where(c => c.Id == competitionId)
+            .Select(c => new { c.Id, c.EventId, c.OrgCompId })
+            .FirstOrDefaultAsync(ct);
+        if (comp is null) return (null, $"Соревнования #{competitionId} нет");
+
+        var days = (await _db.Competitions.AsNoTracking()
+            .Where(c => comp.EventId != null ? c.EventId == comp.EventId : c.Id == comp.Id)
+            .Select(c => new DayInfo(c.Id, c.Name, c.Date, c.IsChampionship))
+            .ToListAsync(ct))
+            .Where(d => onlyDays == null || onlyDays.Contains(d.Id))
+            .ToList();
+        return days.Count == 0 ? (null, $"У соревнования #{competitionId} нет дней в прогоне") : (days, null);
+    }
+
+    /// <summary>Сопоставление прочитанного источника со строками базы и запись (общая часть полной и порционной доклейки).</summary>
+    private async Task<SplitAttachResult> ApplySourceAsync(
+        List<DayInfo> days, int loglig, SplitSource source, bool apply, CancellationToken ct)
+    {
+        var dayIds = days.Select(d => d.Id).ToList();
+        var (relayRows, relayDay) = await ReadRelayRowsAsync(dayIds, ct);
+        var (swimRows, swimDay) = await ReadSwimRowsAsync(dayIds, ct);
 
         var floor = await RelayLegFloorSource.LoadAsync(_db, ct);
         var plan = SplitAttachMatcher.Build(relayRows, swimRows, source.Teams, source.Swims, floor);

@@ -51,7 +51,7 @@ internal static class LogligNightCli
         var c = await queue.CountsAsync();
         Console.WriteLine($"В очереди {c.Live} (частично {c.Partial}), сдались {c.GaveUp}, сделано {c.Done}; страниц в планах " +
                           $"{c.PagesPlanned}, без плана {c.Unplanned}; кандидатов смены клуба {c.Candidates}, предложенных id " +
-                          $"{c.Suggestions}; работа ≈ {LogligForecastRules.NightWork(c)} запросов.");
+                          $"{c.Suggestions}; промежуточных дисциплин в планах {c.SplitsPlanned}, без плана {c.SplitsUnplanned}; к повторной сверке клуба {c.RepeatDue}; работа ≈ {LogligForecastRules.NightWork(c)} запросов.");
         foreach (var i in (await queue.ListAsync()).Where(i => LogligNightQueueRules.IsLive(i.State) || i.State == LogligNightQueueRules.GaveUp))
             Console.WriteLine($"  #{i.Id} {i.Kind,-11} {(i.DayId is int d ? $"день #{d}" : $"compID {i.OrgCompId}"),-14} {i.State,-8} " +
                               $"стр. {(i.PagesLeft?.ToString() ?? "—")}/{i.PagesTotal} ночей {i.Nights} — {i.CompetitionName}");

@@ -47,8 +47,16 @@ public sealed class SwimmerClubLogligCheckService(
     {
         var query = db.SwimmerClubCandidates.AsQueryable();
         if (scope == SwimmerClubCheckScope.Unchecked) query = query.Where(c => c.Verdict == null);
+        // Этап 3: повторная сверка — уже сверённые старше SwimmerClubRepeatRules.RecheckAfterDays, старейшая сверка первой.
+        var cutoff = SwimmerClubRepeatRules.Cutoff(DateTime.UtcNow);
+        if (scope == SwimmerClubCheckScope.Repeat)
+            query = query.Where(c => c.Verdict != null && c.CheckedAt != null && c.CheckedAt <= cutoff);
         // Ночь (этап 2б, решение 2б-6): при 2 карточках в сутки старые кандидаты первыми — иначе не дождутся никогда.
-        var ordered = maxRequests is null
+        var ordered = scope == SwimmerClubCheckScope.Repeat
+            // По UpdatedAt, а не CheckedAt: карточка, которая не открылась, CheckedAt не двигает, а UpdatedAt — да;
+            // иначе один и тот же кандидат каждую ночь занимал бы лимит первым.
+            ? query.OrderBy(c => c.UpdatedAt).ThenBy(c => c.CheckedAt).ThenBy(c => c.SwimmerId)
+            : maxRequests is null
             ? query.OrderByDescending(c => c.LastSwimDate).ThenBy(c => c.SwimmerId)
             : query.OrderBy(c => c.CreatedAt).ThenBy(c => c.SwimmerId);
         var candidates = await ordered.ToListAsync(ct);

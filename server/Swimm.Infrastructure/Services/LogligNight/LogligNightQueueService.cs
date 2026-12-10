@@ -40,6 +40,9 @@ public sealed class LogligNightQueueService(
         foreach (var org in await ScaleCandidatesAsync(nowUtc, ct))
             Add(Loglig2053Rows.Scale, org, null, null);
 
+        // Промежуточные (этап 3): прогон с ответом пробы «есть» и строками без отрезков; план составит шаг ночи.
+        foreach (var (org, loglig) in await LogligNightSplitsCandidates.WantedAsync(db, nowUtc, ct))
+            Add(Loglig2053Rows.Splits, org, null, loglig);
         var reopened = await ReopenAsync(items, ct);
         var expired = items.Where(i => LogligNightQueueRules.Expired(i, nowUtc)).ToList();
         db.LogligNightQueue.RemoveRange(expired);
@@ -145,6 +148,8 @@ public sealed class LogligNightQueueService(
             .Select(i => new { i.Kind, i.State, i.PagesJson }).ToListAsync(ct);
         var live = rows.Where(r => LogligNightQueueRules.IsLive(r.State)).ToList();
         var heat = live.Where(r => r.Kind == Loglig2053Rows.HeatPages).ToList();
+        var splits = live.Where(r => r.Kind == Loglig2053Rows.Splits).ToList();
+        var cutoff = SwimmerClubRepeatRules.Cutoff(DateTime.UtcNow);
         return new LogligNightQueueCounts(
             live.Count,
             rows.Count(r => r.State == LogligNightQueueRules.Partial),
@@ -155,7 +160,10 @@ public sealed class LogligNightQueueService(
             live.Count(r => r.Kind == Loglig2053Rows.Scale),
             live.Count(r => r.Kind == Loglig2053Rows.GenderCard),
             await db.SwimmerClubCandidates.AsNoTracking().CountAsync(c => c.Verdict == null, ct),
-            await db.Swimmers.AsNoTracking().CountAsync(s => s.LogligIdStatus == "Suggested" && s.LogligId != null, ct));
+            await db.Swimmers.AsNoTracking().CountAsync(s => s.LogligIdStatus == "Suggested" && s.LogligId != null, ct),
+            splits.Sum(r => LogligNightQueueRules.ReadPages(r.PagesJson)?.Count ?? 0),
+            splits.Count(r => LogligNightQueueRules.ReadPages(r.PagesJson) is null),
+            await db.SwimmerClubCandidates.AsNoTracking().CountAsync(c => c.Verdict != null && c.CheckedAt != null && c.CheckedAt <= cutoff, ct));
     }
 
     public async Task<bool> ReturnAsync(int id, CancellationToken ct = default)

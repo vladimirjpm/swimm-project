@@ -32,6 +32,10 @@ public class SplitsAdminControllerTests
             ApplyArg = apply;
             return throws is not null ? Task.FromException<SplitAttachResult>(throws) : Task.FromResult(result);
         }
+
+        public Task<SplitAttachResult> AttachSourceAsync(
+            int competitionId, int logligId, SplitSource source, bool apply, CancellationToken ct = default,
+            IReadOnlyCollection<int>? onlyDays = null) => throw new NotSupportedException();
     }
 
     private sealed class RecorderStub(SplitButtonRun run) : ISplitAutoAttachService

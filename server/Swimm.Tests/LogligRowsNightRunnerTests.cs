@@ -43,7 +43,7 @@ public class LogligRowsNightRunnerTests
         public readonly Dictionary<string, int> Rooms = new()
         {
             [Loglig2053Rows.ClubNew] = 2, [Loglig2053Rows.HeatPages] = 20, [Loglig2053Rows.GenderCard] = 10,
-            [Loglig2053Rows.Verify] = 3, [Loglig2053Rows.Scale] = 24,
+            [Loglig2053Rows.Verify] = 3, [Loglig2053Rows.Scale] = 24, [Loglig2053Rows.Splits] = 40, [Loglig2053Rows.ClubRepeat] = 2,
         };
         public readonly Mock<ILogligNightQueue> Queue = new();
         public readonly Dictionary<string, DateTime> Blocked = new();
@@ -117,13 +117,14 @@ public class LogligRowsNightRunnerTests
 
         var report = await w.Runner().RunAsync();
 
-        Assert.Equal([Loglig2053Rows.ClubNew, Loglig2053Rows.HeatPages, Loglig2053Rows.GenderCard, Loglig2053Rows.Verify, Loglig2053Rows.Scale],
+        Assert.Equal([Loglig2053Rows.ClubNew, Loglig2053Rows.HeatPages, Loglig2053Rows.GenderCard, Loglig2053Rows.Verify, Loglig2053Rows.Scale,
+            Loglig2053Rows.Splits, Loglig2053Rows.ClubRepeat],
             w.Calls);
         Assert.All(w.Steps.Values, s => Assert.Equal(s.Row, s.Purpose));
         Assert.Equal((2, 20, 24), (w.Steps[Loglig2053Rows.ClubNew].Room, w.Steps[Loglig2053Rows.HeatPages].Room, w.Steps[Loglig2053Rows.Scale].Room));
-        Assert.Equal(11, report.Requests);   // 1 + 7 + 1 + 1 + 1 — по обработчику очереди
+        Assert.Equal(13, report.Requests);   // 1 + 7 + 1 + 1 + 1 + 1 + 1 — по обработчику очереди
         Assert.Null(report.Stopped);
-        Assert.StartsWith("запросов 11 · поставлено 4 · клуб ok · страницы ok", LogligNightRules.Summary(report));
+        Assert.StartsWith("запросов 13 · поставлено 4 · клуб ok · страницы ok", LogligNightRules.Summary(report));
     }
 
     [Fact]
@@ -136,7 +137,7 @@ public class LogligRowsNightRunnerTests
 
         var report = await w.Runner().RunAsync();
 
-        Assert.Equal([Loglig2053Rows.ClubNew, Loglig2053Rows.HeatPages], w.Calls);
+        Assert.Equal([Loglig2053Rows.ClubNew, Loglig2053Rows.HeatPages, Loglig2053Rows.Splits, Loglig2053Rows.ClubRepeat], w.Calls);
         var texts = report.Steps.ToDictionary(s => s.Row, s => s.Text);
         Assert.Equal("пол: не дошли — остаток 0 / число вида 0", texts[Loglig2053Rows.GenderCard]);
         Assert.Equal("проверка id: не дошли — остаток 2, нужно от 3", texts[Loglig2053Rows.Verify]);
@@ -167,7 +168,7 @@ public class LogligRowsNightRunnerTests
 
         var report = await w.Runner().RunAsync();
 
-        Assert.Equal([Loglig2053Rows.HeatPages, Loglig2053Rows.Scale], w.Calls);
+        Assert.Equal([Loglig2053Rows.HeatPages, Loglig2053Rows.Scale, Loglig2053Rows.Splits], w.Calls);
         Assert.Contains("выключено (SwimmerClubCheckEnabled)", report.Steps.Single(s => s.Row == Loglig2053Rows.ClubNew).Text);
     }
 

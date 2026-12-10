@@ -2674,7 +2674,7 @@ namespace Swimm.Infrastructure.Migrations
 
                     b.ToTable("Sys_LogligNightQueue", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Sys_LogligNightQueue_Kind", "\"Kind\" IN ('heat-pages', 'gender-card', 'scale')");
+                            t.HasCheckConstraint("CK_Sys_LogligNightQueue_Kind", "\"Kind\" IN ('heat-pages', 'gender-card', 'scale', 'splits')");
 
                             t.HasCheckConstraint("CK_Sys_LogligNightQueue_State", "\"State\" IN ('pending', 'partial', 'done', 'gave-up')");
                         });
