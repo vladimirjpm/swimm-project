@@ -57,11 +57,13 @@ public sealed record SwimmerClubVerdictDto(
 /// <paramref name="Skipped"/> (09.12.2026) — не null, когда loglig.com:2053 закрыт настройкой: карточки не
 /// открывались, вердикты без свежего кэша остались прежними (не затёрты в unavailable), текст — почему.
 /// </summary>
+/// <paramref name="OverLimit"/> (этап 2б) — кандидатов, до сети которых не дошли: лимит ночи или отказ :2053; они без
+/// нового вердикта ждут следующей ночи. <paramref name="Stopped"/> — текст отказа :2053 (потолок / 429), если он был.
 public sealed record SwimmerClubCheckReport(
     int Checked, int Requests, int FromCache, int Applied,
     IReadOnlyDictionary<string, int> ByVerdict,
     IReadOnlyList<SwimmerClubVerdictDto> Verdicts,
-    string? Skipped = null);
+    string? Skipped = null, int OverLimit = 0, string? Stopped = null);
 
 /// <summary>Какие кандидаты сверять с loglig.</summary>
 public enum SwimmerClubCheckScope

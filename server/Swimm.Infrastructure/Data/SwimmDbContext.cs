@@ -103,6 +103,8 @@ public class SwimmDbContext : DbContext
     public DbSet<Loglig2053Count> Loglig2053Counts => Set<Loglig2053Count>();
     /// <summary>«:2053 закрыт до» по процессу — срок из Retry-After (П1).</summary>
     public DbSet<Loglig2053Block> Loglig2053Blocks => Set<Loglig2053Block>();
+    /// <summary>Ночная очередь :2053 — страницы заплывов, пол, шкала по соревнованиям (этап 2б).</summary>
+    public DbSet<LogligNightItem> LogligNightQueue => Set<LogligNightItem>();
 
     /* === Фавориты и медиа пользователей === */
     public DbSet<UserFavorite> UserFavorites => Set<UserFavorite>();

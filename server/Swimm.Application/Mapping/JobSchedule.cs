@@ -209,22 +209,8 @@ public static class JobRunSummaries
             ? $"сводка ушла {r.Recipients} адрес.: затянуто {r.Imported}, проблем {r.Problems}, ждут {r.Waiting}"
             : $"не отправлена — {r.Skipped ?? "нечего сообщать"}";
 
-    /// <summary>
-    /// «к обходу 2: пройдено 2 — запросов 74, игрок записан 412, карточек привязано 9, пол 1» или
-    /// «стартов без игроков loglig нет».
-    /// </summary>
-    public static string LogligRowsNight(LogligRowsNightReport r)
-    {
-        var noLoglig = r.NoLoglig > 0 ? $"; без loglig-id {r.NoLoglig} дн." : "";
-        if (r.Pending == 0) return "стартов без игроков loglig нет" + noLoglig;
-        if (r.Skipped is { } skipped)
-            return $"к обходу {r.Pending}: {skipped}; соревнования помечены «затянуто без :2053»" + noLoglig;
-        return $"к обходу {r.Pending}: пройдено {r.Done}" +
-               (r.Failed > 0 ? $", не удалось {r.Failed}" : "") +
-               (r.NotReached > 0 ? $", не успели {r.NotReached} — следующей ночью" : "") +
-               $" — запросов {r.Requests}, игрок записан {r.RowsWritten}, карточек привязано {r.CardsLinked}, пол {r.GenderSet}" +
-               noLoglig;
-    }
+    /// <summary>Ночь :2053 (этап 2б) одной строкой — <see cref="LogligNightRules.Summary"/>.</summary>
+    public static string LogligRowsNight(LogligNightReport r) => LogligNightRules.Summary(r);
 
     public static string LogligVerify(LogligSuggestionVerifyReport r) =>
         r.Checked == 0

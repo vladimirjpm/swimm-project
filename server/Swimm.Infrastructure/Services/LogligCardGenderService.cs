@@ -71,13 +71,15 @@ public sealed class LogligCardGenderService(
         finally { _gate.Release(); }
     }
 
-    public Task<LogligCardGenderReport> FillAfterImportAsync(int orgCompId, CancellationToken ct = default) =>
+    public Task<LogligCardGenderReport> FillAfterImportAsync(int orgCompId, CancellationToken ct = default, int? maxRequests = null) =>
         GatedAsync(() => RunAsync(ImportSwimmers(db.Results.Where(r => r.Competition!.OrgCompId == orgCompId)),
-            "import", LogligCardGenderRule.MaxRequestsPerImport, ct, new { OrgCompId = orgCompId }), ct);
+            maxRequests is null ? "import" : "night", maxRequests ?? LogligCardGenderRule.MaxRequestsPerImport, ct,
+            new { OrgCompId = orgCompId }), ct);
 
-    public Task<LogligCardGenderReport> FillDayAfterImportAsync(int competitionId, CancellationToken ct = default) =>
+    public Task<LogligCardGenderReport> FillDayAfterImportAsync(int competitionId, CancellationToken ct = default, int? maxRequests = null) =>
         GatedAsync(() => RunAsync(ImportSwimmers(db.Results.Where(r => r.CompetitionId == competitionId)),
-            "import", LogligCardGenderRule.MaxRequestsPerImport, ct, new { CompetitionId = competitionId }), ct);
+            maxRequests is null ? "import" : "night", maxRequests ?? LogligCardGenderRule.MaxRequestsPerImport, ct,
+            new { CompetitionId = competitionId }), ct);
 
     /// <summary>Пловцы импорта — подзапросом по id: переводится в SQL одним IN.</summary>
     internal IQueryable<Swimmer> ImportSwimmers(IQueryable<ResultRecord> results) =>
@@ -96,6 +98,7 @@ public sealed class LogligCardGenderService(
         public int Set, Rows, NoGender, Failed, Mismatch, NotVerified, OverLimit, Requests, FromCache, Review, DbFailed, Reached,
             ReviewIdentity, ReviewImpact;
         public readonly List<string> Notes = [];
+        public string? Stopped;
     }
 
     private async Task<LogligCardGenderReport> RunAsync(
@@ -141,7 +144,7 @@ public sealed class LogligCardGenderService(
             logger.LogInformation("Пол с карточек loglig ({Trigger}): {Message}", trigger, message);
         return new LogligCardGenderReport(swimmers.Count, t.Set, t.Rows, t.NoGender, t.Failed, t.Mismatch, t.NotVerified,
             t.OverLimit, t.Requests, t.FromCache, alreadyKnown, message, t.Notes, t.Review, t.DbFailed, interrupted, t.Reached,
-            t.ReviewIdentity, t.ReviewImpact);
+            t.ReviewIdentity, t.ReviewImpact, t.Stopped);
     }
 
     private async Task ProcessAsync(GenderCandidate s, StoredLogligClub? answer, string trigger, int maxRequests, object? extra,
@@ -160,14 +163,22 @@ public sealed class LogligCardGenderService(
         if (cached) t.FromCache++;
         else
         {
-            if (t.Requests >= maxRequests)
+            // Отказ :2053 в ночи (этап 2б, Loglig2053Stop) — как потолок: остальные не трогаем, ждут следующей ночи.
+            if (t.Requests >= maxRequests || Loglig2053Stop.Requested)
             {
+                t.Stopped ??= Loglig2053Stop.Reason;
                 t.OverLimit++;
                 return;
             }
 
             await ThrottleAsync(ct);
             var card = await loglig.GetPlayerCardAsync(lid, ct: ct);
+            if (card is null && Loglig2053Stop.Requested)
+            {
+                t.Stopped ??= Loglig2053Stop.Reason;
+                t.OverLimit++;
+                return;
+            }
             t.Requests++;
             if (card is null)
             {

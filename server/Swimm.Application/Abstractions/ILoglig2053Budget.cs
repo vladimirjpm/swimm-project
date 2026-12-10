@@ -17,6 +17,13 @@ public interface ILoglig2053Budget
     void Release(Loglig2053Admission admission);
 
     void Sent(Loglig2053Admission admission, bool refused429);
+
+    /// <summary>
+    /// Сколько запросов вида <paramref name="row"/> фон может сделать прямо сейчас: min(число вида − ушло вида,
+    /// потолок − ушло − резерв), не меньше 0 (этап 2б, docs/plans/loglig-2b-night-queue-spec.md §4). Счёт не меняет;
+    /// уровень, потолок и таблица — на момент вызова. Ночные шаги спрашивают заранее и просят не больше.
+    /// </summary>
+    Task<int> RoomAsync(string row, CancellationToken ct);
 }
 
 /// <summary>Ответ потолка на один запрос и всё, что попадёт в строку счётчика.</summary>

@@ -422,6 +422,14 @@ public static class DependencyInjection
 
         // Ночная служба loglig-rows-night: кого обойти (дни без игроков loglig). Раннер — в API.
         services.AddScoped<ILogligRowsNightService, LogligRowsNightService>();
+        // Ночная очередь :2053 (этап 2б): постановка, показ на /Admin/Jobs, «вернуть в очередь».
+        services.AddScoped<ILogligNightQueue, Services.LogligNight.LogligNightQueueService>();
+        // Шаги ночи :2053 (этап 2б): раннер берёт их все и идёт в порядке таблицы «вид × уровень».
+        services.AddScoped<ILogligNightStep, Services.LogligNight.LogligNightClubNewStep>();
+        services.AddScoped<ILogligNightStep, Services.LogligNight.LogligNightHeatPagesStep>();
+        services.AddScoped<ILogligNightStep, Services.LogligNight.LogligNightGenderStep>();
+        services.AddScoped<ILogligNightStep, Services.LogligNight.LogligNightVerifyStep>();
+        services.AddScoped<ILogligNightStep, Services.LogligNight.LogligNightScaleStep>();
 
         // Пол пловца с карточки loglig, когда у нас он пуст (Р125) — после импорта и кнопкой в Health
         services.AddScoped<ILogligCardGenderService, LogligCardGenderService>();

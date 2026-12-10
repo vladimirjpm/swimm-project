@@ -43,18 +43,22 @@ public class LogligLevelRulesTests
     }
 
     [Theory]
-    [InlineData("1")]
-    [InlineData("2")]
-    [InlineData("3")]
-    public void Card_jobs_do_not_start_on_any_level_at_stage_one(string level)
+    [InlineData("1", true)]
+    [InlineData("2", false)]
+    [InlineData("3", false)]
+    public void Night_runs_from_level_two_club_check_and_verify_never_batch_never(string level, bool nightSkipped)
     {
         var s = Settings();
         Assert.True(s.Update(LogligLevels.SettingKey, level));
-        foreach (var job in new[] { JobNames.LogligRowsNight, JobNames.SwimmerClubCheck, JobNames.LogligVerify, JobNames.LogligBatch })
+        Assert.Equal(nightSkipped, LogligLevels.Skips(JobNames.LogligRowsNight, s));
+        foreach (var job in new[] { JobNames.SwimmerClubCheck, JobNames.LogligVerify, JobNames.LogligBatch })
             Assert.True(LogligLevels.Skips(job, s));
         Assert.False(LogligLevels.Skips(JobNames.StartList, s));
         Assert.False(LogligLevels.Skips(JobNames.ResultsAuto, s));
-        Assert.Contains("этапе 2", LogligLevels.SkippedByLevelText);
+        Assert.Equal(LogligLevels.NightQueueText, LogligLevels.SkipText(JobNames.SwimmerClubCheck));
+        Assert.Equal(LogligNightRules.LevelOneText, LogligLevels.SkipText(JobNames.LogligRowsNight));
+        Assert.Equal(LogligLevels.SkippedByLevelText, LogligLevels.SkipText(JobNames.LogligBatch));
+        Assert.DoesNotContain("2б", LogligLevels.Hint(2));
     }
 
     [Theory]
@@ -80,7 +84,7 @@ public class LogligLevelRulesTests
         Assert.False(sw.IsDefault);
         Assert.True(LogligLevels.Switch(null).IsDefault);
         Assert.All(sw.Options, o => Assert.False(string.IsNullOrWhiteSpace(o.Hint)));
-        Assert.Contains("этап", LogligLevels.Hint(2));
+        Assert.Contains("ночной очереди", LogligLevels.Hint(2));
     }
 
     [Fact]

@@ -37,7 +37,8 @@ public sealed class BackgroundJobsStatusService(
     IPushSender pushSender,
     IResultsAutoWaitingQuery waitingQuery,
     ICompetitionDiscoveryService discovery,
-    JobRunOrigin origin) : IBackgroundJobsStatus
+    JobRunOrigin origin,
+    ILogligNightQueue nightQueue) : IBackgroundJobsStatus
 {
     /// <summary>Сколько строк истории показывать на задачу (в базе держится <see cref="JobRunLog.KeepPerJob"/>).</summary>
     public const int HistoryRows = 15;
@@ -84,6 +85,21 @@ public sealed class BackgroundJobsStatusService(
 
     private const int RecentImportRows = 5;
 
+    /// <summary>
+    /// Карточка ночи :2053 (этап 2б): факт «в очереди N · частично K · сдались M». Остаток дня по видам — в раскрывашке
+    /// «Ночная очередь :2053» (GET /api/admin/jobs/loglig-night-queue): он читает прогноз, а мониторинг опрашивается раз в 30 с.
+    /// </summary>
+    private async Task<IReadOnlyList<JobCard>> WithNightQueueAsync(IReadOnlyList<JobCard> schedules, CancellationToken ct)
+    {
+        LogligNightQueueCounts counts;
+        try { counts = await nightQueue.CountsAsync(ct); }
+        catch (Exception) when (!ct.IsCancellationRequested) { return schedules; }   // таблицы ещё нет (миграция) — без факта
+        var fact = new JobFact("Очередь :2053",
+            $"в очереди {counts.Live} · частично {counts.Partial} · сдались {counts.GaveUp} · сделано {counts.Done}",
+            counts.GaveUp > 0 ? "warning" : null);
+        return [.. schedules.Select(c => c.Key == JobNames.LogligRowsNight ? c with { Facts = [.. c.Facts, fact] } : c)];
+    }
+
     public async Task<JobsSummary> GetSummaryAsync(CancellationToken ct = default)
     {
         // Дашборду не нужны история прогонов и журналы очередей — только состояние и счётчики.
@@ -116,6 +132,7 @@ public sealed class BackgroundJobsStatusService(
             ? c with { Facts = [.. c.Facts, new JobFact("Источники", $"проверены {recordsTile.Value}; {recordsTile.Sub}",
                 recordsTile.Tone == "ok" ? null : recordsTile.Tone)] }
             : c)];
+        schedules = await WithNightQueueAsync(schedules, ct);
         IReadOnlyList<JobCard> cards =
             [.. schedules, BuildImportQueue(now), BuildCountryRunQueue(countriesCheck, now), BuildClubLogligQueue(now), .. BuildServices(now)];
 
@@ -235,14 +252,15 @@ public sealed class BackgroundJobsStatusService(
             "Нечего сообщать — письма нет, прогон всё равно успешный. Адресаты — ResultsAutoMailTo, пусто — все " +
             "активные администраторы. Было что сообщить, а не ушло никому — прогон упал, повтор через час.",
             "5 мин", ResultsAutoMailRules.RecipientsKey),
-        [JobNames.LogligRowsNight] = ("Игроки loglig по строкам ночью", "CompetitionDiscoveryBackgroundService (пятый проход)",
-            "Раз за ночь, с 01:00 до 06:00 по Израилю: дни, затянутые за последние 3 суток, у личных строк которых " +
-            "нет игрока loglig (импорт из ProdAdmin страницы дисциплин больше не обходит — минус ~36 запросов с " +
-            "домашнего адреса на старт). По каждому — шаг игроков по строкам (Р122: id игрока строке по заплыву, " +
-            "дорожке и времени; в конце привязка карточек без loglig-id, Р132), за ним пол с карточек loglig " +
-            "(Р125, тумблер LogligGenderOnImport). Новое соревнование после 60 минут ночи не начинается — " +
-            "остаток следующей ночью; старше 3 суток — CLI --stamp-row-players. Итог шага по каждому старту — " +
-            "строка аудита competition.loglig-row-players (trigger night).",
+        [JobNames.LogligRowsNight] = ("Ночь :2053 — очередь карточек и страниц", "CompetitionDiscoveryBackgroundService (пятый проход)",
+            "Раз за ночь, с 01:00 до 06:00 по Израилю (этап 2б). Сначала постановка в очередь Sys_LogligNightQueue — без " +
+            "сети, на любом уровне: старты за 3 суток без игроков loglig (страницы + пол) и соревнования с зачётом без " +
+            "правила очков (шкала). На уровне 1 этим всё и кончается — очередь копится. С уровня 2 — шаги в остаток дня, " +
+            "по приоритету таблицы «вид × уровень»: смена клуба (новые кандидаты, тумблер SwimmerClubCheckEnabled), " +
+            "страницы заплывов (план по стилю, дистанции и полу; недочитанное ждёт следующей ночи), пол с карточек " +
+            "(тумблер LogligGenderOnImport), проверка предложенных loglig-id (от 3 в остатке, тумблер LogligVerifyEnabled), " +
+            "шкала зачёта (от 24 в остатке). Первый отказ потолка или 429 обрывает ночь. Три пустые ночи — элемент " +
+            "сдаётся; вернуть — кнопкой в раскрывашке «Ночная очередь :2053».",
             "5 мин", null),
         [JobNames.LogligVerify] = ("Сверка предложенных loglig-id", "LogligSuggestionVerificationBackgroundService",
             "Берёт loglig-id, предложенные пользователями (Suggested), сверяет карточку loglig " +
@@ -417,11 +435,11 @@ public sealed class BackgroundJobsStatusService(
             && ResultsAutoModes.Parse(settings.Get(ResultsAutoModes.SettingKey)?.Value) == ResultsAutoModes.Off;
         var offKey = modeOff && enabled ? ResultsAutoModes.SettingKey : job.EnabledKey;
         enabled &= !modeOff;
-        // Службы карточек и страниц заплывов на этапе 1 не запускаются ни на одном уровне (loglig-week-budget-plan §8) —
+        // Службы карточек по уровню (этап 2б): ночь — не на уровне 1, сверка клуба и проверка id — никогда (их ведёт ночь) —
         // карточка серая, как выключенная, с причиной.
         var level = LogligLevels.Current(settings);
         var skippedByLevel = enabled && LogligLevels.Skips(job.Name, settings);
-        if (skippedByLevel) offKey = $"{LogligLevels.SettingKey} = {level} — {LogligLevels.SkippedByLevelText}";
+        if (skippedByLevel) offKey = $"{LogligLevels.SettingKey} = {level} — {LogligLevels.SkipText(job.Name)}";
         enabled &= !skippedByLevel;
         // results-auto с вечерним окном (09.12.2026): следующий прогон — не раньше открытия окна, иначе днём
         // карточка желтила бы «просрочена». Шаг для расчёта растягиваем до ближайшего открытия.

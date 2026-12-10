@@ -95,6 +95,65 @@ public class Loglig2053DayBudgetTests
         Assert.Empty(await kit.FlushAsync());           // не ушёл в сеть — в счётчике его нет
     }
 
+    // ── RoomAsync (этап 2б) ─────────────────────────────────────────────────
+
+    private static Loglig2053TestKit Level2Kit(Swimm.Application.Abstractions.ILoglig2053Reserve? reserve = null, bool runsPulls = false)
+    {
+        var kit = new Loglig2053TestKit(runsPulls: runsPulls, reserve: reserve);
+        kit.Settings.Update(LogligLevels.SettingKey, "2");
+        return kit;
+    }
+
+    [Fact]
+    public async Task RoomAsync_DoesNotChangeCount()
+    {
+        var kit = Level2Kit();
+        Assert.Equal(2, await kit.Budget.RoomAsync(Loglig2053Rows.ClubNew, CancellationToken.None));
+        Assert.Equal(2, await kit.Budget.RoomAsync(Loglig2053Rows.ClubNew, CancellationToken.None));
+        Assert.Equal(0, kit.Budget.UsedToday);
+        Assert.Empty(await kit.FlushAsync());
+    }
+
+    [Fact]
+    public async Task RoomAsync_ShrinksAfterAdmit()
+    {
+        var kit = Level2Kit();
+        Assert.Equal(20, await kit.Budget.RoomAsync(Loglig2053Rows.HeatPages, CancellationToken.None));
+
+        using (BackgroundJobScope.Begin("loglig-rows-night"))
+        using (Loglig2053Purpose.Begin(Loglig2053Rows.HeatPages))
+        {
+            var a = await kit.Budget.AdmitAsync(
+                new Uri("https://loglig.com:2053/LeagueTable/AthleticsDisciplineResults/5"), CancellationToken.None);
+            Assert.True(a.Allowed);
+        }
+        Assert.Equal(19, await kit.Budget.RoomAsync(Loglig2053Rows.HeatPages, CancellationToken.None));
+        Assert.Equal(1, kit.Budget.UsedToday);
+    }
+
+    [Fact]
+    public async Task RoomAsync_DayCapBelowRowQuota()
+    {
+        var kit = Level2Kit();
+        kit.Counts.StoredSum = 55;                      // потолок 60, ушло 55
+        Assert.Equal(5, await kit.Budget.RoomAsync(Loglig2053Rows.HeatPages, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task RoomAsync_ReserveFailure_ZeroForOptional()
+    {
+        var kit = Level2Kit(new FixedReserve(0, fail: true), runsPulls: true);
+        Assert.Equal(0, await kit.Budget.RoomAsync(Loglig2053Rows.ClubNew, CancellationToken.None));
+        Assert.Equal(60, await kit.Budget.RoomAsync(Loglig2053Rows.StartList, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task RoomAsync_Level1_CardRowsOff()
+    {
+        var kit = new Loglig2053TestKit();
+        Assert.Equal(0, await kit.Budget.RoomAsync(Loglig2053Rows.HeatPages, CancellationToken.None));
+    }
+
     // ── Писатель ────────────────────────────────────────────────────────────
 
     [Fact]

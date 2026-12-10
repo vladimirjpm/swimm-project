@@ -293,4 +293,59 @@ public partial class OutboundPaceTests
             await kit.Client.PostAsync(SplitPdf, new StringContent(""));
         Assert.Equal(1, kit.Network.Calls);
     }
+
+    // ── Этап 2б: ночная очередь ─────────────────────────────────────────────
+
+    private const string Grid = "https://loglig.com:2053/LeagueTable/AthleticsDisciplines/9453?dateFilter=x";
+
+    [Fact]
+    public async Task Night_CardUnderClubNew_IsClubNew_GridUnderHeatPages_IsNotProgramme()
+    {
+        var kit = new Loglig2053TestKit();
+        kit.Settings.Update(LogligLevels.SettingKey, "2");
+
+        using (BackgroundJobScope.Begin(JobNames.LogligRowsNight))
+        {
+            using (Loglig2053Purpose.Begin(Loglig2053Rows.ClubNew))
+                await kit.Client.GetAsync(Card);
+            using (Loglig2053Purpose.Begin(Loglig2053Rows.HeatPages))
+                await kit.Client.GetAsync(Grid);
+        }
+
+        var rows = await kit.FlushAsync();
+        Assert.Equal(1, rows.Single(r => r.Kind == Loglig2053Rows.ClubNew).Requests);
+        Assert.Equal(1, rows.Single(r => r.Kind == Loglig2053Rows.HeatPages).Requests);
+        Assert.DoesNotContain(rows, r => r.Kind == Loglig2053Rows.Programme);
+    }
+
+    /// <summary>Отказ потолка и ответ 429 — отметка «стоп ночи» внутри наблюдения; без наблюдения ничего не отмечается.</summary>
+    [Fact]
+    public async Task Night_RefusalAnd429_NoteStop()
+    {
+        var kit = new Loglig2053TestKit();
+        kit.Settings.Update(LogligLevels.SettingKey, "2");
+        using (BackgroundJobScope.Begin(JobNames.LogligRowsNight))
+        using (Loglig2053Purpose.Begin(Loglig2053Rows.ClubNew))
+        {
+            using (Loglig2053Stop.Watch())
+            {
+                await kit.Client.GetAsync(Card);
+                await kit.Client.GetAsync(Card);
+                Assert.False(Loglig2053Stop.Requested);
+                await Assert.ThrowsAsync<HttpRequestException>(() => kit.Client.GetAsync(Card));   // число вида 2 выбрано
+                Assert.True(Loglig2053Stop.Requested);
+                Assert.Contains("club-new", Loglig2053Stop.Reason);
+            }
+            Assert.False(Loglig2053Stop.Requested);
+        }
+
+        var other = new Loglig2053TestKit();
+        other.Network.Status = HttpStatusCode.TooManyRequests;
+        using (Loglig2053Stop.Watch())
+        {
+            var response = await other.Client.GetAsync(Sl);
+            Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+            Assert.Contains("429", Loglig2053Stop.Reason);
+        }
+    }
 }

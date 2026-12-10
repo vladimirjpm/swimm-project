@@ -171,8 +171,9 @@ SL всё ещё пуст после 06:00 — жёлтое «SL пуст в д�
 Таблица стоит на странице, а не в панели start-list: панель перерисовывается опросом раз в 30 с.
 
 **Что уровень меняет в карточках служб.**
-- `loglig-rows-night`, `swimmer-club-check`, `loglig-verify`, `loglig-batch` на уровне 1 не запускаются
-  (`LogligLevels.Skips`). Карточка серая, бейдж «уровень 1 — не идёт», «Следующий» объясняет причину.
+- По уровню (`LogligLevels.Skips`, этап 2б): `loglig-rows-night` не запускается на уровне 1 («уровень 1 — карточки не
+  идут, очередь копится»; постановка в очередь идёт); `swimmer-club-check` и `loglig-verify` — ни на одном уровне («работу
+  ведёт ночная очередь (loglig-rows-night)»); `loglig-batch` — ни на одном. Карточка серая, «Следующий» объясняет причину.
   Включатели `…Enabled` не трогаются.
 - У `start-list`, `results-auto` и четырёх служб выше есть факт «Уровень :2053».
 - В «Параметрах» start-list и results-auto ключи одного уровня помечены «Действует на уровне N».
@@ -488,43 +489,54 @@ loglig-verify, loglig-batch); ручная работа из админки не
 - **Итог строкой:** «сводка ушла 1 адрес.: затянуто 2, проблем 0, ждут 1» / «сводка не отправлена — …».
 - Письма «не сошлось» / «импорт не удался» уходят сразу из `results-auto`, не этой задачей.
 
-## Игроки loglig по строкам ночью (`loglig-rows-night`, 08.12.2026)
+## Ночь :2053 — очередь карточек и страниц (`loglig-rows-night`, этап 2б, 10.12.2026)
 
-План — [prod-auto-pull-plan.md](../plans/prod-auto-pull-plan.md), «Страницы заплывов после импорта»
-(решение Влада 08.12.2026: варианты 1 + 2). Справка «ⓘ» — `docs/admin-notes/job.loglig-rows-night.md`.
+Спецификация — [loglig-2b-night-queue-spec.md](../plans/loglig-2b-night-queue-spec.md); прежняя служба «игроки по строкам ночью»
+(08.12.2026) — [prod-auto-pull-plan.md](../plans/prod-auto-pull-plan.md), «Страницы заплывов после импорта». Справка «ⓘ» —
+`docs/admin-notes/job.loglig-rows-night.md`.
 
-- **Зачем.** Импорт из ProdAdmin (домашний адрес Влада, loglig с 03.12 отвечает 429) больше не обходит
-  страницы дисциплин loglig (`AthleticsDisciplineResults`): ~36 запросов на старт. За импортом из админки
-  идут только проба клубного зачёта и доклейка промежуточных. loglig-id по имени (`LogligStampService`)
-  после импорта не идёт вовсе — привязку карточек делает Р132 в шаге игроков.
-- **Где идёт:** пятый проход `CompetitionDiscoveryBackgroundService` — прод-расписание под
-  `AutoPull:Enabled`, как `discovery` / `start-list` / `results-auto`; замок П1 на `Sys_JobRuns`. От
-  `ResultsAutoMode` не зависит. Только с 01:00 до 06:00 по Израилю (`LogligRowsNightRules.InNightWindow`,
-  правило до заявки — днём задача даже не «пора»); `LogligRowsNightEnabled` (true) — выключатель,
-  `LogligRowsNightIntervalHours` (20 ч) — шаг: раз за ночь.
-- **Кого берёт** (`ILogligRowsNightService.PendingDaysAsync`): дни, затянутые за последние 3 суток
-  (`Sys_ImportHistory.ImportDate`, переимпорт тоже считается), с личными строками, у которых ни у одной
-  нет `LogligPlayerId` — то же правило, что у `--stamp-row-players --season`. Дни склеиваются в соревнование
-  по compID (своему или события — день многодневки без штампа, И-60); день-сосед (Р124, «Затянуть этот
-  день») идёт своим днём и номером соседа на loglig — его берём из аудита `competition.pull-sibling-day`
-  (стадия imported, `NewCompetitionId`). Без loglig-id — не обойти, в итоге «без loglig-id N дн.».
-  3 суток — и потолок повторов: старт, у страниц которого нет ссылок на игроков, обходится не больше трёх
-  ночей; старше — CLI `--stamp-row-players <compID>`.
-- **Что делает** (`LogligRowsNightRunner`, каждый шаг в своём скоупе, актор `auto:loglig-rows-night`): по
-  старту — шаг игроков `LogligRowPlayerService` (Р122, trigger `night`, бюджет чтения 20 мин, потолок 25;
-  в конце привязка карточек Р132 и склейка дублей по игроку Р137 — тумблер `RowPlayerTwinAutoMerge`), за ним пол с карточек `LogligCardGenderService` (Р125, под тумблером
-  `LogligGenderOnImport`, по умолчанию выключен). Сбой старта — «не удалось», следующий идёт. Новое
-  соревнование после 60 минут ночи не начинается (`LogligRowsNightRules.RunBudget`) — «не успели N —
-  следующей ночью»: 60 + 25 мин меньше жизни заявки (2 ч).
-- **Итог строкой:** «к обходу 2: пройдено 2 — запросов 74, игрок записан 412, карточек привязано 9, пол 1»
-  / «стартов без игроков loglig нет». По каждому старту — строка аудита `competition.loglig-row-players`.
-- **results-auto** (импорт с прода) делает игроков и пол сразу, в своём тике: его старты ночь не ждут.
+- **Где идёт:** пятый проход `CompetitionDiscoveryBackgroundService` (прод, `AutoPull:Enabled`), замок П1 на `Sys_JobRuns`,
+  только 01:00–06:00 по Израилю (`LogligRowsNightRules.InNightWindow`); `LogligRowsNightEnabled` — выключатель,
+  `LogligRowsNightIntervalHours` (20 ч) — раз за ночь.
+- **Постановка** (`ILogligNightQueue.EnqueueAsync`, только база): дни из `ILogligRowsNightService.PendingDaysAsync` (3 суток
+  без игрока loglig + помеченные «затянуто без :2053») → пара `heat-pages` + `gender-card`; соревнования за 3 суток с
+  `HasOfficialClubStanding` и без `PointRuleClubsId`, с loglig-id → `scale`. Уникальность `(Kind, OrgCompId, DayId)`
+  (NULLS NOT DISTINCT). Переимпорт после прогона возвращает `done` в `pending`; `done`/`gave-up` старше 30 дней удаляются.
+  Уровень 1 — только постановка, раз за ночь (`EnqueueAsync` раннера), пометки «без :2053» ночь больше не ставит.
+- **Ночь** (`LogligRowsNightRunner`, уровень 2+, :2053 открыт фону и не «закрыт до»): шаги `ILogligNightStep`
+  (`Swimm.Infrastructure/Services/LogligNight/`) в порядке таблицы «вид × уровень»; каждому — `ILoglig2053Budget.RoomAsync`
+  своего вида, пометка цели `Loglig2053Purpose` и наблюдение `Loglig2053Stop`. Шаг в своём скоупе, актор
+  `auto:loglig-rows-night`. `club-new` — `CheckPendingAsync(Unchecked, maxRequests)`, старые кандидаты первыми;
+  `heat-pages` — `PlanPagesAsync` (сетка + план стиль/дистанция/пол) → `StampPagesAsync` (allowUntimed:false); `gender-card` —
+  после закрытого `heat-pages` того же старта, `FillAfterImportAsync(…, maxRequests)`; `verify` — от 3 в остатке;
+  `scale` — от 24, «всё или ничего», совпавшее правило — `ReassignCompetitionsAsync`. Тумблеры `SwimmerClubCheckEnabled`,
+  `LogligGenderOnImport`, `LogligVerifyEnabled` выключают свой шаг. Первый отказ потолка / 429 — стоп ночи, остальным
+  «не дошли»; три пустые ночи — `gave-up`.
+- **Итог строкой** (`LogligNightRules.Summary`): «запросов 41 · поставлено 2 · клуб 2 из 5 · страницы: 3 старт., 27 стр., не
+  дошли до 1 (осталось 14 стр.) · пол 8 · проверка id: не дошли — остаток 2, нужно от 3 · в очереди 4» / «поставлено N, ночь
+  не идёт: <причина> · в очереди M». Подробности по элементу — `LastNote` очереди.
+- **Карточка:** факт «Очередь :2053» — «в очереди N · частично K · сдались M · сделано D» (сдавшиеся — жёлтым).
+- **Раскрывашка «Ночная очередь :2053»** (над счётчиками, `jobs-loglig-night.js`, грузится при раскрытии):
+  `GET /api/admin/jobs/loglig-night-queue` (`LogligNightQueueAdminController`, Admin) — счёт, остаток дня по видам ночи
+  (`RoomAsync`, с «нужно от» и выключенными тумблерами), элементы (вид, соревнование со ссылкой, состояние, страниц
+  осталось / всего, запросов, ночей, итог последней ночи). Кнопка «Вернуть в очередь» у `gave-up` —
+  `POST /api/admin/jobs/loglig-night-queue/{id}/return` (antiforgery), `gave-up` → `pending` с пустым планом; другое
+  состояние — 409.
+- **Прогноз:** строка `loglig-rows-night` — `min(сумма чисел видов ночи на уровне, потолок дня; работа)`, работа =
+  страницы в планах + 16 на элемент без плана + кандидаты + предложенные id + 24 на шкалу (`LogligForecastRules.NightRequests`).
+- **CLI:** `--loglig-night --dry-run` — очередь и что сделала бы ночь при нынешнем остатке (ни сети, ни записи);
+  `--loglig-night-enqueue` — только постановка. Боевой ночи из консоли нет.
+- **results-auto** (импорт с прода) делает игроков и пол сразу, в своём тике.
 
 ## Смена клуба пловца ↔ loglig (`swimmer-club-check`, Р98)
 
 С 18.11.2026 импорт клуб в карточке пловца сам не меняет — заводит кандидата
 (`Sys_SwimmerClubCandidates`), а эта задача сверяет его с карточкой loglig.com и меняет клуб, только
 если loglig показывает новый клуб (решение — [data-integrity.md](../data-integrity.md) Р98).
+
+**С 10.12.2026 (этап 2б) по своему расписанию служба не ходит ни на одном уровне** — новых кандидатов сверяет шаг
+`club-new` ночи :2053 (до 2 карточек в сутки, старые первыми), `SwimmerClubCheckEnabled` выключает этот шаг. Ниже — как
+было до этапа 2б; ручная сверка (CLI, кнопка) — по-прежнему.
 
 - **Суточный прогон** — по расписанию (`SwimmerClubCheckEnabled`, дефолт **вкл**;
   `SwimmerClubCheckIntervalHours`, 24): все ждущие кандидаты; ответ loglig моложе суток берётся из

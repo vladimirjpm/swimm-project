@@ -232,6 +232,49 @@ public class LogligCardGenderServiceTests
         Assert.Equal(5, await w.Db.Swimmers.CountAsync(s => s.Gender == null));
     }
 
+    // Этап 2б: ночной лимит вместо потолка импорта; ответ из суточной памяти в лимит не идёт.
+    [Fact]
+    public async Task NightLimit_ReplacesImportCeiling_CacheNotCounted()
+    {
+        var swimmers = Enumerable.Range(1, 5)
+            .Select(i => (i, "נועה", "גלסברג", 2017, (string?)null, (int?)(1000 + i), (string?)"Verified")).ToArray();
+        var cards = swimmers.ToDictionary(s => s.Item6!.Value, _ => (LogligPlayerCard?)Card("נועה גלסברג", 2017, "F"));
+        var w = await SeedAsync(nameof(NightLimit_ReplacesImportCeiling_CacheNotCounted), cards, swimmers);
+        // Двое уже ответили сегодня (общее место Р112) — их пол проставится без сети.
+        foreach (var id in new[] { 1, 2 })
+            w.Db.SwimmerLogligClubs.Add(new SwimmerLogligClub
+            {
+                SwimmerId = id, LogligId = 1000 + id, ClubName = "ימק\"א", CheckedAt = DateTime.UtcNow,
+                CardName = "נועה גלסברג", CardBirthYear = 2017, Gender = "female", ResultsMatched = true,
+            });
+        await w.Db.SaveChangesAsync();
+
+        var report = await w.Service().FillAfterImportAsync(459, maxRequests: 2);
+
+        Assert.Equal(2, w.Loglig.Calls.Count);
+        Assert.Equal((2, 2, 1, 4), (report.Requests, report.FromCache, report.OverLimit, report.Set));
+        Assert.Null(report.Stopped);
+    }
+
+    // Этап 2б: отказ :2053 посреди ночи — не «карточка не открылась», остальные не трогаются.
+    [Fact]
+    public async Task NightRefusal_StopsWithoutFailed()
+    {
+        var swimmers = Enumerable.Range(1, 4)
+            .Select(i => (i, "נועה", "גלסברג", 2017, (string?)null, (int?)(1000 + i), (string?)"Verified")).ToArray();
+        var cards = swimmers.ToDictionary(s => s.Item6!.Value, s => s.Item1 == 2 ? null : (LogligPlayerCard?)Card("נועה גלסברג", 2017, "F"));
+        var w = await SeedAsync(nameof(NightRefusal_StopsWithoutFailed), cards, swimmers);
+        w.Loglig.OnCall = id => { if (id == 1002) Loglig2053Stop.Note("дневное число вида выбрано"); };
+
+        LogligCardGenderReport report;
+        using (Loglig2053Stop.Watch())
+            report = await w.Service().FillAfterImportAsync(459, maxRequests: 10);
+
+        Assert.Equal([1001, 1002], w.Loglig.Calls);
+        Assert.Equal((1, 0, 3, 1), (report.Requests, report.Failed, report.OverLimit, report.Set));
+        Assert.Equal("дневное число вида выбрано", report.Stopped);
+    }
+
     // Суточный ответ из общего места с именем карточки: в сеть второй раз не идём.
     [Fact]
     public async Task FreshStoredAnswer_IsUsedWithoutNetwork()

@@ -31,7 +31,7 @@ public class LogligLevelAdminController(ISettingsService settings, IStartListSch
             level = options.Level,
             label = LogligLevels.Label(options.Level),
             @switch = LogligLevels.Switch(settings.Get(LogligLevels.SettingKey)?.Value),
-            skippedJobs = LogligLevels.CardJobs.Order(),
+            skippedJobs = LogligLevels.CardJobs.Where(j => LogligLevels.Skips(j, settings)).Order(),
             parameters = LogligLevelParams.Describe(settings),
             cost = LogligLevelCost.PerCompetition(options, daysAhead, days, raSlots),
             table = TableView(),

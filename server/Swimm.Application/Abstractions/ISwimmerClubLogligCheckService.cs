@@ -14,7 +14,13 @@ namespace Swimm.Application.Abstractions;
 public interface ISwimmerClubLogligCheckService
 {
     /// <summary>Сверить ждущих кандидатов и применить подтверждённые.</summary>
-    Task<SwimmerClubCheckReport> CheckPendingAsync(SwimmerClubCheckScope scope, CancellationToken ct = default);
+    /// <param name="maxRequests">
+    /// Ночь (этап 2б): не больше стольких карточек; ответ из суточной памяти запроса не тратит и в лимит не идёт; кандидаты
+    /// сверх лимита и после отказа :2053 остаются без нового вердикта. Порядок — старые кандидаты первыми. null — как
+    /// раньше: без лимита, свежий заплыв первым.
+    /// </param>
+    Task<SwimmerClubCheckReport> CheckPendingAsync(
+        SwimmerClubCheckScope scope, CancellationToken ct = default, int? maxRequests = null);
 
     /// <summary>
     /// Сверить кандидата одного пловца сейчас (кнопка админки): суточный кэш игнорируется, карточка

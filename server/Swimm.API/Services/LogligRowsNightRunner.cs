@@ -5,145 +5,118 @@ using Swimm.Application.Mapping;
 namespace Swimm.API.Services;
 
 /// <summary>
-/// Ночная служба <see cref="JobNames.LogligRowsNight"/> (решение Влада 08.12.2026): план — из базы
-/// (<see cref="ILogligRowsNightService"/> + <see cref="LogligRowsNightRules.Plan"/>), затем по каждому
-/// старту шаг игроков по строкам (Р122, привязка карточек Р132 в его конце) и пол с карточек loglig
-/// (Р125, под своим тумблером). Те же сервисы, бюджеты и потолки, что у results-auto после импорта
-/// (<see cref="ResultsAutoImporter"/>); каждый шаг — в своём скоупе (свой DbContext, свой актор аудита).
+/// Ночь :2053, служба <see cref="JobNames.LogligRowsNight"/> (этап 2б, docs/plans/loglig-2b-night-queue-spec.md §7).
+/// Тонкая: постановка в очередь (без сети, идёт всегда) → если ночь не идёт (уровень 1, :2053 выключен фону, «закрыт
+/// до») — итог «поставлено N, ночь не идёт» → иначе шаги (<see cref="ILogligNightStep"/>) в порядке таблицы «вид ×
+/// уровень»: остаток вида (<see cref="ILoglig2053Budget.RoomAsync"/>) → шаг под пометкой цели и наблюдением отказа.
+/// Первый отказ потолка или 429 обрывает ночь: остальным шагам — «не дошли». Каждый шаг — в своём скоупе (свой
+/// DbContext, актор аудита <see cref="LogligRowsNightRules.ActorName"/>).
 /// </summary>
-public sealed class LogligRowsNightRunner(IServiceScopeFactory scopes, ILogger<LogligRowsNightRunner> logger)
+public sealed class LogligRowsNightRunner(
+    IServiceScopeFactory scopes, ILoglig2053Budget budget, IOutboundPaceStatus pace, ILogger<LogligRowsNightRunner> logger)
     : ILogligRowsNightRunner
 {
-    /// <summary>Бюджет ночи; тесты подставляют свой.</summary>
+    /// <summary>Бюджет ночи по времени; тесты подставляют свой.</summary>
     internal TimeSpan RunBudget { get; init; } = LogligRowsNightRules.RunBudget;
 
-    public async Task<LogligRowsNightReport> RunAsync(CancellationToken ct = default)
+    /// <summary>Часы; тесты подставляют свои.</summary>
+    internal Func<DateTime> UtcNow { get; init; } = () => DateTime.UtcNow;
+
+    public async Task<LogligNightEnqueueReport> EnqueueAsync(CancellationToken ct = default)
     {
-        IReadOnlyList<LogligRowsNightDay> days;
-        bool gender;
-        bool open;
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<ILogligNightQueue>().EnqueueAsync(UtcNow(), ct);
+    }
+
+    public async Task<LogligNightReport> RunAsync(CancellationToken ct = default, bool dryRun = false)
+    {
+        var queue = dryRun ? new LogligNightEnqueueReport(0, 0, 0, 0) : await EnqueueAsync(ct);
+
+        string? notRunning;
+        Loglig2053Table table;
         await using (var scope = scopes.CreateAsyncScope())
         {
-            days = await scope.ServiceProvider.GetRequiredService<ILogligRowsNightService>().PendingDaysAsync(DateTime.UtcNow, ct);
             var settings = scope.ServiceProvider.GetRequiredService<ISettingsService>();
-            gender = settings.GetValue(LogligCardGenderRule.SettingKey, true);
-            open = OutboundPaceRules.Loglig2053Allowed(settings);
+            notRunning = LogligNightRules.NotRunning(LogligLevels.Current(settings), OutboundPaceRules.Loglig2053Allowed(settings),
+                BlockedUntil());
+            table = Loglig2053Table.From(settings);
         }
-        var (targets, noLoglig) = LogligRowsNightRules.Plan(days);
-
-        // Игроки и пол — целиком loglig.com:2053 (09.12.2026). Закрыт — не обходим, а дни окна помечаем
-        // «затянуто без :2053»: окно 3 дня, без пометки они выпали бы из него и не добрались никогда.
-        if (!open && targets.Count > 0)
+        if (notRunning is not null)
         {
-            var skipped = OutboundPaceRules.Loglig2053SkippedText();
-            var marked = await MarkAsync(days, ct);
-            logger.LogInformation("loglig-rows-night: {Skipped}; помечено «без :2053» {Marked}", skipped, marked);
-            return new LogligRowsNightReport(targets.Count, noLoglig, 0, 0, 0, 0, 0, 0, 0, [], skipped);
+            var idle = new LogligNightReport(queue, notRunning, 0, [], null, await LiveAsync(ct));
+            logger.LogInformation("loglig-rows-night: {Summary}", LogligNightRules.Summary(idle));
+            return idle;
         }
 
         var clock = Stopwatch.StartNew();
-        var lines = new List<string>();
-        int done = 0, failed = 0, notReached = 0, requests = 0, written = 0, linked = 0, genderSet = 0;
-        for (var i = 0; i < targets.Count; i++)
+        var steps = new List<LogligNightStepReport>();
+        int requests = 0;
+        string? stopped = null;
+        foreach (var row in table.Ordered().Where(r => LogligNightRules.Rows.Contains(r.Key)).Select(r => r.Key))
         {
-            if (clock.Elapsed > RunBudget)
-            {
-                notReached = targets.Count - i;
-                lines.Add($"не успели {notReached}: {string.Join(", ", targets.Skip(i).Select(t => t.Label))} — следующей ночью");
-                break;
-            }
-
-            var target = targets[i];
-            var rows = await RowPlayersAsync(target, ct);
-            if (rows is not { Ok: true })
-            {
-                failed++;
-                lines.Add($"{target.Label}: игроки не записаны — {rows?.Message ?? "сбой, см. лог"}");
-                continue;
-            }
-
-            done++;
-            requests += rows.Requests;
-            written += rows.Written;
-            linked += rows.LinkedCards;
-            var line = $"{target.Label}: {rows.Message}";
-            if (gender && await GenderAsync(target, ct) is { } g)
-            {
-                genderSet += g.Set;
-                requests += g.Requests;
-                line += $"; пол: {g.Message}";
-            }
-            lines.Add(line);
+            var (report, stop) = await StepAsync(row, stopped, clock, dryRun, ct);
+            steps.Add(report);
+            requests += report.Requests;
+            stopped ??= stop;
         }
 
-        foreach (var line in lines) logger.LogInformation("loglig-rows-night: {Line}", line);
-        return new LogligRowsNightReport(targets.Count, noLoglig, done, failed, notReached,
-            requests, written, linked, genderSet, lines);
+        var result = new LogligNightReport(queue, null, requests, steps, stopped, await LiveAsync(ct));
+        logger.LogInformation("loglig-rows-night{Dry}: {Summary}", dryRun ? " (dry-run)" : "", LogligNightRules.Summary(result));
+        return result;
     }
 
-    public async Task<int> MarkPendingAsync(CancellationToken ct = default)
+    /// <summary>Один шаг ночи; вторым — причина обрыва ночи, если шаг её встретил.</summary>
+    private async Task<(LogligNightStepReport, string?)> StepAsync(
+        string row, string? stopped, Stopwatch clock, bool dryRun, CancellationToken ct)
     {
-        IReadOnlyList<LogligRowsNightDay> days;
-        await using (var scope = scopes.CreateAsyncScope())
-            days = await scope.ServiceProvider.GetRequiredService<ILogligRowsNightService>().PendingDaysAsync(DateTime.UtcNow, ct);
-        // Без loglig-id обходу читать нечего — и на уровне 2 он их не возьмёт; пометка их не спасёт.
-        var (targets, _) = LogligRowsNightRules.Plan(days);
-        return targets.Count == 0 ? 0 : await MarkAsync(days, ct);
+        if (stopped is not null) return (LogligNightRules.NotReached(row, "ночь оборвана отказом :2053"), null);
+        if (clock.Elapsed > RunBudget) return (LogligNightRules.NotReached(row, "кончилось время ночи"), null);
+
+        await using var scope = Scope(out var sp);
+        if (LogligNightRules.OffBy(row, sp.GetRequiredService<ISettingsService>()) is { } key)
+            return (LogligNightRules.NotReached(row, $"выключено ({key})"), null);
+
+        var room = await budget.RoomAsync(row, ct);
+        var min = LogligNightRules.MinRoom(row);
+        if (room < min)
+            return (LogligNightRules.NotReached(row, room == 0 ? "остаток 0 / число вида 0" : $"остаток {room}, нужно от {min}"), null);
+        if (dryRun) return (new LogligNightStepReport(row, 0, $"{LogligNightRules.Label(row)}: пошёл бы, остаток {room}", Ran: false), null);
+
+        var step = sp.GetServices<ILogligNightStep>().FirstOrDefault(s => s.Row == row);
+        if (step is null) return (LogligNightRules.NotReached(row, "шага нет"), null);
+
+        using var purpose = Loglig2053Purpose.Begin(row);
+        using var watch = Loglig2053Stop.Watch();
+        try
+        {
+            var report = await step.RunAsync(room, ct);
+            // Счёт запросов — по обработчику очереди: шаг может не знать о части своих (программа, зачёт у шкалы).
+            report = report with { Requests = Math.Max(report.Requests, Loglig2053Stop.Sent) };
+            var stop = Loglig2053Stop.Reason ?? (report.Stopped ? report.Text : null);
+            return (report, stop);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "loglig-rows-night: шаг {Row} сорвался", row);
+            return (new LogligNightStepReport(row, Loglig2053Stop.Sent, $"{LogligNightRules.Label(row)}: сбой — {ex.Message}"),
+                Loglig2053Stop.Reason);
+        }
     }
 
-    /// <summary>Пометить дни «затянуто без :2053» (у уже помеченных время не меняется).</summary>
-    private async Task<int> MarkAsync(IReadOnlyList<LogligRowsNightDay> days, CancellationToken ct)
+    private DateTime? BlockedUntil() =>
+        pace.BlockedHosts.TryGetValue(LogligNightRules.BlockKey, out var until) && until > UtcNow() ? until : null;
+
+    private async Task<int> LiveAsync(CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<ICompetitionLoglig2053Marks>()
-            .MarkAsync(days.Select(d => d.CompetitionId).Distinct().ToList(), ct);
+        return (await scope.ServiceProvider.GetRequiredService<ILogligNightQueue>().CountsAsync(ct)).Live;
     }
 
-    /// <summary>Шаг игроков старта; null — сбой (в лог). Сервис сам пишет строку аудита на каждый прогон.</summary>
-    private async Task<LogligRowPlayerReport?> RowPlayersAsync(LogligRowsNightTarget target, CancellationToken ct)
-    {
-        try
-        {
-            await using var scope = Scope(out var sp, LogligRowsNightRules.ActorName);
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(LogligRowPlayerRules.Timeout);
-            var players = sp.GetRequiredService<ILogligRowPlayerService>();
-            return target is { DayId: int day, LogligId: int lg }
-                ? await players.StampDayAsync(day, lg, LogligRowsNightRules.Trigger, cts.Token, LogligRowPlayerRules.ReadBudget)
-                : await players.StampAsync(target.OrgCompId, LogligRowsNightRules.Trigger, cts.Token, LogligRowPlayerRules.ReadBudget);
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "loglig-rows-night: игроки по строкам {Target} сорвались", target.Label);
-            return null;
-        }
-    }
-
-    /// <summary>Пол с карточек — после игроков: привязки Р132 этого прогона он уже видит. null — сбой (в лог).</summary>
-    private async Task<LogligCardGenderReport?> GenderAsync(LogligRowsNightTarget target, CancellationToken ct)
-    {
-        try
-        {
-            await using var scope = Scope(out var sp, LogligRowsNightRules.ActorName);
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(LogligCardGenderRule.Timeout);
-            var genders = sp.GetRequiredService<ILogligCardGenderService>();
-            return target.DayId is int day
-                ? await genders.FillDayAfterImportAsync(day, cts.Token)
-                : await genders.FillAfterImportAsync(target.OrgCompId, cts.Token);
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "loglig-rows-night: пол с карточек {Target} не взят", target.Label);
-            return null;
-        }
-    }
-
-    private AsyncServiceScope Scope(out IServiceProvider sp, string actor)
+    private AsyncServiceScope Scope(out IServiceProvider sp)
     {
         var scope = scopes.CreateAsyncScope();
         sp = scope.ServiceProvider;
-        if (sp.GetService<ICurrentActor>() is HttpCurrentActor a) a.BackgroundName = actor;
+        if (sp.GetService<ICurrentActor>() is HttpCurrentActor a) a.BackgroundName = LogligRowsNightRules.ActorName;
         return scope;
     }
 }

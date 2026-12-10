@@ -14,9 +14,10 @@ namespace Swimm.Application.Mapping;
 /// уборки (шаг Ч плана).</item>
 /// <item>Уровни отличает дневной потолок <c>Loglig2053DayCapL1/L2/L3</c> (30 / 60 / 80) и то, на что идёт остаток дня:
 /// уровень 2 — карточки на импорте, проба промежуточных, ночные карточки; уровень 3 — ещё сами промежуточные и
-/// повторная сверка старых кандидатов смены клуба. На этапе 1 из этого есть только потолок и карточки на импорте;
-/// проба, ночные карточки и промежуточные появятся на этапах 2–3.</item>
-/// <item>Службы карточек (<see cref="CardJobs"/>) на этапе 1 не запускаются ни на одном уровне.</item>
+/// повторная сверка старых кандидатов смены клуба. Промежуточные и повторная сверка появятся на этапе 3.</item>
+/// <item>Ночь :2053 (<c>loglig-rows-night</c>, этап 2б) идёт с уровня 2; на уровне 1 только копит очередь. Отдельные
+/// службы <c>swimmer-club-check</c> и <c>loglig-verify</c> не запускаются ни на одном уровне — их работу ведёт ночь;
+/// <c>loglig-batch</c> не запускается (<see cref="Skips"/>).</item>
 /// </list>
 /// Ручные кнопки и CLI уровень не смотрят — их держит <c>Loglig2053ManualEnabled</c> (В10); потолок дня — смотрят.
 /// </summary>
@@ -56,32 +57,51 @@ public static class LogligLevels
 
     public static string Hint(int level) => Parse(level.ToString()) switch
     {
-        Level2 => "Заборы как на уровне 1, потолок дня выше (Loglig2053DayCapL2); остаток дня — карточкам loglig на импорте и пробе промежуточных (одна дисциплина). " +
-                  "Ночные карточки появятся на этапе 2б.",
+        Level2 => "Заборы как на уровне 1, потолок дня выше (Loglig2053DayCapL2); остаток дня — карточкам loglig на импорте, пробе промежуточных (одна дисциплина) " +
+                  "и ночной очереди :2053 (01–06): смена клуба, страницы заплывов, пол, проверка loglig-id, шкала зачёта.",
         Level3 => "Всё из уровня 2, потолок дня ещё выше (Loglig2053DayCapL3); проба промежуточных спрашивает до двух дисциплин. " +
                   "Сами промежуточные и повторная сверка старых кандидатов смены клуба появятся на этапе 3.",
         _ => "Только обязательное: старт-листы слотами и только SL, регламент, зачёт и программа у results-auto; потолок " +
              "дня Loglig2053DayCapL1. Страницы заплывов и карточки пловцов не запрашиваются.",
     };
 
-    /// <summary>Итог прогона и причина в карточке службы карточек, которая на этапе 1 не запускается ни на одном уровне.</summary>
+    /// <summary>Причина в карточке <c>loglig-batch</c>: не запускается ни на одном уровне.</summary>
     public const string SkippedByLevelText =
         "не запускается: карточки loglig в остаток появятся на этапе 2 (docs/plans/loglig-week-budget-plan.md)";
 
-    /// <summary>
-    /// Службы карточек и страниц заплывов: на этапе 1 не запускаются ни на одном уровне (§8). Ночной обход читал
-    /// ≈ 45 страниц на соревнование вслепую и с потолком 60 обрывался бы посередине; его замена — этап 2б.
-    /// </summary>
+    /// <summary>Причина у <c>swimmer-club-check</c> и <c>loglig-verify</c> (этап 2б): их работа — шаги ночи.</summary>
+    public const string NightQueueText = "работу ведёт ночная очередь (loglig-rows-night)";
+
+    /// <summary>Службы карточек и страниц заплывов — прогноз, карточки /Admin/Jobs, параметры уровней.</summary>
     public static readonly IReadOnlySet<string> CardJobs = new HashSet<string>
     {
         JobNames.LogligRowsNight, JobNames.SwimmerClubCheck, JobNames.LogligVerify, JobNames.LogligBatch,
     };
 
+    /// <summary>Службы, чья работа с этапа 2б — шаги ночи; по своему расписанию не ходят ни на одном уровне, тумблер выключает шаг.</summary>
+    public static readonly IReadOnlySet<string> NightStepJobs = new HashSet<string>
+    {
+        JobNames.SwimmerClubCheck, JobNames.LogligVerify,
+    };
+
     /// <summary>
-    /// Служба <paramref name="job"/> не запускается по уровню (тумблер её не трогается). На этапе 1 — любая служба карточек
-    /// при любом уровне; <paramref name="settings"/> понадобится на этапе 2, когда уровни 2–3 их пустят в остаток.
+    /// Служба <paramref name="job"/> не запускается по уровню (тумблер её не трогается). Этап 2б: ночь — только на уровне 1
+    /// (там она лишь копит очередь); сверка клуба и проверка id — всегда (их ведёт ночь); <c>loglig-batch</c> — всегда.
     /// </summary>
-    public static bool Skips(string job, ISettingsService settings) => CardJobs.Contains(job);
+    public static bool Skips(string job, ISettingsService settings) => job switch
+    {
+        JobNames.LogligRowsNight => Current(settings) == Level1,
+        JobNames.LogligBatch => true,
+        _ => NightStepJobs.Contains(job),
+    };
+
+    /// <summary>Причина «не запускается по уровню» для карточки службы.</summary>
+    public static string SkipText(string job) => job switch
+    {
+        JobNames.LogligRowsNight => LogligNightRules.LevelOneText,
+        _ when NightStepJobs.Contains(job) => NightQueueText,
+        _ => SkippedByLevelText,
+    };
 
     /// <summary>Пометка настройки, которую фон с 12.2026 не читает ни на одном уровне (реестр, карточки /Admin/Jobs).</summary>
     public const string RetiredNote = "Не действует с 12.2026 (уровни :2053).";

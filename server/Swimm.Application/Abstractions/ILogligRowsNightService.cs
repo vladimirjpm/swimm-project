@@ -17,17 +17,15 @@ public interface ILogligRowsNightService
 }
 
 /// <summary>
-/// Прогон ночной службы: план, затем по каждому старту шаг игроков по строкам (Р122 + привязка Р132)
-/// и пол с карточек loglig (Р125) — те же сервисы, что у results-auto после импорта, каждый в своём
-/// скоупе. Сбой одного старта не останавливает остальных; отмена — наружу.
+/// Ночь :2053 (этап 2б, docs/plans/loglig-2b-night-queue-spec.md §7): постановка в очередь (без сети), затем шаги
+/// (<see cref="ILogligNightStep"/>) в порядке таблицы «вид × уровень», каждый — не больше остатка своего вида. Первый
+/// отказ потолка или 429 обрывает ночь. Отмена — наружу.
 /// </summary>
 public interface ILogligRowsNightRunner
 {
-    Task<LogligRowsNightReport> RunAsync(CancellationToken ct = default);
+    /// <param name="dryRun">Без сети: постановка и что сделала бы ночь при нынешнем остатке (CLI <c>--loglig-night --dry-run</c>).</param>
+    Task<LogligNightReport> RunAsync(CancellationToken ct = default, bool dryRun = false);
 
-    /// <summary>
-    /// Без запросов: дни, которых ждёт обход, пометить «затянуто без :2053» — уровень 1 обход не пускает, а за
-    /// 3 дня они выпали бы из окна. Возвращает, сколько помечено впервые.
-    /// </summary>
-    Task<int> MarkPendingAsync(CancellationToken ct = default);
+    /// <summary>Только постановка в очередь — без сети (уровень 1 и CLI <c>--loglig-night-enqueue</c>).</summary>
+    Task<LogligNightEnqueueReport> EnqueueAsync(CancellationToken ct = default);
 }

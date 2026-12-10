@@ -22,10 +22,10 @@ namespace Swimm.Tests;
 /// </summary>
 public class LogligRowPlayerTests
 {
-    private const int Mahmud = 240949, Muhammad = 240950;
-    private const int CompId = 454, LogligCompetition = 9453, EventId = 41431;
+    internal const int Mahmud = 240949, Muhammad = 240950;
+    internal const int CompId = 454, LogligCompetition = 9453, EventId = 41431;
 
-    private static LogligEventResults Page(string file = "event-41431-100free-two-brothers.html") =>
+    internal static LogligEventResults Page(string file = "event-41431-100free-two-brothers.html") =>
         LogligEventResultsParser.Parse(File.ReadAllText(
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "Parsing", "loglig", file)));
 
@@ -204,9 +204,9 @@ public class LogligRowPlayerTests
 
     // ── Шаг и проверка Health ─────────────────────────────────────────────────
 
-    private sealed record AuditRow(string Action, string? EntityId, string Summary, string DetailsJson);
+    internal sealed record AuditRow(string Action, string? EntityId, string Summary, string DetailsJson);
 
-    private static LogligEventResultsDto Dto(LogligEventResults ev, bool withLinks = true) => new(
+    internal static LogligEventResultsDto Dto(LogligEventResults ev, bool withLinks = true) => new(
         ev.CompetitionName, ev.Date, ev.StyleName, ev.Distance, ev.Gender, ev.AgeBand, ev.IsRelay,
         ev.Rows.Select(r => new LogligResultRowDto(r.Position, r.Round, r.Category, r.FullName, r.BirthYear, r.Club,
             r.Heat, r.Lane, r.Time, r.FailNote, r.InternationalPoints, r.PersonalPoints, r.ClubPoints, null,
@@ -216,7 +216,7 @@ public class LogligRowPlayerTests
     /// Соревнование 454 с тремя строками 100 вольным заплыва 2: обе строки братьев лежат на ОДНОЙ
     /// карточке #1 (как после И-69), третья — у соседа по заплыву.
     /// </summary>
-    private static SwimmDbContext Db(bool merged = true)
+    internal static SwimmDbContext Db(bool merged = true)
     {
         var db = new SwimmDbContext(new DbContextOptionsBuilder<SwimmDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -238,14 +238,14 @@ public class LogligRowPlayerTests
         return db;
     }
 
-    private static ResultRecord Row(long id, int swimmerId, int heat, int lane, string time) => new()
+    internal static ResultRecord Row(long id, int swimmerId, int heat, int lane, string time) => new()
     {
         Id = id, CompetitionId = 1895, SwimmerId = swimmerId, ClubId = 1, StyleId = 1,
         CompetitionDate = new DateTime(2023, 10, 6), Distance = "100", Gender = "male",
         Heat = heat, Lane = lane, TimeOriginal = time, TimeMillisecond = SwimTime.ParseToMs(time),
     };
 
-    private static (LogligRowPlayerService Service, Mock<ICompetitionDiscoveryProvider> Provider, List<AuditRow> Audit) Build(
+    internal static (LogligRowPlayerService Service, Mock<ICompetitionDiscoveryProvider> Provider, List<AuditRow> Audit) Build(
         SwimmDbContext db, bool modalHasLinks = true)
     {
         var provider = new Mock<ICompetitionDiscoveryProvider>();
@@ -382,13 +382,13 @@ public class LogligRowPlayerTests
 
     // ── Замечания ревью: непрочитанные страницы, время, запасная страница ─────
 
-    private const int OtherEvent = 41432;
+    internal const int OtherEvent = 41432;
 
     private static LogligEventResultsDto RelayPage() =>
         new("кубок", "06/10/2023", "Freestyle", "4X50", "male", "", true, []);
 
     /// <summary>Страница 41431 плюс строка-неявка (заплыв 9, дорожка 9, игрок 777).</summary>
-    private static LogligEventResultsDto PageWithNoShow()
+    internal static LogligEventResultsDto PageWithNoShow()
     {
         var dto = Dto(Page());
         return dto with
@@ -397,7 +397,7 @@ public class LogligRowPlayerTests
         };
     }
 
-    private static async Task AddNoShowRowAsync(SwimmDbContext db)
+    internal static async Task AddNoShowRowAsync(SwimmDbContext db)
     {
         var row = Row(13, 3, 9, 9, "");
         row.TimeMillisecond = null;

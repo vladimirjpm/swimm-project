@@ -38,6 +38,30 @@ public sealed class OutboundPaceHandler(
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        // Этап 2б: первый отказ :2053 (выключатель, «закрыт до», потолок, ответ 429) — стоп ночи (Loglig2053Stop).
+        try
+        {
+            var response = await SendPacedAsync(request, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests && OutboundPaceRules.IsLoglig2053(request.RequestUri))
+                Loglig2053Stop.Note($"loglig.com:2053 ответил 429 на {request.RequestUri!.AbsolutePath}");
+            return response;
+        }
+        catch (HttpRequestException ex) when (NoteStop(ex, request))
+        {
+            throw; // недостижимо: фильтр только отмечает и возвращает false
+        }
+    }
+
+    private static bool NoteStop(HttpRequestException ex, HttpRequestMessage request)
+    {
+        if (ex.StatusCode == HttpStatusCode.TooManyRequests && OutboundPaceRules.IsLoglig2053(request.RequestUri))
+            Loglig2053Stop.Note(ex.Message);
+        return false;
+    }
+
+    private async Task<HttpResponseMessage> SendPacedAsync(
+        HttpRequestMessage request, CancellationToken cancellationToken)
+    {
         if (!OutboundPaceRules.IsPacedHost(request.RequestUri))
             return await base.SendAsync(request, cancellationToken);
 
@@ -63,6 +87,7 @@ public sealed class OutboundPaceHandler(
         }
 
         HttpResponseMessage? response = null;
+        if (is2053) Loglig2053Stop.CountSent();
         try { response = await base.SendAsync(request, cancellationToken); }
         finally { if (admission is not null) budget!.Sent(admission, response?.StatusCode == HttpStatusCode.TooManyRequests); }
 

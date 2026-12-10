@@ -4,7 +4,11 @@ namespace Swimm.Application.Abstractions;
 public sealed record LogligSuggestResult(bool Accepted, string? Error);
 
 /// <summary>Итог ночной верификации предложений (для лога/мониторинга).</summary>
-public sealed record LogligSuggestionVerifyReport(int Checked, int Verified, int Rejected, int Skipped);
+/// <param name="Checked">Проверено — по карточке на каждого, это и число запросов к loglig.</param>
+/// <param name="NotReached">Этап 2б: не дошли — лимит ночи или отказ :2053; остаются Suggested.</param>
+/// <param name="Stopped">Текст отказа :2053 (потолок / 429), если был.</param>
+public sealed record LogligSuggestionVerifyReport(int Checked, int Verified, int Rejected, int Skipped,
+    int NotReached = 0, string? Stopped = null);
 
 /// <summary>Публичный статус привязки. ProfileUrl (ссылка на публичную карточку loglig.com
 /// с актуальным сезоном) заполняется только при Verified — для Suggested/Rejected null,
@@ -23,7 +27,8 @@ public interface ILogligSuggestionService
     Task<LogligSuggestResult> SuggestAsync(int swimmerId, int logligId, int userId, CancellationToken ct = default);
 
     /// <summary>Проверить все Suggested-привязки (вызывается ночным джобом).</summary>
-    Task<LogligSuggestionVerifyReport> VerifySuggestedAsync(CancellationToken ct = default);
+    /// <param name="maxRequests">Ночь (этап 2б): не больше стольких карточек, старые предложения первыми. null — как раньше.</param>
+    Task<LogligSuggestionVerifyReport> VerifySuggestedAsync(CancellationToken ct = default, int? maxRequests = null);
 
     /// <summary>Статус привязки для публичного показа (LogligId — только при Verified,
     /// без аудита). Null-статус и для несуществующего пловца — не палим существование.</summary>

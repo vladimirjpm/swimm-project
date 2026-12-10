@@ -105,4 +105,24 @@ public class Loglig2053BudgetRulesTests
     [InlineData("Staging", "local")]
     public void Process_NameByEnvironment(string environment, string name) =>
         Assert.Equal(name, Loglig2053Process.NameFor(environment));
+
+    [Theory]
+    // число вида меньше остатка дня
+    [InlineData(20, 0, 10, 0, 60, false, 20)]
+    [InlineData(20, 15, 10, 0, 60, false, 5)]
+    // остаток дня меньше числа вида
+    [InlineData(20, 0, 50, 0, 60, false, 10)]
+    // резерв заборам вычитается у необязательного
+    [InlineData(20, 0, 10, 45, 60, false, 5)]
+    // забору резерв не вычитается
+    [InlineData(60, 0, 10, 45, 60, true, 50)]
+    // нули: вид выключен, число выбрано (и перебрано), потолок выбран, резерв съел остаток, потолок 0
+    [InlineData(0, 0, 0, 0, 60, false, 0)]
+    [InlineData(20, 20, 0, 0, 60, false, 0)]
+    [InlineData(20, 25, 0, 0, 60, false, 0)]
+    [InlineData(20, 0, 60, 0, 60, false, 0)]
+    [InlineData(20, 0, 10, 60, 60, false, 0)]
+    [InlineData(20, 0, 0, 0, 0, false, 0)]
+    public void Room_MinOfRowAndDayLeft_NotBelowZero(int quota, int usedRow, int used, int reserve, int cap, bool pull, int room) =>
+        Assert.Equal(room, Loglig2053BudgetRules.Room(quota, usedRow, used, reserve, cap, pull));
 }

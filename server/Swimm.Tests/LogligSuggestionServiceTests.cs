@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using Swimm.Application.Mapping;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Dtos;
 using Swimm.Domain.Entities;
@@ -276,6 +278,50 @@ public class LogligSuggestionServiceTests
 
         Assert.Equal(new LogligSuggestionVerifyReport(1, 0, 0, 1), report);
         Assert.Equal("Suggested", (await db.Swimmers.SingleAsync()).LogligIdStatus);
+    }
+
+    // Этап 2б: ночью — не больше лимита, старые предложения первыми; остальные остаются Suggested.
+    [Fact]
+    public async Task Verify_NightLimit_OldestFirst()
+    {
+        await using var db = CreateDb(nameof(Verify_NightLimit_OldestFirst));
+        var fresh = S("כהן", "נועה", 2015, "Suggested", 222);
+        fresh.LogligIdSuggestedAt = new DateTime(2026, 12, 9);
+        var old = S("ברנצב", "סבינה", 2017, "Suggested", 111);
+        old.LogligIdSuggestedAt = new DateTime(2026, 11, 1);
+        db.Swimmers.AddRange(fresh, old);
+        await db.SaveChangesAsync();
+        var client = new FakeLogligClient(new Dictionary<int, LogligPlayerCard?>
+        {
+            [111] = Card("סבינה ברנצב", 2017),
+            [222] = Card("נועה כהן", 2015),
+        });
+
+        var report = await Service(db, client).VerifySuggestedAsync(maxRequests: 1);
+
+        Assert.Equal(new LogligSuggestionVerifyReport(1, 1, 0, 0, NotReached: 1), report);
+        Assert.Equal("Verified", (await db.Swimmers.SingleAsync(x => x.LogligId == 111)).LogligIdStatus);
+        Assert.Equal("Suggested", (await db.Swimmers.SingleAsync(x => x.LogligId == 222)).LogligIdStatus);
+    }
+
+    // Этап 2б: отказ :2053 — не «карточка недоступна»: остальные не трогаются, итог называет причину.
+    [Fact]
+    public async Task Verify_NightRefusal_Stops()
+    {
+        await using var db = CreateDb(nameof(Verify_NightRefusal_Stops));
+        db.Swimmers.AddRange(S("ברנצב", "סבינה", 2017, "Suggested", 111), S("כהן", "נועה", 2015, "Suggested", 222));
+        await db.SaveChangesAsync();
+        var client = new Mock<ILogligClient>();
+        client.Setup(c => c.GetPlayerCardAsync(It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
+            .Callback(() => Loglig2053Stop.Note("потолок дня"))
+            .ReturnsAsync((LogligPlayerCard?)null);
+
+        LogligSuggestionVerifyReport report;
+        using (Loglig2053Stop.Watch())
+            report = await Service(db, client.Object).VerifySuggestedAsync(maxRequests: 3);
+
+        Assert.Equal(new LogligSuggestionVerifyReport(0, 0, 0, 0, NotReached: 2, Stopped: "потолок дня"), report);
+        client.Verify(c => c.GetPlayerCardAsync(It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     // ── IsNameAndYearMatch: нормализация ──────────────────────────────────────

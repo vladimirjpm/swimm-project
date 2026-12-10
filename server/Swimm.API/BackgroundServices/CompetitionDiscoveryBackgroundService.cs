@@ -187,12 +187,9 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                     }
                 }
 
-                // Пятый проход (08.12.2026): игроки loglig по строкам + пол — ночью, раз за ночь. Час —
-                // правилом до заявки, как у сводки: днём задача даже не «пора». Здесь, в той же петле:
-                // loglig не получает два потока сразу (со старт-листами и results-auto).
+                // Ночь :2053 (этап 2б, loglig-2b-night-queue-spec §7): постановка в очередь + шаги в остаток дня — раз за
+                // ночь, окно 01–06. Здесь, в той же петле: loglig не получает два потока сразу (со старт-листами и results-auto).
                 var rowsJob = JobNames.Get(JobNames.LogligRowsNight);
-                // Службы карточек на этапе 1 не запускаются ни на одном уровне (loglig-week-budget-plan §8): игроки по строкам и пол
-                // ходят только на страницы заплывов и карточки — их место в остатке дня, этап 2б.
                 if (rowsJob.IsEnabled(settings) && !LogligLevels.Skips(JobNames.LogligRowsNight, settings)
                     && LogligRowsNightRules.InNightWindow(DateTime.UtcNow))
                 {
@@ -201,21 +198,22 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                         await using var jobScope = _scopeFactory.CreateAsyncScope();
                         var report = await jobScope.ServiceProvider.GetRequiredService<ILogligRowsNightRunner>().RunAsync(ct);
                         var summary = JobRunSummaries.LogligRowsNight(report);
-                        _logger.LogInformation("Игроки loglig ночью (фон): {Summary}", summary);
+                        _logger.LogInformation("Ночь :2053 (фон): {Summary}", summary);
                         return summary;
                     }, _logger, stoppingToken);
                 }
-                // Служба не запускается по уровню (10.12.2026): на :2053 не ходим, но дни, которых ждёт обход, помечаем «затянуто без
-                // :2053» — раз за ночь, только база. Иначе за 3 дня они выпали бы из окна, и очередь этапа 2б их не догнала бы.
+                // Уровень 1: на :2053 не ходим, но очередь копится — постановка раз за ночь, только база. Иначе за 3 дня
+                // дни выпали бы из окна постановки, и уровень 2 их не догнал бы.
                 else if (rowsJob.IsEnabled(settings) && LogligLevels.Skips(JobNames.LogligRowsNight, settings)
                          && LogligRowsNightRules.InNightWindow(DateTime.UtcNow)
                          && _level1MarkedNight != IsraelTime.ToLocal(DateTime.UtcNow).Date)
                 {
-                    await using var markScope = _scopeFactory.CreateAsyncScope();
-                    var marked = await markScope.ServiceProvider.GetRequiredService<ILogligRowsNightRunner>().MarkPendingAsync(stoppingToken);
+                    await using var queueScope = _scopeFactory.CreateAsyncScope();
+                    var queued = await queueScope.ServiceProvider.GetRequiredService<ILogligRowsNightRunner>().EnqueueAsync(stoppingToken);
                     _level1MarkedNight = IsraelTime.ToLocal(DateTime.UtcNow).Date;
-                    if (marked > 0)
-                        _logger.LogInformation("loglig-rows-night: не запускается по уровню — на :2053 не ходим, помечено «без :2053» {Marked}", marked);
+                    if (queued.Added + queued.Reopened > 0)
+                        _logger.LogInformation("loglig-rows-night: {Text}; в очередь поставлено {Added}, возвращено {Reopened}",
+                            LogligNightRules.LevelOneText, queued.Added, queued.Reopened);
                 }
             }
             catch (OperationCanceledException)

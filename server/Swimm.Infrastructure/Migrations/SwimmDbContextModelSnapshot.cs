@@ -2611,6 +2611,75 @@ namespace Swimm.Infrastructure.Migrations
                     b.ToTable("Sys_Loglig2053Counts", (string)null);
                 });
 
+            modelBuilder.Entity("Swimm.Domain.Entities.LogligNightItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("DayId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("IdleNights")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("LastNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("LastRunAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("LogligId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Nights")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("OrgCompId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PagesJson")
+                        .HasColumnType("text");
+
+                    b.Property<int>("PagesTotal")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("QueuedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Requests")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("State", "QueuedAt");
+
+                    b.HasIndex("Kind", "OrgCompId", "DayId")
+                        .IsUnique();
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("Kind", "OrgCompId", "DayId"), false);
+
+                    b.ToTable("Sys_LogligNightQueue", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Sys_LogligNightQueue_Kind", "\"Kind\" IN ('heat-pages', 'gender-card', 'scale')");
+
+                            t.HasCheckConstraint("CK_Sys_LogligNightQueue_State", "\"State\" IN ('pending', 'partial', 'done', 'gave-up')");
+                        });
+                });
+
             modelBuilder.Entity("Swimm.Domain.Entities.LogligPlayer", b =>
                 {
                     b.Property<int>("LogligId")

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Dtos;
+using Swimm.Application.Mapping;
 using Swimm.Domain.Entities;
 using Swimm.Infrastructure.Data;
 using Swimm.Infrastructure.Services;
@@ -28,10 +29,12 @@ public class SwimmerClubLogligCheckServiceTests
     private sealed class FakeLoglig(Dictionary<int, string?> clubs) : ILogligClient
     {
         public List<int> Calls { get; } = [];
+        public Action<int>? OnCall { get; set; }
 
         public Task<LogligPlayerCard?> GetPlayerCardAsync(int logligId, int? seasonId = null, CancellationToken ct = default)
         {
             Calls.Add(logligId);
+            OnCall?.Invoke(logligId);
             return Task.FromResult(clubs.TryGetValue(logligId, out var club)
                 ? new LogligPlayerCard("X", 2012, "F", club, [])
                 : null);
@@ -251,5 +254,62 @@ public class SwimmerClubLogligCheckServiceTests
         Assert.Equal((SwimmerClubLogligVerdicts.Confirmed, true, false), (verdict!.Verdict, verdict.Applied, verdict.FromCache));
         Assert.Equal(Raanana, (await db.Swimmers.AsNoTracking().SingleAsync(s => s.Id == 1)).ClubId);
         Assert.Null(await Service(db, loglig).CheckSwimmerAsync(999));
+    }
+
+    // ── Этап 2б: ночной лимит ──────────────────────────────────────────────
+
+    /// <summary>Лимит 2: старые кандидаты первыми (по дате появления), остальные с сетью — без вердикта до следующей ночи.</summary>
+    [Fact]
+    public async Task NightLimit_OldestFirst_RestUntouched()
+    {
+        await using var db = CreateDb(nameof(NightLimit_OldestFirst_RestUntouched));
+        await SeedAsync(db);
+        foreach (var c in db.SwimmerClubCandidates) c.CreatedAt = new DateTime(2026, 12, 1).AddDays(-c.SwimmerId); // 7 — старший
+        await db.SaveChangesAsync();
+        var loglig = Loglig();
+
+        var report = await Service(db, loglig).CheckPendingAsync(SwimmerClubCheckScope.Unchecked, maxRequests: 2);
+
+        Assert.Equal([105, 104], loglig.Calls);                        // 7 и 6 — без сети, затем 5, 4
+        Assert.Equal((2, 3, (string?)null), (report.Requests, report.OverLimit, report.Stopped));
+        var left = await db.SwimmerClubCandidates.AsNoTracking().ToDictionaryAsync(c => c.SwimmerId, c => c.Verdict);
+        Assert.All(new[] { 1, 2, 3 }, i => Assert.Null(left[i]));
+        Assert.Equal(SwimmerClubLogligVerdicts.OtherClub, left[4]);
+        Assert.Equal(SwimmerClubLogligVerdicts.NoLogligId, left[7]);
+    }
+
+    /// <summary>Ответ из суточной памяти запроса не тратит и в лимит не идёт.</summary>
+    [Fact]
+    public async Task NightLimit_CacheNotCounted()
+    {
+        await using var db = CreateDb(nameof(NightLimit_CacheNotCounted));
+        await SeedAsync(db);
+        await Service(db, Loglig()).CheckPendingAsync(SwimmerClubCheckScope.AllPending);   // кэш на сутки у 2, 3, 4
+        var loglig = Loglig();
+
+        var report = await Service(db, loglig).CheckPendingAsync(SwimmerClubCheckScope.AllPending, maxRequests: 1);
+
+        Assert.Equal([105], loglig.Calls);
+        Assert.Equal((1, 3, 0), (report.Requests, report.FromCache, report.OverLimit));
+    }
+
+    /// <summary>Отказ :2053 (потолок / 429) — не «карточка не открылась»: вердикт не затирается, остальные ждут.</summary>
+    [Fact]
+    public async Task NightRefusal_NoUnavailable_RestWait()
+    {
+        await using var db = CreateDb(nameof(NightRefusal_NoUnavailable_RestWait));
+        await SeedAsync(db);
+        var loglig = new FakeLoglig(new() { [101] = "ע.ל.ה עצמה רעננה" });     // 102 «не открывается» — это отказ
+        loglig.OnCall = id => { if (id == 102) Loglig2053Stop.Note("потолок дня"); };
+
+        SwimmerClubCheckReport report;
+        using (Loglig2053Stop.Watch())
+            report = await Service(db, loglig).CheckPendingAsync(SwimmerClubCheckScope.Unchecked, maxRequests: 10);
+
+        Assert.Equal([101, 102], loglig.Calls);
+        Assert.Equal((1, 1, "потолок дня"), (report.Applied, report.Requests, report.Stopped));
+        Assert.Equal(4, report.OverLimit);                                  // 102–105
+        var left = await db.SwimmerClubCandidates.AsNoTracking().ToDictionaryAsync(c => c.SwimmerId, c => c.Verdict);
+        Assert.All(new[] { 2, 3, 4, 5 }, i => Assert.Null(left[i]));
     }
 }
