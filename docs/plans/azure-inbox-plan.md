@@ -44,13 +44,17 @@ PDF протокола на `loglig.com:443` и isr.org.il пока отвеча
   с политикой.
 - Контейнер **`inbox`** (закрытый). Включены версии blob и мягкое удаление на 14 дней: файл, перезаписанный
   другом, не теряется.
-- Доступ друга — stored access policy **`friend`**: `racwl` (чтение, добавление, создание, запись, список;
-  **без удаления**), до 09.12.2027. SAS-ссылка подписана этой политикой; лежит в
+- Доступ друга — stored access policy **`friend2`**: `racwl` (чтение, добавление, создание, запись, список;
+  **без удаления**), до 10.12.2027. SAS-ссылка подписана этой политикой; лежит в
   `server/db/private/inbox-friend-sas.txt` (в .gitignore), передаёт её Влад. Друг вставляет её в Azure Storage
   Explorer: Connect → Blob container → Shared access signature URL.
-- **Отозвать**: `az storage container policy delete -c inbox -n friend --account-name swimhubinbox` — ссылка
-  перестаёт работать сразу. Новая: создать политику заново и `az storage container generate-sas -n inbox
-  --policy-name friend --https-only`.
+- **Отозвать**: `az storage container policy delete -c inbox -n friend2 --account-name swimhubinbox` — ссылка
+  перестаёт работать сразу. Новая: политика **с новым именем** (`friend3`…) и `az storage container generate-sas -n inbox
+  --policy-name <имя> --https-only`. ⚠ Политика с прежним именем и прежними правами снова оживила бы старую
+  ссылку — она подписана именем политики. Надёжнее вдобавок сменить ключи: `az storage account keys renew -g swimm-rg
+  -n swimhubinbox --key key1` (и `key2`). Ключей хранилища, кроме этих ссылок, никто не использует.
+- **10.12.2026 ссылка утекла в чат**: политика `friend` удалена, оба ключа сменены, выпущена `friend2`; проверено —
+  старая ссылка 403, новая — список 200, удаление 403.
 - Проба 10.12 по ссылке друга: запись 201, список и чтение 200, удаление 403, без ссылки — отказ.
 - В `ISR/_readme.txt` — подсказка другу (куда класть, имя папки — со страницы «Что качать»).
 - **Ещё не сделано**: прод папку не читает — у веб-приложения `swimhub` нет managed identity. В И1: включить
