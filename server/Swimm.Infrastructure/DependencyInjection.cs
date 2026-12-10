@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Swimm.Application.Abstractions;
@@ -450,6 +451,24 @@ public static class DependencyInjection
         services.AddTransient<Services.OutboundPace.OutboundPaceHandler>();
         services.ConfigureHttpClientDefaults(b =>
             b.AddHttpMessageHandler<Services.OutboundPace.OutboundPaceHandler>());
+
+        // Дневной потолок loglig.com:2053 и его счётчик (docs/plans/loglig-week-budget-plan.md §3, §4): обработчик выше
+        // спрашивает потолок, отметки пишет фоновый писатель (без флагов: наружу не ходит). Процесс (prod / prodadmin /
+        // local, идут ли заборы) регистрирует Program.cs; без него — локальный без заборов.
+        services.TryAddSingleton(Swimm.Application.Mapping.Loglig2053Process.Default);
+        // Резерв заборам — обязательные запросы, которые расписание ещё сделает сегодня (прогноз по дням §6, кэш 5 мин).
+        services.AddScoped<ILogligDayForecastService, Services.LogligBudget.LogligDayForecastService>();
+        services.AddSingleton<ILoglig2053Reserve, Services.LogligBudget.Loglig2053ForecastReserve>();
+        // Карточка «loglig» дашборда /Admin (§7): счётчик по дням и процессам + прогноз.
+        services.AddScoped<ILogligDayCardService, Services.LogligBudget.LogligDayCardService>();
+        services.AddSingleton<Services.LogligBudget.ILoglig2053CountStore, Services.LogligBudget.Loglig2053CountStore>();
+        services.AddSingleton<Services.LogligBudget.Loglig2053CountWriter>();
+        services.AddHostedService(sp => sp.GetRequiredService<Services.LogligBudget.Loglig2053CountWriter>());
+        services.AddSingleton<ILoglig2053Budget, Services.LogligBudget.Loglig2053DayBudget>();
+        // П1: «:2053 закрыт до» по Retry-After — в базе по процессу, читается при старте (§5).
+        services.AddSingleton<Services.LogligBudget.ILoglig2053BlockStore, Services.LogligBudget.Loglig2053BlockStore>();
+        services.AddSingleton<Services.LogligBudget.Loglig2053BlockKeeper>();
+        services.AddHostedService<Services.LogligBudget.Loglig2053BlockLoader>();
 
         // Loglig ID (docs/loglig-id-plan.md, шаги 2-3): клиент карточки игрока + сверка результатов.
         // Карточка отдаётся после self-redirect с кукой DetailsPageVisited — нужны CookieContainer

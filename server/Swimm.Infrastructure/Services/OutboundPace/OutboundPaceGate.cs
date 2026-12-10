@@ -9,7 +9,8 @@ namespace Swimm.Infrastructure.Services.OutboundPace;
 /// Два состояния: «когда ушёл последний запрос» (пауза между запросами, общая на все адреса) и
 /// «молчим до» — СВОЁ у каждого адреса (<c>OutboundPaceRules.BlockKey</c>, «loglig.com:2053»): 429 с
 /// одного адреса не останавливает остальные. Оба живут в памяти процесса: рестарт их сбрасывает, это приемлемо — первый же
-/// 429 поставит молчание заново.
+/// 429 поставит молчание заново. Исключение — <c>loglig.com:2053</c> (П1, 10.12.2026): его срок из <c>Retry-After</c>
+/// лежит в базе, и после рестарта <c>Loglig2053BlockKeeper</c> возвращает его сюда (<see cref="Restore"/>).
 /// </summary>
 public sealed class OutboundPaceGate : Swimm.Application.Abstractions.IOutboundPaceStatus
 {
@@ -75,9 +76,21 @@ public sealed class OutboundPaceGate : Swimm.Application.Abstractions.IOutboundP
     public void NoteRetryAfter(string host, string retryAfter) => _retryAfter[host] = retryAfter;
 
     /// <summary>Адрес ответил 429 — замолчать на него. Уже идущее молчание не укорачиваем.</summary>
-    public DateTime Block(string host, TimeSpan pause)
+    public DateTime Block(string host, TimeSpan pause) => BlockUntil(host, _utcNow() + pause);
+
+    /// <summary>
+    /// Вернуть остановку, записанную в базе до рестарта (П1, <c>Loglig2053BlockKeeper</c>): срок — абсолютный, рядом —
+    /// что прислал <c>Retry-After</c>. Идущее молчание не укорачиваем.
+    /// </summary>
+    public void Restore(string host, DateTime untilUtc, string retryAfter)
     {
-        var until = _utcNow() + pause;
-        return _blockedUntil.AddOrUpdate(host, until, (_, current) => current >= until ? current : until);
+        BlockUntil(host, untilUtc);
+        _retryAfter.TryAdd(host, retryAfter);
     }
+
+    /// <summary>Часы очереди (тестам — свои): ими же обработчик считает срок <c>Retry-After</c> датой.</summary>
+    public DateTime UtcNow() => _utcNow();
+
+    private DateTime BlockUntil(string host, DateTime until) =>
+        _blockedUntil.AddOrUpdate(host, until, (_, current) => current >= until ? current : until);
 }

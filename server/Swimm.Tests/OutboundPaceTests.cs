@@ -11,7 +11,8 @@ using Xunit;
 namespace Swimm.Tests;
 
 /// <summary>Темп запросов к loglig / isr.org.il: одна очередь на процесс и молчание после 429.</summary>
-public class OutboundPaceTests
+// Потолок дня :2053 и П1 (Retry-After) — в OutboundPaceTests.Loglig2053.cs.
+public partial class OutboundPaceTests
 {
     [Theory]
     [InlineData("https://loglig.com:2053/Players/Details/1", true)]

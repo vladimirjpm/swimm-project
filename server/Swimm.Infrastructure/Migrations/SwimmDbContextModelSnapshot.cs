@@ -2541,6 +2541,67 @@ namespace Swimm.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Swimm.Domain.Entities.Loglig2053Block", b =>
+                {
+                    b.Property<string>("Process")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("RetryAfterRaw")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("SetAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("Until")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Process");
+
+                    b.ToTable("Sys_Loglig2053Blocks", (string)null);
+                });
+
+            modelBuilder.Entity("Swimm.Domain.Entities.Loglig2053Count", b =>
+                {
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Process")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Job")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Cap")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CapRefused")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Refused429")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Requests")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Day", "Process", "Job", "Kind", "Level");
+
+                    b.ToTable("Sys_Loglig2053Counts", (string)null);
+                });
+
             modelBuilder.Entity("Swimm.Domain.Entities.LogligPlayer", b =>
                 {
                     b.Property<int>("LogligId")

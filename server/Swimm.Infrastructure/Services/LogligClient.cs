@@ -32,10 +32,16 @@ public partial class LogligClient : ILogligClient
     private readonly ILogger<LogligClient> _logger;
     private readonly int _seasonId;
 
-    public LogligClient(IHttpClientFactory httpClientFactory, IConfiguration configuration, ILogger<LogligClient> logger)
+    private readonly Microsoft.Extensions.Caching.Memory.IMemoryCache? _cache;
+    private readonly ISettingsService? _settings;
+
+    public LogligClient(IHttpClientFactory httpClientFactory, IConfiguration configuration, ILogger<LogligClient> logger,
+        Microsoft.Extensions.Caching.Memory.IMemoryCache? cache = null, ISettingsService? settings = null)
     {
         _httpClientFactory = httpClientFactory;
         _logger = logger;
+        _cache = cache;
+        _settings = settings;
         _seasonId = configuration.GetValue("Loglig:SeasonId", DefaultSeasonId);
     }
 
@@ -130,18 +136,13 @@ public partial class LogligClient : ILogligClient
     {
         var client = _httpClientFactory.CreateClient("loglig");
 
-        var pageUrl = $"{BaseUrl}/LeagueTable/AthleticsDisciplines/{logligId}";
         string page;
         try
         {
-            var response = await client.GetAsync(pageUrl, ct);
-            if (!response.IsSuccessStatusCode)
-            {
-                _logger.LogWarning("loglig: страница соревнования {LogligId} недоступна, статус {StatusCode}",
-                    logligId, (int)response.StatusCode);
-                return null;
-            }
-            page = await response.Content.ReadAsStringAsync(ct);
+            var fetched = await GetProgrammePageAsync(logligId, ct, status =>
+                _logger.LogWarning("loglig: страница соревнования {LogligId} недоступна, статус {StatusCode}", logligId, status));
+            if (fetched is null) return null;
+            page = fetched;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -175,12 +176,22 @@ public partial class LogligClient : ILogligClient
         if (!HasStandingRows(standingHtml))
             return new LogligCompetitionStanding(false, new Dictionary<int, int>());
 
+        // Уровень 1, фон (решение Влада 10.12.2026, loglig-week-budget-plan §14): страницы заплывов ради шкалы не
+        // читаем — зачёт «есть», шкала пустая, правило очков выбирается вручную.
+        if (_settings is not null && Swimm.Application.Mapping.Loglig2053BudgetRules.ScalePagesOff(_settings))
+        {
+            _logger.LogInformation("loglig: зачёт {LogligId} есть; шкала очков не снимается — уровень 1, фон", logligId);
+            return new LogligCompetitionStanding(true, new Dictionary<int, int>());
+        }
+
         // Шкала: по нескольким заплывам, чтобы одиночный мелкий заплыв (5 участников)
         // не выдал огрызок из пяти мест.
         var eventIds = ParseEventIds(page).Take(Math.Max(1, scaleSampleEvents) * 2).ToList();
         var votes = new Dictionary<int, Dictionary<int, int>>();
         var used = 0;
 
+        // Эти страницы заплывов — ради шкалы: в счёте и таблице «вид × уровень» это своя строка.
+        using var scalePurpose = Swimm.Application.Mapping.Loglig2053Purpose.Begin(Swimm.Application.Mapping.Loglig2053Rows.Scale);
         foreach (var eventId in eventIds)
         {
             if (used >= scaleSampleEvents) break;
@@ -239,12 +250,7 @@ public partial class LogligClient : ILogligClient
     {
         try
         {
-            var client = _httpClientFactory.CreateClient("loglig");
-            var response = await client.GetAsync(
-                $"{BaseUrl}/LeagueTable/AthleticsDisciplines/{competitionLogligId}", ct);
-            if (!response.IsSuccessStatusCode) return null;
-
-            return ParseSeasonId(await response.Content.ReadAsStringAsync(ct));
+            return await GetProgrammePageAsync(competitionLogligId, ct) is { } seasonPage ? ParseSeasonId(seasonPage) : null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -264,19 +270,16 @@ public partial class LogligClient : ILogligClient
     /// </summary>
     public async Task<LogligRegulationDoc?> GetRegulationAsync(int logligId, CancellationToken ct = default)
     {
+        if (CachedRegulation(logligId) is { } remembered) return remembered;
         var client = _httpClientFactory.CreateClient("loglig");
 
         string page;
         try
         {
-            var response = await client.GetAsync($"{BaseUrl}/LeagueTable/AthleticsDisciplines/{logligId}", ct);
-            if (!response.IsSuccessStatusCode)
-            {
-                _logger.LogWarning("loglig: страница соревнования {LogligId} недоступна (регламент), статус {StatusCode}",
-                    logligId, (int)response.StatusCode);
-                return null;
-            }
-            page = await response.Content.ReadAsStringAsync(ct);
+            var fetched = await GetProgrammePageAsync(logligId, ct, status =>
+                _logger.LogWarning("loglig: страница соревнования {LogligId} недоступна (регламент), статус {StatusCode}", logligId, status));
+            if (fetched is null) return null;
+            page = fetched;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -301,7 +304,7 @@ public partial class LogligClient : ILogligClient
             var bytes = await response.Content.ReadAsByteArrayAsync(ct);
             if (bytes.Length == 0) return null;
 
-            return new LogligRegulationDoc(docId, url, $"takanon-{docId}.pdf", bytes);
+            return Remember(logligId, new LogligRegulationDoc(docId, url, $"takanon-{docId}.pdf", bytes));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -332,10 +335,8 @@ public partial class LogligClient : ILogligClient
         string page;
         try
         {
-            var response = await client.GetAsync(
-                $"{BaseUrl}/LeagueTable/AthleticsDisciplines/{competitionLogligId}", ct);
-            if (!response.IsSuccessStatusCode) return [];
-            page = await response.Content.ReadAsStringAsync(ct);
+            if (await GetProgrammePageAsync(competitionLogligId, ct) is not { } fetched) return [];
+            page = fetched;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

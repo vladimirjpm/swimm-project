@@ -284,15 +284,12 @@ public sealed class BackgroundJobsStatusService(
             ? new JobSettingValue(key, s.Value, false, s.DataType, s.Description, DefaultOf(key))
             : new JobSettingValue(key, null, true, DefaultValue: DefaultOf(key));
 
-    /// <summary>Пометка параметра, который действует только на одном уровне обращений к :2053 (план §6.2).</summary>
-    private static JobSettingValue LevelMarked(JobSettingValue v)
-    {
-        var only = StartListSweepOptions.Level2OnlyKeys.Contains(v.Key) || v.Key == ResultsAutoTickWindow.FromLocalHourKey ? 2
-            : StartListSweepOptions.Level1OnlyKeys.Contains(v.Key)
-              || v.Key is ResultsAutoLevelRules.SlotsKey or ResultsAutoLevelRules.RowsPerSlotKey ? 1
-            : 0;
-        return only == 0 ? v : v with { Description = $"Действует на уровне {only}. {v.Description}" };
-    }
+    /// <summary>
+    /// Пометка параметра прежнего уровня 2, который фон с 12.2026 не читает ни на одном уровне
+    /// (docs/plans/loglig-week-budget-plan.md §8). Слоты действуют на всех уровнях — без пометки.
+    /// </summary>
+    private static JobSettingValue LevelMarked(JobSettingValue v) =>
+        LogligLevels.RetiredSettings.Contains(v.Key) ? v with { Description = $"{LogligLevels.RetiredNote} {v.Description}" } : v;
 
     /// <summary>Умолчание кода для ключа карточки: интервал задачи, времена старт-листов, окно вперёд.</summary>
     private static string? DefaultOf(string key)
@@ -420,20 +417,20 @@ public sealed class BackgroundJobsStatusService(
             && ResultsAutoModes.Parse(settings.Get(ResultsAutoModes.SettingKey)?.Value) == ResultsAutoModes.Off;
         var offKey = modeOff && enabled ? ResultsAutoModes.SettingKey : job.EnabledKey;
         enabled &= !modeOff;
-        // Уровень 1 обращений к :2053 (loglig-request-levels-plan §5.3, В12): службы карточек и страниц заплывов не
-        // запускаются — карточка серая, как выключенная, с причиной «уровень 1».
+        // Службы карточек и страниц заплывов на этапе 1 не запускаются ни на одном уровне (loglig-week-budget-plan §8) —
+        // карточка серая, как выключенная, с причиной.
         var level = LogligLevels.Current(settings);
         var skippedByLevel = enabled && LogligLevels.Skips(job.Name, settings);
-        if (skippedByLevel) offKey = $"{LogligLevels.SettingKey} = {level} — на уровне 1 служба не идёт";
+        if (skippedByLevel) offKey = $"{LogligLevels.SettingKey} = {level} — {LogligLevels.SkippedByLevelText}";
         enabled &= !skippedByLevel;
         // results-auto с вечерним окном (09.12.2026): следующий прогон — не раньше открытия окна, иначе днём
         // карточка желтила бы «просрочена». Шаг для расчёта растягиваем до ближайшего открытия.
-        // Уровень 1 — до ближайшего слота (20:00 / 22:00), сегодняшний пропущенный — «пора».
+        // Слоты (все уровни с 12.2026) — до ближайшего слота (20:00 / 22:00), сегодняшний пропущенный — «пора».
         var dueInterval = interval;
         if (job.Name == JobNames.ResultsAuto && state?.LastAttemptAt is { } lastAt)
         {
             var slots = ResultsAutoLevelRules.Slots(settings);
-            var dueAt = level == LogligLevels.Gentle
+            var dueAt = LogligLevels.GentlePulls
                 ? (ResultsAutoLevelRules.IsDue(lastAt, now, slots) ? now : ResultsAutoLevelRules.NextSlotAt(now, slots) ?? now)
                 : ResultsAutoTickWindow.NextOpenUtc(lastAt + interval, ResultsAutoTickWindow.FromHour(settings));
             dueInterval = dueAt - lastAt;
@@ -456,7 +453,7 @@ public sealed class BackgroundJobsStatusService(
         };
         if (info.SettingsExtra is { } extraKey)
             facts.Add(new("Параметр", $"{extraKey} = {settings.Get(extraKey)?.Value ?? "по умолчанию"}"));
-        if (job.Name is JobNames.StartList or JobNames.ResultsAuto || LogligLevels.Level1SkippedJobs.Contains(job.Name))
+        if (job.Name is JobNames.StartList or JobNames.ResultsAuto || LogligLevels.CardJobs.Contains(job.Name))
             facts.Add(new("Уровень :2053", $"{LogligLevels.Label(level)} ({LogligLevels.SettingKey}) — {LogligLevels.Hint(level)}",
                 skippedByLevel ? "warning" : null));
 

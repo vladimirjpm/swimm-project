@@ -55,6 +55,7 @@
     let dashStatus = null;
     let dashCache = null;   // сводка кэша — отдельным живым запросом (buildCacheBlock)
     let dashJobs = null;    // ответ GET /jobs/monitor — отдельным живым запросом (buildJobsBlock)
+    let dashLoglig = null;  // карточка запросов к loglig.com:2053 — GET /dashboard/loglig, отдельным запросом (dashboard-loglig.js)
     let dashJobKey = null;  // служба, подсвеченная кликом по квадратику «карты служб»
     let dashAi;             // сводка App Insights: undefined — грузится, null — упала; отдельный запрос (buildAppInsightsBlock)
     let dashAp;             // защита читающего API за 24 ч: undefined — грузится, null — упала; отдельный запрос (buildApiProtectionBlock)
@@ -149,6 +150,7 @@
             },
             buildCacheBlock(dashCache),
             buildJobsBlock(dashJobs),
+            window.AdminDashLoglig.build(dashLoglig),
             buildAppInsightsBlock(dashAi),
             buildApiProtectionBlock(dashAp),
         ];
@@ -881,11 +883,12 @@
         loadAppInsights();
         loadApiProtection(); // тоже Log Analytics — так же отдельно
         // Сводка кэша — своим запросом: сбой её не роняет остальные блоки.
-        [dashStatus, dashCache, dashJobs, recFresh] = await Promise.all([
+        [dashStatus, dashCache, dashJobs, recFresh, dashLoglig] = await Promise.all([
             api(`${API}/dashboard/status`),
             api(`${API}/cache/summary`).catch(() => null),
             api(`${API}/jobs/monitor`).catch(() => null),
             api(`${API}/records/freshness`).catch(() => null),
+            api(`${API}/dashboard/loglig`).catch(() => null),
         ]);
         renderRows();
     }

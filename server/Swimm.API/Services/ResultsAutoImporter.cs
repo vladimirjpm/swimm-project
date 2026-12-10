@@ -126,9 +126,10 @@ public sealed class ResultsAutoImporter(IServiceScopeFactory scopes, ILogger<Res
             s.GetValue(LogligRowPlayerRules.SettingKey, true),
             s.GetValue(LogligCardGenderRule.SettingKey, true),
             OutboundPaceRules.Loglig2053Allowed(s),
-            // Уровень 1 (loglig-request-levels-plan §5.2, В12): шаги после импорта на :2053 не идут — режим One PDF.
+            // Правила забора уровня 1 — на всех уровнях с 12.2026 (loglig-week-budget-plan §8): шаги после импорта на :2053 не
+            // идут — режим One PDF; Full (ResultsAutoScope) недостижим до уборки.
             ResultsAutoScopes.Parse(s.Get(ResultsAutoScopes.SettingKey)?.Value) == ResultsAutoScopes.Full
-                && !LogligLevels.IsGentle(s));
+                && !LogligLevels.GentlePulls);
     }
 
     /// <summary>

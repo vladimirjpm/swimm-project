@@ -46,6 +46,11 @@ public class DirectMemoryCacheTests
             "посетители прод-сайта из Azure Log Analytics (/Admin/AppInsights) — внешний источник, не наша база; 2 мин",
         ["Swimm.Infrastructure/Services/AppInsights/ApiProtectionReader.cs"] =
             "учёт читающего API из Azure Log Analytics (/Admin/ApiProtection) — внешний источник, не наша база; 2 мин",
+        ["Swimm.Infrastructure/Services/LogligBudget/LogligDayForecastService.cs"] =
+            "прогноз обязательных запросов к loglig.com:2053 — резерв потолка дня процесса (loglig-week-budget-plan §6); " +
+            "его спрашивает обработчик каждого необязательного запроса, 5 мин без сброса — сознательно",
+        ["Swimm.Infrastructure/Services/LogligClient.cs"] =
+            "страница соревнования и регламент loglig на один заход (5 мин) — внешний источник, не наша база",
         ["Swimm.API/Controllers/AdminController.cs"] =
             "состояние сценария «превью PDF → импорт» (15 мин), не кэш данных",
     };

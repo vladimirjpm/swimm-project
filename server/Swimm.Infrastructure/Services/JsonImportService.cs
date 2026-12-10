@@ -183,6 +183,8 @@ public class JsonImportService : IImportService
         private readonly ISeriesBinder? _seriesBinder;
         private readonly ISwimmerClubRefreshService? _clubRefresh;
         private readonly ILogligClient? _loglig;
+        // Лимит карточек loglig на этот импорт (таблица «вид × уровень», строка import-card); null — прежние 20.
+        private readonly int? _maxLogligCards;
 
         // Аргументы ImportAsync.
         private readonly Stream jsonStream;
@@ -277,6 +279,7 @@ public class JsonImportService : IImportService
             _seriesBinder = svc._seriesBinder;
             _clubRefresh = svc._clubRefresh;
             _loglig = svc.Loglig2053Open ? svc._loglig : null;
+            _maxLogligCards = svc._settings is null ? null : Swimm.Application.Mapping.Loglig2053BudgetRules.ImportCardsMax(svc._settings);
             this.jsonStream = jsonStream;
             this.fileName = fileName;
             this.categoryKeys = categoryKeys;
@@ -517,7 +520,8 @@ public class JsonImportService : IImportService
             // Пловцы: строка протокола → карточка (точный ключ, фоллбеки, страж тёзок И-11) —
             // ImportSwimmerResolver, один на импорт.
             // loglig — третье доказательство «того же клуба» на запасных путях (Р110), сеть только там.
-            swimmers = await ImportSwimmerResolver.LoadAsync(_db, diagnosticLog, _loglig);
+            swimmers = await ImportSwimmerResolver.LoadAsync(_db, diagnosticLog, _loglig,
+                maxLogligCards: _maxLogligCards);
             // Имена всего файла — заранее: два разных имени с одним скелетом в одном протоколе —
             // два человека, «другое написание» между ними не применяется при любом порядке строк (Р121).
             swimmers.NoteFileNames(items.SelectMany(i =>

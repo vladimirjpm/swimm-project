@@ -4,66 +4,103 @@ using Swimm.Application.Dtos;
 namespace Swimm.Application.Mapping;
 
 /// <summary>
-/// Уровень обращений фоновых служб к <c>loglig.com:2053</c> (docs/plans/loglig-request-levels-plan.md, решения Влада
-/// 10.12.2026). Одна настройка <see cref="SettingKey"/> на все службы (В11), переключатель — на /Admin/Jobs (В6).
+/// Уровень обращений фоновых служб к <c>loglig.com:2053</c>. Одна настройка <see cref="SettingKey"/> на все службы (В11),
+/// переключатель — на /Admin/Jobs (В6). С 10.12.2026 уровней три (docs/plans/loglig-week-budget-plan.md §1, §8), они
+/// вложены: 2 = всё из 1 + своё, 3 = всё из 2 + своё.
 /// <list type="bullet">
-/// <item><b>1 — бережный</b> (умолчание, В4): start-list ходит слотами и только за SL дат федерации, results-auto —
-/// в 20:00 и 22:00 без шагов после импорта; службы, которые ходят только на страницы заплывов и карточки пловцов
-/// (loglig-rows-night, swimmer-club-check, loglig-verify, loglig-batch), не запускаются (В12).</item>
-/// <item><b>2 — обычный</b>: всё как до 10.12.2026 (интервалы StartListSweepOptions и т. д.).</item>
+/// <item><b>Заборы одинаковы на всех уровнях</b> — правила прежнего уровня 1 (<see cref="GentlePulls"/>): start-list
+/// слотами и только SL дат федерации, results-auto в свои слоты без шагов после импорта. Прежний уровень 2 «как до
+/// 10.12» (интервалы, программа каждый раз, Full-режимы) уровнем больше не бывает; его ветки в коде недостижимы до
+/// уборки (шаг Ч плана).</item>
+/// <item>Уровни отличает дневной потолок <c>Loglig2053DayCapL1/L2/L3</c> (30 / 60 / 80) и то, на что идёт остаток дня:
+/// уровень 2 — карточки на импорте, проба промежуточных, ночные карточки; уровень 3 — ещё сами промежуточные и
+/// повторная сверка старых кандидатов смены клуба. На этапе 1 из этого есть только потолок и карточки на импорте;
+/// проба, ночные карточки и промежуточные появятся на этапах 2–3.</item>
+/// <item>Службы карточек (<see cref="CardJobs"/>) на этапе 1 не запускаются ни на одном уровне.</item>
 /// </list>
-/// Ручные кнопки и CLI уровень не смотрят — их держит <c>Loglig2053ManualEnabled</c> (В10).
+/// Ручные кнопки и CLI уровень не смотрят — их держит <c>Loglig2053ManualEnabled</c> (В10); потолок дня — смотрят.
 /// </summary>
 public static class LogligLevels
 {
     public const string SettingKey = "LogligLevel";
 
-    public const int Gentle = 1;
-    public const int Standard = 2;
-    public const int Default = Gentle;
+    public const int Level1 = 1;
+    public const int Level2 = 2;
+    public const int Level3 = 3;
+    public const int Default = Level1;
 
-    /// <summary>«2» — обычный; всё остальное (пусто, мусор, «3») — бережный.</summary>
-    public static int Parse(string? value) => value?.Trim() == "2" ? Standard : Gentle;
+    public static readonly IReadOnlyList<int> All = [Level1, Level2, Level3];
 
-    public static bool IsValid(string value) => value.Trim() is "1" or "2";
+    /// <summary>«1», «2», «3»; всё остальное (пусто, мусор) — 1.</summary>
+    public static int Parse(string? value) => value?.Trim() switch
+    {
+        "2" => Level2,
+        "3" => Level3,
+        _ => Level1,
+    };
+
+    public static bool IsValid(string value) => value.Trim() is "1" or "2" or "3";
 
     public static int Current(ISettingsService settings) => Parse(settings.Get(SettingKey)?.Value);
 
-    public static bool IsGentle(ISettingsService settings) => Current(settings) == Gentle;
+    /// <summary>
+    /// Заборы (start-list, results-auto) идут по правилам прежнего уровня 1 — с 10.12.2026 на любом уровне (§8). Свойство,
+    /// а не константа: ветки «false» (интервалы, Full-режимы) остаются в коде недостижимыми до уборки и не дают
+    /// предупреждения «недостижимый код».
+    /// </summary>
+    public static bool GentlePulls => true;
 
-    public static string Label(int level) => level == Standard ? "Уровень 2" : "Уровень 1";
+    public static string Label(int level) => $"Уровень {Parse(level.ToString())}";
 
-    public static string Short(int level) => level == Standard ? "Ур. 2" : "Ур. 1";
+    public static string Short(int level) => $"Ур. {Parse(level.ToString())}";
 
-    public static string Hint(int level) => level == Standard
-        ? "Как до 10.12.2026: интервалы от прошлого забора, программа каждый раз, ночные и карточные службы работают."
-        : "Минимум запросов к :2053: старт-листы слотами и только SL, результаты в 20:00 и 22:00; страницы заплывов и карточки пловцов не запрашиваются.";
+    public static string Hint(int level) => Parse(level.ToString()) switch
+    {
+        Level2 => "Заборы как на уровне 1, потолок дня выше (Loglig2053DayCapL2); остаток дня — карточкам loglig на импорте. " +
+                  "Проба промежуточных и ночные карточки появятся на этапе 2.",
+        Level3 => "Всё из уровня 2, потолок дня ещё выше (Loglig2053DayCapL3). Промежуточные по пробе и повторная сверка старых " +
+                  "кандидатов смены клуба появятся на этапе 3; пока уровень 3 отличается от 2 только потолком.",
+        _ => "Только обязательное: старт-листы слотами и только SL, регламент, зачёт и программа у results-auto; потолок " +
+             "дня Loglig2053DayCapL1. Страницы заплывов и карточки пловцов не запрашиваются.",
+    };
+
+    /// <summary>Итог прогона и причина в карточке службы карточек, которая на этапе 1 не запускается ни на одном уровне.</summary>
+    public const string SkippedByLevelText =
+        "не запускается: карточки loglig в остаток появятся на этапе 2 (docs/plans/loglig-week-budget-plan.md)";
 
     /// <summary>
-    /// Итог прогона и причина в карточке службы, которую уровень 1 не запускает (В12): она ходит только на страницы
-    /// заплывов и карточки пловцов.
+    /// Службы карточек и страниц заплывов: на этапе 1 не запускаются ни на одном уровне (§8). Ночной обход читал
+    /// ≈ 45 страниц на соревнование вслепую и с потолком 60 обрывался бы посередине; его замена — этап 2б.
     /// </summary>
-    public const string SkippedByLevelText =
-        "не запускается на уровне 1 (LogligLevel): служба ходит только на страницы заплывов и карточки пловцов :2053";
-
-    /// <summary>Службы, которые на уровне 1 не запускаются (В12): ходят только на страницы заплывов и карточки пловцов.</summary>
-    public static readonly IReadOnlySet<string> Level1SkippedJobs = new HashSet<string>
+    public static readonly IReadOnlySet<string> CardJobs = new HashSet<string>
     {
         JobNames.LogligRowsNight, JobNames.SwimmerClubCheck, JobNames.LogligVerify, JobNames.LogligBatch,
     };
 
-    /// <summary>Служба <paramref name="job"/> на текущем уровне не запускается (тумблер её не трогается).</summary>
-    public static bool Skips(string job, ISettingsService settings) =>
-        Level1SkippedJobs.Contains(job) && IsGentle(settings);
+    /// <summary>
+    /// Служба <paramref name="job"/> не запускается по уровню (тумблер её не трогается). На этапе 1 — любая служба карточек
+    /// при любом уровне; <paramref name="settings"/> понадобится на этапе 2, когда уровни 2–3 их пустят в остаток.
+    /// </summary>
+    public static bool Skips(string job, ISettingsService settings) => CardJobs.Contains(job);
 
-    /// <summary>Переключатель уровня для /Admin/Jobs (форма та же, что у режимов задач).</summary>
+    /// <summary>Пометка настройки, которую фон с 12.2026 не читает ни на одном уровне (реестр, карточки /Admin/Jobs).</summary>
+    public const string RetiredNote = "Не действует с 12.2026 (уровни :2053).";
+
+    /// <summary>
+    /// Настройки прежнего уровня 2 «как до 10.12»: интервалы start-list, Full-режимы, час и шаг results-auto. Ветки, которые
+    /// их читают, недостижимы (<see cref="GentlePulls"/>); удаляются уборкой (шаг Ч плана).
+    /// </summary>
+    public static readonly IReadOnlySet<string> RetiredSettings = new HashSet<string>(StartListSweepOptions.RetiredKeys)
+    {
+        StartListModes.SettingKey, ResultsAutoScopes.SettingKey, ResultsAutoTickWindow.FromLocalHourKey,
+        JobNames.Get(JobNames.ResultsAuto).IntervalKey,
+    };
+
+    /// <summary>Переключатель уровня для /Admin/Jobs (форма та же, что у режимов задач) — три варианта.</summary>
     public static JobModeSwitch Switch(string? stored)
     {
         var level = Parse(stored);
         return new(SettingKey, level.ToString(), Label(level), stored is null,
-        [
-            new(Gentle.ToString(), Label(Gentle), Hint(Gentle)),
-            new(Standard.ToString(), Label(Standard), Hint(Standard)),
-        ]);
+            All.Select(l => new JobModeOption(l.ToString(), Label(l), Hint(l))).ToList());
     }
 }

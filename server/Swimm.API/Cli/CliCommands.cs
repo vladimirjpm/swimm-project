@@ -72,9 +72,33 @@ internal static class CliCommands
         foreach (var (matches, run) in Commands)
         {
             if (!matches(args)) continue;
-            await run(app, args);
+            try
+            {
+                await run(app, args);
+            }
+            finally
+            {
+                await FlushLoglig2053CountsAsync(app);
+            }
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// CLI хостовых служб не запускает — писатель счётчика :2053 сам не сбросит отметки, и следующий запуск CLI начал бы
+    /// день с нуля (дыра в потолке, docs/plans/loglig-week-budget-plan.md §3–4). Один финальный сброс; сбой — не роняет выход.
+    /// </summary>
+    private static async Task FlushLoglig2053CountsAsync(WebApplication app)
+    {
+        try
+        {
+            if (app.Services.GetService<Swimm.Infrastructure.Services.LogligBudget.Loglig2053CountWriter>() is { } writer)
+                await writer.FlushAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Счётчик loglig.com:2053: финальная запись CLI не удалась — {ex.Message}");
+        }
     }
 }

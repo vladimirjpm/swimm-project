@@ -99,6 +99,10 @@ public class SwimmDbContext : DbContext
     public DbSet<JobRunLogEntry> JobRunLog => Set<JobRunLogEntry>();
     /// <summary>Суточный счёт лимитов чтения на адрес (З3г, /Admin/ApiProtection).</summary>
     public DbSet<ReadApiIpQuotaCount> ReadApiIpQuotaCounts => Set<ReadApiIpQuotaCount>();
+    /// <summary>Счётчик запросов к loglig.com:2053 по дням, процессам, задачам и видам (дневной потолок, §4).</summary>
+    public DbSet<Loglig2053Count> Loglig2053Counts => Set<Loglig2053Count>();
+    /// <summary>«:2053 закрыт до» по процессу — срок из Retry-After (П1).</summary>
+    public DbSet<Loglig2053Block> Loglig2053Blocks => Set<Loglig2053Block>();
 
     /* === Фавориты и медиа пользователей === */
     public DbSet<UserFavorite> UserFavorites => Set<UserFavorite>();

@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.Extensions.Logging;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Mapping;
+using Swimm.Infrastructure.Services.LogligBudget;
 
 namespace Swimm.Infrastructure.Services.OutboundPace;
 
@@ -22,12 +23,17 @@ namespace Swimm.Infrastructure.Services.OutboundPace;
 /// Кроме того, loglig.com:2053 можно выключить настройкой целиком (<c>Loglig2053ManualEnabled</c> —
 /// работа из админки, <c>Loglig2053JobsEnabled</c> — расписания): запрос не уходит в сеть, ответ тот же.
 ///
+/// Дневной потолок :2053 (docs/plans/loglig-week-budget-plan.md §3, <see cref="ILoglig2053Budget"/>): порядок проверок —
+/// выключатель → стоп после 429 → потолок. Отказ потолка — тот же 429-отказ без сети; ушедший запрос отмечается в
+/// счётчике. П1 (§5): срок остановки :2053 — из <c>Retry-After</c>, и он переживает рестарт (<see cref="Loglig2053BlockKeeper"/>).
+///
 /// ⚠ Ожидание очереди входит в таймаут HttpClient (100 с по умолчанию). Службы ходят
 /// последовательно, поэтому ждут не дольше одной паузы; при паузе в десятки секунд и нескольких
 /// службах одновременно запрос может отвалиться по таймауту — это штатный «сбой сети».
 /// </summary>
 public sealed class OutboundPaceHandler(
-    OutboundPaceGate gate, ISettingsService settings, ILogger<OutboundPaceHandler> logger) : DelegatingHandler
+    OutboundPaceGate gate, ISettingsService settings, ILogger<OutboundPaceHandler> logger,
+    ILoglig2053Budget? budget = null, Loglig2053BlockKeeper? blocks = null) : DelegatingHandler
 {
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request, CancellationToken cancellationToken)
@@ -35,33 +41,51 @@ public sealed class OutboundPaceHandler(
         if (!OutboundPaceRules.IsPacedHost(request.RequestUri))
             return await base.SendAsync(request, cancellationToken);
 
+        var is2053 = OutboundPaceRules.IsLoglig2053(request.RequestUri);
         ThrowIfSwitchedOff(request);
+        if (is2053 && blocks is not null) await blocks.EnsureRestoredAsync(cancellationToken);
         ThrowIfBlocked(request);
+        var admission = is2053 ? await AdmitAsync(request.RequestUri!, cancellationToken) : null;
 
-        var gapMs = settings.GetValue(OutboundPaceRules.GapKey, OutboundPaceRules.DefaultGapMs);
-        if (!OutboundPaceRules.IsValidGap(gapMs)) gapMs = OutboundPaceRules.DefaultGapMs;
-        await gate.WaitTurnAsync(TimeSpan.FromMilliseconds(gapMs), cancellationToken);
+        try
+        {
+            var gapMs = settings.GetValue(OutboundPaceRules.GapKey, OutboundPaceRules.DefaultGapMs);
+            if (!OutboundPaceRules.IsValidGap(gapMs)) gapMs = OutboundPaceRules.DefaultGapMs;
+            await gate.WaitTurnAsync(TimeSpan.FromMilliseconds(gapMs), cancellationToken);
 
-        // Пока ждали очереди, соседний запрос мог получить 429.
-        ThrowIfBlocked(request);
+            // Пока ждали очереди, соседний запрос мог получить 429.
+            ThrowIfBlocked(request);
+        }
+        catch
+        {
+            if (admission is not null) budget!.Release(admission);   // в сеть не ушёл — место в счёте дня вернуть
+            throw;
+        }
 
-        var response = await base.SendAsync(request, cancellationToken);
+        HttpResponseMessage? response = null;
+        try { response = await base.SendAsync(request, cancellationToken); }
+        finally { if (admission is not null) budget!.Sent(admission, response?.StatusCode == HttpStatusCode.TooManyRequests); }
+
         if (response.StatusCode == HttpStatusCode.TooManyRequests)
         {
             var host = OutboundPaceRules.BlockKey(request.RequestUri!);
             // Что сам сервер просит переждать (09.12.2026: ни разу не смотрели — в телеметрии только код).
-            // Только в лог: паузу по-прежнему решает LogligBlockPauseMinutes.
-            var retryAfter = OutboundPaceRules.DescribeRetryAfter(
-                response.Headers.RetryAfter?.Delta, response.Headers.RetryAfter?.Date,
-                response.Headers.TryGetValues("Retry-After", out var raw) ? string.Join(", ", raw) : null,
-                DateTime.UtcNow);
+            // Для :2053 срок решает он (П1, LogligRetryAfterRules), для остальных — LogligBlockPauseMinutes.
+            var header = response.Headers.RetryAfter;
+            var raw = response.Headers.TryGetValues("Retry-After", out var values) ? string.Join(", ", values) : null;
+            var now = gate.UtcNow();
+            var retryAfter = OutboundPaceRules.DescribeRetryAfter(header?.Delta, header?.Date, raw, now);
             gate.NoteRetryAfter(host, retryAfter);
 
             var minutes = settings.GetValue(OutboundPaceRules.BlockPauseKey, OutboundPaceRules.DefaultBlockPauseMinutes);
             if (!OutboundPaceRules.IsValidBlockPause(minutes)) minutes = OutboundPaceRules.DefaultBlockPauseMinutes;
-            if (minutes > 0)
+            var pause = is2053
+                ? LogligRetryAfterRules.PauseFor(header?.Delta, header?.Date, minutes, now)
+                : minutes > 0 ? TimeSpan.FromMinutes(minutes) : null;
+            if (pause is { } p)
             {
-                var until = gate.Block(host, TimeSpan.FromMinutes(minutes));
+                var until = gate.Block(host, p);
+                if (is2053 && blocks is not null) await blocks.RememberAsync(until, raw, CancellationToken.None);
                 logger.LogWarning(
                     "{Host} ответил 429 на {Path} (Retry-After: {RetryAfter}) — запросы к {Host} остановлены до {Until:u}, " +
                     "другие адреса не задеты (настройки {GapKey}, {PauseKey})",
@@ -97,6 +121,16 @@ public sealed class OutboundPaceHandler(
         throw new HttpRequestException(
             $"{OutboundPaceRules.BlockKey(request.RequestUri!)}: обращения выключены настройкой {key}",
             inner: null, statusCode: HttpStatusCode.TooManyRequests);
+    }
+
+    /// <summary>Дневной потолок :2053: отказ — тот же 429-отказ без сети, текст причины — в сообщении.</summary>
+    private async Task<Loglig2053Admission?> AdmitAsync(Uri uri, CancellationToken ct)
+    {
+        if (budget is null) return null;
+        var admission = await budget.AdmitAsync(uri, ct);
+        if (!admission.Allowed)
+            throw new HttpRequestException(admission.Refusal, inner: null, statusCode: HttpStatusCode.TooManyRequests);
+        return admission;
     }
 
     private void ThrowIfBlocked(HttpRequestMessage request)

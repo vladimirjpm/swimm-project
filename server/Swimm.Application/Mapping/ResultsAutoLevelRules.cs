@@ -6,8 +6,9 @@ namespace Swimm.Application.Mapping;
 /// results-auto на уровне 1 (docs/plans/loglig-request-levels-plan.md §5.2, решения Влада 10.12.2026, В13): заходы только
 /// в слоты <see cref="SlotsKey"/> (умолчание 20:00 и 22:00 по Израилю, третьего нет), за слот —
 /// <see cref="RowsPerSlotKey"/> строк; перепроверки «ещё идёт» / «ждёт тебя» попадают в ближайший слот, а не в час;
-/// шаги после импорта на :2053 не идут (режим принудительно One PDF). Уровень 2 — как до 10.12 (каждый час с
-/// <see cref="ResultsAutoTickWindow"/>).
+/// шаги после импорта на :2053 не идут (режим принудительно One PDF). С 12.2026 (уровни :2053,
+/// docs/plans/loglig-week-budget-plan.md §8) так — на всех трёх уровнях (<see cref="LogligLevels.GentlePulls"/>);
+/// прежний «каждый час с <see cref="ResultsAutoTickWindow"/>» недостижим до уборки (шаг Ч).
 /// </summary>
 public static class ResultsAutoLevelRules
 {

@@ -14,9 +14,13 @@ public sealed class LogligRowsNightService(SwimmDbContext db) : ILogligRowsNight
     {
         var since = nowUtc.AddDays(-LogligRowsNightRules.LookbackDays);
 
+        // Помеченные «затянуто без :2053» (10.12.2026) ждут и вне окна: :2053 был закрыт или уровень 1 обход не
+        // пускал, а за 3 дня они выпали бы из окна навсегда. Ночью после пометки — одна попытка.
+        var flagged = await FlaggedNotTriedAsync(ct);
+
         // Последний импорт дня: переимпорт тоже открывает окно (он снимает игрока у строк с новым временем).
         var imported = await db.ImportHistory.AsNoTracking()
-            .Where(h => h.ImportDate >= since)
+            .Where(h => h.ImportDate >= since || flagged.Contains(h.CompetitionId))
             .GroupBy(h => h.CompetitionId)
             .Select(g => new { CompetitionId = g.Key, At = g.Max(h => h.ImportDate) })
             .ToListAsync(ct);
@@ -51,6 +55,49 @@ public sealed class LogligRowsNightService(SwimmDbContext db) : ILogligRowsNight
                 org is int o ? logligByOrg.GetValueOrDefault(o) : null,
                 siblings.TryGetValue(d.Id, out var s) ? s : null, at[d.Id]);
         }).ToList();
+    }
+
+    /// <summary>
+    /// Помеченные «без :2053», по которым ночной обход после пометки ещё не прогонял шаг игроков. Одна попытка —
+    /// потолок повторов, как 3 ночи у окна: старт, где страницы без ссылок на игроков, не будет обходиться каждую
+    /// ночь. Аудит шага пишется на первый день compID, поэтому попытка засчитывается всем дням события.
+    /// </summary>
+    private async Task<List<int>> FlaggedNotTriedAsync(CancellationToken ct)
+    {
+        var marked = await db.Competitions.AsNoTracking()
+            .Where(c => c.Loglig2053SkippedAt != null)
+            .Select(c => new { c.Id, c.EventId, At = c.Loglig2053SkippedAt!.Value })
+            .ToListAsync(ct);
+        if (marked.Count == 0) return [];
+
+        var from = marked.Min(m => m.At);
+        var tries = (await db.AdminAudits.AsNoTracking()
+                .Where(a => a.Action == LogligRowPlayerRules.AuditAction && a.ActorName == LogligRowsNightRules.ActorName
+                            && a.EntityType == "Competition" && a.EntityId != null && a.CreatedAt >= from)
+                .Select(a => new { a.EntityId, a.CreatedAt })
+                .ToListAsync(ct))
+            .Select(a => (Id: int.TryParse(a.EntityId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : 0, a.CreatedAt))
+            .Where(a => a.Id > 0)
+            .ToList();
+        if (tries.Count == 0) return marked.Select(m => m.Id).ToList();
+
+        // День → все дни его события (или он сам): попытка по compID события — попытка каждого его дня.
+        var eventIds = marked.Select(m => m.EventId).OfType<int>().Distinct().ToList();
+        var eventDays = (await db.Competitions.AsNoTracking()
+                .Where(c => c.EventId != null && eventIds.Contains(c.EventId.Value))
+                .Select(c => new { c.Id, EventId = c.EventId!.Value })
+                .ToListAsync(ct))
+            .GroupBy(c => c.EventId)
+            .ToDictionary(g => g.Key, g => g.Select(c => c.Id).ToHashSet());
+
+        return marked
+            .Where(m =>
+            {
+                var days = m.EventId is int e && eventDays.TryGetValue(e, out var set) ? set : [m.Id];
+                return !tries.Any(t => t.CreatedAt >= m.At && days.Contains(t.Id));
+            })
+            .Select(m => m.Id)
+            .ToList();
     }
 
     /// <summary>
