@@ -34,8 +34,8 @@ public sealed record LogligStartListRowDto(
 /// 08.12.2026): одним запросом весь посев дня. Посева нет — loglig отвечает пустым телом
 /// (<paramref name="Empty"/>); есть — PDF, у которого берём только <paramref name="Fingerprint"/> —
 /// SHA-256 текста страниц: изменился посев, дорожка, время заплыва — изменится и он. Ссылок на
-/// карточки игроков в PDF нет, поэтому в режиме «Full SL» заявки тянутся со страниц заплывов, а в режиме
-/// «One SL» (<c>StartListModes.Sheet</c>, 09.12.2026) — из самого листа: <paramref name="Pdf"/> — его байты.
+/// карточки игроков в PDF нет, поэтому при полном заборе заявки тянутся со страниц заплывов, а при заборе
+/// из самого листа (фоновый обход, 09.12.2026) — из него: <paramref name="Pdf"/> — его байты.
 /// </summary>
 public sealed record LogligStartListSheetDto(DateOnly Day, bool Empty, string? Fingerprint, byte[]? Pdf = null);
 

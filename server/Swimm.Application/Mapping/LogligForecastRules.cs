@@ -11,8 +11,8 @@ namespace Swimm.Application.Mapping;
 /// Как считается:
 /// <list type="bullet">
 /// <item>Заходы — по настройкам задачи (включена, интервал) и её последнему успешному прогону, как их
-/// назначает <c>ScheduledJob</c>. У results-auto ещё вечернее окно (<see cref="ResultsAutoTickWindow"/>),
-/// режим и сами строки «Входящих»: заходы разыгрываются настоящим <see cref="ResultsAutoRules.Pick"/>.</item>
+/// назначает <c>ScheduledJob</c>. У results-auto заходы — слоты (<see cref="ResultsAutoLevelRules"/>)
+/// и сами строки «Входящих»: заходы разыгрываются настоящим <see cref="ResultsAutoRules.Pick"/>.</item>
 /// <item>Запросов за заход — замер телеметрии за 7 дней (<see cref="LogligPaceJobCost"/>): «данные есть сразу» —
 /// как в самом тяжёлом заходе, «данных ещё нет» — как в самом лёгком. Нет замера — запросов не показываем, только заходы.</item>
 /// <item>Выключатель :2053 для расписаний выключен — к :2053 ноль: запрос не уходит в сеть.</item>
@@ -35,11 +35,10 @@ public static class LogligForecastRules
 
     /// <summary>
     /// Когда задача пойдёт в ближайшие <see cref="Horizon"/>: первый раз — когда «пора» (последний успех +
-    /// интервал, не раньше «сейчас»), дальше — через интервал. <paramref name="nextOpen"/> — сдвиг к окну
-    /// (results-auto: только вечером); null — окна нет.
+    /// интервал, не раньше «сейчас»), дальше — через интервал.
     /// </summary>
     public static IReadOnlyList<DateTime> RunTimes(
-        DateTime nowUtc, DateTime? lastSuccessUtc, TimeSpan interval, Func<DateTime, DateTime>? nextOpen = null)
+        DateTime nowUtc, DateTime? lastSuccessUtc, TimeSpan interval)
     {
         if (interval <= TimeSpan.Zero) return [];
         var end = nowUtc + Horizon;
@@ -47,7 +46,6 @@ public static class LogligForecastRules
         var runs = new List<DateTime>();
         while (true)
         {
-            if (nextOpen is not null) at = nextOpen(at);
             if (at >= end) break;
             runs.Add(at);
             at += interval;

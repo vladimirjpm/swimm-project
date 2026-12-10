@@ -69,9 +69,7 @@ public class LogligLevelRulesTests
     {
         var s = Settings();
         Assert.True(s.Update(LogligLevels.SettingKey, level));
-        Assert.True(LogligLevels.GentlePulls);
         var o = StartListSweepOptions.From(s);
-        Assert.True(o.IsGentle);
         Assert.Equal(StartListSweepOptions.Default with { Level = int.Parse(level) }, o);
     }
 
@@ -91,6 +89,7 @@ public class LogligLevelRulesTests
     public void Retired_settings_are_marked_in_registry()
     {
         var s = Settings();
+        Assert.Equal([JobNames.Get(JobNames.ResultsAuto).IntervalKey], LogligLevels.RetiredSettings);
         foreach (var key in LogligLevels.RetiredSettings)
             Assert.StartsWith(LogligLevels.RetiredNote, s.Get(key)!.Description);
         Assert.DoesNotContain(StartListSweepOptions.L1NearSlotsKey, LogligLevels.RetiredSettings);

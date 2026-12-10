@@ -8,8 +8,8 @@ using Xunit;
 namespace Swimm.Tests;
 
 /// <summary>
-/// Времена обхода старт-листов — настройки /Admin/Settings (решение Влада 08.12.2026): умолчания
-/// равны прежним константам, правка действует без перезапуска, границы проверяются.
+/// Параметры обхода старт-листов — настройки /Admin/Settings (решение Влада 08.12.2026): умолчания
+/// равны константам кода, правка действует без перезапуска, границы проверяются.
 /// </summary>
 public class StartListSweepOptionsTests
 {
@@ -23,16 +23,11 @@ public class StartListSweepOptionsTests
         new(1, Today.AddDays(1), true, [new StartListPullFact(Now - pulledAgo, StartListPullStatus.Ok, 30, 120, 0, 0, 0)]);
 
     [Fact]
-    public void Defaults_are_the_old_rule_numbers()
+    public void Defaults_are_the_product_numbers()
     {
         var d = StartListSweepOptions.Default;
-        Assert.Equal(2, d.NearDays);
-        Assert.Equal(TimeSpan.FromHours(24), d.FarInterval);
-        Assert.Equal(TimeSpan.FromHours(3), d.NearNoSeedInterval);
-        Assert.Equal(TimeSpan.FromHours(6), d.NearSeededInterval);
-        Assert.Equal(TimeSpan.FromHours(3), d.StartDayInterval);
-        Assert.Equal(TimeSpan.FromHours(3), d.RetryAfterError);
         Assert.Equal((0, 6), (d.QuietFromLocalHour, d.QuietToLocalHour));
+        Assert.Equal(3, d.L1WindowDays);
     }
 
     [Fact]
@@ -54,11 +49,11 @@ public class StartListSweepOptionsTests
     public void Update_checks_bounds()
     {
         var settings = Settings();
-        Assert.False(settings.Update(StartListSweepOptions.NearSeededIntervalKey, "0"));
-        Assert.False(settings.Update(StartListSweepOptions.NearSeededIntervalKey, "49"));
+        Assert.False(settings.Update(StartListSweepOptions.L1WindowDaysKey, "0"));
+        Assert.False(settings.Update(StartListSweepOptions.L1WindowDaysKey, "15"));
         Assert.False(settings.Update(StartListSweepOptions.QuietToKey, "24"));
-        Assert.False(settings.Update(StartListSweepOptions.FarIntervalKey, "abc"));
-        Assert.True(settings.Update(StartListSweepOptions.NearSeededIntervalKey, "12"));
+        Assert.False(settings.Update(StartListSweepOptions.L1WindowDaysKey, "abc"));
+        Assert.True(settings.Update(StartListSweepOptions.L1WindowDaysKey, "7"));
         Assert.True(settings.Update(StartListSweepOptions.QuietFromKey, "22"));
     }
 
@@ -68,15 +63,13 @@ public class StartListSweepOptionsTests
     [InlineData("3")]
     public void Background_uses_slots_on_every_level(string level)
     {
-        // Уровни :2053 (12.2026, loglig-week-budget-plan §8): правила забора одинаковы — слоты; интервалы не действуют.
+        // Уровни :2053 (12.2026, loglig-week-budget-plan §8): правила забора одинаковы — слоты.
         var settings = Settings();
         Assert.True(settings.Update(LogligLevels.SettingKey, level));
-        Assert.True(settings.Update(StartListSweepOptions.NearSeededIntervalKey, "1"));
         var o = StartListSweepOptions.From(settings);
-        Assert.True(o.IsGentle);
         Assert.Equal(int.Parse(level), o.Level);
         // Забор за 7 ч до 12:00 = 05:00 — до слота 06:00 полосы «за 1 день»: пора. Забор в 11:00 — после слота: рано,
-        // хотя интервал 1 ч сказал бы «пора».
+        // хотя от прошлого забора прошёл час.
         Assert.Equal(StartListSweepVerdict.Due, StartListSweepRules.Decide(SeededTomorrow(TimeSpan.FromHours(7)), Now, 14, o));
         Assert.Equal(StartListSweepVerdict.TooEarly, StartListSweepRules.Decide(SeededTomorrow(TimeSpan.FromHours(1)), Now, 14, o));
     }
@@ -84,39 +77,26 @@ public class StartListSweepOptionsTests
     [Fact]
     public void Changed_setting_applies_without_restart()
     {
-        // Интервалы — прежние правила уровня 2: фон их больше не получает, правила проверяются с явным флагом.
         var settings = Settings();
+        // Забор вчера вечером — после слота 06:00 за 1 день до старта ещё нет, сегодняшний слот наступил: пора.
         var candidate = SeededTomorrow(TimeSpan.FromHours(7));
         Assert.Equal(StartListSweepVerdict.Due,
-            StartListSweepRules.Decide(candidate, Now, 14, StartListSweepOptions.From(settings) with { Intervals = true }));
+            StartListSweepRules.Decide(candidate, Now, 14, StartListSweepOptions.From(settings)));
 
-        Assert.True(settings.Update(StartListSweepOptions.NearSeededIntervalKey, "12"));
-        var o = StartListSweepOptions.From(settings) with { Intervals = true };
-        Assert.Equal(TimeSpan.FromHours(12), o.NearSeededInterval);
+        // Слот сдвинули на вечер (20:00) — сегодня он ещё не наступил: рано, без перезапуска.
+        Assert.True(settings.Update(StartListSweepOptions.L1NearSlotsKey, "20"));
+        var o = StartListSweepOptions.From(settings);
+        Assert.Equal([20], o.NearSlots);
         Assert.Equal(StartListSweepVerdict.TooEarly, StartListSweepRules.Decide(candidate, Now, 14, o));
-        // Допуска на длину тика нет (Slack = 0, 10.12.2026): 11 ч из 12 — ещё рано, 12 — пора.
-        Assert.Equal(StartListSweepVerdict.TooEarly, StartListSweepRules.Decide(SeededTomorrow(TimeSpan.FromHours(11)), Now, 14, o));
-        Assert.Equal(StartListSweepVerdict.Due, StartListSweepRules.Decide(SeededTomorrow(TimeSpan.FromHours(12)), Now, 14, o));
     }
 
     [Fact]
-    public void NearDays_moves_the_probe_border()
+    public void StopEarlyIfNoSeed_only_beyond_near_days()
     {
         var inThreeDays = new StartListSweepCandidate(1, Today.AddDays(3), true, []);
+        var inTwoDays = new StartListSweepCandidate(1, Today.AddDays(2), true, []);
         Assert.True(StartListSweepRules.StopEarlyIfNoSeed(inThreeDays, Now));
-        Assert.False(StartListSweepRules.StopEarlyIfNoSeed(inThreeDays, Now, new StartListSweepOptions(NearDays: 3, Intervals: true)));
-        Assert.Equal(TimeSpan.FromHours(3),
-            StartListSweepRules.Interval(inThreeDays, Now, 14, new StartListSweepOptions(NearDays: 3, Intervals: true)));
-    }
-
-    [Fact]
-    public void RetryAfterError_is_a_setting()
-    {
-        var failed = new StartListSweepCandidate(1, Today.AddDays(5), true,
-            [new StartListPullFact(Now - TimeSpan.FromHours(5), StartListPullStatus.Error, 0, 0, 0, 0, 0)]);
-        Assert.Equal(StartListSweepVerdict.Due, StartListSweepRules.Decide(failed, Now, 14));
-        Assert.Equal(StartListSweepVerdict.TooEarly,
-            StartListSweepRules.Decide(failed, Now, 14, new StartListSweepOptions(RetryAfterErrorHours: 12, Intervals: true)));
+        Assert.False(StartListSweepRules.StopEarlyIfNoSeed(inTwoDays, Now));
     }
 
     // Декабрь: Израиль UTC+2.
@@ -137,7 +117,7 @@ public class StartListSweepOptionsTests
     {
         var settings = new Moq.Mock<Swimm.Application.Abstractions.ISettingsService>();
         settings.Setup(s => s.GetValue(Moq.It.IsAny<string>(), Moq.It.IsAny<int>()))
-            .Returns((string key, int def) => key == StartListSweepOptions.FarIntervalKey ? 0 : def);
-        Assert.Equal(StartListSweepOptions.Default.FarIntervalHours, StartListSweepOptions.From(settings.Object).FarIntervalHours);
+            .Returns((string key, int def) => key == StartListSweepOptions.L1WindowDaysKey ? 0 : def);
+        Assert.Equal(StartListSweepOptions.Default.L1WindowDays, StartListSweepOptions.From(settings.Object).L1WindowDays);
     }
 }

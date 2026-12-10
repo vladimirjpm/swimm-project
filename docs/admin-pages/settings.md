@@ -31,8 +31,8 @@ ProdAdmin (`Sys_Loglig2053Counts`). Обязательные (SL, регламе
 остаток после резерва заборам; сверх — отказ 429 без сети. Правила — `Loglig2053BudgetRules`, план —
 [loglig-week-budget-plan.md](../plans/loglig-week-budget-plan.md) §3.
 `LogligLevel` (с 10.12.2026, дефолт **1**) — уровень обращений к `loglig.com:2053` для всех фоновых служб.
-`1` — бережный, `2` — как до 10.12.2026. Переключатель и таблицы — на /Admin/Jobs ([jobs.md](jobs.md) «Уровень
-обращений к :2053»). Ключи уровня 1:
+`1` / `2` / `3` — заборы одинаковы, уровни отличает дневной потолок и то, на что идёт остаток дня. Переключатель и таблицы — на /Admin/Jobs ([jobs.md](jobs.md) «Уровень
+обращений к :2053»). Ключи слотов (имена `L1*` — исторические, правила одни на всех уровнях):
 - `StartListL1WindowDays` (3, 1..14) — окно start-list в днях;
 - `StartListL1FarSlots` (`6`), `StartListL1NearSlots` (`6,20`), `StartListL1StartDaySlots` (`6`) — часы проверки
   по Израилю через запятую: за 3 дня, за 2 и 1 день, в день старта;
@@ -44,28 +44,18 @@ ProdAdmin (`Sys_Loglig2053Counts`). Обязательные (SL, регламе
 `вид=приоритет:ур1/ур2/ур3;…`; правится таблицей на /Admin/Jobs («Виды запросов по уровням»). Потолок дня — итог
 поверх таблицы. Ручную работу числа не держат, кроме карточек на импорте (ячейка `import-card`, не больше 20).
 
-Часы проверяются: 0–23, без повторов; иначе сохранение отклоняется. Ключи `StartList*IntervalHours`,
-`StartListNearDays`, `StartListMode`, `ResultsAutoFromLocalHour` и `ResultsAutoScope` действуют на уровне 2.
-`StartListIntervalHours` (с 20.11.2026, П3, дефолт **3**) — шаг обхода стартовых протоколов, раньше
-был общий с `DiscoveryIntervalHours`; частоту одного старта решает правило по близости старта
-([jobs.md](jobs.md) «Частота стартовых протоколов»). С 08.12.2026 и сами шаги — настройки:
-`StartListNearDays` (2), `StartListFarIntervalHours` (24), `StartListNearNoSeedIntervalHours` (3),
-`StartListNearSeededIntervalHours` (6), `StartListStartDayIntervalHours` (3), `StartListRetryAfterErrorHours` (3),
-тихие часы `StartListQuietFromHour` / `StartListQuietToHour` (0 / 6, по Израилю). Те же ключи правятся в
-карточке службы на /Admin/Jobs; границы — `StartListSweepOptions.Keys`.
-`StartListMode` (09.12.2026, дефолт **full**) — как start-list забирает изменившийся посев: `full` (Full SL — обход
-страниц заплывов) / `sheet` (One SL — заявки из общего листа, 2–4 запроса); `ResultsAutoScope` (09.12.2026, дефолт
-**full**) — `full` (протокол + шаги после импорта на :2053) / `protocol` (One PDF — только протокол). Оба —
-переключателем в панели задачи на /Admin/Jobs; незнакомое значение = full.
+Часы проверяются: 0–23, без повторов; иначе сохранение отклоняется.
+`StartListIntervalHours` (дефолт **3**) — шаг обхода стартовых протоколов; фон ходит по слотам, и расписанию
+шаг больше не нужен (частоту одного старта решают слоты полосы,
+[jobs.md](jobs.md) «Частота стартовых протоколов»). Тихие часы `StartListQuietFromHour` / `StartListQuietToHour`
+(0 / 6, по Израилю) правятся в карточке службы на /Admin/Jobs; границы — `StartListSweepOptions.Keys`.
 `ResultsAutoMode` (с 20.11.2026, П5, дефолт **off**) — задача `results-auto`: `off` / `report` (разбирает
 прошедшие старты и пишет вердикт «взяла бы сама» / «ждёт тебя», НЕ импортирует) / `import` (П6, 07.12.2026: зелёную
 строку затягивает сама, расхождение — письмо сразу); незнакомое значение = off.
 `ResultsAutoMailEnabled` (true) / `ResultsAutoMailIntervalHours` (20) — сводка results-auto письмом утром
 (задача `results-auto-mail`, не идёт при `ResultsAutoMode = off`); `ResultsAutoMailTo` — адресаты через
 запятую, пусто — все активные Admin. `ResultsAutoEnabled` (true) — аварийный выключатель,
-`ResultsAutoIntervalHours` (1) — шаг тика ([jobs.md](jobs.md) «Результаты прошедших стартов»).
-`ResultsAutoFromLocalHour` (20, 0–23; 0 — круглосуточно) — с 09.12.2026 тики results-auto только с этого часа по
-Израилю до полуночи (Влад: «PDF протокола пока раз в день вечером» — loglig закрыл нам :2053).
+`ResultsAutoIntervalHours` (1) — не действует с 12.2026: заходы идут по слотам `ResultsAutoL1Slots` ([jobs.md](jobs.md) «Результаты прошедших стартов»).
 `LogligRowsNightEnabled` (true) / `LogligRowsNightIntervalHours` (20) — с 08.12.2026 задача `loglig-rows-night`:
 ночью (01–06 по Израилю) игроки loglig по строкам и пол у стартов за 3 суток, где игроков ещё нет; импорт
 из админки страницы дисциплин loglig больше не обходит ([jobs.md](jobs.md) «Игроки loglig по строкам ночью»).

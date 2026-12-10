@@ -52,12 +52,13 @@ public class AdminSettingsServiceTests
         // + ReadApiDiversityStage2/SwimmersPerHour/CompetitionsPerHour (защита API, ступень по разнообразию, 08.12.2026)
         // + ReadApiIpDailyLimits (свой суточный лимит на адрес, З3г, 08.12.2026)
         // + RowPlayerTwinAutoMerge (склейка дублей по игроку loglig, Р137, 09.12.2026)
-        // + ResultsAutoFromLocalHour (results-auto только вечером, 09.12.2026)
+        // + ResultsAutoFromLocalHour (results-auto только вечером, 09.12.2026) — убрана вместе с вечерним окном (11.12.2026)
         // + Loglig2053ManualEnabled/Loglig2053JobsEnabled (выключатели loglig.com:2053, 09.12.2026)
         // + LogligLevel, StartListL1WindowDays/FarSlots/NearSlots/StartDaySlots, ResultsAutoL1Slots/RowsPerSlot
         //   (уровни запросов к loglig.com:2053, 10.12.2026)
         // + Loglig2053DayCapL1/L2/L3 (дневной потолок :2053, 10.12.2026)
-        Assert.Equal(81, all.Count);
+        // − шесть интервалов start-list, StartListMode, ResultsAutoScope, ResultsAutoFromLocalHour (убраны 11.12.2026, строки в базе остаются безвредными)
+        Assert.Equal(72, all.Count);
     }
 
     [Fact]

@@ -8,10 +8,8 @@ namespace Swimm.Application.Mapping;
 /// переключатель — на /Admin/Jobs (В6). С 10.12.2026 уровней три (docs/plans/loglig-week-budget-plan.md §1, §8), они
 /// вложены: 2 = всё из 1 + своё, 3 = всё из 2 + своё.
 /// <list type="bullet">
-/// <item><b>Заборы одинаковы на всех уровнях</b> — правила прежнего уровня 1 (<see cref="GentlePulls"/>): start-list
-/// слотами и только SL дат федерации, results-auto в свои слоты без шагов после импорта. Прежний уровень 2 «как до
-/// 10.12» (интервалы, программа каждый раз, Full-режимы) уровнем больше не бывает; его ветки в коде недостижимы до
-/// уборки (шаг Ч плана).</item>
+/// <item><b>Заборы одинаковы на всех уровнях</b>: start-list слотами и только SL дат федерации, results-auto в свои
+/// слоты без шагов после импорта.</item>
 /// <item>Уровни отличает дневной потолок <c>Loglig2053DayCapL1/L2/L3</c> (30 / 60 / 80) и то, на что идёт остаток дня:
 /// уровень 2 — карточки на импорте, проба промежуточных, ночные карточки; уровень 3 — ещё сами промежуточные и
 /// повторная сверка старых кандидатов смены клуба. Промежуточные и повторная сверка появятся на этапе 3.</item>
@@ -43,13 +41,6 @@ public static class LogligLevels
     public static bool IsValid(string value) => value.Trim() is "1" or "2" or "3";
 
     public static int Current(ISettingsService settings) => Parse(settings.Get(SettingKey)?.Value);
-
-    /// <summary>
-    /// Заборы (start-list, results-auto) идут по правилам прежнего уровня 1 — с 10.12.2026 на любом уровне (§8). Свойство,
-    /// а не константа: ветки «false» (интервалы, Full-режимы) остаются в коде недостижимыми до уборки и не дают
-    /// предупреждения «недостижимый код».
-    /// </summary>
-    public static bool GentlePulls => true;
 
     public static string Label(int level) => $"Уровень {Parse(level.ToString())}";
 
@@ -107,12 +98,11 @@ public static class LogligLevels
     public const string RetiredNote = "Не действует с 12.2026 (уровни :2053).";
 
     /// <summary>
-    /// Настройки прежнего уровня 2 «как до 10.12»: интервалы start-list, Full-режимы, час и шаг results-auto. Ветки, которые
-    /// их читают, недостижимы (<see cref="GentlePulls"/>); удаляются уборкой (шаг Ч плана).
+    /// Настройки, которые фон не читает: шаг results-auto (заходы идут по слотам). Описание задачи в <see cref="JobNames"/>
+    /// общее, и ключ шага убрать оттуда нельзя — он только помечается «не действует».
     /// </summary>
-    public static readonly IReadOnlySet<string> RetiredSettings = new HashSet<string>(StartListSweepOptions.RetiredKeys)
+    public static readonly IReadOnlySet<string> RetiredSettings = new HashSet<string>
     {
-        StartListModes.SettingKey, ResultsAutoScopes.SettingKey, ResultsAutoTickWindow.FromLocalHourKey,
         JobNames.Get(JobNames.ResultsAuto).IntervalKey,
     };
 

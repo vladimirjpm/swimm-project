@@ -51,14 +51,14 @@ public static class LogligLevelCost
     // Первый заплыв — вечером: утренний слот дня старта не срезается.
     private const int FirstHeatLocalHour = 17;
 
-    /// <summary>Таблица при настройках <paramref name="options"/> (интервалы в них не важны — считаются слоты).</summary>
+    /// <summary>Таблица при настройках <paramref name="options"/> (считаются слоты).</summary>
     /// <param name="daysAhead">Окно вперёд (<c>StartListDaysAhead</c>).</param>
     /// <param name="days">Дней соревнования у колонки «N дней» (1..31).</param>
     public static LogligLevelCostTable PerCompetition(StartListSweepOptions options, int daysAhead, int days,
         IReadOnlyList<int>? resultsAutoSlots = null)
     {
         days = Math.Clamp(days, 1, 31);
-        var o = options with { Intervals = false };
+        var o = options;
         var window = Math.Max(1, daysAhead);
         var maxDays = o.Window(window);
         var checks = Simulate(o, window);

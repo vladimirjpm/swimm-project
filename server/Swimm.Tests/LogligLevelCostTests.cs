@@ -58,14 +58,6 @@ public class LogligLevelCostTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Interval_flag_in_options_is_ignored()
-    {
-        // Таблица одна на все уровни и считает слоты, даже если ей передали прежние интервалы.
-        Assert.Equal(LogligLevelCost.PerCompetition(Defaults, 14, 1).TotalOneDay,
-            LogligLevelCost.PerCompetition(StartListSweepOptions.Standard, 14, 1).TotalOneDay);
-    }
-
-    [Fact]
     public void Notes_tell_import_cards_by_level()
     {
         var t = LogligLevelCost.PerCompetition(Defaults, 14, 1);
