@@ -15,7 +15,7 @@
 | Вход | Google OAuth: прод-клиент `SwimHub prod`, dev-клиент `SwimProjectOAuth2` (localhost) |
 | Админка | **на проде нет** (решение В17). Кнопка **swimm-api-prodadmin** — локальная админка против прод-базы, красная полоса «PRODUCTION DATABASE». Для долгих работ (прогон по странам, пакетный импорт) — **swimm-api-prodadmin-window**: то же, но в отдельном окне Windows, которое приложение Claude не погасит (`server/run-prodadmin-window.ps1`) |
 | Телеметрия | Application Insights `swimhub-ai` на рабочей области `swimhub-logs` (та же группа и регион): запросы, исключения, Postgres, логи Warning+ сайта (`swimhub-web`) и ProdAdmin (`swimhub-prodadmin`). Хранение 90 дней, дневной лимит приёма 0,15 ГБ. Оповещения — группа `swimhub-alerts` на почту владельца. План — [plans/application-insights-plan.md](plans/application-insights-plan.md) |
-| Папка «inbox» | Хранилище `swimhubinbox` (Blob, Israel Central), контейнер `inbox`: PDF, скачанные другом Влада руками с loglig `:2053`. Версии + мягкое удаление 14 дней. Доступ друга — политика `friend` (без удаления), отзыв и всё остальное — [plans/azure-inbox-plan.md](plans/azure-inbox-plan.md) §1-бис |
+| Папка «inbox» | Хранилище `swimhubinbox` (Blob, Israel Central), контейнер `inbox`: PDF, скачанные другом Влада руками с loglig `:2053`. Версии + мягкое удаление 14 дней. Доступ друга — политика `friend2` (без удаления), отзыв и всё остальное — [plans/azure-inbox-plan.md](plans/azure-inbox-plan.md) §1-бис |
 | Секреты | менеджер паролей Google; на машине — `server/Swimm.API/appsettings.ProdAdmin.Local.json` (в git не попадает) |
 
 **Главная база — прод.** Всё, что должно оказаться на сайте, делается в ProdAdmin. Локальная база —
