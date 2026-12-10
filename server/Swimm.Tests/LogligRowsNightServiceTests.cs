@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Swimm.Application.Mapping;
 using Swimm.Domain.Entities;
 using Swimm.Infrastructure.Data;
 using Swimm.Infrastructure.Services;
@@ -31,6 +32,45 @@ public class LogligRowsNightServiceTests
         Assert.Equal([1, 5], days.Select(d => d.CompetitionId).Order());
         Assert.Equal(41000 + 101, days.Single(d => d.CompetitionId == 1).CompLogligId);
         Assert.Null(days.Single(d => d.CompetitionId == 5).CompLogligId);
+    }
+
+    // Помеченные «затянуто без :2053» (10.12.2026) ждут и вне окна — одну ночь после пометки.
+    [Fact]
+    public async Task PendingDays_FlaggedOutsideWindow_UntilOneNightTry()
+    {
+        using var db = Db();
+        Day(db, 1, orgCompId: 101, importedDaysAgo: 8);                       // старше окна, не помечен — CLI
+        Day(db, 2, orgCompId: 102, importedDaysAgo: 8);                       // помечен — ждёт
+        Day(db, 3, orgCompId: 103, importedDaysAgo: 8);                       // помечен, ночь уже пробовала
+        Day(db, 4, orgCompId: 104, importedDaysAgo: 8, withPlayer: true);     // помечен, игроки есть
+        Day(db, 5, orgCompId: 105, importedDaysAgo: 8);                       // помечен, пробовала ДО пометки
+        Day(db, 6, orgCompId: 106, importedDaysAgo: 8);                       // помечен, пробовал не ночной обход
+        var flaggedAt = Now.AddDays(-6);
+        foreach (var c in db.Competitions.Local.Where(c => c.Id >= 2)) c.Loglig2053SkippedAt = flaggedAt;
+        db.AdminAudits.Add(RowsAudit(3, flaggedAt.AddDays(1)));
+        db.AdminAudits.Add(RowsAudit(5, flaggedAt.AddDays(-1)));
+        db.AdminAudits.Add(RowsAudit(6, flaggedAt.AddDays(1), actor: LogligRowPlayerRules.ActorName));
+        db.SaveChanges();
+
+        var days = await new LogligRowsNightService(db).PendingDaysAsync(Now);
+
+        Assert.Equal([2, 5, 6], days.Select(d => d.CompetitionId).Order());
+    }
+
+    // Попытка по compID события засчитывается всем его дням: аудит пишется на первый день.
+    [Fact]
+    public async Task PendingDays_FlaggedEventDay_TriedViaHeadDay()
+    {
+        using var db = Db();
+        db.CompetitionEvents.Add(new CompetitionEvent { Id = 68, Name = "ליגה", OrgCompId = 465 });
+        Day(db, 1904, orgCompId: 465, importedDaysAgo: 8, eventId: 68);
+        Day(db, 1905, orgCompId: null, importedDaysAgo: 8, eventId: 68);
+        var flaggedAt = Now.AddDays(-6);
+        foreach (var c in db.Competitions.Local) c.Loglig2053SkippedAt = flaggedAt;
+        db.AdminAudits.Add(RowsAudit(1904, flaggedAt.AddDays(1)));
+        db.SaveChanges();
+
+        Assert.Empty(await new LogligRowsNightService(db).PendingDaysAsync(Now));
     }
 
     // День многодневки без своего штампа (И-60) — по compID события; день-сосед (Р124) — с номером соседа из аудита.
@@ -85,6 +125,12 @@ public class LogligRowsNightServiceTests
             RelayId = relayOnly ? 1 : null, LogligPlayerId = withPlayer ? 555 : null,
         });
     }
+
+    private static AdminAudit RowsAudit(int headDay, DateTime at, string actor = LogligRowsNightRules.ActorName) => new()
+    {
+        ActorName = actor, Action = LogligRowPlayerRules.AuditAction, EntityType = "Competition",
+        EntityId = headDay.ToString(), Summary = "игроки loglig по строкам", CreatedAt = at,
+    };
 
     private static AdminAudit Audit(int entityId, object details) => new()
     {

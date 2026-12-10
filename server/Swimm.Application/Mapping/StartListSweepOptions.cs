@@ -8,22 +8,27 @@ namespace Swimm.Application.Mapping;
 /// Новое значение действует со следующего тика, деплой не нужен.
 ///
 /// С 10.12.2026 (docs/plans/loglig-request-levels-plan.md) — ещё уровень обращений <see cref="Level"/>
-/// (<see cref="LogligLevels"/>) и параметры уровня 1: окно и слоты по часам Израиля. Интервалы ниже действуют
-/// только на уровне 2; общие для обоих — тихие часы (и повтор после ошибки — только уровень 2, В7).
+/// (<see cref="LogligLevels"/>) и параметры слотов: окно и слоты по часам Израиля. С 12.2026 (уровни :2053,
+/// docs/plans/loglig-week-budget-plan.md §8) фон на всех трёх уровнях ходит по слотам; интервалы ниже
+/// (<see cref="RetiredKeys"/>) действуют только при <see cref="Intervals"/> = true — у вызовов без опций (CLI,
+/// <see cref="Standard"/>) и в тестах правил. Общие для всех — тихие часы.
 /// </summary>
-/// <param name="NearDays">Уровень 2: «ближайший» старт — до стольких дней (включительно) до начала.</param>
-/// <param name="FarIntervalHours">Уровень 2: дальний старт (больше <paramref name="NearDays"/>) — раз в столько часов.</param>
-/// <param name="NearNoSeedIntervalHours">Уровень 2: ближайший, посева ещё нет.</param>
-/// <param name="NearSeededIntervalHours">Уровень 2: ближайший, посев уже забран (ловим снятия и перестановки).</param>
-/// <param name="StartDayIntervalHours">Уровень 2: день старта — до первого заплыва.</param>
-/// <param name="RetryAfterErrorHours">Уровень 2: последний забор упал — повтор не позже, чем через столько.</param>
+/// <param name="NearDays">Интервалы: «ближайший» старт — до стольких дней (включительно) до начала.</param>
+/// <param name="FarIntervalHours">Интервалы: дальний старт (больше <paramref name="NearDays"/>) — раз в столько часов.</param>
+/// <param name="NearNoSeedIntervalHours">Интервалы: ближайший, посева ещё нет.</param>
+/// <param name="NearSeededIntervalHours">Интервалы: ближайший, посев уже забран (ловим снятия и перестановки).</param>
+/// <param name="StartDayIntervalHours">Интервалы: день старта — до первого заплыва.</param>
+/// <param name="RetryAfterErrorHours">Интервалы: последний забор упал — повтор не позже, чем через столько.</param>
 /// <param name="QuietFromLocalHour">Тихие часы: с этого часа по Израилю служба не запускается.</param>
 /// <param name="QuietToLocalHour">Тихие часы: до этого часа (не включительно). Равен началу — тихих часов нет.</param>
-/// <param name="Level">Уровень обращений к :2053 (<see cref="LogligLevels"/>), умолчание — 1.</param>
-/// <param name="L1WindowDays">Уровень 1: окно — старты не дальше стольких дней до начала.</param>
-/// <param name="L1FarSlots">Уровень 1: слоты для стартов дальше 2 дней (до окна), «6».</param>
-/// <param name="L1NearSlots">Уровень 1: слоты за 1–2 дня до старта, «6,20».</param>
-/// <param name="L1StartDaySlots">Уровень 1: слоты в день старта (до первого заплыва), «6».</param>
+/// <param name="Level">Уровень обращений к :2053 (<see cref="LogligLevels"/>), умолчание — 1. Правил забора не меняет
+/// (с 12.2026 они одинаковы на всех уровнях) — только подпись плана обхода на /Admin/Jobs.</param>
+/// <param name="L1WindowDays">Слоты: окно — старты не дальше стольких дней до начала.</param>
+/// <param name="L1FarSlots">Слоты для стартов дальше 2 дней (до окна), «6».</param>
+/// <param name="L1NearSlots">Слоты за 1–2 дня до старта, «6,20».</param>
+/// <param name="L1StartDaySlots">Слоты в день старта (до первого заплыва), «6».</param>
+/// <param name="Intervals">Прежние правила уровня 2 «как до 10.12» (интервалы от прошлого забора). Из настроек не
+/// ставится никогда (<see cref="LogligLevels.GentlePulls"/>); true — только <see cref="Standard"/> и тесты правил.</param>
 public sealed record StartListSweepOptions(
     int NearDays = 2,
     int FarIntervalHours = 24,
@@ -37,16 +42,17 @@ public sealed record StartListSweepOptions(
     int L1WindowDays = 3,
     string L1FarSlots = "6",
     string L1NearSlots = "6,20",
-    string L1StartDaySlots = "6")
+    string L1StartDaySlots = "6",
+    bool Intervals = false)
 {
     /// <summary>Умолчания продукта — уровень 1 (В4); равны <see cref="From"/> по пустым настройкам.</summary>
     public static readonly StartListSweepOptions Default = new();
 
     /// <summary>
-    /// Прежнее правило — уровень 2 с умолчаниями. Им пользуются вызовы без опций (CLI, старые тесты):
-    /// поведение там не поменялось.
+    /// Прежнее правило — интервалы «как до 10.12» с умолчаниями. Им пользуются вызовы без опций (CLI, старые тесты):
+    /// поведение там не поменялось. Фон его не получает ни на одном уровне.
     /// </summary>
-    public static readonly StartListSweepOptions Standard = new(Level: LogligLevels.Standard);
+    public static readonly StartListSweepOptions Standard = new(Intervals: true);
 
     /// <summary>Уровень 1: «ближайший» старт — до стольких дней (полоса слотов <see cref="L1NearSlots"/>).</summary>
     public const int L1NearDays = 2;
@@ -86,19 +92,17 @@ public sealed record StartListSweepOptions(
         (L1StartDaySlotsKey, Default.L1StartDaySlots),
     ];
 
-    /// <summary>Ключи, которые действуют только на уровне 2 (подпись в карточке).</summary>
-    public static readonly IReadOnlySet<string> Level2OnlyKeys = new HashSet<string>
+    /// <summary>
+    /// Ключи интервалов прежнего уровня 2: фон их не читает ни на одном уровне — «не действует с 12.2026 (уровни :2053)»
+    /// (подпись в карточке и в реестре). Удаляются уборкой (шаг Ч плана).
+    /// </summary>
+    public static readonly IReadOnlySet<string> RetiredKeys = new HashSet<string>
     {
         NearDaysKey, FarIntervalKey, NearNoSeedIntervalKey, NearSeededIntervalKey, StartDayIntervalKey, RetryAfterErrorKey,
     };
 
-    /// <summary>Ключи, которые действуют только на уровне 1.</summary>
-    public static readonly IReadOnlySet<string> Level1OnlyKeys = new HashSet<string>
-    {
-        L1WindowDaysKey, L1FarSlotsKey, L1NearSlotsKey, L1StartDaySlotsKey,
-    };
-
-    public bool IsGentle => Level == LogligLevels.Gentle;
+    /// <summary>Правила слотов (фон на всех уровнях с 12.2026); false — интервалы <see cref="Standard"/>.</summary>
+    public bool IsGentle => !Intervals;
 
     public TimeSpan FarInterval => TimeSpan.FromHours(FarIntervalHours);
     public TimeSpan NearNoSeedInterval => TimeSpan.FromHours(NearNoSeedIntervalHours);
@@ -148,6 +152,7 @@ public sealed record StartListSweepOptions(
             Read(NearDaysKey), Read(FarIntervalKey), Read(NearNoSeedIntervalKey), Read(NearSeededIntervalKey),
             Read(StartDayIntervalKey), Read(RetryAfterErrorKey), Read(QuietFromKey), Read(QuietToKey),
             LogligLevels.Current(settings), Read(L1WindowDaysKey),
-            Slots(L1FarSlotsKey), Slots(L1NearSlotsKey), Slots(L1StartDaySlotsKey));
+            Slots(L1FarSlotsKey), Slots(L1NearSlotsKey), Slots(L1StartDaySlotsKey),
+            Intervals: !LogligLevels.GentlePulls);
     }
 }

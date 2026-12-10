@@ -26,7 +26,7 @@ internal sealed class LogligForecastService(
         var costs = stats.JobCosts ?? [];
         var lastSuccess = (await jobRuns.ListStatesAsync(ct)).ToDictionary(s => s.Name, s => s.LastSuccessAt);
         var port2053 = settings.GetValue(OutboundPaceRules.Loglig2053JobsKey, OutboundPaceRules.DefaultLoglig2053Enabled);
-        var gentle = LogligLevels.IsGentle(settings);
+        var gentle = LogligLevels.GentlePulls;
 
         var rows = new List<LogligForecastRow>();
         foreach (var name in LogligForecastRules.LogligJobs)
@@ -42,10 +42,10 @@ internal sealed class LogligForecastService(
                 continue;
             }
 
-            // Уровень 1 обращений к :2053 (loglig-request-levels-plan §6.3): службы карточек не идут, start-list — по слотам.
-            if (gentle && LogligLevels.Level1SkippedJobs.Contains(name))
+            // Службы карточек на этапе 1 не идут ни на одном уровне; start-list — по слотам на всех уровнях (loglig-week-budget-plan §8).
+            if (LogligLevels.Skips(name, settings))
             {
-                rows.Add(LogligForecastRules.Row(name, false, 0, 0, cost, port2053, "уровень 1 — не идёт"));
+                rows.Add(LogligForecastRules.Row(name, false, 0, 0, cost, port2053, "не запускается ни на одном уровне — карточки в остаток, этап 2"));
                 continue;
             }
             if (gentle && name == JobNames.StartList)
@@ -77,7 +77,7 @@ internal sealed class LogligForecastService(
                 enabled ? "режим off (ResultsAutoMode)" : null);
 
         var fromHour = ResultsAutoTickWindow.FromHour(settings);
-        var gentle = LogligLevels.IsGentle(settings);
+        var gentle = LogligLevels.GentlePulls;
         var slots = ResultsAutoLevelRules.Slots(settings);
         var runTimes = gentle
             ? LogligForecastRules.ResultsAutoLevel1RunTimes(now, slots, ResultsAutoLevelRules.RowsPerSlot(settings))
@@ -88,7 +88,7 @@ internal sealed class LogligForecastService(
         var scope = gentle ? ResultsAutoScopes.Protocol : ResultsAutoScopes.Parse(settings.Get(ResultsAutoScopes.SettingKey)?.Value);
         return LogligForecastRules.Row(def.Name, true, withData, noData, cost, port2053,
             (gentle
-                ? $"уровень 1: слоты {LocalHourSlots.Human(slots)}, заходов — {runTimes.Count}; режим One PDF принудительно; "
+                ? $"слоты {LocalHourSlots.Human(slots)}, заходов — {runTimes.Count}; режим One PDF принудительно; "
                 : $"режим {ResultsAutoScopes.Label(scope)}; заходов в окне с {fromHour}:00 — {runTimes.Count}; ") +
             $"строк возьмёт: {withData} / {noData}; " +
             (scope == ResultsAutoScopes.Full
@@ -111,7 +111,7 @@ internal sealed class LogligForecastService(
         var req = port2053 ? new LogligForecastRequests(requests, requests) : new LogligForecastRequests(0, 0);
         var where = cost?.Role switch { "prod" => "прод", "prodadmin" => "ProdAdmin", null => "", var r => r };
         return new LogligForecastRow(JobNames.StartList, where, true, runs, runs, req, req,
-            $"уровень 1: только SL за даты федерации, слоты по стартам окна {options.Window(daysAhead)} дн. — расчёт, не замер" +
+            $"только SL за даты федерации, слоты по стартам окна {options.Window(daysAhead)} дн. — расчёт, не замер" +
             (port2053 ? "" : "; к :2053 не ходит — выключено (Loglig2053JobsEnabled)"));
     }
 }

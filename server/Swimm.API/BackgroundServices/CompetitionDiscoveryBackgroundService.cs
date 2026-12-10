@@ -1,4 +1,5 @@
 using Swimm.Application.Abstractions;
+using Swimm.Application.Constants;
 using Swimm.Application.Mapping;
 using Swimm.Application.Dtos;
 
@@ -38,6 +39,9 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<CompetitionDiscoveryBackgroundService> _logger;
+
+    /// <summary>Ночь (дата по Израилю), когда дни обхода уже помечены «без :2053» (служба не запускается по уровню).</summary>
+    private DateTime? _level1MarkedNight;
 
     public CompetitionDiscoveryBackgroundService(
         IServiceScopeFactory scopeFactory,
@@ -116,9 +120,9 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                 {
                     // Вечернее окно (09.12.2026, ResultsAutoFromLocalHour): до него тик даже не «пора» —
                     // журнал не трогается. Сводка ниже от окна не зависит, у неё своё (с 08:00).
-                    // Уровень 1 (loglig-request-levels-plan §5.2, В13): заходы только в слоты (20:00 и 22:00), за слот —
+                    // Слоты (loglig-request-levels-plan §5.2, В13; с 12.2026 — на всех уровнях): заходы только в слоты (20:00 и 22:00), за слот —
                     // ResultsAutoL1RowsPerSlot строк; перепроверки попадают в ближайший слот.
-                    if (LogligLevels.IsGentle(settings))
+                    if (LogligLevels.GentlePulls)
                     {
                         var slots = ResultsAutoLevelRules.Slots(settings);
                         JobRunState state;
@@ -141,7 +145,7 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                                     if (report.Row is null) break; // брать больше нечего
                                 }
                                 var summary = string.Join(" | ", summaries);
-                                _logger.LogInformation("Результаты (фон, уровень 1): {Summary}", summary);
+                                _logger.LogInformation("Результаты (фон, слоты): {Summary}", summary);
                                 return new JobRunOutcome(summary, details);
                             }, _logger, stoppingToken);
                         }
@@ -184,7 +188,8 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                 // правилом до заявки, как у сводки: днём задача даже не «пора». Здесь, в той же петле:
                 // loglig не получает два потока сразу (со старт-листами и results-auto).
                 var rowsJob = JobNames.Get(JobNames.LogligRowsNight);
-                // Уровень 1 (В12): игроки по строкам и пол ходят только на страницы заплывов и карточки — не запускаем.
+                // Службы карточек на этапе 1 не запускаются ни на одном уровне (loglig-week-budget-plan §8): игроки по строкам и пол
+                // ходят только на страницы заплывов и карточки — их место в остатке дня, этап 2б.
                 if (rowsJob.IsEnabled(settings) && !LogligLevels.Skips(JobNames.LogligRowsNight, settings)
                     && LogligRowsNightRules.InNightWindow(DateTime.UtcNow))
                 {
@@ -196,6 +201,18 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                         _logger.LogInformation("Игроки loglig ночью (фон): {Summary}", summary);
                         return summary;
                     }, _logger, stoppingToken);
+                }
+                // Служба не запускается по уровню (10.12.2026): на :2053 не ходим, но дни, которых ждёт обход, помечаем «затянуто без
+                // :2053» — раз за ночь, только база. Иначе за 3 дня они выпали бы из окна, и очередь этапа 2б их не догнала бы.
+                else if (rowsJob.IsEnabled(settings) && LogligLevels.Skips(JobNames.LogligRowsNight, settings)
+                         && LogligRowsNightRules.InNightWindow(DateTime.UtcNow)
+                         && _level1MarkedNight != IsraelTime.ToLocal(DateTime.UtcNow).Date)
+                {
+                    await using var markScope = _scopeFactory.CreateAsyncScope();
+                    var marked = await markScope.ServiceProvider.GetRequiredService<ILogligRowsNightRunner>().MarkPendingAsync(stoppingToken);
+                    _level1MarkedNight = IsraelTime.ToLocal(DateTime.UtcNow).Date;
+                    if (marked > 0)
+                        _logger.LogInformation("loglig-rows-night: не запускается по уровню — на :2053 не ходим, помечено «без :2053» {Marked}", marked);
                 }
             }
             catch (OperationCanceledException)

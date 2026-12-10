@@ -3,6 +3,7 @@
 @inject ProdAdminGuard.Info ProdAdmin
 @inject Swimm.Application.Abstractions.IDataSyncStatus DataSync
 @inject Swimm.Application.Abstractions.ISettingsService Settings
+@inject Swimm.Application.Abstractions.IOutboundPaceStatus Pace
 @* Метки режима (В17, docs/plans/azure-deploy-plan.md §0-тер-бис).
    Красная — ProdAdmin: админка пишет в ПРОД-БД, чтобы не перепутать, где удаляешь.
    Жёлтая — разработка, локальная копия отстаёт от прода (сверка DataSyncCheckBackgroundService). *@
@@ -19,6 +20,8 @@
         @* Уровень обращений к :2053 — только надпись (В6); переключатель — на /Admin/Jobs. *@
         <a href="/Admin/Jobs" class="font-normal text-white opacity-90" title="Уровень обращений к loglig.com:2053 для фоновых служб. Переключатель — /Admin/Jobs">· loglig: @Swimm.Application.Mapping.LogligLevels.Label(Swimm.Application.Mapping.LogligLevels.Current(Settings)).ToLowerInvariant()</a>
         <partial name="/Pages/Admin/Shared/_Loglig2053Toggle.cshtml" />
+        @* П1: «закрыто до» после 429 от :2053 — срок из Retry-After, переживает рестарт (Loglig2053BlockKeeper). *@
+        @if (Pace.BlockedHosts.TryGetValue("loglig.com:2053", out var closedUntil)) { <span>· :2053 закрыт до @closedUntil.ToString("dd.MM HH:mm") UTC (429)</span> }
     </div>
 }
 else if (Env.IsDevelopment() && DataSync.Current?.Warning() is { } lag)

@@ -21,32 +21,75 @@ public class LogligLevelRulesTests
     [InlineData("", 1)]
     [InlineData("1", 1)]
     [InlineData(" 2 ", 2)]
-    [InlineData("3", 1)]
+    [InlineData("3", 3)]
+    [InlineData("4", 1)]
     [InlineData("abc", 1)]
-    public void Parse_defaults_to_gentle(string? value, int level) =>
+    public void Parse_knows_three_levels_rest_is_one(string? value, int level) =>
         Assert.Equal(level, LogligLevels.Parse(value));
 
     [Fact]
-    public void Setting_defaults_to_level_one_and_accepts_only_one_or_two()
+    public void Setting_defaults_to_level_one_and_accepts_one_two_three()
     {
         var s = Settings();
         Assert.Equal("1", s.Get(LogligLevels.SettingKey)!.Value);
-        Assert.True(LogligLevels.IsGentle(s));
-        Assert.False(s.Update(LogligLevels.SettingKey, "3"));
+        Assert.Equal(1, LogligLevels.Current(s));
+        Assert.False(s.Update(LogligLevels.SettingKey, "4"));
+        Assert.False(s.Update(LogligLevels.SettingKey, "0"));
+        Assert.True(s.Update(LogligLevels.SettingKey, "3"));
+        Assert.Equal(3, LogligLevels.Current(s));
+        Assert.Equal(3, Loglig2053BudgetRules.CurrentLevel(s));
         Assert.True(s.Update(LogligLevels.SettingKey, "2"));
-        Assert.False(LogligLevels.IsGentle(s));
+        Assert.Equal(2, LogligLevels.Current(s));
     }
 
-    [Fact]
-    public void Level_one_skips_card_and_heat_page_jobs_only()
+    [Theory]
+    [InlineData("1")]
+    [InlineData("2")]
+    [InlineData("3")]
+    public void Card_jobs_do_not_start_on_any_level_at_stage_one(string level)
     {
         var s = Settings();
+        Assert.True(s.Update(LogligLevels.SettingKey, level));
         foreach (var job in new[] { JobNames.LogligRowsNight, JobNames.SwimmerClubCheck, JobNames.LogligVerify, JobNames.LogligBatch })
             Assert.True(LogligLevels.Skips(job, s));
         Assert.False(LogligLevels.Skips(JobNames.StartList, s));
         Assert.False(LogligLevels.Skips(JobNames.ResultsAuto, s));
-        Assert.True(s.Update(LogligLevels.SettingKey, "2"));
-        Assert.False(LogligLevels.Skips(JobNames.SwimmerClubCheck, s));
+        Assert.Contains("этапе 2", LogligLevels.SkippedByLevelText);
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("2")]
+    [InlineData("3")]
+    public void Pull_rules_are_the_same_on_every_level(string level)
+    {
+        var s = Settings();
+        Assert.True(s.Update(LogligLevels.SettingKey, level));
+        Assert.True(LogligLevels.GentlePulls);
+        var o = StartListSweepOptions.From(s);
+        Assert.True(o.IsGentle);
+        Assert.Equal(StartListSweepOptions.Default with { Level = int.Parse(level) }, o);
+    }
+
+    [Fact]
+    public void Switch_has_three_levels_with_hints()
+    {
+        var sw = LogligLevels.Switch("3");
+        Assert.Equal(["1", "2", "3"], sw.Options.Select(o => o.Value));
+        Assert.Equal("3", sw.Value);
+        Assert.False(sw.IsDefault);
+        Assert.True(LogligLevels.Switch(null).IsDefault);
+        Assert.All(sw.Options, o => Assert.False(string.IsNullOrWhiteSpace(o.Hint)));
+        Assert.Contains("этап", LogligLevels.Hint(2));
+    }
+
+    [Fact]
+    public void Retired_settings_are_marked_in_registry()
+    {
+        var s = Settings();
+        foreach (var key in LogligLevels.RetiredSettings)
+            Assert.StartsWith(LogligLevels.RetiredNote, s.Get(key)!.Description);
+        Assert.DoesNotContain(StartListSweepOptions.L1NearSlotsKey, LogligLevels.RetiredSettings);
     }
 
     [Theory]

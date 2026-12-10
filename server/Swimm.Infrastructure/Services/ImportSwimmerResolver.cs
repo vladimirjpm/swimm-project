@@ -75,9 +75,10 @@ internal sealed class ImportSwimmerResolver
     /// <param name="loglig">Карточка loglig — третье доказательство «того же клуба» (Р110); null — в loglig не ходим.</param>
     /// <param name="logligGap">Пауза между запросами к loglig (тесты — ноль); null — ~1 с, как у сверки Р98.</param>
     public static async Task<ImportSwimmerResolver> LoadAsync(
-        SwimmDbContext db, List<string> diagnosticLog, ILogligClient? loglig = null, TimeSpan? logligGap = null)
+        SwimmDbContext db, List<string> diagnosticLog, ILogligClient? loglig = null, TimeSpan? logligGap = null,
+        int? maxLogligCards = null)
     {
-        var resolver = new ImportSwimmerResolver(db, diagnosticLog, new ImportClubEvidence(db, loglig, logligGap));
+        var resolver = new ImportSwimmerResolver(db, diagnosticLog, new ImportClubEvidence(db, loglig, logligGap, maxLogligCards));
         foreach (var s in await db.Swimmers.ToListAsync())
         {
             resolver._byKey.TryAdd(SwimmerMatchKey(s.LastName, s.FirstName, s.BirthYear), s);

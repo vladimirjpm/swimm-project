@@ -92,6 +92,12 @@ if (!string.IsNullOrWhiteSpace(dpKeysDir))
 
 builder.Services.AddMemoryCache();
 builder.Services.AddApplication();
+// Процесс для дневного потолка loglig.com:2053 (docs/plans/loglig-week-budget-plan.md §2): свой счёт у прода, ProdAdmin
+// и локального; RunsPulls — идут ли здесь заборы по расписанию (discovery + start-list + results-auto — одна служба
+// CompetitionDiscoveryBackgroundService, ниже). До AddInfrastructure: там же умолчание «local без заборов».
+builder.Services.AddSingleton(new Swimm.Application.Mapping.Loglig2053Process(
+    Swimm.Application.Mapping.Loglig2053Process.NameFor(builder.Environment.EnvironmentName),
+    RunsPulls: HostingMode.DiscoveryScheduleEnabled(builder.Configuration, builder.Environment)));
 builder.Services.AddInfrastructure(builder.Configuration);
 // Парсеры протоколов + IResultSourceProvider (Swimm.Parsing) — потребитель появится
 // на этапе 1.3 (страница Import: PDF → парс → превью → импорт).

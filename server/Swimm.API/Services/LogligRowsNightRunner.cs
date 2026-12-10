@@ -36,9 +36,7 @@ public sealed class LogligRowsNightRunner(IServiceScopeFactory scopes, ILogger<L
         if (!open && targets.Count > 0)
         {
             var skipped = OutboundPaceRules.Loglig2053SkippedText();
-            await using var scope = scopes.CreateAsyncScope();
-            var marked = await scope.ServiceProvider.GetRequiredService<ICompetitionLoglig2053Marks>()
-                .MarkAsync(days.Select(d => d.CompetitionId).Distinct().ToList(), ct);
+            var marked = await MarkAsync(days, ct);
             logger.LogInformation("loglig-rows-night: {Skipped}; помечено «без :2053» {Marked}", skipped, marked);
             return new LogligRowsNightReport(targets.Count, noLoglig, 0, 0, 0, 0, 0, 0, 0, [], skipped);
         }
@@ -81,6 +79,24 @@ public sealed class LogligRowsNightRunner(IServiceScopeFactory scopes, ILogger<L
         foreach (var line in lines) logger.LogInformation("loglig-rows-night: {Line}", line);
         return new LogligRowsNightReport(targets.Count, noLoglig, done, failed, notReached,
             requests, written, linked, genderSet, lines);
+    }
+
+    public async Task<int> MarkPendingAsync(CancellationToken ct = default)
+    {
+        IReadOnlyList<LogligRowsNightDay> days;
+        await using (var scope = scopes.CreateAsyncScope())
+            days = await scope.ServiceProvider.GetRequiredService<ILogligRowsNightService>().PendingDaysAsync(DateTime.UtcNow, ct);
+        // Без loglig-id обходу читать нечего — и на уровне 2 он их не возьмёт; пометка их не спасёт.
+        var (targets, _) = LogligRowsNightRules.Plan(days);
+        return targets.Count == 0 ? 0 : await MarkAsync(days, ct);
+    }
+
+    /// <summary>Пометить дни «затянуто без :2053» (у уже помеченных время не меняется).</summary>
+    private async Task<int> MarkAsync(IReadOnlyList<LogligRowsNightDay> days, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<ICompetitionLoglig2053Marks>()
+            .MarkAsync(days.Select(d => d.CompetitionId).Distinct().ToList(), ct);
     }
 
     /// <summary>Шаг игроков старта; null — сбой (в лог). Сервис сам пишет строку аудита на каждый прогон.</summary>

@@ -32,7 +32,8 @@ namespace Swimm.Infrastructure.Services;
 /// Живёт один импорт. История и названия клубов грузятся лениво — при первом запасном случае, а
 /// таких в протоколе единицы.
 /// </summary>
-internal sealed class ImportClubEvidence(SwimmDbContext db, ILogligClient? loglig, TimeSpan? requestGap = null)
+internal sealed class ImportClubEvidence(
+    SwimmDbContext db, ILogligClient? loglig, TimeSpan? requestGap = null, int? maxLogligRequests = null)
 {
     /// <summary>Сколько карточек loglig можно открыть за один импорт: запасные случаи редки, сеть — не узкое место импорта.</summary>
     public const int MaxLogligRequests = 20;
@@ -43,6 +44,8 @@ internal sealed class ImportClubEvidence(SwimmDbContext db, ILogligClient? logli
     private readonly TimeSpan _gap = requestGap ?? SwimmerClubLogligCheckService.DefaultRequestGap;
     private DateTime? _lastRequestAt;
     private int _requests;
+    // Лимит этого импорта — ячейка «карточки на импорте» таблицы «вид × уровень» (0 / 20 / 20), не больше 20.
+    private readonly int _maxRequests = Math.Clamp(maxLogligRequests ?? MaxLogligRequests, 0, MaxLogligRequests);
 
     private ClubNameMatcher? _matcher;
     private Dictionary<int, HashSet<int>>? _history;
@@ -113,11 +116,15 @@ internal sealed class ImportClubEvidence(SwimmDbContext db, ILogligClient? logli
             && SwimmerClubLogligRule.CacheValid(DateTime.UtcNow, stored.CheckedAt, stored.LogligId, logligId, stored.ClubName))
             return _logligAnswers[logligId] = stored.ClubName;
 
-        if (_requests >= MaxLogligRequests) return null;   // лимит — не запоминаем: другой импорт сходит
+        if (_requests >= _maxRequests) return null;   // лимит — не запоминаем: другой импорт сходит
         _requests++;
         await ThrottleAsync();
         LogligPlayerCard? card;
-        try { card = await loglig!.GetPlayerCardAsync(logligId); }
+        try
+        {
+            using var purpose = Swimm.Application.Mapping.Loglig2053Purpose.Begin(Swimm.Application.Mapping.Loglig2053Rows.ImportCard);
+            card = await loglig!.GetPlayerCardAsync(logligId);
+        }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { card = null; }
         var club = card?.ClubName?.Trim();
         if (string.IsNullOrWhiteSpace(club)) club = null;

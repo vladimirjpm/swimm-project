@@ -21,6 +21,7 @@ public class LogligRowsNightRunnerTests
         public readonly Mock<ILogligRowsNightService> Plan = new();
         public readonly Mock<ILogligRowPlayerService> Rows = new();
         public readonly Mock<ILogligCardGenderService> Genders = new();
+        public readonly Mock<ICompetitionLoglig2053Marks> Marks = new();
         public readonly Dictionary<string, bool> Settings = new();
 
         public World(params LogligRowsNightDay[] days)
@@ -44,6 +45,7 @@ public class LogligRowsNightRunnerTests
                 .AddScoped(_ => Plan.Object)
                 .AddScoped(_ => Rows.Object)
                 .AddScoped(_ => Genders.Object)
+                .AddScoped(_ => Marks.Object)
                 .AddSingleton(settings.Object)
                 .BuildServiceProvider();
             return new LogligRowsNightRunner(sp.GetRequiredService<IServiceScopeFactory>(), NullLogger<LogligRowsNightRunner>.Instance)
@@ -132,5 +134,29 @@ public class LogligRowsNightRunnerTests
         Assert.Equal(0, report.Pending);
         Assert.Empty(w.Rows.Invocations);
         Assert.Empty(w.Genders.Invocations);
+    }
+
+    // Уровень 1 (10.12.2026): без запросов к loglig дни обхода помечаются «затянуто без :2053».
+    [Fact]
+    public async Task MarkPending_MarksDays_NoLogligCalls()
+    {
+        var w = new World(new(21, 500, 500, 41431, null, At), new(22, null, 500, 41431, null, At), new(23, 600, 600, 41500, null, At));
+        w.Marks.Setup(m => m.MarkAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>())).ReturnsAsync(3);
+
+        Assert.Equal(3, await w.Runner().MarkPendingAsync());
+
+        w.Marks.Verify(m => m.MarkAsync(It.Is<IReadOnlyCollection<int>>(ids => ids.Order().SequenceEqual(new[] { 21, 22, 23 })),
+            It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Empty(w.Rows.Invocations);
+        Assert.Empty(w.Genders.Invocations);
+    }
+
+    [Fact]
+    public async Task MarkPending_NothingPending_NoMarks()
+    {
+        var w = new World();
+
+        Assert.Equal(0, await w.Runner().MarkPendingAsync());
+        Assert.Empty(w.Marks.Invocations);
     }
 }

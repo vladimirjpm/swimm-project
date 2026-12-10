@@ -1,0 +1,114 @@
+// Блок «loglig :2053» дашборда /Admin (docs/admin-pages/index.md, раздел «Блок loglig»;
+// план docs/plans/loglig-week-budget-plan.md §7). Рисует строку блока и панель деталей из ответа
+// GET /api/admin/dashboard/loglig (LogligDayCard): сегодня по процессам, прогноз обязательных на 7 суток,
+// счётчик за 7 прошедших суток. Цвет и тексты пометок считает сервер (LogligDayCardRules).
+// Классический скрипт: грузится ДО dashboard.js, отдаёт window.AdminDashLoglig.build(card).
+// esc() и fmtN() — глобальные, из _Layout.cshtml. Классы Tailwind собирает @source по wwwroot/js/admin/**.
+(function () {
+    // Полные литералы классов — иначе Tailwind их не увидит.
+    const NOTE = { ok: 'text-admin-text-muted', warn: 'text-admin-warning', danger: 'text-admin-danger' };
+    const TONE = { ok: 'text-admin-success', warn: 'text-admin-warning', danger: 'text-admin-danger' };
+    const PROC = { prod: 'прод', prodadmin: 'ProdAdmin', local: 'local' };
+
+    const dm = iso => { const [, m, d] = String(iso).split('-'); return `${d}.${m}`; };
+    const wd = iso => ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'][new Date(`${iso}T12:00:00Z`).getUTCDay()];
+    const num = (v, cls) => `<td class="px-0.5 py-1 text-right ${v ? (cls || 'text-admin-text') : 'text-admin-text-muted/50'}">${v ? fmtN(v) : '·'}</td>`;
+    const th = (label, title) => `<th class="px-0.5 py-1 text-right font-normal"${title ? ` title="${esc(title)}"` : ''}>${esc(label)}</th>`;
+    const h4 = text => `<h4 class="mt-4 mb-1 px-1 text-[10px] font-normal tracking-[.04em] uppercase text-admin-text-muted">${esc(text)}</h4>`;
+    const table = (head, body) => `<table class="w-full border-collapse font-mono text-[11px]">
+        <thead><tr class="text-admin-text-muted border-b border-admin-border">${head}</tr></thead><tbody>${body}</tbody></table>`;
+
+    function pill(value, label, cls) {
+        return `<span class="inline-flex items-center gap-1 bg-admin-bg border border-admin-border rounded-md px-2.5 py-1 text-[11px] whitespace-nowrap"><span class="font-bold text-[13px] ${cls || 'text-admin-text'}">${esc(value)}</span><span class="text-admin-text-muted">${esc(label)}</span></span>`;
+    }
+
+    // --- Строка блока ---
+    function buildRowHtml(c, head) {
+        const pills = [
+            pill(`Ур. ${c.level}`, `потолок ${fmtN(c.cap)}`),
+            pill(`${fmtN(head.used.total)} / ${fmtN(c.cap)}`, `сегодня · ${PROC[head.process] || head.process}`, TONE[c.tone]),
+            c.jobsEnabled ? pill(fmtN(head.reserve), 'заборам ещё') : pill('выкл', ':2053 для фона', 'text-admin-warning'),
+            pill(fmtN(head.left), 'остаток', head.left ? 'text-admin-success' : 'text-admin-warning'),
+        ].join('');
+        const note = c.notes.length ? `<div class="text-[11px] ${NOTE[c.tone]} truncate" title="${esc(c.notes.join('\n'))}">${esc(c.notes[0])}${c.notes.length > 1 ? ` · ещё ${c.notes.length - 1}` : ''}</div>` : '';
+        return `<div class="flex flex-wrap gap-1.5 items-center">${pills}</div>${note}`;
+    }
+
+    // --- Таблицы панели ---
+    const USAGE_HEAD = th('SL', 'старт-листы') + th('рег', 'регламент') + th('зач', 'клубный зачёт') + th('прог', 'программа соревнования')
+        + th('проба', 'проба «есть ли промежуточные»') + th('карт', 'карточки пловцов') + th('пром', 'промежуточные')
+        + th('проч', 'страницы заплывов, шкала очков, прочее') + th('всего') + th('ост', 'осталось неиспользованным')
+        + th('429', 'ответов 429') + th('отказ', 'не пущено дневным потолком');
+    function usageCells(u) {
+        return num(u.sl) + num(u.regulation) + num(u.standings) + num(u.programme) + num(u.probe) + num(u.cards) + num(u.splits)
+            + num(u.other) + num(u.total, 'text-white font-bold') + `<td class="px-0.5 py-1 text-right text-admin-text-muted">${u.unused == null ? '—' : fmtN(u.unused)}</td>`
+            + num(u.refused429, 'text-admin-danger') + num(u.capRefused, 'text-admin-danger');
+    }
+
+    function todayHtml(c) {
+        const rows = c.todayByProcess.map(t => `<tr class="border-b border-admin-border/50">
+            <td class="px-0.5 py-1 text-left text-admin-text whitespace-nowrap">${esc(PROC[t.process] || t.process)}</td>${usageCells({ ...t.used, unused: t.left })}</tr>`).join('');
+        const e = c.expectedToday;
+        const expected = !e ? 'прогноз не посчитался'
+            : e.total ? `ещё ожидается сегодня: ${fmtN(e.total)} обязательных — SL ${fmtN(e.sl)}, регламент ${fmtN(e.regulation)}, зачёт ${fmtN(e.standings)}, программа ${fmtN(e.programme)}${e.probe ? `, проба ${fmtN(e.probe)}` : ''}`
+            : 'обязательных до конца суток не ожидается';
+        return h4(`Сегодня, ${dm(c.today)} — ушло (в колонке «ост» — остаток для необязательного)`)
+            + table(`<th class="px-0.5 py-1 text-left font-normal">процесс</th>${USAGE_HEAD}`, rows)
+            + `<div class="mt-1 px-1 text-[11px] text-admin-text-muted">${esc(expected)}</div>`;
+    }
+
+    function futureHtml(c) {
+        if (!c.future.length) return h4('Будущие 7 суток') + `<div class="px-1 text-[11px] text-admin-warning">прогноз не посчитался</div>`;
+        const rows = c.future.map(d => {
+            const cls = d.left < 0 ? 'text-admin-danger' : d.total && d.total >= d.cap * 0.8 ? 'text-admin-warning' : 'text-admin-success';
+            return `<tr class="border-b border-admin-border/50">
+                <td class="px-0.5 py-1 text-left text-admin-text whitespace-nowrap">${dm(d.day)} <span class="text-admin-text-muted">${wd(d.day)}</span></td>
+                ${num(d.sl)}${num(d.regulation)}${num(d.standings)}${num(d.programme)}${num(d.probe)}${num(d.total, 'text-white font-bold')}
+                <td class="px-0.5 py-1 text-right text-admin-text-muted">${fmtN(d.cap)}</td>
+                <td class="px-0.5 py-1 text-right font-bold ${cls}">${d.left < 0 ? `не хватает ${fmtN(-d.left)}` : fmtN(d.left)}</td></tr>`;
+        }).join('');
+        return h4('Будущие 7 суток — обязательные запросы и что останется карточкам')
+            + table(`<th class="px-0.5 py-1 text-left font-normal">день</th>${th('SL')}${th('рег', 'регламент')}${th('зач', 'клубный зачёт')}${th('прог', 'программа')}${th('проба')}${th('обяз.', 'всего обязательных')}${th('потолок')}${th('останется')}`, rows);
+    }
+
+    function pastHtml(c) {
+        if (!c.counterSince)
+            return h4('Прошедшие 7 суток') + `<div class="px-1 text-[11px] text-admin-text-muted">нет данных — счётчик ещё пуст. До него — <a class="text-admin-accent no-underline hover:underline" href="/Admin/Jobs">«Статистика loglig» на /Admin/Jobs</a>.</div>`;
+        let lastDay = null, noData = 0;
+        const rows = c.past.map(u => {
+            if (u.noData) { noData++; return ''; }
+            const first = u.day !== lastDay; lastDay = u.day;
+            return `<tr class="${first ? 'border-t border-admin-border' : ''}">
+                <td class="px-0.5 py-1 text-left text-admin-text whitespace-nowrap">${first ? `${dm(u.day)} <span class="text-admin-text-muted">${wd(u.day)}</span>` : ''}</td>
+                <td class="px-0.5 py-1 text-left text-admin-text-muted whitespace-nowrap">${esc(PROC[u.process] || u.process)}</td>
+                <td class="px-0.5 py-1 text-right text-admin-text-muted whitespace-nowrap" title="уровень дня и его потолок">${esc(u.levels)}${u.cap == null ? '' : ` / ${fmtN(u.cap)}`}</td>${usageCells(u)}</tr>`;
+        }).join('');
+        const since = noData ? `<div class="mt-1 px-1 text-[11px] text-admin-text-muted">раньше ${dm(c.counterSince)} — нет данных (счётчик с ${dm(c.counterSince)}); до него — <a class="text-admin-accent no-underline hover:underline" href="/Admin/Jobs">«Статистика loglig» на /Admin/Jobs</a>.</div>` : '';
+        return h4('Прошедшие 7 суток — по факту')
+            + table(`<th class="px-0.5 py-1 text-left font-normal">день</th><th class="px-0.5 py-1 text-left font-normal">проц.</th>${th('ур./пот.', 'уровень дня и его потолок')}${USAGE_HEAD}`, rows)
+            + since;
+    }
+
+    function buildDetailHtml(c) {
+        const notes = c.notes.map(n => `<div class="px-1 text-xs ${NOTE[c.tone]}">⚠ ${esc(n)}</div>`).join('');
+        return `<div class="mt-2 flex items-center gap-2 px-1 text-[11px] text-admin-text-muted"><span data-note="dashboard.loglig"></span>сутки — по Израилю; счёт и потолок свои у каждого процесса</div>
+            ${notes ? `<div class="mt-2 flex flex-col gap-0.5">${notes}</div>` : ''}
+            <div class="overflow-x-auto">${todayHtml(c)}${futureHtml(c)}${pastHtml(c)}</div>`;
+    }
+
+    // Блок для дашборда. c — ответ /dashboard/loglig (или null — не загрузился).
+    function build(c) {
+        const base = { key: 'loglig', title: 'loglig :2053', href: '/Admin/Jobs', metrics: [] };
+        if (!c) return { ...base, heroValue: '—', heroSubs: 'карточка запросов к loglig.com:2053 не загрузилась' };
+        const head = c.todayByProcess.find(t => t.runsPulls) || c.todayByProcess[0];
+        return {
+            ...base,
+            heroValue: `<span class="${TONE[c.tone] || ''}">${fmtN(head.used.total)}</span><span class="text-admin-text-muted text-sm font-normal"> / ${fmtN(c.cap)}</span>`,
+            heroSubs: c.headline,
+            rowHtml: buildRowHtml(c, head),
+            detailHtml: buildDetailHtml(c),
+        };
+    }
+
+    window.AdminDashLoglig = { build };
+})();

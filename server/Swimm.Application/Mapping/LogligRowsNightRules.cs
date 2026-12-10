@@ -53,7 +53,8 @@ public static class LogligRowsNightRules
     /// <summary>
     /// Сколько дней назад затянутый день ещё ждёт ночи (по <c>Sys_ImportHistory.ImportDate</c>).
     /// Это и потолок повторов: старт, у которого страницы без ссылок на игроков, обходится не больше
-    /// трёх ночей. Старое — CLI <c>--stamp-row-players</c>.
+    /// трёх ночей. Помеченные «затянуто без :2053» ждут и вне окна, одну ночь после пометки (10.12.2026).
+    /// Старое — CLI <c>--stamp-row-players</c>.
     /// </summary>
     public const int LookbackDays = 3;
 

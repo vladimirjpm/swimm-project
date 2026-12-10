@@ -19,6 +19,7 @@
 | `page.<страница>` | страница целиком — имя как у её MD в `admin-pages/` | `page.swimmers-loglig.md` |
 | `setting.<параметр>` | параметр `/Admin/Settings`, имя в нижнем регистре через дефис | `ResultsAutoMode` → `setting.results-auto-mode.md` |
 | `checklist.step-<N>` | шаг чек-листа `/Admin/Competitions` (1–9): сколько времени нужно шагу и почему. Подпись «⏱ …» считает `ChecklistStepTimeRules` — цифры в справке сверять с ним | `checklist.step-9.md` |
+| `dashboard.<блок>` | блок дашборда `/Admin` — ключ блока | `dashboard.loglig.md` |
 
 Префикс — договорённость для порядка, механизм смотрит только на ключ целиком.
 `README.md` справкой не считается.

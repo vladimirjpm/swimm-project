@@ -56,7 +56,8 @@ public class AdminSettingsServiceTests
         // + Loglig2053ManualEnabled/Loglig2053JobsEnabled (выключатели loglig.com:2053, 09.12.2026)
         // + LogligLevel, StartListL1WindowDays/FarSlots/NearSlots/StartDaySlots, ResultsAutoL1Slots/RowsPerSlot
         //   (уровни запросов к loglig.com:2053, 10.12.2026)
-        Assert.Equal(77, all.Count);
+        // + Loglig2053DayCapL1/L2/L3 (дневной потолок :2053, 10.12.2026)
+        Assert.Equal(81, all.Count);
     }
 
     [Fact]
