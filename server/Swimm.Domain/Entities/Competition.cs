@@ -65,6 +65,19 @@ public class Competition
   public bool HasSplits { get; set; }
 
   /// <summary>
+  /// На loglig ЕСТЬ промежуточные (этап 2а, docs/plans/loglig-2a-probe-spec.md): <c>true</c> / <c>false</c> —
+  /// ответ пробы, доклейки или руки; <c>null</c> — не проверяли. Не то же, что <see cref="HasSplits"/>
+  /// («лежат у нас»). Всем дням одного прогона — одинаково. Наружу не выходит.
+  /// </summary>
+  public bool? LogligHasSplits { get; set; }
+
+  /// <summary>Когда записан ответ <see cref="LogligHasSplits"/> (проба, доклейка или рука). null — ответа нет.</summary>
+  public DateTime? LogligSplitsProbedAt { get; set; }
+
+  /// <summary>Сколько проб кончилось без ответа («PDF у дисциплины нет»); на <c>MaxTries</c> ответ становится «нет».</summary>
+  public int LogligSplitsProbeTries { get; set; }
+
+  /// <summary>
   /// Признак: отображать объединённую таблицу всех результатов (без разбивки по полу/возрасту).
   /// </summary>
   public bool ShowCombineAllResults { get; set; }

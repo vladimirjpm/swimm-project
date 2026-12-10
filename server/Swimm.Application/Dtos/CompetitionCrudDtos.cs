@@ -36,6 +36,10 @@ public sealed class CompetitionListItemDto : ICompetitionFlags
     public bool IsChampionship { get; set; }
     /// <summary>«⏱ Есть промежуточные» — ставит доклейка (кнопкой или сама после импорта); шаг 9 чек-листа.</summary>
     public bool HasSplits { get; set; }
+    /// <summary>Ответ пробы «на loglig есть промежуточные»: true / false / null — не проверяли (этап 2а). Только админка.</summary>
+    public bool? LogligHasSplits { get; set; }
+    /// <summary>Когда записан ответ <see cref="LogligHasSplits"/> (UTC).</summary>
+    public DateTime? LogligSplitsProbedAt { get; set; }
     public bool ShowCombineAllResults { get; set; }
     /// <summary>Клубный зачёт тут не ведётся — правило очков и не нужно.</summary>
     public bool ClubPointsDisabled { get; set; }
@@ -146,6 +150,8 @@ public sealed class CompetitionEditDto
     public bool IsChampionship { get; set; }
     /// <summary>В результатах есть промежуточные (этапы эстафет) — ставит импорт, правится руками.</summary>
     public bool HasSplits { get; set; }
+    /// <summary>На loglig есть промежуточные: true / false / null — не проверяли (этап 2а, правится руками).</summary>
+    public bool? LogligHasSplits { get; set; }
     public bool ShowCombineAllResults { get; set; }
     // Многодневность управляется импортом — тут только для чтения/отображения.
     public int? EventId { get; set; }
@@ -217,6 +223,8 @@ public sealed class CompetitionInputDto
     public bool IsChampionship { get; set; }
     /// <summary>В результатах есть промежуточные (этапы эстафет) — ставит импорт, правится руками.</summary>
     public bool HasSplits { get; set; }
+    /// <summary>На loglig есть промежуточные: true / false / null — не проверяли (этап 2а, правится руками).</summary>
+    public bool? LogligHasSplits { get; set; }
     public bool ShowCombineAllResults { get; set; }
     /// <summary>Выбранные категории. IsMasters у соревнования выводится из членства в категории Masters.</summary>
     public List<string> CategoryKeys { get; set; } = [];

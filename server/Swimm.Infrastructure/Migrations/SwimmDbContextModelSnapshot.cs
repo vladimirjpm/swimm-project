@@ -589,6 +589,15 @@ namespace Swimm.Infrastructure.Migrations
                     b.Property<DateTime?>("Loglig2053SkippedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool?>("LogligHasSplits")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("LogligSplitsProbeTries")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("LogligSplitsProbedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(300)

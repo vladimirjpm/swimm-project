@@ -18,6 +18,7 @@ public sealed class LogligDayForecastService(
     IStartListScheduleService startLists,
     IResultsAutoService resultsAuto,
     IJobRunStore jobRuns,
+    ILogligSplitProbeService probe,
     SwimmDbContext db,
     IMemoryCache cache,
     TimeProvider? time = null) : ILogligDayForecastService
@@ -79,8 +80,14 @@ public sealed class LogligDayForecastService(
             lastAttempt = (await jobRuns.GetAsync(JobNames.ResultsAuto, ct)).LastAttemptAt;
         }
 
+        // Проба (этап 2а): ждущих считаем только если она пойдёт — уровень 2+ и results-auto включена.
+        var level = LogligLevels.Current(settings);
+        var probePending = resultsOn && level >= LogligLevels.Level2
+            ? await probe.PendingCountAsync(_time.GetUtcNow().UtcDateTime, ct) : 0;
+
         return new LogligDayForecastInput(options, daysAhead, startListOn, starts,
             resultsOn, mode == ResultsAutoModes.Import,
-            ResultsAutoLevelRules.Slots(settings), ResultsAutoLevelRules.RowsPerSlot(settings), lastAttempt, rows);
+            ResultsAutoLevelRules.Slots(settings), ResultsAutoLevelRules.RowsPerSlot(settings), lastAttempt, rows,
+            level, probePending, Loglig2053Table.From(settings).Quota(Loglig2053Rows.Probe, level));
     }
 }

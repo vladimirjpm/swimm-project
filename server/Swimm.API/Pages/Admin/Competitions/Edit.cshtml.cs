@@ -181,6 +181,8 @@ public class EditModel : PageModel
         public bool IsChampionship { get; set; }
         /// <summary>В результатах есть промежуточные (ставит импорт, галка — ручная поправка).</summary>
         public bool HasSplits { get; set; }
+        /// <summary>На loglig есть промежуточные (этап 2а): пусто — не проверяли.</summary>
+        public bool? LogligHasSplits { get; set; }
         public bool ShowCombineAllResults { get; set; }
         /// <summary>Роль в клубном зачёте вручную; пусто/null — «Авто» (по IsChampionship + PoolType).</summary>
         public string? StandingKindOverride { get; set; }
@@ -408,6 +410,7 @@ public class EditModel : PageModel
         IsAward = d.IsAward,
         IsChampionship = d.IsChampionship,
         HasSplits = d.HasSplits,
+        LogligHasSplits = d.LogligHasSplits,
         ShowCombineAllResults = d.ShowCombineAllResults,
         StandingKindOverride = d.StandingKindOverride,
         CategoryKeys = d.CategoryKeys,
@@ -427,6 +430,7 @@ public class EditModel : PageModel
         IsAward = f.IsAward,
         IsChampionship = f.IsChampionship,
         HasSplits = f.HasSplits,
+        LogligHasSplits = f.LogligHasSplits,
         ShowCombineAllResults = f.ShowCombineAllResults,
         StandingKindOverride = f.StandingKindOverride,
         CategoryKeys = f.CategoryKeys ?? [],

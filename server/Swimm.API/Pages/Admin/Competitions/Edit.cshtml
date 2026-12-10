@@ -206,6 +206,15 @@
                 <input asp-for="Input.HasSplits" class="w-4 h-4 cursor-pointer" />
                 <span class="text-admin-text">⏱ Есть промежуточные</span>
             </label>
+            <label class="inline-flex items-center gap-2 text-sm select-none"
+                   title="Есть ли на loglig промежуточные времена. Отвечает проба results-auto или доклейка; здесь можно поправить руками. Не то же, что «⏱ Есть промежуточные» (лежат у нас).">
+                <span class="text-admin-text">На loglig есть промежуточные</span>
+                <select asp-for="Input.LogligHasSplits" class="text-sm">
+                    <option value="">не проверяли</option>
+                    <option value="true">есть</option>
+                    <option value="false">нет</option>
+                </select>
+            </label>
             <label class="inline-flex items-center gap-2 text-sm cursor-pointer select-none">
                 <input asp-for="Input.ShowCombineAllResults" class="w-4 h-4 cursor-pointer" />
                 <span class="text-admin-text">Combine all results</span>

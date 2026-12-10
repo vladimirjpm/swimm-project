@@ -13,7 +13,7 @@ namespace Swimm.Application.Mapping;
 /// <item><b>Регламент, зачёт, программа</b>: заходы results-auto разыгрываются настоящим <see cref="ResultsAutoRules.Pick"/>
 /// по слотам <see cref="ResultsAutoLevelRules"/>; заход стоит <see cref="ResultsAutoRowCost"/>, у чемпионата и
 /// многодневки (<see cref="ResultsAutoRules.PreGate"/>) — 0.</item>
-/// <item><b>Проба</b> — этап 2а; пока всегда 0.</item>
+/// <item><b>Проба</b> (этап 2а, <see cref="LogligDayForecastProbe"/>): сегодня — ждущие пробы, не больше числа вида на уровне, если у results-auto остался слот; на будущие дни — однодневные не-чемпионаты «Входящих», что кончаются в этот день и ещё не затянуты. Уровень 1 — 0.</item>
 /// </list>
 /// </summary>
 public static class LogligDayForecastRules
@@ -32,6 +32,8 @@ public static class LogligDayForecastRules
 
         if (input.ResultsAutoOn)
             ResultsAuto(input, nowUtc, today, byDay);
+
+        LogligDayForecastProbe.Add(input, nowUtc, today, byDay);
 
         return new LogligDaysForecast(nowUtc,
             byDay.Select((m, d) => new LogligDayForecastDay(DateOnly.FromDateTime(today.AddDays(d)), m)).ToList());

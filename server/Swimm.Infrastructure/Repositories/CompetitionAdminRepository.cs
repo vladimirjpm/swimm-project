@@ -937,6 +937,8 @@ public class CompetitionAdminRepository : ICompetitionAdminRepository
         IsAward = c.IsAward,
         IsChampionship = c.IsChampionship,
         HasSplits = c.HasSplits,
+        LogligHasSplits = c.LogligHasSplits,
+        LogligSplitsProbedAt = c.LogligSplitsProbedAt,
         ShowCombineAllResults = c.ShowCombineAllResults,
         ClubPointsDisabled = c.ClubPointsDisabled,
         PointRuleClubsId = c.PointRuleClubsId,
@@ -987,6 +989,7 @@ public class CompetitionAdminRepository : ICompetitionAdminRepository
             IsAward = c.IsAward,
             IsChampionship = c.IsChampionship,
             HasSplits = c.HasSplits,
+            LogligHasSplits = c.LogligHasSplits,
             ShowCombineAllResults = c.ShowCombineAllResults,
             EventId = c.EventId,
             EventName = c.Event?.Name,
@@ -1173,6 +1176,13 @@ public class CompetitionAdminRepository : ICompetitionAdminRepository
         comp.IsAward = input.IsAward;
         comp.IsChampionship = input.IsChampionship;
         comp.HasSplits = input.HasSplits;
+        // Ответ «есть ли на loglig промежуточные» (этап 2а) правится рукой: пишет и время ответа.
+        if (comp.LogligHasSplits != input.LogligHasSplits)
+        {
+            comp.LogligHasSplits = input.LogligHasSplits;
+            comp.LogligSplitsProbedAt = input.LogligHasSplits is null ? null : DateTime.UtcNow;
+            if (input.LogligHasSplits is null) comp.LogligSplitsProbeTries = 0;
+        }
         comp.ShowCombineAllResults = input.ShowCombineAllResults;
         // Пустая строка из формы = «Авто» (null), иначе мусор поехал бы в БД.
         comp.StandingKindOverride = string.IsNullOrWhiteSpace(input.StandingKindOverride)
@@ -1419,6 +1429,7 @@ public class CompetitionAdminRepository : ICompetitionAdminRepository
                 IsChampionship = input.IsChampionship,
                 // Промежуточные — факт данных дня, а не регламента события: быстрая правка их не трогает.
                 HasSplits = current.HasSplits,
+                LogligHasSplits = current.LogligHasSplits,
                 ShowCombineAllResults = input.ShowCombineAllResults,
                 CategoryKeys = input.CategoryKeys,
                 PointRuleClubsId = input.PointRuleClubsId,

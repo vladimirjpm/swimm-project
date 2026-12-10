@@ -50,6 +50,7 @@ public static class DependencyInjection
         // Промежуточные эстафет чемпионатов из пособытийных PDF loglig (docs/relays.md).
         services.AddSingleton<IRelaySplitProvider, Discovery.LogligRelaySplitProvider>();
         services.AddSingleton<ISplitSourceProvider, Discovery.LogligSplitSourceProvider>();
+        services.AddSingleton<ILogligSplitProbeSource, Discovery.LogligSplitProbeSource>();
 
         // Даты дисциплин многодневки из сетки loglig (docs/plans/multiday-split-plan.md, М1).
         services.AddSingleton<IDisciplineDateSource, Discovery.LogligDisciplineDateSource>();

@@ -20,8 +20,8 @@ public static class Loglig2053Kinds
     public const string Programme = "programme";
 
     /// <summary>
-    /// Проба «есть ли на loglig промежуточные» — <c>ExportSwimmingDisciplineResults</c> внутри скоупа пробы. Скоуп
-    /// появится на этапе 2а; пока вид только объявлен, и <see cref="Of"/> его не возвращает.
+    /// Проба «есть ли на loglig промежуточные» — <c>ExportSwimmingDisciplineResults</c> внутри скоупа пробы
+    /// (<c>Loglig2053Purpose.Begin(Loglig2053Rows.Probe)</c>, этап 2а); по адресу вид <see cref="Of"/> не возвращает.
     /// </summary>
     public const string Probe = "probe";
 
