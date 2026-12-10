@@ -1,0 +1,20 @@
+@using Swimm.Application.Mapping
+@inject Swimm.Application.Abstractions.ISettingsService Settings
+@* Переключатель loglig.com:2053 в красной полосе ProdAdmin (Влад, 10.12.2026: «поставь переключатель
+   2053 выключен-включен … чтобы был доступ везде»). Один клик ставит ОБА ключа — кнопки админки
+   (Loglig2053ManualEnabled) и службы (Loglig2053JobsEnabled); раздельно — /Admin/Settings.
+   Запись — PUT /api/admin/settings/{key} (аудит setting.update). Р139, docs/admin-pages/jobs.md. *@
+@{
+    var manual = Settings.GetValue(OutboundPaceRules.Loglig2053ManualKey, OutboundPaceRules.DefaultLoglig2053Enabled);
+    var jobs = Settings.GetValue(OutboundPaceRules.Loglig2053JobsKey, OutboundPaceRules.DefaultLoglig2053Enabled);
+    var state = manual && jobs ? "включён" : !manual && !jobs ? "выключен" : manual ? "кнопки вкл · службы выкл" : "кнопки выкл · службы вкл";
+    var turnOn = !(manual && jobs);
+    var title = $"loglig.com:2053 — кнопки админки: {(manual ? "вкл" : "выкл")}, службы: {(jobs ? "вкл" : "выкл")}.\n"
+        + $"Клик — {(turnOn ? "включить" : "выключить")} оба ключа ({OutboundPaceRules.Loglig2053ManualKey}, {OutboundPaceRules.Loglig2053JobsKey}). Раздельно — /Admin/Settings.";
+}
+<button type="button" id="loglig2053-toggle" data-turn-on="@(turnOn ? "true" : "false")" title="@title"
+        class="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/40 px-2.5 py-0.5 text-[12px] font-semibold hover:bg-white/20">
+    <span class="h-2 w-2 rounded-full @(manual && jobs ? "bg-admin-success" : manual || jobs ? "bg-admin-warning" : "bg-white/50")"></span>
+    loglig :2053 — @state
+</button>
+<script src="~/js/admin/loglig2053-toggle.js" asp-append-version="true" defer></script>
