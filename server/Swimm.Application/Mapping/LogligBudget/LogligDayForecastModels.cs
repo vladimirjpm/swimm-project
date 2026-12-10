@@ -17,6 +17,9 @@ public sealed record LogligDayForecastRow(ResultsAutoCandidate Candidate, bool R
 /// <param name="ResultsAutoOn">results-auto пойдёт: включена, режим не off и фону открыт :2053.</param>
 /// <param name="ResultsAutoImports">Режим import: взятая строка затягивается и уходит из окна; report — «взяла бы», перепроверка раз в сутки.</param>
 /// <param name="ResultsLastAttemptAt">Последний заход results-auto: пропущенный сегодняшний слот догоняется (как в службе).</param>
+/// <param name="Level">Уровень :2053 (<see cref="LogligLevels"/>): от него зависит, сколько дисциплин спрашивает проба.</param>
+/// <param name="ProbePending">Сколько соревнований ждёт пробы сейчас (<c>ILogligSplitProbeService.PendingCountAsync</c>).</param>
+/// <param name="ProbeQuota">Число вида «проба» таблицы на уровне — запросов в сутки.</param>
 public sealed record LogligDayForecastInput(
     StartListSweepOptions Options,
     int DaysAhead,
@@ -27,7 +30,10 @@ public sealed record LogligDayForecastInput(
     IReadOnlyList<int> ResultsSlots,
     int RowsPerSlot,
     DateTime? ResultsLastAttemptAt,
-    IReadOnlyList<LogligDayForecastRow> Rows);
+    IReadOnlyList<LogligDayForecastRow> Rows,
+    int Level = LogligLevels.Level1,
+    int ProbePending = 0,
+    int ProbeQuota = 0);
 
 /// <summary>Прогноз одного дня (дата по Израилю): обязательные запросы по видам и сумма (<see cref="LogligMandatory.Total"/>).</summary>
 public sealed record LogligDayForecastDay(DateOnly Day, LogligMandatory Mandatory);

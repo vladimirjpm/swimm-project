@@ -162,7 +162,8 @@ public static class SplitAutoAttachRules
     /// Текст, подсказка (полный отчёт), красная ли подпись, зелёная ли («доклеено» — Влад, 24.11.2026:
     /// успех должен быть виден, поэтому «✓ Промежуточные: доклеено…» зелёным и жирнее обычной подписи).
     /// </returns>
-    public static (string Text, string? Title, bool Danger, bool Success)? Caption(SplitAttachNote? note, bool hasSplits, bool pending)
+    public static (string Text, string? Title, bool Danger, bool Success)? Caption(
+        SplitAttachNote? note, bool hasSplits, bool pending, bool? logligHasSplits = null, DateTime? probedAt = null)
     {
         if (pending)
             return ("промежуточные доклеиваются сами после импорта…",
@@ -175,6 +176,14 @@ public static class SplitAutoAttachRules
             return ($"{(attached ? "✓ Промежуточные" : "промежуточные")}: {Text(note.Kind, note.SwimWrites, note.LegWrites)} · {who} {when}",
                 note.Summary, NeedsRetry(note.Kind), attached);
         }
-        return hasSplits ? ("промежуточные есть", "Флаг «⏱ Есть промежуточные» у дня", false, false) : null;
+        if (hasSplits) return ("промежуточные есть", "Флаг «⏱ Есть промежуточные» у дня", false, false);
+        // Проба / доклейка / рука отвечали, есть ли они на loglig (этап 2а).
+        var probed = probedAt is { } at ? $" (проба {Constants.IsraelTime.ToLocal(at):dd.MM})" : "";
+        return logligHasSplits switch
+        {
+            false => ($"на loglig промежуточных нет{probed}", "Поле «На loglig есть промежуточные» = нет", false, false),
+            true => ("на loglig есть — не затянуты", "Поле «На loglig есть промежуточные» = есть; затянуть кнопкой «Промежуточные»", false, false),
+            _ => null,
+        };
     }
 }

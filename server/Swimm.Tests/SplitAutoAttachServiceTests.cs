@@ -241,4 +241,44 @@ public class SplitAutoAttachServiceTests
         Assert.Contains("\"Kind\":\"failed\"", row.DetailsJson);
         Assert.Contains("база упала", JsonDocument.Parse(row.DetailsJson!).RootElement.GetProperty("Message").GetString());
     }
+
+    // Этап 2а: доклейка отвечает на «есть ли на loglig промежуточные» — по исходу, всем дням прогона.
+    [Fact]
+    public async Task AfterImport_WritesLogligAnswer_ByOutcome()
+    {
+        using var db = Db();
+        var (service, attach, _) = Build(db);
+        attach.Setup(a => a.AttachAsync(1, null, true, It.IsAny<CancellationToken>(), It.IsAny<IReadOnlyCollection<int>?>()))
+            .ReturnsAsync(Result(day1Legs: 8));
+
+        await service.AttachAfterImportAsync(500, Guid.NewGuid());
+
+        Assert.All(db.Competitions.Where(c => c.Id == 1 || c.Id == 2), c =>
+        {
+            Assert.True(c.LogligHasSplits);
+            Assert.NotNull(c.LogligSplitsProbedAt);
+        });
+        Assert.Null(db.Competitions.Single(c => c.Id == 3).LogligHasSplits);   // другой compID не тронут
+    }
+
+    [Fact]
+    public async Task AfterImport_NothingOnLoglig_WritesNo_FailedAndNothingNewLeaveFieldAlone()
+    {
+        using var db = Db();
+        var (service, attach, _) = Build(db);
+        var empty = new SplitAttachResult(true, 15896,
+            [new SplitAttachDay(1, "д1", "01/02/2026", 0, 0), new SplitAttachDay(2, "д2", "02/02/2026", 0, 0)],
+            new SplitAttachReport(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), "пусто");
+        attach.Setup(a => a.AttachAsync(1, null, true, It.IsAny<CancellationToken>(), It.IsAny<IReadOnlyCollection<int>?>()))
+            .ReturnsAsync(empty);
+        await service.AttachAfterImportAsync(500, Guid.NewGuid());
+        Assert.All(db.Competitions.Where(c => c.Id == 1 || c.Id == 2), c => Assert.False(c.LogligHasSplits));
+
+        db.Competitions.Where(c => c.Id == 1 || c.Id == 2).ToList().ForEach(c => c.LogligHasSplits = null);
+        db.SaveChanges();
+        attach.Setup(a => a.AttachAsync(1, null, true, It.IsAny<CancellationToken>(), It.IsAny<IReadOnlyCollection<int>?>()))
+            .ThrowsAsync(new InvalidOperationException("сеть"));
+        await service.AttachAfterImportAsync(500, Guid.NewGuid());
+        Assert.All(db.Competitions.Where(c => c.Id == 1 || c.Id == 2), c => Assert.Null(c.LogligHasSplits));
+    }
 }

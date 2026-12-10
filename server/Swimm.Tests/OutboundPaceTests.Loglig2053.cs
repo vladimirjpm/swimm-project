@@ -247,4 +247,50 @@ public partial class OutboundPaceTests
         Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
         Assert.NotNull(broken.Gate.BlockedUntil("loglig.com:2053"));          // остановка в памяти всё равно стоит
     }
+
+    // ── Этап 2а: проба «есть ли промежуточные» ──────────────────────────────
+
+    private const string SplitPdf = "https://loglig.com:2053/LeagueTable/ExportSwimmingDisciplineResults/1";
+
+    [Fact]
+    public async Task Probe_PdfUnderProbePurpose_CountedAsProbeKind_WithoutPurposeIsSplits()
+    {
+        var kit = new Loglig2053TestKit();
+        kit.Settings.Update(LogligLevels.SettingKey, "2");
+
+        using (BackgroundJobScope.Begin(JobNames.ResultsAuto))
+        {
+            using (Loglig2053Purpose.Begin(Loglig2053Rows.Probe))
+                await kit.Client.PostAsync(SplitPdf, new StringContent(""));
+            // Без пометки тот же адрес — вид «промежуточные», на уровне 2 его число 0.
+            await Assert.ThrowsAsync<HttpRequestException>(() => kit.Client.PostAsync(SplitPdf, new StringContent("")));
+        }
+
+        var rows = await kit.FlushAsync();
+        Assert.Equal(1, rows.Single(r => r.Kind == Loglig2053Rows.Probe).Requests);
+    }
+
+    [Fact]
+    public async Task Probe_Level1_BackgroundRefused_AsKindOff()
+    {
+        var kit = new Loglig2053TestKit();
+        using (BackgroundJobScope.Begin(JobNames.ResultsAuto))
+        using (Loglig2053Purpose.Begin(Loglig2053Rows.Probe))
+        {
+            var ex = await Assert.ThrowsAsync<HttpRequestException>(() => kit.Client.PostAsync(SplitPdf, new StringContent("")));
+            Assert.Contains("выключен", ex.Message);
+        }
+        Assert.Equal(0, kit.Network.Calls);
+    }
+
+    [Fact]
+    public async Task Probe_Level2_IsMandatoryPull_ReserveDoesNotCutIt()
+    {
+        var kit = new Loglig2053TestKit(runsPulls: true, reserve: new FixedReserve(60));
+        kit.Settings.Update(LogligLevels.SettingKey, "2");
+        using (BackgroundJobScope.Begin(JobNames.ResultsAuto))
+        using (Loglig2053Purpose.Begin(Loglig2053Rows.Probe))
+            await kit.Client.PostAsync(SplitPdf, new StringContent(""));
+        Assert.Equal(1, kit.Network.Calls);
+    }
 }

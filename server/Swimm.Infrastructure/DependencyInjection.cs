@@ -458,6 +458,7 @@ public static class DependencyInjection
         services.TryAddSingleton(Swimm.Application.Mapping.Loglig2053Process.Default);
         // Резерв заборам — обязательные запросы, которые расписание ещё сделает сегодня (прогноз по дням §6, кэш 5 мин).
         services.AddScoped<ILogligDayForecastService, Services.LogligBudget.LogligDayForecastService>();
+        services.AddScoped<ILogligSplitProbeService, Services.LogligBudget.LogligSplitProbeService>();
         services.AddSingleton<ILoglig2053Reserve, Services.LogligBudget.Loglig2053ForecastReserve>();
         // Карточка «loglig» дашборда /Admin (§7): счётчик по дням и процессам + прогноз.
         services.AddScoped<ILogligDayCardService, Services.LogligBudget.LogligDayCardService>();

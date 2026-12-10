@@ -130,4 +130,44 @@ public class LogligDayForecastRulesTests
         var f = LogligDayForecastRules.Days(input, Utc(10, 10), 3);
         Assert.Equal(new[] { 3, 3, 3 }, f.Days.Select(d => d.Mandatory.Total));
     }
+
+    // ── Этап 2а: проба ──────────────────────────────────────────────────────
+
+    [Fact]
+    public void Probe_today_is_min_of_quota_and_waiting_and_costs_a_programme_request_each()
+    {
+        var input = Input(startListOn: false) with { Level = 2, ProbePending = 3, ProbeQuota = 5 };
+        var today = LogligDayForecastRules.Days(input, Utc(10, 10), 2).Days[0].Mandatory;
+        Assert.Equal((3, 3), (today.Probe, today.Programme));
+
+        // Уровень 3: до двух запросов на соревнование, но не больше числа вида.
+        var l3 = LogligDayForecastRules.Days(input with { Level = 3, ProbePending = 4 }, Utc(10, 10), 1).Days[0].Mandatory;
+        Assert.Equal((5, 3), (l3.Probe, l3.Programme));
+    }
+
+    [Fact]
+    public void Probe_is_zero_on_level1_when_results_auto_is_off_or_no_slot_left_today()
+    {
+        var probing = Input(startListOn: false) with { Level = 2, ProbePending = 3, ProbeQuota = 5 };
+        Assert.Equal(0, LogligDayForecastRules.Days(probing with { Level = 1 }, Utc(10, 10), 1).Days[0].Mandatory.Probe);
+        Assert.Equal(0, LogligDayForecastRules.Days(probing with { ResultsAutoOn = false }, Utc(10, 10), 1).Days[0].Mandatory.Probe);
+        // 23:30 по Израилю: слоты 20:00 и 22:00 прошли, заход после них был — сегодня проба уже не пойдёт.
+        Assert.Equal(0, LogligDayForecastRules.Days(probing with { ResultsLastAttemptAt = Utc(10, 20) }, Utc(10, 21, 30), 1).Days[0].Mandatory.Probe);
+    }
+
+    [Fact]
+    public void Probe_future_day_counts_one_day_non_championships_ending_that_day()
+    {
+        var input = Input(startListOn: false, rows:
+        [
+            new LogligDayForecastRow(Row(1, 12), false),
+            new LogligDayForecastRow(Row(2, 12, name: "אליפות ישראל"), false),   // чемпионат — без пробы в прогнозе
+            new LogligDayForecastRow(Row(3, 11, dayEnd: 12), false),             // многодневка
+        ]) with { Level = 2, ProbePending = 0, ProbeQuota = 5 };
+
+        var days = LogligDayForecastRules.Days(input, Utc(10, 10), 3).Days;
+
+        Assert.Equal(0, days[0].Mandatory.Probe);
+        Assert.Equal(1, days[2].Mandatory.Probe);
+    }
 }

@@ -41,7 +41,7 @@ public static class Loglig2053Rows
         new(Programme, "Программа соревнования (results-auto)", true, 2, 30, 60, 80),
         new(Regulation, "Регламент", true, 2, 30, 60, 80),
         new(Standings, "Клубный зачёт", true, 2, 30, 60, 80),
-        new(Probe, "Проба «есть ли промежуточные»", true, 3, 0, 5, 5, "этап 2а"),
+        new(Probe, "Проба «есть ли промежуточные»", true, 3, 0, 5, 5),
         new(ImportCard, "Карточки пловцов на импорте", false, 4, 0, 20, 20),
         new(ClubNew, "Смена клуба — новые кандидаты", false, 5, 0, 2, 2, "этап 2б"),
         new(HeatPages, "Страницы заплывов (игроки без loglig-id)", false, 6, 0, 20, 20, "этап 2б"),

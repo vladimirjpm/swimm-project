@@ -115,7 +115,7 @@ public class Loglig2053ForecastReserveTests
             : new StartListSweepPlan(Clock.Now(), 1, 3, 3, false, [PlanRow(tomorrow, 2)]));
         var cache = new MemoryCache(new MemoryCacheOptions());
         using var db = Db(nameof(Service_failure_is_not_cached_and_result_is_cached_five_minutes));
-        var service = new LogligDayForecastService(Settings(), startLists, new FakeResultsAuto([]), new JobRunStore(db), db, cache, Clock);
+        var service = new LogligDayForecastService(Settings(), startLists, new FakeResultsAuto([]), new JobRunStore(db), new FakeLogligSplitProbe(), db, cache, Clock);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.GetDaysAsync(1));
         fail = false;
@@ -141,7 +141,7 @@ public class Loglig2053ForecastReserveTests
 
         var service = new LogligDayForecastService(Settings(results: true),
             new FakeStartLists(() => new StartListSweepPlan(Clock.Now(), 1, 3, 3, false, [])),
-            new FakeResultsAuto([Row(1, 10), Row(2, 11)]), new JobRunStore(db), db, new MemoryCache(new MemoryCacheOptions()), Clock);
+            new FakeResultsAuto([Row(1, 10), Row(2, 11)]), new JobRunStore(db), new FakeLogligSplitProbe(), db, new MemoryCache(new MemoryCacheOptions()), Clock);
 
         var f = await service.GetDaysAsync(2);
         Assert.Equal(3, f.Days[0].Mandatory.Total); // программа, регламент, зачёт
@@ -155,7 +155,7 @@ public class Loglig2053ForecastReserveTests
         Assert.True(s.Update(OutboundPaceRules.Loglig2053JobsKey, "false"));
         using var db = Db(nameof(Switched_off_2053_for_jobs_reserves_nothing));
         var startLists = new FakeStartLists(() => throw new InvalidOperationException("не должны спрашивать"));
-        var service = new LogligDayForecastService(s, startLists, new FakeResultsAuto([]), new JobRunStore(db), db,
+        var service = new LogligDayForecastService(s, startLists, new FakeResultsAuto([]), new JobRunStore(db), new FakeLogligSplitProbe(), db,
             new MemoryCache(new MemoryCacheOptions()), Clock);
         Assert.Equal(0, (await service.GetDaysAsync(3)).Days.Sum(d => d.Mandatory.Total));
         Assert.Equal(0, startLists.Calls);

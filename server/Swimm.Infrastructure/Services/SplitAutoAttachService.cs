@@ -164,7 +164,34 @@ public class SplitAutoAttachService : ISplitAutoAttachService
                     Extra = extra,
                 }, CancellationToken.None);
         }
-        return rows.Select(x => x.Item1).ToList();
+        var dayIds = rows.Select(x => x.Item1).ToList();
+        await RecordLogligAnswerAsync(kind, dayIds);
+        return dayIds;
+    }
+
+    /// <summary>
+    /// Доклейка тоже отвечает на вопрос пробы «есть ли на loglig промежуточные» (этап 2а): поле пишется по исходу прогона,
+    /// всем его дням. Сбой записи доклейку не роняет.
+    /// </summary>
+    private async Task RecordLogligAnswerAsync(SplitAutoKind kind, IReadOnlyList<int> dayIds)
+    {
+        if (LogligSplitProbeRules.AnswerFromAttach(kind) is not bool answer) return;
+        try
+        {
+            var days = await _db.Competitions.Where(c => dayIds.Contains(c.Id)).ToListAsync(CancellationToken.None);
+            var now = DateTime.UtcNow;
+            foreach (var c in days)
+            {
+                c.LogligHasSplits = answer;
+                c.LogligSplitsProbedAt = now;
+            }
+            await _db.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _db.ChangeTracker.Clear();
+            _logger.LogWarning(ex, "Доклейка промежуточных: ответ «есть ли на loglig» не записан");
+        }
     }
 
     /// <summary>Итог прогона + бросил ли он (кнопке это ok:false).</summary>

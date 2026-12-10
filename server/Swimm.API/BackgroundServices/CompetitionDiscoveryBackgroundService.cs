@@ -144,7 +144,10 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                                     details ??= JobRunDetails.ResultsAuto(report);
                                     if (report.Row is null) break; // брать больше нечего
                                 }
-                                var summary = string.Join(" | ", summaries);
+                                // Этап 2а: проба «есть ли промежуточные» — после обычной работы слота, под тем же
+                                // BackgroundJobScope (в счётчике — results-auto, вид probe). Идёт и когда «Входящих» не нашлось.
+                                var probeTail = await RunSplitProbeAsync(settings, ct);
+                                var summary = string.Join(" | ", summaries) + probeTail;
                                 _logger.LogInformation("Результаты (фон, слоты): {Summary}", summary);
                                 return new JobRunOutcome(summary, details);
                             }, _logger, stoppingToken);
@@ -233,6 +236,32 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
             {
                 break; // остановка сервиса — штатный выход
             }
+        }
+    }
+
+    /// <summary>
+    /// Проход пробы промежуточных (этап 2а, docs/plans/loglig-2a-probe-spec.md §6): число запросов — вид «проба» таблицы на
+    /// текущем уровне, 0 — прохода нет. Сбой пробы слот не роняет: хвост в строку итога results-auto («; проба
+    /// промежуточных: есть 1, нет 2, не дошли 1»); отмена — наверх.
+    /// </summary>
+    private async Task<string> RunSplitProbeAsync(ISettingsService settings, CancellationToken ct)
+    {
+        var level = LogligLevels.Current(settings);
+        var quota = Loglig2053Table.From(settings).Quota(Loglig2053Rows.Probe, level);
+        if (level < LogligLevels.Level2 || quota <= 0) return "";
+        try
+        {
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            if (scope.ServiceProvider.GetService<ICurrentActor>() is Swimm.API.Services.HttpCurrentActor actor)
+                actor.BackgroundName = Swimm.API.Services.ResultsAutoImporter.ActorName;
+            var report = await scope.ServiceProvider.GetRequiredService<ILogligSplitProbeService>().ProbePendingAsync(quota, ct);
+            foreach (var r in report.Results) _logger.LogInformation("{Line}", r.Line);
+            return LogligSplitProbeRules.Tail(report.Yes, report.No, report.Unanswered, report.NotReached);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Проба промежуточных (фон): проход не удался");
+            return "; проба промежуточных: не удалась";
         }
     }
 
