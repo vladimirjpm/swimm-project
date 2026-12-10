@@ -125,7 +125,65 @@ public class LogligSplitSourceProviderTests
         Assert.Equal(TeamsIn(RelayPdf), source.Teams.Count);
     }
 
-    private sealed class FakeLoglig(int? networkFailure = null, IReadOnlyList<LogligDisciplineGridRowDto>? grid = null)
+    // Этап 3: чтение порциями (ночные промежуточные).
+
+    [Fact]
+    public async Task Plan_IndividualOver50First_ThenRelays()
+    {
+        var provider = new LogligSplitSourceProvider(new FakeLoglig(), NullLogger<LogligSplitSourceProvider>.Instance);
+
+        var plan = await provider.PlanAsync(11586);
+
+        Assert.Equal([SwimOk, SwimMissing, RelayOk, RelayMissing], plan.Select(d => d.DisciplineId));
+    }
+
+    [Fact]
+    public async Task Portion_ReadsNoMoreThanMax_PdfMissingCountsAsRead()
+    {
+        var loglig = new FakeLoglig();
+        var provider = new LogligSplitSourceProvider(loglig, NullLogger<LogligSplitSourceProvider>.Instance);
+        var plan = await provider.PlanAsync(11586);
+
+        var portion = await provider.FetchPortionAsync(11586, plan, 2);
+
+        Assert.Equal([SwimOk, SwimMissing], loglig.Asked);
+        Assert.Equal([SwimOk, SwimMissing], portion.Read);
+        Assert.Equal([SwimMissing], portion.Missing);
+        Assert.Equal(SwimsIn(SwimPdf), portion.Source.Swims.Count);
+        Assert.False(portion.Stopped);
+    }
+
+    [Fact]
+    public async Task Portion_Refusal_ReturnsWhatWasRead_Stopped()
+    {
+        var loglig = new FakeLoglig(refuseAt: SwimMissing);
+        var provider = new LogligSplitSourceProvider(loglig, NullLogger<LogligSplitSourceProvider>.Instance);
+        var plan = await provider.PlanAsync(11586);
+
+        var portion = await provider.FetchPortionAsync(11586, plan, 10);
+
+        Assert.True(portion.Stopped);
+        Assert.Equal([SwimOk], portion.Read);                       // 4-я не прочитана и остаётся в плане
+        Assert.Equal(SwimsIn(SwimPdf), portion.Source.Swims.Count);
+    }
+
+    [Fact]
+    public async Task TwoPortions_GiveTheSameAsFetch()
+    {
+        var provider = new LogligSplitSourceProvider(new FakeLoglig(), NullLogger<LogligSplitSourceProvider>.Instance);
+        var plan = await provider.PlanAsync(11586);
+
+        var first = await provider.FetchPortionAsync(11586, plan, 3);
+        var second = await provider.FetchPortionAsync(11586, plan.Where(d => !first.Read.Contains(d.DisciplineId)).ToList(), 3);
+        var full = await provider.FetchAsync(11586);
+
+        Assert.Equal(full.Swims.Count, first.Source.Swims.Count + second.Source.Swims.Count);
+        Assert.Equal(full.Teams.Count, first.Source.Teams.Count + second.Source.Teams.Count);
+        Assert.Equal(4, first.Read.Count + second.Read.Count);
+    }
+
+
+    private sealed class FakeLoglig(int? networkFailure = null, IReadOnlyList<LogligDisciplineGridRowDto>? grid = null, int? refuseAt = null)
         : ICompetitionDiscoveryProvider
     {
         /// <summary>Дисциплины, у которых спросили PDF промежуточных, по порядку.</summary>
@@ -145,6 +203,7 @@ public class LogligSplitSourceProviderTests
         {
             Asked.Add(disciplineId);
             if (disciplineId == networkFailure) throw new HttpRequestException("сеть отвалилась");
+            if (disciplineId == refuseAt) throw new HttpRequestException("429", null, System.Net.HttpStatusCode.TooManyRequests);
             return disciplineId switch
             {
                 RelayOk => Task.FromResult(Fixture(RelayPdf)),

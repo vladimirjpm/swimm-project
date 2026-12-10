@@ -77,9 +77,7 @@ public sealed class LogligSplitSourceProvider : ISplitSourceProvider
                 asked++;
                 if (parsed != null)
                 {
-                    var gender = LogligRelaySplitProvider.RelayGender(d.Category, d.Gender);
-                    swims.AddRange(LogligIndividualSplitParser.Parse(parsed)
-                        .Select(s => new SplitSourceSwim(d.StyleName, d.Distance, gender, s.Time, s.BirthYear, s.Laps)));
+                    swims.AddRange(ParseIndividual(SplitSourceDiscipline.From(d), parsed));
                 }
 
                 if (!askAll && asked == ProbeDisciplines && swims.Count == 0)
@@ -110,10 +108,7 @@ public sealed class LogligSplitSourceProvider : ISplitSourceProvider
         {
             var parsed = await ParseOrSkipAsync(logligId, d.DisciplineId, missing, ct);
             if (parsed == null) continue;
-            var style = LogligRelaySplitProvider.ParserStyleOf(d.StyleName);
-            teams.AddRange(LogligRelaySplitParser.Parse(parsed)
-                .Select(t => new SplitSourceTeam(style, d.Distance, t.Heat, t.Lane, t.Time,
-                    t.Legs.Select(l => new SplitSourceLeg(l.Order, l.BirthYear, l.SplitTime)).ToList())));
+            teams.AddRange(ParseRelay(SplitSourceDiscipline.From(d), parsed));
         }
 
         // Чемпионат спрошен целиком и пуст — говорим прямо: это не «остановились рано».
@@ -127,6 +122,67 @@ public sealed class LogligSplitSourceProvider : ISplitSourceProvider
         return new SplitSource(teams, swims,
             $"источник loglig {logligId}: эстафетных дисциплин {relays.Count}, команд {teams.Count}; "
             + $"{swimsMessage}{missingMessage}") { Incomplete = incomplete };
+    }
+
+    /// <summary>Разбор PDF личной дисциплины — общий для <see cref="FetchAsync"/> и порций.</summary>
+    private static List<SplitSourceSwim> ParseIndividual(SplitSourceDiscipline d, Stream pdf)
+    {
+        var gender = LogligRelaySplitProvider.RelayGender(d.Category, d.Gender);
+        return LogligIndividualSplitParser.Parse(pdf)
+            .Select(s => new SplitSourceSwim(d.StyleName, d.Distance, gender, s.Time, s.BirthYear, s.Laps)).ToList();
+    }
+
+    /// <summary>Разбор PDF эстафетной дисциплины — общий для <see cref="FetchAsync"/> и порций.</summary>
+    private static List<SplitSourceTeam> ParseRelay(SplitSourceDiscipline d, Stream pdf)
+    {
+        var style = LogligRelaySplitProvider.ParserStyleOf(d.StyleName);
+        return LogligRelaySplitParser.Parse(pdf)
+            .Select(t => new SplitSourceTeam(style, d.Distance, t.Heat, t.Lane, t.Time,
+                t.Legs.Select(l => new SplitSourceLeg(l.Order, l.BirthYear, l.SplitTime)).ToList())).ToList();
+    }
+
+    public async Task<IReadOnlyList<SplitSourceDiscipline>> PlanAsync(int logligId, CancellationToken ct = default) =>
+        LogligSplitsNightRules.Plan(await _loglig.FetchDisciplineGridAsync(logligId, ct));
+
+    public async Task<SplitSourcePortion> FetchPortionAsync(
+        int logligId, IReadOnlyList<SplitSourceDiscipline> disciplines, int max, CancellationToken ct = default)
+    {
+        var read = new List<int>();
+        var missing = new List<int>();
+        var swims = new List<SplitSourceSwim>();
+        var teams = new List<SplitSourceTeam>();
+        var stopped = false;
+        string? error = null;
+        foreach (var d in disciplines.Take(Math.Max(0, max)))
+        {
+            try
+            {
+                using var parsed = await ParseOrSkipAsync(logligId, d.DisciplineId, missing, ct);
+                if (parsed is not null)
+                {
+                    if (d.IsRelay) teams.AddRange(ParseRelay(d, parsed));
+                    else swims.AddRange(ParseIndividual(d, parsed));
+                }
+                read.Add(d.DisciplineId);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                // Отказ потолка / 429 — стоп ночи; прочее (сеть, разбор) — тоже стоп порции, дисциплина остаётся в плане.
+                if (Loglig2053Stop.Requested || ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests })
+                    stopped = true;
+                else
+                {
+                    _logger.LogWarning(ex, "loglig {LogligId}: дисциплина {DisciplineId} не прочиталась", logligId, d.DisciplineId);
+                    error = $"дисциплина {d.DisciplineId}: {ex.Message}";
+                }
+                break;
+            }
+        }
+
+        var source = new SplitSource(teams, swims,
+            $"порция loglig {logligId}: дисциплин {read.Count}, команд {teams.Count}, пловцов {swims.Count}"
+            + (missing.Count > 0 ? $", без PDF {missing.Count}" : ""));
+        return new SplitSourcePortion(source, read, missing, stopped) { Error = error };
     }
 
     /// <summary>

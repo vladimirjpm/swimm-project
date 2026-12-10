@@ -798,7 +798,8 @@
             var splitPending = db != null && (comp?.OrgCompId ?? s?.OrgCompId) is int spOc && Model.SplitsPendingOrgCompIds.Contains(spOc);
             Guid? splitJob = splitPending && Model.SplitsPendingJobs.TryGetValue((comp?.OrgCompId ?? s?.OrgCompId)!.Value, out var sj) ? sj : null;
             var splitCaption = db == null ? null
-                : Swimm.Application.Mapping.SplitAutoAttachRules.Caption(splitNote, comp?.HasSplits == true, splitPending, comp?.LogligHasSplits, comp?.LogligSplitsProbedAt);
+                : Swimm.Application.Mapping.SplitAutoAttachRules.Caption(splitNote, comp?.HasSplits == true, splitPending, comp?.LogligHasSplits, comp?.LogligSplitsProbedAt,
+                    (comp?.OrgCompId ?? s?.OrgCompId) is int nqOc && Model.SplitsNight.TryGetValue(nqOc, out var nq) ? nq : null);
             var splitsRetry = Swimm.Application.Mapping.SplitAutoAttachRules.DayNeedsRetry(splitNote, splitPending);
             // Строк в базе нет — проверять нечего: шаг 8 не «текущий».
             var input = baseInput with { QualityScanned = scanned != null || (db != null && results == 0), SuspectCount = suspects, Incomplete = incomplete != null, SplitsNeedRetry = splitsRetry };

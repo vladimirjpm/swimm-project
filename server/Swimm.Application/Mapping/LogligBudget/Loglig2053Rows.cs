@@ -48,8 +48,8 @@ public static class Loglig2053Rows
         new(GenderCard, "Пол с карточек", false, 7, 0, 10, 10),
         new(Verify, "Проверка предложенного loglig-id", false, 8, 0, 3, 3),
         new(Scale, "Шкала очков зачёта (страницы заплывов)", false, 9, 0, 24, 24),
-        new(Splits, "Промежуточные", false, 10, 0, 0, 40, "этап 3"),
-        new(ClubRepeat, "Смена клуба — повторная сверка", false, 11, 0, 0, 2, "этап 3"),
+        new(Splits, "Промежуточные", false, 10, 0, 0, 40),
+        new(ClubRepeat, "Смена клуба — повторная сверка", false, 11, 0, 0, 2),
         new(Other, "Прочее на :2053", false, 12, 0, 5, 5),
     ];
 

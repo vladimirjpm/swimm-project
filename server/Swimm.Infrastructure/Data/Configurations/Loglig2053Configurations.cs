@@ -39,7 +39,7 @@ internal sealed class LogligNightItemConfiguration : IEntityTypeConfiguration<Lo
     {
         entity.ToTable("Sys_LogligNightQueue", t =>
         {
-            t.HasCheckConstraint("CK_Sys_LogligNightQueue_Kind", @"""Kind"" IN ('heat-pages', 'gender-card', 'scale')");
+            t.HasCheckConstraint("CK_Sys_LogligNightQueue_Kind", @"""Kind"" IN ('heat-pages', 'gender-card', 'scale', 'splits')");
             t.HasCheckConstraint("CK_Sys_LogligNightQueue_State", @"""State"" IN ('pending', 'partial', 'done', 'gave-up')");
         });
         entity.HasKey(e => e.Id);

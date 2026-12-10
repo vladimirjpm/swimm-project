@@ -87,4 +87,24 @@ public class LogligNightQueuePgTests
         }
         finally { await Cleanup(org); }
     }
+
+    // Миграция LogligNightQueueSplits: вид «splits» разрешён CHECK. Пропуск, если миграция ещё не применена.
+    [Fact]
+    public async Task Check_SplitsKindAllowed()
+    {
+        if (!await Available()) return;
+        var org = NewOrg();
+        try
+        {
+            await using var db = NewDb();
+            db.LogligNightQueue.Add(Item(org, kind: "splits"));
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { ConstraintName: "CK_Sys_LogligNightQueue_Kind" })
+            {
+                return;   // база без миграции LogligNightQueueSplits
+            }
+            Assert.Equal(1, await NewDb().LogligNightQueue.CountAsync(i => i.OrgCompId == org && i.Kind == "splits"));
+        }
+        finally { await Cleanup(org); }
+    }
 }

@@ -35,7 +35,7 @@ public static class LogligNightQueueRules
 
     /// <summary>Виды элементов — строки таблицы «вид × уровень», работа которых идёт «по соревнованию».</summary>
     public static readonly IReadOnlyList<string> Kinds =
-        [Loglig2053Rows.HeatPages, Loglig2053Rows.GenderCard, Loglig2053Rows.Scale];
+        [Loglig2053Rows.HeatPages, Loglig2053Rows.GenderCard, Loglig2053Rows.Scale, Loglig2053Rows.Splits];
 
     public static readonly IReadOnlyList<string> States = [Pending, Partial, Done, GaveUp];
 

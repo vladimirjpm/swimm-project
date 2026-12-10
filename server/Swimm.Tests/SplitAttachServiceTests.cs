@@ -30,6 +30,13 @@ public class SplitAttachServiceTests
             AskedAll = askAll;
             return Task.FromResult(source);
         }
+
+        public Task<IReadOnlyList<SplitSourceDiscipline>> PlanAsync(int logligId, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<SplitSourcePortion> FetchPortionAsync(
+            int logligId, IReadOnlyList<SplitSourceDiscipline> disciplines, int max, CancellationToken ct = default) =>
+            throw new NotSupportedException();
     }
 
     internal static SwimmDbContext CreateDb(params IInterceptor[] interceptors) =>
@@ -156,6 +163,48 @@ public class SplitAttachServiceTests
         Assert.Equal(0, day1.SwimWrites);
         Assert.Equal(1, day2.SwimWrites);
     }
+
+    // Этап 3: источник уже прочитан порциями — доклейка пишет то же, что полный прогон.
+
+    [Fact]
+    public async Task AttachSource_WritesTheSameAsAttach()
+    {
+        await using var viaAttach = await WorldAsync();
+        await using var viaSource = await WorldAsync();
+        await Service(viaAttach).AttachAsync(1, logligId: null, apply: true);
+
+        var result = await Service(viaSource).AttachSourceAsync(1, 12345, Source(), apply: true);
+
+        Assert.True(result.Applied);
+        Assert.Equal(12345, result.LogligId);
+        Assert.Equal(await Snapshot(viaAttach), await Snapshot(viaSource));
+    }
+
+    [Fact]
+    public async Task TwoPortions_GiveTheSameAsOneFullRun_RepeatSpoilsNothing()
+    {
+        await using var full = await WorldAsync();
+        await using var portions = await WorldAsync();
+        await Service(full).AttachSourceAsync(1, 12345, Source(), apply: true);
+        var all = Source();
+        var swimsOnly = new SplitSource([], all.Swims, "порция 1");
+        var relaysOnly = new SplitSource(all.Teams, [], "порция 2");
+        var service = Service(portions);
+
+        await service.AttachSourceAsync(1, 12345, swimsOnly, apply: true);
+        await service.AttachSourceAsync(1, 12345, relaysOnly, apply: true);
+        var repeat = await service.AttachSourceAsync(1, 12345, relaysOnly, apply: true);
+
+        Assert.Equal(await Snapshot(full), await Snapshot(portions));
+        Assert.Equal(0, repeat.Days.Sum(d => d.LegWrites + d.SwimWrites));
+        Assert.Equal(5, await portions.RelayMembers.CountAsync() + await portions.Results.CountAsync(r => r.RelayId == null)
+                        + await portions.Results.CountAsync(r => r.RelayId != null) - 1);   // ничего не создано и не удалено
+    }
+
+    private static async Task<string> Snapshot(SwimmDbContext db) =>
+        string.Join("|", (await db.RelayMembers.OrderBy(m => m.Id).Select(m => m.SplitTime).ToListAsync())
+            .Concat((await db.Results.OrderBy(r => r.Id).Select(r => r.TimeSplit).ToListAsync())))
+        + string.Join(",", (await db.Competitions.OrderBy(c => c.Id).Select(c => c.HasSplits).ToListAsync()));
 
     [Fact]
     public async Task SecondRun_ChangesNothing()

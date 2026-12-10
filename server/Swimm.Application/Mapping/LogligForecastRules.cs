@@ -93,7 +93,8 @@ public static class LogligForecastRules
     /// </summary>
     public static int NightWork(Abstractions.LogligNightQueueCounts c) =>
         c.PagesPlanned + c.Unplanned * (LogligNightQueueRules.UnplannedPagesEstimate + 1)
-        + c.Candidates + c.Suggestions + c.LiveScale * LogligNightQueueRules.ScalePagesNeeded;
+        + c.Candidates + c.Suggestions + c.LiveScale * LogligNightQueueRules.ScalePagesNeeded
+        + c.SplitsPlanned + c.SplitsUnplanned * (LogligSplitsNightRules.UnplannedEstimate + 1) + c.RepeatDue;
 
     /// <summary>
     /// Ночь за <see cref="Horizon"/> — ожидаемо <c>min(остаток, работа)</c>; остаток — сумма чисел видов ночи на уровне, не

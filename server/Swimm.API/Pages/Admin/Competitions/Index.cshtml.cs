@@ -28,17 +28,20 @@ public class IndexModel : PageModel
     private readonly ILogger<IndexModel> _logger;
     private readonly ISeriesAdminRepository _series;
     private readonly IImportJobQueue? _jobs;
+    private readonly ILogligNightQueue? _nightQueue;
 
     public IndexModel(ICompetitionAdminRepository repo,
         IPointRulesAdminRepository rules, IAdminAuditService audit,
         IConfiguration config, IWebHostEnvironment env, ILogger<IndexModel> logger,
         ISeriesAdminRepository series, TimeProvider time,
         IImportJobQueue? jobs = null,
-        IEnumerable<IDataCheck>? checks = null)
+        IEnumerable<IDataCheck>? checks = null,
+        ILogligNightQueue? nightQueue = null)
     {
         // Названия проверок Health — для подсказки значка и блока «Что не так»; id → заголовок.
         CheckTitles = (checks ?? []).GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First().Title);
         _jobs = jobs;
+        _nightQueue = nightQueue;
         _time = time;
         _series = series;
         _repo = repo;
@@ -267,6 +270,7 @@ public class IndexModel : PageModel
         // «Доклейка идёт сейчас» — до запроса списка: правило «промежуточным нужен повтор»
         // (SplitAutoAttachRules.DayNeedsRetry) одно на фильтр, значок, блок и шаг 9.
         LoadSplitsPending();
+        await LoadSplitsNightAsync();
         var list = await _repo.GetUnifiedAsync(Search, CategoryKey, Season, Stage, ShowSynthetic, Month,
             PageNumber, PageSize, QualityFilter, Kind, Discipline,
             state: State, today: Today, unpaged: Unpaged, splitsPendingOrgCompIds: SplitsPendingOrgCompIds);
@@ -309,6 +313,24 @@ public class IndexModel : PageModel
     /// (<c>/api/admin/import/status/{jobId}</c>) и меняется на итог без перезагрузки.
     /// </summary>
     public IReadOnlyDictionary<int, Guid> SplitsPendingJobs { get; private set; } = new Dictionary<int, Guid>();
+
+    /// <summary>compID → (дисциплин прочитано, всего) для промежуточных, которые ещё в ночной очереди (этап 3, подпись шага 9).</summary>
+    public IReadOnlyDictionary<int, (int Done, int Total)> SplitsNight { get; private set; } = new Dictionary<int, (int, int)>();
+
+    private async Task LoadSplitsNightAsync()
+    {
+        if (_nightQueue == null) return;
+        try
+        {
+            SplitsNight = (await _nightQueue.ListAsync())
+                .Where(i => i.Kind == Loglig2053Rows.Splits && LogligNightQueueRules.IsLive(i.State))
+                .ToDictionary(i => i.OrgCompId, i => (Math.Max(0, i.PagesTotal - (i.PagesLeft ?? i.PagesTotal)), i.PagesTotal));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Подпись «промежуточные в очереди ночи» не прочитана");   // подпись необязательна
+        }
+    }
 
     /// <summary>Проверки Health со срезом находок — строка над списком при «С ошибками».</summary>
     public IReadOnlyList<TruncatedCheckDto> TruncatedChecks { get; private set; } = [];

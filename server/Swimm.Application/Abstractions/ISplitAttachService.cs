@@ -31,6 +31,38 @@ public interface ISplitSourceProvider
     /// ответ первых дисциплин — повод проверить всё, а не поверить.
     /// </param>
     Task<SplitSource> FetchAsync(int logligId, CancellationToken ct = default, bool askAll = false);
+
+    /// <summary>
+    /// Этап 3: дисциплины соревнования в порядке чтения (личные длиннее 50 м, затем эстафеты — порядок программы).
+    /// 1 запрос (сетка). Сетка памяти не имеет: чтение порции за следующую ночь снова начинается с плана.
+    /// </summary>
+    Task<IReadOnlyList<SplitSourceDiscipline>> PlanAsync(int logligId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Этап 3: прочитать не больше <paramref name="max"/> дисциплин из <paramref name="disciplines"/> (по порядку).
+    /// Отказ потолка / 429 наружу не бросается: прочитанное до него возвращается, <see cref="SplitSourcePortion.Stopped"/>.
+    /// </summary>
+    Task<SplitSourcePortion> FetchPortionAsync(
+        int logligId, IReadOnlyList<SplitSourceDiscipline> disciplines, int max, CancellationToken ct = default);
+}
+
+/// <summary>Дисциплина сетки loglig, как её читает источник (нужна, чтобы разобрать PDF и назвать стиль / пол).</summary>
+public sealed record SplitSourceDiscipline(
+    int DisciplineId, bool IsRelay, string StyleName, string Distance, string Category, string Gender)
+{
+    public static SplitSourceDiscipline From(Dtos.LogligDisciplineGridRowDto r) =>
+        new(r.DisciplineId, r.IsRelay, r.StyleName, r.Distance, r.Category, r.Gender);
+}
+
+/// <summary>Порция источника: что прочитано за вызов (<see cref="ISplitSourceProvider.FetchPortionAsync"/>).</summary>
+/// <param name="Read">Номера дисциплин, которые больше не нужно спрашивать: разобраны, пусты или без PDF у loglig.</param>
+/// <param name="Missing">Из <paramref name="Read"/> — те, у которых у loglig нет PDF промежуточных.</param>
+/// <param name="Stopped">Чтение оборвал отказ потолка / 429.</param>
+public sealed record SplitSourcePortion(
+    SplitSource Source, IReadOnlyList<int> Read, IReadOnlyList<int> Missing, bool Stopped)
+{
+    /// <summary>Чтение оборвал сбой сети или разбора (не отказ): дисциплина не прочитана, остаётся в плане.</summary>
+    public string? Error { get; init; }
 }
 
 /// <summary>Итог доклейки по одному дню соревнования.</summary>
@@ -65,5 +97,13 @@ public interface ISplitAttachService
     /// </param>
     Task<SplitAttachResult> AttachAsync(
         int competitionId, int? logligId, bool apply, CancellationToken ct = default,
+        IReadOnlyCollection<int>? onlyDays = null);
+
+    /// <summary>
+    /// Этап 3: то же сопоставление и та же запись, что в <see cref="AttachAsync"/>, но источник уже прочитан (порция
+    /// ночной доклейки). Пишет только <c>Results.TimeSplit</c> и <c>RelayMembers.SplitTime</c> в существующие строки.
+    /// </summary>
+    Task<SplitAttachResult> AttachSourceAsync(
+        int competitionId, int logligId, SplitSource source, bool apply, CancellationToken ct = default,
         IReadOnlyCollection<int>? onlyDays = null);
 }

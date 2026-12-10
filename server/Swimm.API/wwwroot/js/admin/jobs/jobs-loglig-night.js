@@ -11,7 +11,7 @@
     const sumEl = document.getElementById('jobs-loglig-night-sum');
     if (!box || !body) return;
 
-    const KIND = { 'heat-pages': 'страницы', 'gender-card': 'пол', 'scale': 'шкала' };
+    const KIND = { 'heat-pages': 'страницы', 'gender-card': 'пол', 'scale': 'шкала', 'splits': 'промежуточные' };
     const STATE = {
         pending: ['ждёт', 'text-admin-text-muted'],
         partial: ['частично', 'text-admin-accent'],
@@ -44,14 +44,14 @@
     }
 
     function pages(i) {
-        if (i.kind !== 'heat-pages') return '<span class="text-admin-text-muted">—</span>';
+        if (i.kind !== 'heat-pages' && i.kind !== 'splits') return '<span class="text-admin-text-muted">—</span>';
         return i.pagesLeft == null ? '<span class="text-admin-text-muted">плана нет</span>' : `${esc(i.pagesLeft)} / ${esc(i.pagesTotal)}`;
     }
 
     function table(items) {
         if (!items.length) return '<p class="m-0 text-xs text-admin-text-muted">Очередь пуста.</p>';
         return `<div class="overflow-x-auto"><table class="admin-table">
-            <thead><tr><th>Вид</th><th>Соревнование</th><th>Состояние</th><th>Страниц осталось / всего</th><th>Запросов</th><th>Ночей</th><th>Последняя ночь</th><th></th></tr></thead>
+            <thead><tr><th>Вид</th><th>Соревнование</th><th>Состояние</th><th>Страниц (дисциплин) осталось / всего</th><th>Запросов</th><th>Ночей</th><th>Последняя ночь</th><th></th></tr></thead>
             <tbody>${items.map(i => {
                 const [state, tone] = STATE[i.state] || [i.state, ''];
                 const idle = i.idleNights > 0 && i.state !== 'done' ? ` <span class="text-admin-text-muted">(пустых ${esc(i.idleNights)})</span>` : '';

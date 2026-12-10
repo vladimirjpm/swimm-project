@@ -19,9 +19,10 @@ internal static class LogligSplitProbeCandidates
     private const string DateFormat = "dd/MM/yyyy";
 
     /// <summary>compID недавно затянутых соревнований (у дня — свой штамп или штамп события).</summary>
-    public static async Task<List<int>> RecentOrgCompIdsAsync(SwimmDbContext db, DateTime nowUtc, CancellationToken ct)
+    public static async Task<List<int>> RecentOrgCompIdsAsync(
+        SwimmDbContext db, DateTime nowUtc, CancellationToken ct, int lookbackDays = LogligSplitProbeRules.LookbackDays)
     {
-        var since = nowUtc.AddDays(-LogligSplitProbeRules.LookbackDays);
+        var since = nowUtc.AddDays(-lookbackDays);
         var ids = await db.ImportHistory.AsNoTracking()
             .Where(h => h.ImportDate >= since)
             .Select(h => h.CompetitionId).Distinct().ToListAsync(ct);
