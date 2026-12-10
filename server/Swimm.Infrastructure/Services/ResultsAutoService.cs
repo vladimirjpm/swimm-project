@@ -89,8 +89,6 @@ public sealed class ResultsAutoService(
         return (rows, candidates);
     }
 
-    public Task<ResultsAutoTickReport> RunTickAsync(CancellationToken ct = default) => RunOnceAsync(new(), ct);
-
     public async Task<ResultsAutoTickReport> RunOnceAsync(ResultsAutoRunOptions options, CancellationToken ct = default)
     {
         var mode = ResultsAutoModes.Parse(options.Mode ?? settings.Get(ResultsAutoModes.SettingKey)?.Value);

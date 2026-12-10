@@ -224,7 +224,7 @@ public class ResultsAutoServiceTests
         var h = Build();
         await Seed(h, Row(1));
 
-        var report = await h.Service.RunTickAsync();
+        var report = await h.Service.RunOnceAsync(new());
 
         Assert.Equal(ResultsAutoVerdicts.WouldTake, report.Row?.Verdict);
         Assert.Equal("25m", report.Row?.PoolType);
@@ -247,7 +247,7 @@ public class ResultsAutoServiceTests
         await Seed(h, Row(1));
         h.Previews.Script[1] = (RunningJson, 1, null);
 
-        var report = await h.Service.RunTickAsync();
+        var report = await h.Service.RunOnceAsync(new());
 
         var row = await Reload(h, 1);
         Assert.Equal(ResultsAutoVerdicts.NotFinished, row.AutoPullVerdict);
@@ -264,7 +264,7 @@ public class ResultsAutoServiceTests
         var h = Build();
         await Seed(h, Row(1, name: "אליפות ישראל לנוער חורף 2026"));
 
-        await h.Service.RunTickAsync();
+        await h.Service.RunOnceAsync(new());
 
         var row = await Reload(h, 1);
         Assert.Equal(ResultsAutoVerdicts.Blocked, row.AutoPullVerdict);
@@ -280,7 +280,7 @@ public class ResultsAutoServiceTests
         var h = Build(regulationChampionship: true);
         await Seed(h, Row(1, name: "אליפות חורף ארנה גילאי 10-11"));
 
-        await h.Service.RunTickAsync();
+        await h.Service.RunOnceAsync(new());
 
         var row = await Reload(h, 1);
         Assert.Equal(ResultsAutoVerdicts.Blocked, row.AutoPullVerdict);
@@ -294,7 +294,7 @@ public class ResultsAutoServiceTests
         var h = Build();
         await Seed(h, Row(1, start: Today.AddDays(-1), end: Today));
 
-        await h.Service.RunTickAsync();
+        await h.Service.RunOnceAsync(new());
 
         var row = await Reload(h, 1);
         Assert.Equal(ResultsAutoVerdicts.Blocked, row.AutoPullVerdict);
@@ -309,7 +309,7 @@ public class ResultsAutoServiceTests
         await Seed(h, Row(1));
         h.Previews.Script[1] = (FinishedJson, 2, null);
 
-        await h.Service.RunTickAsync();
+        await h.Service.RunOnceAsync(new());
 
         var row = await Reload(h, 1);
         Assert.Equal(ResultsAutoVerdicts.Blocked, row.AutoPullVerdict);
@@ -323,7 +323,7 @@ public class ResultsAutoServiceTests
         var h = Build();
         await Seed(h, Row(1, venue: "בריכת מרום נווה רמת גן"));
 
-        await h.Service.RunTickAsync();
+        await h.Service.RunOnceAsync(new());
 
         var row = await Reload(h, 1);
         Assert.Equal(ResultsAutoVerdicts.Blocked, row.AutoPullVerdict);
@@ -337,7 +337,7 @@ public class ResultsAutoServiceTests
         var h = Build();
         await Seed(h, Row(1, venue: "מכון וינגייט"));
 
-        await h.Service.RunTickAsync();
+        await h.Service.RunOnceAsync(new());
 
         var row = await Reload(h, 1);
         Assert.Equal(ResultsAutoVerdicts.Blocked, row.AutoPullVerdict);
@@ -351,7 +351,7 @@ public class ResultsAutoServiceTests
         await Seed(h, Row(1));
         h.Previews.Script[1] = ("", 0, "Response status code does not indicate success: 503");
 
-        await h.Service.RunTickAsync();
+        await h.Service.RunOnceAsync(new());
 
         var row = await Reload(h, 1);
         Assert.Equal(ResultsAutoVerdicts.Failed, row.AutoPullVerdict);
@@ -364,7 +364,7 @@ public class ResultsAutoServiceTests
         var h = Build(mode: null);
         await Seed(h, Row(1));
 
-        var report = await h.Service.RunTickAsync();
+        var report = await h.Service.RunOnceAsync(new());
 
         Assert.Equal(ResultsAutoModes.Off, report.Mode);
         Assert.Null(report.Row);
@@ -380,7 +380,7 @@ public class ResultsAutoServiceTests
         var h = Build(mode: "import");
         await Seed(h, Row(1));
 
-        var report = await h.Service.RunTickAsync();
+        var report = await h.Service.RunOnceAsync(new());
 
         var request = Assert.Single(h.Importer.Imports);
         Assert.Equal(1, request.DiscoveredId);
@@ -417,7 +417,7 @@ public class ResultsAutoServiceTests
             return new(r, 0);
         };
 
-        var report = await h.Service.RunTickAsync();
+        var report = await h.Service.RunOnceAsync(new());
 
         Assert.Equal(ResultsAutoVerdicts.ImportMismatch, report.Row?.Verdict);
         var alert = Assert.Single(h.Mailer.Alerts);
@@ -438,8 +438,8 @@ public class ResultsAutoServiceTests
             ErrorMessages = ["Row 5: unknown style"],
         }, 0);
 
-        var first = await h.Service.RunTickAsync();
-        var second = await h.Service.RunTickAsync();
+        var first = await h.Service.RunOnceAsync(new());
+        var second = await h.Service.RunOnceAsync(new());
 
         Assert.Equal(ResultsAutoVerdicts.ImportFailed, first.Row?.Verdict);
         Assert.Contains("Row 5: unknown style", first.Row!.Reasons[0]);
@@ -456,7 +456,7 @@ public class ResultsAutoServiceTests
         await Seed(h, Row(1));
         h.Previews.Records[1] = 1;
 
-        var report = await h.Service.RunTickAsync();
+        var report = await h.Service.RunOnceAsync(new());
 
         Assert.Equal(ResultsAutoVerdicts.Blocked, report.Row?.Verdict);
         Assert.Contains(report.Row!.Reasons, r => r.Contains("рекорд"));
@@ -469,7 +469,7 @@ public class ResultsAutoServiceTests
         var h = Build(mode: "import", regulationChampionship: true);
         await Seed(h, Row(1, name: "אליפות חורף ארנה גילאי 10-11"));
 
-        var report = await h.Service.RunTickAsync();
+        var report = await h.Service.RunOnceAsync(new());
 
         Assert.Equal(ResultsAutoVerdicts.Blocked, report.Row?.Verdict);
         await AssertNothingImported(h);
@@ -482,7 +482,7 @@ public class ResultsAutoServiceTests
         await Seed(h, Row(1));
         h.Previews.Script[1] = (RunningJson, 1, null);
 
-        var report = await h.Service.RunTickAsync();
+        var report = await h.Service.RunOnceAsync(new());
 
         Assert.Equal(ResultsAutoVerdicts.NotFinished, report.Row?.Verdict);
         await AssertNothingImported(h);
@@ -494,7 +494,7 @@ public class ResultsAutoServiceTests
         var h = Build(mode: "report");
         await Seed(h, Row(1));
 
-        var report = await h.Service.RunTickAsync();
+        var report = await h.Service.RunOnceAsync(new());
 
         Assert.Equal(ResultsAutoVerdicts.WouldTake, report.Row?.Verdict);
         await AssertNothingImported(h);
@@ -506,7 +506,7 @@ public class ResultsAutoServiceTests
         var h = Build(mode: "import", withImporter: false);
         await Seed(h, Row(1));
 
-        var report = await h.Service.RunTickAsync();
+        var report = await h.Service.RunOnceAsync(new());
 
         Assert.Equal(ResultsAutoVerdicts.Blocked, report.Row?.Verdict);
         Assert.Contains("автоимпорт не подключён", report.Row!.Reasons[0]);
@@ -520,9 +520,9 @@ public class ResultsAutoServiceTests
         await Seed(h, Row(1));
         await Seed(h, Row(2, end: Today.AddDays(-1)));
 
-        var first = await h.Service.RunTickAsync();
-        var second = await h.Service.RunTickAsync();
-        var third = await h.Service.RunTickAsync();
+        var first = await h.Service.RunOnceAsync(new());
+        var second = await h.Service.RunOnceAsync(new());
+        var third = await h.Service.RunOnceAsync(new());
 
         Assert.Equal(1, first.Row?.DiscoveredId);  // свежий старт первым
         Assert.Equal(2, second.Row?.DiscoveredId);
@@ -540,7 +540,7 @@ public class ResultsAutoServiceTests
         h.Db.Competitions.Add(new Competition { Name = "ליגה", Date = "20/11/2026", OrgCompId = 17002 });
         await h.Db.SaveChangesAsync();
 
-        var report = await h.Service.RunTickAsync();
+        var report = await h.Service.RunOnceAsync(new());
 
         Assert.Null(report.Row);
         Assert.Equal(0, report.InWindow);
