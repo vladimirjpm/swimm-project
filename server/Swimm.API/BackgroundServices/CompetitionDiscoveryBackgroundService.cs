@@ -1,5 +1,6 @@
 using Swimm.Application.Abstractions;
 using Swimm.Application.Mapping;
+using Swimm.Application.Dtos;
 
 namespace Swimm.API.BackgroundServices;
 
@@ -81,9 +82,13 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                 // обхода — настройки (StartListSweepOptions), читаются каждый тик: правка без деплоя.
                 var startListJob = JobNames.Get(JobNames.StartList);
                 var sweepOptions = StartListSweepOptions.From(settings);
-                if (startListJob.IsEnabled(settings) && !StartListSweepRules.InQuietHours(DateTime.UtcNow, sweepOptions))
+                // Ворота (loglig-request-levels-plan §2.4, В9, оба уровня): тик заводится, только если какому-то старту
+                // окна пора по правилу уровня или пора суточная догрузка loglig-id. Проверка — три запроса к базе, без
+                // сети; пустых прогонов в журнале нет, а забор идёт сразу, как наступил слот/шаг.
+                if (startListJob.IsEnabled(settings) && !StartListSweepRules.InQuietHours(DateTime.UtcNow, sweepOptions)
+                    && await StartListGateOpenAsync(settings, sweepOptions, stoppingToken))
                 {
-                    await ScheduledJob.RunIfDueAsync(_scopeFactory, JobNames.StartList, startListJob.Interval(settings), async ct =>
+                    await ScheduledJob.RunIfDueAsync(_scopeFactory, JobNames.StartList, StartListSweepRules.TickFloor, async ct =>
                     {
                         await using var jobScope = _scopeFactory.CreateAsyncScope();
                         var daysAhead = Math.Max(1, settings.GetValue(JobNames.StartListDaysAheadKey, 14));
@@ -111,7 +116,37 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                 {
                     // Вечернее окно (09.12.2026, ResultsAutoFromLocalHour): до него тик даже не «пора» —
                     // журнал не трогается. Сводка ниже от окна не зависит, у неё своё (с 08:00).
-                    if (ResultsAutoTickWindow.IsOpen(DateTime.UtcNow, ResultsAutoTickWindow.FromHour(settings)))
+                    // Уровень 1 (loglig-request-levels-plan §5.2, В13): заходы только в слоты (20:00 и 22:00), за слот —
+                    // ResultsAutoL1RowsPerSlot строк; перепроверки попадают в ближайший слот.
+                    if (LogligLevels.IsGentle(settings))
+                    {
+                        var slots = ResultsAutoLevelRules.Slots(settings);
+                        JobRunState state;
+                        await using (var stateScope = _scopeFactory.CreateAsyncScope())
+                            state = await stateScope.ServiceProvider.GetRequiredService<IJobRunStore>()
+                                .GetAsync(JobNames.ResultsAuto, stoppingToken);
+                        if (ResultsAutoLevelRules.IsDue(state.LastAttemptAt, DateTime.UtcNow, slots))
+                        {
+                            await ScheduledJob.RunIfDueAsync(_scopeFactory, JobNames.ResultsAuto, StartListSweepRules.TickFloor, async ct =>
+                            {
+                                var summaries = new List<string>();
+                                string? details = null;
+                                for (var i = 0; i < ResultsAutoLevelRules.RowsPerSlot(settings); i++)
+                                {
+                                    await using var jobScope = _scopeFactory.CreateAsyncScope();
+                                    var report = await jobScope.ServiceProvider.GetRequiredService<IResultsAutoService>()
+                                        .RunOnceAsync(new ResultsAutoRunOptions(PickAhead: ResultsAutoLevelRules.PickAhead), ct);
+                                    summaries.Add(JobRunSummaries.ResultsAuto(report));
+                                    details ??= JobRunDetails.ResultsAuto(report);
+                                    if (report.Row is null) break; // брать больше нечего
+                                }
+                                var summary = string.Join(" | ", summaries);
+                                _logger.LogInformation("Результаты (фон, уровень 1): {Summary}", summary);
+                                return new JobRunOutcome(summary, details);
+                            }, _logger, stoppingToken);
+                        }
+                    }
+                    else if (ResultsAutoTickWindow.IsOpen(DateTime.UtcNow, ResultsAutoTickWindow.FromHour(settings)))
                     {
                         await ScheduledJob.RunIfDueAsync(_scopeFactory, JobNames.ResultsAuto, resultsJob.Interval(settings), async ct =>
                         {
@@ -149,7 +184,9 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                 // правилом до заявки, как у сводки: днём задача даже не «пора». Здесь, в той же петле:
                 // loglig не получает два потока сразу (со старт-листами и results-auto).
                 var rowsJob = JobNames.Get(JobNames.LogligRowsNight);
-                if (rowsJob.IsEnabled(settings) && LogligRowsNightRules.InNightWindow(DateTime.UtcNow))
+                // Уровень 1 (В12): игроки по строкам и пол ходят только на страницы заплывов и карточки — не запускаем.
+                if (rowsJob.IsEnabled(settings) && !LogligLevels.Skips(JobNames.LogligRowsNight, settings)
+                    && LogligRowsNightRules.InNightWindow(DateTime.UtcNow))
                 {
                     await ScheduledJob.RunIfDueAsync(_scopeFactory, JobNames.LogligRowsNight, rowsJob.Interval(settings), async ct =>
                     {
@@ -180,6 +217,20 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                 break; // остановка сервиса — штатный выход
             }
         }
+    }
+
+    /// <summary>
+    /// Ворота start-list (loglig-request-levels-plan §2.4): какому-то старту окна пора по правилу уровня или пора суточная
+    /// догрузка loglig-id. Без сети: план из базы (<see cref="IStartListScheduleService.GetPlanAsync"/>) и журнал задачи.
+    /// </summary>
+    private async Task<bool> StartListGateOpenAsync(ISettingsService settings, StartListSweepOptions options, CancellationToken ct)
+    {
+        await using var scope = _scopeFactory.CreateAsyncScope();
+        var previous = await scope.ServiceProvider.GetRequiredService<IJobRunStore>().GetAsync(JobNames.StartList, ct);
+        if (StartListSweepRules.DetailsDue(previous.LastSuccessAt, DateTime.UtcNow)) return true;
+        var daysAhead = Math.Max(1, settings.GetValue(JobNames.StartListDaysAheadKey, 14));
+        var plan = await scope.ServiceProvider.GetRequiredService<IStartListScheduleService>().GetPlanAsync(daysAhead, options, ct);
+        return plan.AnyDue;
     }
 
 }

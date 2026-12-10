@@ -51,7 +51,11 @@ public sealed record ResultsAutoImportSummary(
 /// <summary>Переопределения тика (CLI). Пусто — как у расписания.</summary>
 /// <param name="Mode">Режим вместо настройки <c>ResultsAutoMode</c>.</param>
 /// <param name="DiscoveredId">Проверить эту строку, минуя окно и шаг повторной проверки.</param>
-public sealed record ResultsAutoRunOptions(string? Mode = null, int? DiscoveredId = null);
+/// <param name="PickAhead">
+/// Уровень 1 (loglig-request-levels-plan §5.2): выбирать строку так, будто сейчас на столько позже, — чтобы
+/// перепроверка «через 2 ч» строки, проверенной в 20:03, попала в слот 22:00.
+/// </param>
+public sealed record ResultsAutoRunOptions(string? Mode = null, int? DiscoveredId = null, TimeSpan? PickAhead = null);
 
 /// <summary>Итог одного тика results-auto.</summary>
 /// <param name="Mode">Режим, с которым тик шёл (<c>ResultsAutoModes</c>).</param>

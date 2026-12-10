@@ -757,6 +757,16 @@ AppDependencies | where Target has 'loglig' or Target has 'isr.org.il'
 Колонка `Sys_StartListPulls.SourceHash` (миграция `AddStartListPullSourceHash`). Подробно — справка
 `job.start-list.md` «Сначала SL».
 
+**Уровни обращений к `:2053` (10.12.2026, Влад: «Да, начинай»).** Настройка `LogligLevel` одна на все фоновые
+службы. Умолчание — уровень 1.
+- start-list: окно 3 дня, слоты 06:00 и 20:00, только SL по датам федерации.
+- results-auto: только 20:00 и 22:00, One PDF.
+- Службы страниц заплывов и карточек не идут.
+
+Однодневное соревнование — ≈ 9 запросов к `:2053` против 44–83 на уровне 2. План и решения —
+[`loglig-request-levels-plan.md`](loglig-request-levels-plan.md), админка — [jobs.md](../admin-pages/jobs.md)
+«Уровень обращений к :2053».
+
 ## 7. Решения Влада
 
 **19.11.2026 — Влад: «да, по рекомендациям»** — все семь приняты так, как в колонке справа.

@@ -57,6 +57,7 @@ public static class DocsCatalog
             new("docs/plans/records-freshness-plan.md", "Свежесть рекордов", "журнал проверок источников и дата «checked» на витрине — сделано"),
             new("docs/plans/records-relays-plan.md", "Эстафеты в рекордах", "пол mixed ≠ none, WJR-эстафеты, метки рекордов у эстафет, Mixed на /records — сделано"),
             new("docs/plans/en-names-handoff.md", "Английские имена пловцов", "проверка EN ↔ иврит, сторож импорта, --fix-en-names по карточке loglig"),
+            new("docs/plans/loglig-request-levels-plan.md", "Уровни обращений к loglig :2053", "уровень 1 / 2 для фоновых служб: слоты, окно, сколько запросов на соревнование"),
             new("docs/plans/test-personas-plan.md", "Тестовые персонажи", "utest-аккаунты, тест-группы IsTest, сидер и dev-переключатель"),
             new("docs/plans/family-favorites-plan.md", "Семья в избранном", "родителю без прав; семья — пометка избранного, страница My favorites"),
             new("docs/plans/lane-plans-plan.md", "Уровни и дорожки", "уровни пловцов группы и план дорожек на дату; видят только участники"),

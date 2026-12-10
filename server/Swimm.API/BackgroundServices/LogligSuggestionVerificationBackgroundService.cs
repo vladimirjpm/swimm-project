@@ -38,7 +38,8 @@ public sealed class LogligSuggestionVerificationBackgroundService : BackgroundSe
                 var settings = scope.ServiceProvider.GetRequiredService<ISettingsService>();
 
                 var job = JobNames.Get(JobNames.LogligVerify);
-                if (job.IsEnabled(settings))
+                // Уровень 1 (loglig-request-levels-plan §5.3, В12): служба ходит только на карточки :2053 — не запускаем.
+                if (job.IsEnabled(settings) && !LogligLevels.Skips(job.Name, settings))
                 {
                     // «Последний запуск» — в журнале Sys_JobRuns (В12): рестарт API не гонит сверку заново.
                     await ScheduledJob.RunIfDueAsync(_scopeFactory, JobNames.LogligVerify, job.Interval(settings), async ct =>

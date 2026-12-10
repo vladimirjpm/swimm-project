@@ -30,6 +30,21 @@ public static class StartListSheetRules
             .Order()
             .ToList();
 
+    /// <summary>
+    /// Уровень 1 (docs/plans/loglig-request-levels-plan.md §2.7): дни SL — даты федерации из «Входящих» подряд, без
+    /// программы loglig. Конец раньше начала (опечатка) — только первый день. Цена: если loglig держит старт на другую
+    /// дату (16929), SL на дату федерации пуст — это известное ограничение уровня 1, затягивают руками.
+    /// </summary>
+    public static IReadOnlyList<DateOnly> FederationDays(DateTime dateStart, DateTime dateEnd)
+    {
+        var first = DateOnly.FromDateTime(dateStart.Date);
+        var last = DateOnly.FromDateTime(dateEnd.Date);
+        if (last < first) last = first;
+        var days = new List<DateOnly>();
+        for (var d = first; d <= last && days.Count < 31; d = d.AddDays(1)) days.Add(d);
+        return days;
+    }
+
     /// <summary>Свести листы дней в один итог. Пустой день входит в отпечаток как «-»: посеяли его — отпечаток сменится.</summary>
     public static StartListSheetSummary Combine(IEnumerable<LogligStartListSheetDto> sheets)
     {

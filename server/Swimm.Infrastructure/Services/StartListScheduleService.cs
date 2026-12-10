@@ -41,7 +41,7 @@ public sealed class StartListScheduleService : IStartListScheduleService
         int daysAhead, DateTime? previousRunAt = null, CancellationToken ct = default,
         StartListSweepOptions? options = null)
     {
-        var o = options ?? StartListSweepOptions.Default;
+        var o = options ?? StartListSweepOptions.Standard;
         var window = Math.Max(1, daysAhead);
         var now = DateTime.UtcNow;
         var today = StartListSweepRules.IsraelToday(now);
@@ -60,12 +60,13 @@ public sealed class StartListScheduleService : IStartListScheduleService
             }
 
             var db = scope.ServiceProvider.GetRequiredService<SwimmDbContext>();
-            candidates = await LoadCandidatesAsync(db, today, horizon, window, ct);
+            candidates = (await LoadCandidatesAsync(db, today, horizon, window, ct)).Select(r => r.Candidate).ToList();
         }
 
         var decisions = candidates
             .Select(c => (Candidate: c, Verdict: StartListSweepRules.Decide(c, now, window, o)))
-            .Where(d => d.Verdict is not (StartListSweepVerdict.OutOfWindow or StartListSweepVerdict.WaitingLogligId))
+            .Where(d => d.Verdict is not (StartListSweepVerdict.OutOfWindow or StartListSweepVerdict.WaitingLogligId
+                or StartListSweepVerdict.OutOfLevelWindow))
             .ToList();
         var due = decisions.Where(d => d.Verdict == StartListSweepVerdict.Due)
             .Select(d => d.Candidate).ToList();
@@ -91,7 +92,8 @@ public sealed class StartListScheduleService : IStartListScheduleService
             await using var scope = _scopeFactory.CreateAsyncScope();
             var startList = scope.ServiceProvider.GetRequiredService<IStartListPullService>();
             // Режим забора (09.12.2026): One SL — заявки из общего листа, Full SL — обход заплывов.
-            var sheetOnly = StartListModes.Parse(scope.ServiceProvider.GetService<ISettingsService>()?
+            // Уровень 1 (loglig-request-levels-plan §2.7): всегда только SL за даты федерации, без программы.
+            var sheetOnly = o.IsGentle || StartListModes.Parse(scope.ServiceProvider.GetService<ISettingsService>()?
                 .Get(StartListModes.SettingKey)?.Value) == StartListModes.Sheet;
             try
             {
@@ -100,7 +102,7 @@ public sealed class StartListScheduleService : IStartListScheduleService
                 var pull = await startList.PullAsync(orgCompId,
                     new StartListPullOptions(
                         StopEarlyIfNoSeed: StartListSweepRules.StopEarlyIfNoSeed(candidate, now, o),
-                        SheetFirst: true, SheetOnly: sheetOnly), ct);
+                        SheetFirst: true, SheetOnly: sheetOnly, SheetDaysFromFederation: o.IsGentle), ct);
                 // Забор с ошибкой (429 loglig, страница не прочиталась) исключения не бросает — он пишет
                 // строку error в журнал. Считать его «забранным» нельзя: 09.12.2026 итог гласил
                 // «забрано 10 из 10» при 10 ошибках.
@@ -152,14 +154,66 @@ public sealed class StartListScheduleService : IStartListScheduleService
     /// Старты окна с тем, что нужно правилу: журнал заборов (только за окно — раньше посев не
     /// выкладывают) и время первого заплыва у сегодняшних. Три запроса на тик, без сети.
     /// </summary>
-    private static async Task<List<StartListSweepCandidate>> LoadCandidatesAsync(
+    public async Task<StartListSweepPlan> GetPlanAsync(int daysAhead, StartListSweepOptions options, CancellationToken ct = default)
+    {
+        var window = Math.Max(1, daysAhead);
+        var now = DateTime.UtcNow;
+        var today = StartListSweepRules.IsraelToday(now);
+        await using var scope = _scopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SwimmDbContext>();
+        var loaded = await LoadCandidatesAsync(db, today, today.AddDays(window), window, ct);
+
+        var rows = loaded.Select(r =>
+            {
+                var c = r.Candidate;
+                var verdict = StartListSweepRules.Decide(c, now, window, options);
+                var last = c.Pulls.MaxBy(p => p.PulledAt);
+                var days = StartListSweepRules.DaysToStart(c.DateStart, now);
+                var federationDays = StartListSheetRules.FederationDays(c.DateStart, r.DateEnd).Count;
+                var slotPassed = days == 0
+                    && LocalHourSlots.LastTodayAt(now, StartListSweepRules.SlotsFor(0, options)) is { } slot
+                    && last is not null && last.PulledAt >= slot;
+                return new StartListSweepPlanRow(
+                    c.OrgCompId, r.Name, c.DateStart, r.DateEnd, days, c.HasLogligId,
+                    StartListSweepRules.IsSeeded(c.Pulls), Verdicts.Name(verdict),
+                    last?.PulledAt, last?.Status, last?.Entries,
+                    StartListSweepRules.NextDueAt(c, now, window, options),
+                    options.IsGentle ? federationDays : 1 + federationDays,
+                    options.IsGentle && slotPassed && last!.Status == StartListPullStatus.Empty);
+            })
+            .Where(r => r.Verdict != Verdicts.Name(StartListSweepVerdict.OutOfWindow))
+            .OrderBy(r => r.NextDueAt ?? DateTime.MaxValue).ThenBy(r => r.DateStart)
+            .ToList();
+
+        return new StartListSweepPlan(now, options.Level, window, options.Window(window),
+            rows.Any(r => r.Verdict == Verdicts.Name(StartListSweepVerdict.Due)), rows);
+    }
+
+    /// <summary>Имена вердиктов для API (camelCase, как у остальных строковых статусов).</summary>
+    private static class Verdicts
+    {
+        public static string Name(StartListSweepVerdict v) => v switch
+        {
+            StartListSweepVerdict.Due => "due",
+            StartListSweepVerdict.TooEarly => "tooEarly",
+            StartListSweepVerdict.Started => "started",
+            StartListSweepVerdict.OutOfWindow => "outOfWindow",
+            StartListSweepVerdict.WaitingLogligId => "waitingLogligId",
+            StartListSweepVerdict.OutOfLevelWindow => "outOfLevelWindow",
+            _ => v.ToString(),
+        };
+    }
+
+    private sealed record LoadedCandidate(StartListSweepCandidate Candidate, string Name, DateTime DateEnd);
+
+    private static async Task<List<LoadedCandidate>> LoadCandidatesAsync(
         SwimmDbContext db, DateTime today, DateTime horizon, int window, CancellationToken ct)
     {
         var rows = await db.DiscoveredCompetitions.AsNoTracking()
             .Where(d => d.Status != DiscoveredCompetitionStatus.Ignored
                         && d.DateStart >= today
                         && d.DateStart <= horizon)
-            .Select(d => new { d.OrgCompId, d.DateStart, HasLogligId = d.LogligId != null })
+            .Select(d => new { d.OrgCompId, d.DateStart, d.DateEnd, d.Name, HasLogligId = d.LogligId != null })
             .ToListAsync(ct);
         if (rows.Count == 0) return [];
 
@@ -190,9 +244,9 @@ public sealed class StartListScheduleService : IStartListScheduleService
                 .ToDictionaryAsync(x => x.OrgCompId, x => x.First!.Value, ct);
         }
 
-        return rows.Select(r => new StartListSweepCandidate(
+        return rows.Select(r => new LoadedCandidate(new StartListSweepCandidate(
                 r.OrgCompId, r.DateStart, r.HasLogligId, [.. pulls[r.OrgCompId]],
-                firstHeats.TryGetValue(r.OrgCompId, out var first) ? first : null))
+                firstHeats.TryGetValue(r.OrgCompId, out var first) ? first : null), r.Name ?? string.Empty, r.DateEnd))
             .ToList();
     }
 }

@@ -284,11 +284,25 @@ public sealed class BackgroundJobsStatusService(
             ? new JobSettingValue(key, s.Value, false, s.DataType, s.Description, DefaultOf(key))
             : new JobSettingValue(key, null, true, DefaultValue: DefaultOf(key));
 
+    /// <summary>Пометка параметра, который действует только на одном уровне обращений к :2053 (план §6.2).</summary>
+    private static JobSettingValue LevelMarked(JobSettingValue v)
+    {
+        var only = StartListSweepOptions.Level2OnlyKeys.Contains(v.Key) || v.Key == ResultsAutoTickWindow.FromLocalHourKey ? 2
+            : StartListSweepOptions.Level1OnlyKeys.Contains(v.Key)
+              || v.Key is ResultsAutoLevelRules.SlotsKey or ResultsAutoLevelRules.RowsPerSlotKey ? 1
+            : 0;
+        return only == 0 ? v : v with { Description = $"Действует на уровне {only}. {v.Description}" };
+    }
+
     /// <summary>Умолчание кода для ключа карточки: интервал задачи, времена старт-листов, окно вперёд.</summary>
     private static string? DefaultOf(string key)
     {
         foreach (var k in StartListSweepOptions.Keys)
             if (k.Key == key) return k.Default.ToString();
+        foreach (var k in StartListSweepOptions.SlotKeys)
+            if (k.Key == key) return k.Default;
+        if (key == ResultsAutoLevelRules.SlotsKey) return ResultsAutoLevelRules.DefaultSlots;
+        if (key == ResultsAutoLevelRules.RowsPerSlotKey) return ResultsAutoLevelRules.DefaultRowsPerSlot.ToString();
         if (key == JobNames.StartListDaysAheadKey) return "14";
         if (key == ResultsAutoModes.SettingKey) return ResultsAutoModes.Off;
         if (key == ResultsAutoTickWindow.FromLocalHourKey) return ResultsAutoTickWindow.DefaultFromLocalHour.ToString();
@@ -406,12 +420,22 @@ public sealed class BackgroundJobsStatusService(
             && ResultsAutoModes.Parse(settings.Get(ResultsAutoModes.SettingKey)?.Value) == ResultsAutoModes.Off;
         var offKey = modeOff && enabled ? ResultsAutoModes.SettingKey : job.EnabledKey;
         enabled &= !modeOff;
+        // Уровень 1 обращений к :2053 (loglig-request-levels-plan §5.3, В12): службы карточек и страниц заплывов не
+        // запускаются — карточка серая, как выключенная, с причиной «уровень 1».
+        var level = LogligLevels.Current(settings);
+        var skippedByLevel = enabled && LogligLevels.Skips(job.Name, settings);
+        if (skippedByLevel) offKey = $"{LogligLevels.SettingKey} = {level} — на уровне 1 служба не идёт";
+        enabled &= !skippedByLevel;
         // results-auto с вечерним окном (09.12.2026): следующий прогон — не раньше открытия окна, иначе днём
         // карточка желтила бы «просрочена». Шаг для расчёта растягиваем до ближайшего открытия.
+        // Уровень 1 — до ближайшего слота (20:00 / 22:00), сегодняшний пропущенный — «пора».
         var dueInterval = interval;
         if (job.Name == JobNames.ResultsAuto && state?.LastAttemptAt is { } lastAt)
         {
-            var dueAt = ResultsAutoTickWindow.NextOpenUtc(lastAt + interval, ResultsAutoTickWindow.FromHour(settings));
+            var slots = ResultsAutoLevelRules.Slots(settings);
+            var dueAt = level == LogligLevels.Gentle
+                ? (ResultsAutoLevelRules.IsDue(lastAt, now, slots) ? now : ResultsAutoLevelRules.NextSlotAt(now, slots) ?? now)
+                : ResultsAutoTickWindow.NextOpenUtc(lastAt + interval, ResultsAutoTickWindow.FromHour(settings));
             dueInterval = dueAt - lastAt;
         }
         // Следим за прод-джобом как за своим: просрочка и упавший прогон должны желтить/краснить и здесь.
@@ -432,6 +456,9 @@ public sealed class BackgroundJobsStatusService(
         };
         if (info.SettingsExtra is { } extraKey)
             facts.Add(new("Параметр", $"{extraKey} = {settings.Get(extraKey)?.Value ?? "по умолчанию"}"));
+        if (job.Name is JobNames.StartList or JobNames.ResultsAuto || LogligLevels.Level1SkippedJobs.Contains(job.Name))
+            facts.Add(new("Уровень :2053", $"{LogligLevels.Label(level)} ({LogligLevels.SettingKey}) — {LogligLevels.Hint(level)}",
+                skippedByLevel ? "warning" : null));
 
         // Заявка на прогон (замок П1): идёт сейчас — кто и с какого времени; старше
         // ClaimStaleAfter — процесс убили посреди работы, следующий прогон её перехватит.
@@ -448,6 +475,7 @@ public sealed class BackgroundJobsStatusService(
         facts.Add(new("Следующий",
             s.Running ? "после текущего прогона"
             : !processOn && !watching ? "здесь не запустится — расписания работают в ProdAdmin"
+            : skippedByLevel ? "не запустится — уровень 1 обращений к :2053 (переключатель вверху страницы)"
             : !enabled ? "не запустится — выключена в настройках"
             : watching && (s.NextDueAt is not { } due || due <= now) ? "пора — при ближайшей проверке журнала на ПРОДЕ"
             : s.NextDueAt is not { } next || next <= now ? "пора — при ближайшей проверке журнала"
@@ -456,6 +484,7 @@ public sealed class BackgroundJobsStatusService(
 
         var badge = s.Running ? new JobBadge("идёт сейчас", "info")
             : !processOn && !watching ? new JobBadge("не в этом процессе", "neutral")
+            : skippedByLevel ? new JobBadge("уровень 1 — не идёт", "neutral")
             : !enabled ? new JobBadge("выключена", "neutral")
             : s.Failed ? new JobBadge("последний запуск упал", "danger")
             : s.Alert == "warning" ? new JobBadge("просрочена", "warning")
@@ -487,12 +516,16 @@ public sealed class BackgroundJobsStatusService(
                 [
                     SettingValue(job.IntervalKey),
                     .. job.Name == JobNames.ResultsAuto
-                        ? [SettingValue(ResultsAutoModes.SettingKey), SettingValue(ResultsAutoTickWindow.FromLocalHourKey)]
+                        ? [SettingValue(ResultsAutoModes.SettingKey), LevelMarked(SettingValue(ResultsAutoTickWindow.FromLocalHourKey))]
                         : Array.Empty<JobSettingValue>(),
                     .. info.SettingsExtra is { } extra ? [SettingValue(extra)] : Array.Empty<JobSettingValue>(),
                     // Времена обхода старт-листов (08.12.2026) — правятся прямо в карточке.
                     .. job.Name == JobNames.StartList
-                        ? StartListSweepOptions.Keys.Select(k => SettingValue(k.Key))
+                        ? StartListSweepOptions.Keys.Select(k => LevelMarked(SettingValue(k.Key)))
+                            .Concat(StartListSweepOptions.SlotKeys.Select(k => LevelMarked(SettingValue(k.Key))))
+                        : Array.Empty<JobSettingValue>(),
+                    .. job.Name == JobNames.ResultsAuto
+                        ? [LevelMarked(SettingValue(ResultsAutoLevelRules.SlotsKey)), LevelMarked(SettingValue(ResultsAutoLevelRules.RowsPerSlotKey))]
                         : Array.Empty<JobSettingValue>(),
                 ],
                 LastRunAt = state?.LastAttemptAt,

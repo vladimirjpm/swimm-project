@@ -192,9 +192,31 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
                 "считается «предстоящим» для догрузки деталей/протокола"),
             // П3 (prod-auto-pull-plan §4.3, Р-4): свой шаг, раньше был общий с DiscoveryIntervalHours.
             new("StartListIntervalHours", "3", "int", "admin",
-                "Шаг обхода стартовых протоколов в часах (минимум 1): как часто служба просыпается. Это НЕ " +
-                "частота забора одного старта — её задают StartList*IntervalHours ниже; шаг больше их делает " +
-                "старты реже. loglig-id дочитывается раз в сутки (первый тик дня)"),
+                "Старт-листы: как часто дочитываются детали «Входящих» (loglig-id будущих стартов), в часах " +
+                "(минимум 1). С 10.12.2026 служба просыпается каждые 5 минут и идёт, только если какому-то " +
+                "старту «пора» (по слотам уровня 1 или StartList*IntervalHours уровня 2) или пора дочитать детали"),
+            // Уровни запросов к loglig.com:2053 (docs/plans/loglig-request-levels-plan.md, 10.12.2026).
+            new(LogligLevels.SettingKey, LogligLevels.Default.ToString(), "string", "admin",
+                "Уровень запросов к loglig.com:2053 для всех фоновых служб: 1 — бережный (старт-листы только " +
+                "общим листом по слотам, results-auto только протокол в 20:00 и 22:00; страницы заплывов и " +
+                "карточки пловцов не запрашиваются: игроки по строкам, промежуточные, смена клуба, сверка и " +
+                "пачка loglig-id не работают); 2 — как до 10.12.2026. Кнопки и CLI уровня не слушают. " +
+                "Переключатель — /Admin/Jobs"),
+            new(StartListSweepOptions.L1WindowDaysKey, "3", "int", "admin",
+                "Старт-листы, уровень 1: за сколько дней до начала старт начинают проверять (1..14)"),
+            new(StartListSweepOptions.L1FarSlotsKey, "6", "string", "admin",
+                "Старт-листы, уровень 1: часы проверки (по Израилю, через запятую) дальше 2 дней до старта, " +
+                "в пределах окна StartListL1WindowDays"),
+            new(StartListSweepOptions.L1NearSlotsKey, "6,20", "string", "admin",
+                "Старт-листы, уровень 1: часы проверки за 2 и за 1 день до старта (по Израилю, через запятую)"),
+            new(StartListSweepOptions.L1StartDaySlotsKey, "6", "string", "admin",
+                "Старт-листы, уровень 1: часы проверки в день старта (по Израилю, через запятую)"),
+            new(ResultsAutoLevelRules.SlotsKey, ResultsAutoLevelRules.DefaultSlots, "string", "admin",
+                "results-auto, уровень 1: часы заходов по Израилю, через запятую. Строки, которым «пора» в " +
+                "ближайшие 30 минут, берутся в этот слот"),
+            new(ResultsAutoLevelRules.RowsPerSlotKey, ResultsAutoLevelRules.DefaultRowsPerSlot.ToString(), "int", "admin",
+                "results-auto, уровень 1: сколько строк «Входящих» берётся за один слот (1..10). Строка — " +
+                "около 3 запросов к loglig.com:2053 (PDF протокола)"),
             // Времена обхода (StartListSweepOptions, решение Влада 08.12.2026) — правятся и на /Admin/Jobs.
             new(StartListSweepOptions.NearDaysKey, "2", "int", "admin",
                 "Старт-листы: «ближайший» старт — до стольких дней до начала (1..14). Ближайшие тянутся " +
@@ -498,6 +520,13 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             return false;
         if (key.StartsWith("StartList", StringComparison.Ordinal) && StartListSweepOptions.Keys.Any(k => k.Key == key)
             && !StartListSweepOptions.IsValid(key, int.Parse(newValue)))
+            return false;
+        if ((StartListSweepOptions.IsSlotKey(key) || key == ResultsAutoLevelRules.SlotsKey)
+            && !LocalHourSlots.IsValid(newValue))
+            return false;
+        if (key == LogligLevels.SettingKey && !LogligLevels.IsValid(newValue))
+            return false;
+        if (key == ResultsAutoLevelRules.RowsPerSlotKey && !ResultsAutoLevelRules.IsValidRowsPerSlot(int.Parse(newValue)))
             return false;
         if (key == OutboundPaceRules.GapKey && !OutboundPaceRules.IsValidGap(int.Parse(newValue)))
             return false;

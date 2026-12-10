@@ -112,6 +112,10 @@ public sealed partial class StartListPullService : IStartListPullService
             return Fail(orgCompId, logligId,
                 $"Стартовый протокол не забран: {Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText()}. Журнал заборов не тронут.");
 
+        // Уровень 1 (loglig-request-levels-plan §2.7): только SL за даты федерации — без регламента и программы.
+        if (options.SheetDaysFromFederation && _sheetParser is not null)
+            return await PullSheetByFederationDaysAsync(discovered, logligId, ct);
+
         await RefreshMeetInfoAsync(orgCompId, logligId, ct);
 
         IReadOnlyList<LogligDisciplineGridRowDto> grid;
@@ -289,9 +293,54 @@ public sealed partial class StartListPullService : IStartListPullService
     /// </summary>
     private async Task<(StartListSheetSummary? Summary, IReadOnlyList<LogligStartListSheetDto> Sheets)> ReadSheetAsync(
         int orgCompId, int logligId, IReadOnlyList<LogligDisciplineGridRowDto> grid,
-        DiscoveredCompetition discovered, CancellationToken ct)
+        DiscoveredCompetition discovered, CancellationToken ct) =>
+        await ReadSheetDaysAsync(orgCompId, logligId,
+            StartListSheetRules.Days(grid, s => TrustedEventStart(s, discovered), discovered.DateStart), ct);
+
+    /// <summary>
+    /// Уровень 1 (docs/plans/loglig-request-levels-plan.md §2.7): только SL за даты федерации — ни программы, ни
+    /// регламента, ни страниц заплывов. Пусто → empty; тот же отпечаток → ok с прошлыми числами; изменился → заявки из
+    /// листа (номер заплыва — из прошлого забора по номеру события, иначе временный); не прочитался → error.
+    /// </summary>
+    private async Task<StartListPullReport> PullSheetByFederationDaysAsync(
+        DiscoveredCompetition discovered, int logligId, CancellationToken ct)
     {
-        var days = StartListSheetRules.Days(grid, s => TrustedEventStart(s, discovered), discovered.DateStart);
+        var orgCompId = discovered.OrgCompId;
+        var days = StartListSheetRules.FederationDays(discovered.DateStart, discovered.DateEnd);
+        var last = await _db.StartListPulls.AsNoTracking()
+            .Where(p => p.OrgCompId == orgCompId && p.Status != StartListPullStatus.Error)
+            .OrderByDescending(p => p.PulledAt).ThenByDescending(p => p.Id)
+            .Select(p => new { p.Status, p.SourceHash, p.Events, p.Entries })
+            .FirstOrDefaultAsync(ct);
+        var events = last?.Events ?? 0;
+
+        var (sheet, daySheets) = await ReadSheetDaysAsync(orgCompId, logligId, days, ct);
+        if (sheet is null)
+            return await FinishAsync(Fail(orgCompId, logligId,
+                    $"Общий лист «SL» за {string.Join(", ", days.Select(d => d.ToString("dd.MM")))} не прочитался. " +
+                    "Уровень 1 обходом заплывов не подменяет — следующая проверка в следующий слот.")
+                with { Events = events, Sheet = StartListSheetOutcome.Failed }, ct);
+
+        if (sheet.AllEmpty)
+            return await FinishAsync(
+                Empty(orgCompId, logligId,
+                    $"Посева нет: общий лист «SL» пуст за {string.Join(", ", days.Select(d => d.ToString("dd.MM")))} " +
+                    "(даты федерации; уровень 1 программу не читает — если у loglig другая дата, затяните кнопкой «Обновить»).")
+                    with { Events = events, Sheet = StartListSheetOutcome.Empty }, ct);
+
+        if (last is not null && StartListSheetRules.IsUnchanged(last.Status, last.SourceHash, sheet.Hash))
+            return await FinishAsync(new StartListPullReport(
+                orgCompId, logligId, StartListPullStatus.Ok, null,
+                last.Events, 0, last.Entries, 0, 0, 0, last.Entries, 0, 0, 0,
+                DateTime.UtcNow, sheet.Hash, StartListSheetOutcome.Unchanged), ct);
+
+        return await ImportFetchedSheetsAsync(discovered, logligId, events, daySheets, sheet.Hash, ct);
+    }
+
+    /// <summary>SL за перечисленные дни → итог. null — хоть один день не прочитался.</summary>
+    private async Task<(StartListSheetSummary? Summary, IReadOnlyList<LogligStartListSheetDto> Sheets)> ReadSheetDaysAsync(
+        int orgCompId, int logligId, IReadOnlyList<DateOnly> days, CancellationToken ct)
+    {
         var sheets = new List<LogligStartListSheetDto>(days.Count);
         foreach (var day in days)
         {

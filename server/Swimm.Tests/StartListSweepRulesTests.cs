@@ -71,8 +71,9 @@ public class StartListSweepRulesTests
     {
         Assert.Equal(StartListSweepVerdict.TooEarly, Decide(Comp(3, pulls: Pull(TimeSpan.FromHours(6)))));
         Assert.Equal(StartListSweepVerdict.TooEarly, Decide(Comp(3, pulls: Pull(TimeSpan.FromHours(22)))));
-        // Допуск час: забор шёл в середине вчерашнего тика — сегодняшний тик его не пропускает.
-        Assert.Equal(StartListSweepVerdict.Due, Decide(Comp(3, pulls: Pull(TimeSpan.FromHours(23)))));
+        // С 10.12.2026 допуска нет (Slack = 0): служба просыпается каждые 5 минут, а не раз в 3 ч.
+        Assert.Equal(StartListSweepVerdict.TooEarly, Decide(Comp(3, pulls: Pull(TimeSpan.FromHours(23)))));
+        Assert.Equal(StartListSweepVerdict.Due, Decide(Comp(3, pulls: Pull(TimeSpan.FromHours(24)))));
     }
 
     [Fact]
@@ -89,7 +90,7 @@ public class StartListSweepRulesTests
         Assert.Equal(StartListSweepVerdict.TooEarly,
             Decide(Comp(5, pulls: Pull(TimeSpan.FromHours(1), StartListPullStatus.Error, 0))));
         Assert.Equal(StartListSweepVerdict.Due,
-            Decide(Comp(5, pulls: Pull(TimeSpan.FromHours(2), StartListPullStatus.Error, 0))));
+            Decide(Comp(5, pulls: Pull(TimeSpan.FromHours(3), StartListPullStatus.Error, 0))));
     }
 
     // ── Граница 2 дня: посева нет — 3 ч, посев есть — 6 ч ───────────────
@@ -101,7 +102,7 @@ public class StartListSweepRulesTests
     {
         var empty = Pull(TimeSpan.FromHours(1), StartListPullStatus.Empty, 0);
         Assert.Equal(StartListSweepVerdict.TooEarly, Decide(Comp(days, pulls: empty)));
-        var older = Pull(TimeSpan.FromHours(2.5), StartListPullStatus.Empty, 0);
+        var older = Pull(TimeSpan.FromHours(3), StartListPullStatus.Empty, 0);
         Assert.Equal(StartListSweepVerdict.Due, Decide(Comp(days, pulls: older)));
         Assert.Equal(StartListSweepRules.NearNoSeedInterval, StartListSweepRules.Interval(Comp(days, pulls: older), Now, 14));
     }
@@ -122,7 +123,7 @@ public class StartListSweepRulesTests
         Assert.Equal(StartListSweepRules.NearSeededInterval, StartListSweepRules.Interval(seeded, Now, 14));
         Assert.Equal(StartListSweepVerdict.TooEarly, Decide(seeded));
 
-        var later = Comp(2, pulls: [Pull(TimeSpan.FromHours(10)), Pull(TimeSpan.FromHours(5))]);
+        var later = Comp(2, pulls: [Pull(TimeSpan.FromHours(10)), Pull(TimeSpan.FromHours(6))]);
         Assert.Equal(StartListSweepVerdict.Due, Decide(later));
     }
 
@@ -135,7 +136,7 @@ public class StartListSweepRulesTests
         Assert.False(StartListSweepRules.IsSeeded([EmptyPull with { Status = StartListPullStatus.Error, Entries = 5 }]));
         Assert.True(StartListSweepRules.IsSeeded([EmptyPull with { Status = StartListPullStatus.Partial, Entries = 5 }]));
         // Посев был, потом сбой — всё равно «посев забран»: шаг 6 ч, но сбой повторяется через 3 ч.
-        var seededThenError = Comp(1, pulls: [Pull(TimeSpan.FromHours(20)), Pull(TimeSpan.FromHours(2.5), StartListPullStatus.Error, 0)]);
+        var seededThenError = Comp(1, pulls: [Pull(TimeSpan.FromHours(20)), Pull(TimeSpan.FromHours(3), StartListPullStatus.Error, 0)]);
         Assert.Equal(StartListSweepVerdict.Due, Decide(seededThenError));
     }
 
@@ -146,9 +147,9 @@ public class StartListSweepRulesTests
     {
         var firstHeat = Now.AddHours(2);
         Assert.Equal(StartListSweepVerdict.TooEarly, Decide(Comp(0, firstHeat: firstHeat, pulls: Pull(TimeSpan.FromHours(1)))));
-        Assert.Equal(StartListSweepVerdict.Due, Decide(Comp(0, firstHeat: firstHeat, pulls: Pull(TimeSpan.FromHours(2.5)))));
+        Assert.Equal(StartListSweepVerdict.Due, Decide(Comp(0, firstHeat: firstHeat, pulls: Pull(TimeSpan.FromHours(3)))));
         // Время первого заплыва неизвестно — тоже каждые 3 ч.
-        Assert.Equal(StartListSweepVerdict.Due, Decide(Comp(0, pulls: Pull(TimeSpan.FromHours(2.5)))));
+        Assert.Equal(StartListSweepVerdict.Due, Decide(Comp(0, pulls: Pull(TimeSpan.FromHours(3)))));
     }
 
     [Fact]

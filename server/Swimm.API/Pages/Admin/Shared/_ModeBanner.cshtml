@@ -2,6 +2,7 @@
 @inject IHostEnvironment Env
 @inject ProdAdminGuard.Info ProdAdmin
 @inject Swimm.Application.Abstractions.IDataSyncStatus DataSync
+@inject Swimm.Application.Abstractions.ISettingsService Settings
 @* Метки режима (В17, docs/plans/azure-deploy-plan.md §0-тер-бис).
    Красная — ProdAdmin: админка пишет в ПРОД-БД, чтобы не перепутать, где удаляешь.
    Жёлтая — разработка, локальная копия отстаёт от прода (сверка DataSyncCheckBackgroundService). *@
@@ -15,6 +16,8 @@
         {
             <span class="font-normal opacity-90">· ветка @branch@(branch == "master" ? "" : " — НЕ master")</span>
         }
+        @* Уровень обращений к :2053 — только надпись (В6); переключатель — на /Admin/Jobs. *@
+        <a href="/Admin/Jobs" class="font-normal text-white opacity-90" title="Уровень обращений к loglig.com:2053 для фоновых служб. Переключатель — /Admin/Jobs">· loglig: @Swimm.Application.Mapping.LogligLevels.Label(Swimm.Application.Mapping.LogligLevels.Current(Settings)).ToLowerInvariant()</a>
         <partial name="/Pages/Admin/Shared/_Loglig2053Toggle.cshtml" />
     </div>
 }

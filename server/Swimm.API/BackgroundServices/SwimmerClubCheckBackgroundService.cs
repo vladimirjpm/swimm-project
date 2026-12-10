@@ -42,7 +42,8 @@ public sealed class SwimmerClubCheckBackgroundService(
                 await using var scope = scopeFactory.CreateAsyncScope();
                 var settings = scope.ServiceProvider.GetRequiredService<ISettingsService>();
                 var job = JobNames.Get(JobNames.SwimmerClubCheck);
-                if (job.IsEnabled(settings))
+                // Уровень 1 (loglig-request-levels-plan §5.3, В12): служба ходит только на карточки :2053 — не запускаем.
+                if (job.IsEnabled(settings) && !LogligLevels.Skips(job.Name, settings))
                 {
                     if (afterImport) await RunAfterImportAsync(stoppingToken);
 
