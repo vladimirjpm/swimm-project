@@ -18,13 +18,13 @@ namespace Swimm.API.BackgroundServices;
 /// ProdAdmin — да, прод и локальная разработка — нет).
 ///
 /// С10 (docs/plans/start-list-plan.md): второй проход в том же цикле, отдельного сервиса
-/// не заводим. Управляется StartListEnabled / StartListDaysAhead / StartListIntervalHours (П3),
+/// не заводим. Управляется StartListEnabled / StartListDaysAhead (П3; заходы — слоты по Израилю, StartListL1*),
 /// тоже выключен по умолчанию. Забор одного соревнования — под две сотни запросов с паузой (минуты), это
 /// фон — торопиться некуда, но каждая итерация берёт свой DbContext-скоуп, не держит его
 /// на всё окно, и уважает stoppingToken.
 ///
 /// П5 (docs/plans/prod-auto-pull-plan.md §4.4): третий проход — results-auto, режим
-/// ResultsAutoMode (off / report / import), шаг ResultsAutoIntervalHours; одна строка за тик.
+/// ResultsAutoMode (off / report / import), заходы в слоты ResultsAutoL1Slots; строк за слот — ResultsAutoL1RowsPerSlot.
 /// П6: в import строка «взяла бы» импортируется в том же тике; четвёртый проход — сводное письмо
 /// results-auto-mail раз в сутки с 08:00 по Израилю, пока режим не off.
 ///
@@ -77,18 +77,17 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                 // соревнования занимает минуты, поэтому идёт следом, а не параллельно с
                 // discovery.SyncAsync выше. Своя строка журнала: упавший забор списка не
                 // откладывает протоколы и наоборот.
-                // П3 (prod-auto-pull-plan §4.3): интервал свой (StartListIntervalHours, 3 ч) —
-                // это шаг тика, а кого смотреть в тик, решает StartListSweepRules по близости
-                // старта и журналу заборов. ScheduledJob по-прежнему решает только «пора ли тик»
-                // и держит заявку (П1) на весь тик.
+                // П3 (prod-auto-pull-plan §4.3): кого смотреть в тик, решает StartListSweepRules по слотам
+                // полосы старта и журналу заборов. ScheduledJob решает только «пора ли тик» (пол между тиками —
+                // TickFloor) и держит заявку (П1) на весь тик.
                 // Тихие часы (умолчание 00–06 по Израилю, 08.12.2026): правилом до заявки, как у ночной
-                // службы — ночью задача даже не «пора», первый тик после конца окна идёт сразу. Времена
-                // обхода — настройки (StartListSweepOptions), читаются каждый тик: правка без деплоя.
+                // службы — ночью задача даже не «пора», первый тик после конца окна идёт сразу. Настройки
+                // настройки (StartListSweepOptions), читаются каждый тик: правка без деплоя.
                 var startListJob = JobNames.Get(JobNames.StartList);
                 var sweepOptions = StartListSweepOptions.From(settings);
-                // Ворота (loglig-request-levels-plan §2.4, В9, оба уровня): тик заводится, только если какому-то старту
-                // окна пора по правилу уровня или пора суточная догрузка loglig-id. Проверка — три запроса к базе, без
-                // сети; пустых прогонов в журнале нет, а забор идёт сразу, как наступил слот/шаг.
+                // Ворота (loglig-request-levels-plan §2.4, В9): тик заводится, только если какому-то старту
+                // окна пора по слотам или пора суточная догрузка loglig-id. Проверка — три запроса к базе, без
+                // сети; пустых прогонов в журнале нет, а забор идёт сразу, как наступил слот.
                 if (startListJob.IsEnabled(settings) && !StartListSweepRules.InQuietHours(DateTime.UtcNow, sweepOptions)
                     && await StartListGateOpenAsync(settings, sweepOptions, stoppingToken))
                 {
@@ -118,50 +117,35 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                 if (resultsJob.IsEnabled(settings)
                     && ResultsAutoModes.Parse(settings.Get(ResultsAutoModes.SettingKey)?.Value) != ResultsAutoModes.Off)
                 {
-                    // Вечернее окно (09.12.2026, ResultsAutoFromLocalHour): до него тик даже не «пора» —
-                    // журнал не трогается. Сводка ниже от окна не зависит, у неё своё (с 08:00).
-                    // Слоты (loglig-request-levels-plan §5.2, В13; с 12.2026 — на всех уровнях): заходы только в слоты (20:00 и 22:00), за слот —
+                    // Сводка ниже от слотов не зависит, у неё своё окно (с 08:00).
+                    // Слоты (loglig-request-levels-plan §5.2, В13; на всех уровнях): заходы только в слоты (20:00 и 22:00), за слот —
                     // ResultsAutoL1RowsPerSlot строк; перепроверки попадают в ближайший слот.
-                    if (LogligLevels.GentlePulls)
+                    var slots = ResultsAutoLevelRules.Slots(settings);
+                    JobRunState state;
+                    await using (var stateScope = _scopeFactory.CreateAsyncScope())
+                        state = await stateScope.ServiceProvider.GetRequiredService<IJobRunStore>()
+                            .GetAsync(JobNames.ResultsAuto, stoppingToken);
+                    if (ResultsAutoLevelRules.IsDue(state.LastAttemptAt, DateTime.UtcNow, slots))
                     {
-                        var slots = ResultsAutoLevelRules.Slots(settings);
-                        JobRunState state;
-                        await using (var stateScope = _scopeFactory.CreateAsyncScope())
-                            state = await stateScope.ServiceProvider.GetRequiredService<IJobRunStore>()
-                                .GetAsync(JobNames.ResultsAuto, stoppingToken);
-                        if (ResultsAutoLevelRules.IsDue(state.LastAttemptAt, DateTime.UtcNow, slots))
+                        await ScheduledJob.RunIfDueAsync(_scopeFactory, JobNames.ResultsAuto, StartListSweepRules.TickFloor, async ct =>
                         {
-                            await ScheduledJob.RunIfDueAsync(_scopeFactory, JobNames.ResultsAuto, StartListSweepRules.TickFloor, async ct =>
+                            var summaries = new List<string>();
+                            string? details = null;
+                            for (var i = 0; i < ResultsAutoLevelRules.RowsPerSlot(settings); i++)
                             {
-                                var summaries = new List<string>();
-                                string? details = null;
-                                for (var i = 0; i < ResultsAutoLevelRules.RowsPerSlot(settings); i++)
-                                {
-                                    await using var jobScope = _scopeFactory.CreateAsyncScope();
-                                    var report = await jobScope.ServiceProvider.GetRequiredService<IResultsAutoService>()
-                                        .RunOnceAsync(new ResultsAutoRunOptions(PickAhead: ResultsAutoLevelRules.PickAhead), ct);
-                                    summaries.Add(JobRunSummaries.ResultsAuto(report));
-                                    details ??= JobRunDetails.ResultsAuto(report);
-                                    if (report.Row is null) break; // брать больше нечего
-                                }
-                                // Этап 2а: проба «есть ли промежуточные» — после обычной работы слота, под тем же
-                                // BackgroundJobScope (в счётчике — results-auto, вид probe). Идёт и когда «Входящих» не нашлось.
-                                var probeTail = await RunSplitProbeAsync(settings, ct);
-                                var summary = string.Join(" | ", summaries) + probeTail;
-                                _logger.LogInformation("Результаты (фон, слоты): {Summary}", summary);
-                                return new JobRunOutcome(summary, details);
-                            }, _logger, stoppingToken);
-                        }
-                    }
-                    else if (ResultsAutoTickWindow.IsOpen(DateTime.UtcNow, ResultsAutoTickWindow.FromHour(settings)))
-                    {
-                        await ScheduledJob.RunIfDueAsync(_scopeFactory, JobNames.ResultsAuto, resultsJob.Interval(settings), async ct =>
-                        {
-                            await using var jobScope = _scopeFactory.CreateAsyncScope();
-                            var report = await jobScope.ServiceProvider.GetRequiredService<IResultsAutoService>().RunTickAsync(ct);
-                            var summary = JobRunSummaries.ResultsAuto(report);
-                            _logger.LogInformation("Результаты (фон): {Summary}", summary);
-                            return new JobRunOutcome(summary, JobRunDetails.ResultsAuto(report));
+                                await using var jobScope = _scopeFactory.CreateAsyncScope();
+                                var report = await jobScope.ServiceProvider.GetRequiredService<IResultsAutoService>()
+                                    .RunOnceAsync(new ResultsAutoRunOptions(PickAhead: ResultsAutoLevelRules.PickAhead), ct);
+                                summaries.Add(JobRunSummaries.ResultsAuto(report));
+                                details ??= JobRunDetails.ResultsAuto(report);
+                                if (report.Row is null) break; // брать больше нечего
+                            }
+                            // Этап 2а: проба «есть ли промежуточные» — после обычной работы слота, под тем же
+                            // BackgroundJobScope (в счётчике — results-auto, вид probe). Идёт и когда «Входящих» не нашлось.
+                            var probeTail = await RunSplitProbeAsync(settings, ct);
+                            var summary = string.Join(" | ", summaries) + probeTail;
+                            _logger.LogInformation("Результаты (фон, слоты): {Summary}", summary);
+                            return new JobRunOutcome(summary, details);
                         }, _logger, stoppingToken);
                     }
 
@@ -264,7 +248,7 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
     }
 
     /// <summary>
-    /// Ворота start-list (loglig-request-levels-plan §2.4): какому-то старту окна пора по правилу уровня или пора суточная
+    /// Ворота start-list (loglig-request-levels-plan §2.4): какому-то старту окна пора по слотам или пора суточная
     /// догрузка loglig-id. Без сети: план из базы (<see cref="IStartListScheduleService.GetPlanAsync"/>) и журнал задачи.
     /// </summary>
     private async Task<bool> StartListGateOpenAsync(ISettingsService settings, StartListSweepOptions options, CancellationToken ct)

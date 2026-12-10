@@ -101,27 +101,4 @@ public partial class StartListPullServiceTests
         Assert.Equal(6, provider.StartListCalls.Count);
         Assert.Equal(0, parser.Calls);
     }
-
-    [Theory]
-    [InlineData(null, "full", "Full SL")]
-    [InlineData("sheet", "sheet", "One SL")]
-    [InlineData(" SHEET ", "sheet", "One SL")]
-    [InlineData("что-то", "full", "Full SL")]
-    public void StartListModes_ParseAndSwitch(string? stored, string mode, string label)
-    {
-        var sw = StartListModes.Switch(stored);
-        Assert.Equal((mode, label, stored is null), (sw.Value, sw.Label, sw.IsDefault));
-        Assert.Equal(["sheet", "full"], sw.Options.Select(o => o.Value));
-    }
-
-    [Theory]
-    [InlineData(null, "full", "Full")]
-    [InlineData("protocol", "protocol", "One PDF")]
-    [InlineData("всё", "full", "Full")]
-    public void ResultsAutoScopes_ParseAndSwitch(string? stored, string scope, string label)
-    {
-        var sw = ResultsAutoScopes.Switch(stored);
-        Assert.Equal((scope, label), (sw.Value, sw.Label));
-        Assert.Equal(["protocol", "full"], sw.Options.Select(o => o.Value));
-    }
 }

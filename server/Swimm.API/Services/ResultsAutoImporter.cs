@@ -8,15 +8,11 @@ namespace Swimm.API.Services;
 /// <summary>
 /// Автоимпорт results-auto (П6, docs/plans/prod-auto-pull-plan.md §4.4). Сам импорт — ТОТ ЖЕ
 /// <see cref="IImportService"/>, что у «Затянуть» и пачки (транзакция, штамп OrgCompId,
-/// <c>Sys_ImportHistory</c>, сверка с файлом, сшивка старт-листа, прогон проверок). Шаги после него —
-/// те же сервисы и тумблеры, что у <c>ImportBackgroundService.AfterImportAsync</c> и его петли loglig,
-/// только последовательно в этом вызове: очереди импорта на проде нет (она живёт с админкой), а
-/// в памяти задания терялись бы при деплое. Отличие (08.12.2026): игроки по строкам и пол с карточек
-/// здесь идут сразу — запросы уходят с прода; импорт из ProdAdmin их не делает, их доберёт ночь
-/// (<see cref="LogligRowsNightRunner"/>).
+/// <c>Sys_ImportHistory</c>, сверка с файлом, сшивка старт-листа, прогон проверок). После него — статус строки
+/// «Входящих» и аудит; шаги на :2053 (клубный зачёт, промежуточные, игроки loglig, пол) фон не ведёт —
+/// их берёт ночная очередь (<see cref="LogligRowsNightRunner"/>) и ручной чек-лист соревнования.
 ///
-/// Каждый шаг — в своём скоупе (свой DbContext, свой актор аудита), как у фона импорта: сорвавшийся
-/// посреди записи шаг не должен оставить следующему трекер с недописанным.
+/// Каждый шаг — в своём скоупе (свой DbContext, свой актор аудита), как у фона импорта.
 /// </summary>
 public sealed class ResultsAutoImporter(IServiceScopeFactory scopes, ILogger<ResultsAutoImporter> logger) : IResultsAutoImporter
 {
@@ -63,73 +59,11 @@ public sealed class ResultsAutoImporter(IServiceScopeFactory scopes, ILogger<Res
             return "строка «Входящих» — imported, аудит записан";
         });
 
-        var settings = ReadSettings();
-
-        // Выключатель :2053 (решение Влада 09.12.2026): клубный зачёт, промежуточные, игроки и пол живут
-        // целиком на loglig.com:2053 — выключен, шаги не стартуют и пишут почему.
-        if (!settings.Full)
-        {
-            notes.Add($"клубный зачёт, промежуточные, игроки loglig, пол с карточек: {ResultsAutoScopes.SkippedText}");
-            logger.LogInformation("results-auto: шаги после импорта compID {OrgCompId} — {Skipped}", compId, ResultsAutoScopes.SkippedText);
-            return notes;
-        }
-
-        if (!settings.Loglig2053)
-        {
-            var skipped = OutboundPaceRules.Loglig2053SkippedText();
-            notes.Add($"клубный зачёт, промежуточные, игроки loglig, пол с карточек: {skipped}");
-            logger.LogInformation("results-auto: шаги loglig после импорта compID {OrgCompId} — {Skipped}", compId, skipped);
-            return notes;
-        }
-
-        await StepAsync(notes, "клубный зачёт", ActorName, ct, async sp =>
-            (await sp.GetRequiredService<IOfficialClubStandingService>().ProbeAndStampAsync(compId, ct))?.Message
-            ?? "проверить не удалось");
-
-        if (settings.Splits)
-            await StepAsync(notes, "промежуточные", SplitAutoAttachRules.ActorName, ct, async sp =>
-            {
-                using var cts = Linked(ct, SplitAutoAttachRules.Timeout);
-                var o = await sp.GetRequiredService<ISplitAutoAttachService>().AttachAfterImportAsync(compId, Guid.NewGuid(), cts.Token);
-                return SplitAutoAttachRules.Text(o.Kind, o.SwimWrites, o.LegWrites);
-            });
-        // loglig-id по имени (LogligStampService) после импорта не идёт с 08.12.2026: те же страницы
-        // дисциплин читает шаг игроков ниже, а его привязка Р132 (заплыв + дорожка + время, плюс имя и
-        // год) повторила 708 из 709 привязок «по имени» (замер 08.12.2026, prod-auto-pull-plan).
-        // Импорт идёт с прода, не из дома, — поэтому игроки и пол здесь сразу, а не ночью.
-        if (settings.RowPlayers)
-            await StepAsync(notes, "игроки loglig по строкам", LogligRowPlayerRules.ActorName, ct, async sp =>
-            {
-                using var cts = Linked(ct, LogligRowPlayerRules.Timeout);
-                return (await sp.GetRequiredService<ILogligRowPlayerService>()
-                    .StampAsync(compId, "import", cts.Token, LogligRowPlayerRules.ReadBudget)).Message;
-            });
-        if (settings.Gender)
-            await StepAsync(notes, "пол с карточек loglig", LogligCardGenderRule.ActorName, ct, async sp =>
-            {
-                using var cts = Linked(ct, LogligCardGenderRule.Timeout);
-                return (await sp.GetRequiredService<ILogligCardGenderService>().FillAfterImportAsync(compId, cts.Token)).Message;
-            });
-
+        // Шаги после импорта на :2053 (клубный зачёт, промежуточные, игроки loglig, пол) фон не ведёт — их берёт
+        // ночная очередь, а вручную — шаги чек-листа страницы соревнования.
+        notes.Add($"клубный зачёт, промежуточные, игроки loglig, пол с карточек: {ResultsAutoLevelRules.PostImportSkippedText}");
+        logger.LogInformation("results-auto: шаги после импорта compID {OrgCompId} — {Skipped}", compId, ResultsAutoLevelRules.PostImportSkippedText);
         return notes;
-    }
-
-    private sealed record StepSettings(bool Splits, bool RowPlayers, bool Gender, bool Loglig2053, bool Full);
-
-    /// <summary>Тумблеры шагов loglig (Admin/Settings).</summary>
-    private StepSettings ReadSettings()
-    {
-        using var scope = scopes.CreateScope();
-        var s = scope.ServiceProvider.GetRequiredService<ISettingsService>();
-        return new StepSettings(
-            s.GetValue(SplitAutoAttachRules.SettingKey, true),
-            s.GetValue(LogligRowPlayerRules.SettingKey, true),
-            s.GetValue(LogligCardGenderRule.SettingKey, true),
-            OutboundPaceRules.Loglig2053Allowed(s),
-            // Правила забора уровня 1 — на всех уровнях с 12.2026 (loglig-week-budget-plan §8): шаги после импорта на :2053 не
-            // идут — режим One PDF; Full (ResultsAutoScope) недостижим до уборки.
-            ResultsAutoScopes.Parse(s.Get(ResultsAutoScopes.SettingKey)?.Value) == ResultsAutoScopes.Full
-                && !LogligLevels.GentlePulls);
     }
 
     /// <summary>
@@ -180,12 +114,5 @@ public sealed class ResultsAutoImporter(IServiceScopeFactory scopes, ILogger<Res
     private static void Actor(IServiceProvider sp, string name)
     {
         if (sp.GetService<ICurrentActor>() is HttpCurrentActor actor) actor.BackgroundName = name;
-    }
-
-    private static CancellationTokenSource Linked(CancellationToken ct, TimeSpan timeout)
-    {
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(timeout);
-        return cts;
     }
 }

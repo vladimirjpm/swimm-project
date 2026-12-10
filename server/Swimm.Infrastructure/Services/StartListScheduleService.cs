@@ -41,7 +41,7 @@ public sealed class StartListScheduleService : IStartListScheduleService
         int daysAhead, DateTime? previousRunAt = null, CancellationToken ct = default,
         StartListSweepOptions? options = null)
     {
-        var o = options ?? StartListSweepOptions.Standard;
+        var o = options ?? StartListSweepOptions.Default;
         var window = Math.Max(1, daysAhead);
         var now = DateTime.UtcNow;
         var today = StartListSweepRules.IsraelToday(now);
@@ -91,18 +91,16 @@ public sealed class StartListScheduleService : IStartListScheduleService
 
             await using var scope = _scopeFactory.CreateAsyncScope();
             var startList = scope.ServiceProvider.GetRequiredService<IStartListPullService>();
-            // Режим забора (09.12.2026): One SL — заявки из общего листа, Full SL — обход заплывов.
-            // Уровень 1 (loglig-request-levels-plan §2.7): всегда только SL за даты федерации, без программы.
-            var sheetOnly = o.IsGentle || StartListModes.Parse(scope.ServiceProvider.GetService<ISettingsService>()?
-                .Get(StartListModes.SettingKey)?.Value) == StartListModes.Sheet;
+            // Фон всегда берёт только SL за даты федерации, без программы и регламента (loglig-request-levels-plan §2.7);
+            // полный забор остался у ручной кнопки «Затянуть» и CLI.
             try
             {
                 // Сначала SL (лист дня одним запросом): пуст или не изменился — заплывы не спрашиваем.
                 // Дальнему старту, если SL не прочитался, — проба первых заплывов.
                 var pull = await startList.PullAsync(orgCompId,
                     new StartListPullOptions(
-                        StopEarlyIfNoSeed: StartListSweepRules.StopEarlyIfNoSeed(candidate, now, o),
-                        SheetFirst: true, SheetOnly: sheetOnly, SheetDaysFromFederation: o.IsGentle), ct);
+                        StopEarlyIfNoSeed: StartListSweepRules.StopEarlyIfNoSeed(candidate, now),
+                        SheetFirst: true, SheetOnly: true, SheetDaysFromFederation: true), ct);
                 // Забор с ошибкой (429 loglig, страница не прочиталась) исключения не бросает — он пишет
                 // строку error в журнал. Считать его «забранным» нельзя: 09.12.2026 итог гласил
                 // «забрано 10 из 10» при 10 ошибках.
@@ -178,8 +176,8 @@ public sealed class StartListScheduleService : IStartListScheduleService
                     StartListSweepRules.IsSeeded(c.Pulls), Verdicts.Name(verdict),
                     last?.PulledAt, last?.Status, last?.Entries,
                     StartListSweepRules.NextDueAt(c, now, window, options),
-                    options.IsGentle ? federationDays : 1 + federationDays,
-                    options.IsGentle && slotPassed && last!.Status == StartListPullStatus.Empty);
+                    federationDays,
+                    slotPassed && last!.Status == StartListPullStatus.Empty);
             })
             .Where(r => r.Verdict != Verdicts.Name(StartListSweepVerdict.OutOfWindow))
             .OrderBy(r => r.NextDueAt ?? DateTime.MaxValue).ThenBy(r => r.DateStart)

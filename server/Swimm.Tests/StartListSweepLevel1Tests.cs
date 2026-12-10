@@ -27,10 +27,8 @@ public class StartListSweepLevel1Tests
         StartListSweepRules.Decide(c, now, daysAhead: 14, L1);
 
     [Fact]
-    public void Default_is_level_one_and_standard_is_level_two()
+    public void Default_has_slot_settings()
     {
-        Assert.True(StartListSweepOptions.Default.IsGentle);
-        Assert.False(StartListSweepOptions.Standard.IsGentle);
         Assert.Equal(3, L1.L1WindowDays);
         Assert.Equal([6], L1.FarSlots);
         Assert.Equal([6, 20], L1.NearSlots);
@@ -153,13 +151,6 @@ public class StartListSweepLevel1Tests
     public void Due_now_is_now()
     {
         Assert.Equal(Utc(10, 10), StartListSweepRules.NextDueAt(Comp(2), Utc(10, 10), 14, L1));
-    }
-
-    [Fact]
-    public void Level_two_without_slack_next_is_last_pull_plus_interval()
-    {
-        var c = Comp(5, pulls: PullAt(Utc(10, 8)));
-        Assert.Equal(Utc(11, 8), StartListSweepRules.NextDueAt(c, Utc(10, 10), 14, StartListSweepOptions.Standard));
     }
 
     [Fact]

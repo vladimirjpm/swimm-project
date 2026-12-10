@@ -26,21 +26,12 @@ public class LogligForecastRulesTests
         Assert.Equal(8, runs.Count);                                 // 16, 19, 22, 01, 04, 07, 10, 13 (UTC+2)
     }
 
-    /// <summary>results-auto только вечером: с 20:00 до полуночи — 4 захода.</summary>
-    [Fact]
-    public void RunTimes_ResultsAutoEveningWindow_FourRuns()
-    {
-        var runs = LogligForecastRules.RunTimes(Now, Now.AddHours(-5), TimeSpan.FromHours(1),
-            at => ResultsAutoTickWindow.NextOpenUtc(at, 20));
-        Assert.Equal(4, runs.Count);
-        Assert.Equal(new DateTime(2026, 12, 9, 18, 0, 0, DateTimeKind.Utc), runs[0]);   // 20:00 IL
-    }
-
     [Fact]
     public void ResultsAutoPulls_DataAvailable_EachRowOnce_NoData_Rechecks()
     {
-        var runs = LogligForecastRules.RunTimes(Now, null, TimeSpan.FromHours(1),
-            at => ResultsAutoTickWindow.NextOpenUtc(at, 20));
+        // Четыре захода подряд раз в час — 20:00–23:00 по Израилю (UTC+2).
+        var first = new DateTime(2026, 12, 9, 18, 0, 0, DateTimeKind.Utc);
+        var runs = Enumerable.Range(0, 4).Select(i => first.AddHours(i)).ToList();
         ResultsAutoCandidate[] rows = [Candidate(1, Now.Date), Candidate(2, Now.Date.AddDays(-3))];
 
         // Есть данные: каждую строку берут один раз — 2 захода из 4 с работой.

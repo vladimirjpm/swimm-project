@@ -29,6 +29,11 @@ public class StartListScheduleServiceTests
     // «Сегодня» по Израилю, как у самого обхода (П3): с 22:00 до 24:00 UTC это уже завтра.
     private static readonly DateTime Today = Swimm.Application.Mapping.StartListSweepRules.IsraelToday(DateTime.UtcNow);
 
+    // Уровень 1 (loglig-request-levels-plan §2.3, §2.7). Слот 00:00 — уже наступил в любое время суток, тест не
+    // зависит от часа прогона.
+    private static readonly Swimm.Application.Mapping.StartListSweepOptions L1Midnight =
+        Swimm.Application.Mapping.StartListSweepOptions.Default with { L1FarSlots = "0", L1NearSlots = "0", L1StartDaySlots = "0" };
+
     private sealed class Harness : IAsyncDisposable
     {
         public required ServiceProvider Provider { get; init; }
@@ -102,7 +107,7 @@ public class StartListScheduleServiceTests
             Comp(5, logligId: 500, daysFromToday: 3, status: DiscoveredCompetitionStatus.Ignored)
         ]);
 
-        var report = await h.Service.RunAsync(daysAhead: 14);
+        var report = await h.Service.RunAsync(daysAhead: 14, options: L1Midnight);
 
         Assert.Equal(1, report.Total);
         Assert.Equal(1, report.Pulled);
@@ -133,7 +138,7 @@ public class StartListScheduleServiceTests
             pull => pull.Setup(p => p.PullAsync(2, It.IsAny<StartListPullOptions>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new HttpRequestException("сеть отвалилась")));
 
-        var report = await h.Service.RunAsync(daysAhead: 14);
+        var report = await h.Service.RunAsync(daysAhead: 14, options: L1Midnight);
 
         Assert.Equal(3, report.Total);
         Assert.Equal(2, report.Pulled);   // упавшее не засчитано, остальные прошли
@@ -150,7 +155,7 @@ public class StartListScheduleServiceTests
             pull => pull.Setup(p => p.PullAsync(2, It.IsAny<StartListPullOptions>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Report(2) with { Status = StartListPullStatus.Error, Error = "429" }));
 
-        var report = await h.Service.RunAsync(daysAhead: 14);
+        var report = await h.Service.RunAsync(daysAhead: 14, options: L1Midnight);
 
         Assert.Equal(2, report.Due);
         Assert.Equal(1, report.Pulled);
@@ -169,7 +174,7 @@ public class StartListScheduleServiceTests
                 .ReturnsAsync((int id, StartListPullOptions _, CancellationToken _) => { cts.Cancel(); return Report(id); }));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => h.Service.RunAsync(daysAhead: 14, ct: cts.Token));
+            () => h.Service.RunAsync(daysAhead: 14, ct: cts.Token, options: L1Midnight));
 
         h.Pull.Verify(p => p.PullAsync(It.IsAny<int>(), It.IsAny<StartListPullOptions>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -179,7 +184,7 @@ public class StartListScheduleServiceTests
     {
         await using var h = Build(nameof(Run_NothingToPull_IsQuiet), []);
 
-        var report = await h.Service.RunAsync(daysAhead: 14);
+        var report = await h.Service.RunAsync(daysAhead: 14, options: L1Midnight);
 
         Assert.Equal(0, report.Total);
         Assert.Equal(0, report.Pulled);
@@ -195,13 +200,13 @@ public class StartListScheduleServiceTests
     public async Task Run_SkipsRecentlyPulled_AndCountsThemAsTooEarly()
     {
         await using var h = Build(nameof(Run_SkipsRecentlyPulled_AndCountsThemAsTooEarly),
-            [Comp(1, 100, 5), Comp(2, 200, 5), Comp(3, 300, 1)],
+            [Comp(1, 100, 3), Comp(2, 200, 3), Comp(3, 300, 1)],
             seed: db => db.StartListPulls.AddRange(
-                PullRow(1, TimeSpan.FromHours(2)),                                    // дальний, смотрели 2 ч назад — рано
+                PullRow(1, TimeSpan.FromSeconds(30)),                                // дальний, слот только что закрыт — рано
                 PullRow(2, TimeSpan.FromHours(30)),                                   // дальний, вчера — пора
-                PullRow(3, TimeSpan.FromHours(3), StartListPullStatus.Empty, 0))); // ближайший без посева — пора
+                PullRow(3, TimeSpan.FromHours(30), StartListPullStatus.Empty, 0))); // ближайший без посева, вчера — пора
 
-        var report = await h.Service.RunAsync(daysAhead: 14);
+        var report = await h.Service.RunAsync(daysAhead: 14, options: L1Midnight);
 
         Assert.Equal(3, report.Total);
         Assert.Equal(2, report.Due);
@@ -218,9 +223,9 @@ public class StartListScheduleServiceTests
         // Ближайшему без loglig-id забор сам дочитает comp.asp (И-54); дальнему — только
         // суточная догрузка деталей, в Total он не входит.
         await using var h = Build(nameof(Run_NearStartWithoutLogligId_IsPulled_FarOneWaitsForDetails),
-            [Comp(1, logligId: null, daysFromToday: 1), Comp(2, logligId: null, daysFromToday: 6)]);
+            [Comp(1, logligId: null, daysFromToday: 1), Comp(2, logligId: null, daysFromToday: 3)]);
 
-        var report = await h.Service.RunAsync(daysAhead: 14);
+        var report = await h.Service.RunAsync(daysAhead: 14, options: L1Midnight);
 
         Assert.Equal(1, report.Total);
         h.Pull.Verify(p => p.PullAsync(1, It.IsAny<StartListPullOptions>(), It.IsAny<CancellationToken>()), Times.Once);
@@ -238,7 +243,7 @@ public class StartListScheduleServiceTests
                 HeatStartAt = Swimm.Application.Constants.IsraelTime.ToUtc(Today.AddMinutes(1)), // 00:01 по Израилю
             }));
 
-        var report = await h.Service.RunAsync(daysAhead: 14);
+        var report = await h.Service.RunAsync(daysAhead: 14, options: L1Midnight);
 
         Assert.Equal(1, report.Started);
         Assert.Equal(0, report.Due);
@@ -251,21 +256,16 @@ public class StartListScheduleServiceTests
         // Ранняя остановка (07.12.2026): дальнему старту — проба первых заплывов, ближайшим и
         // дню старта — полный обход (частичный посев там пропустить нельзя).
         await using var h = Build(nameof(Run_FarStartIsProbed_NearAndStartDayArePulledInFull),
-            [Comp(1, 100, 0), Comp(2, 200, 2), Comp(3, 300, 3), Comp(4, 400, 10)]);
+            [Comp(1, 100, 0), Comp(2, 200, 2), Comp(3, 300, 3)]);
 
-        await h.Service.RunAsync(daysAhead: 14);
+        await h.Service.RunAsync(daysAhead: 14, options: L1Midnight);
 
         h.Pull.Verify(p => p.PullAsync(1, It.Is<StartListPullOptions>(o => !o.StopEarlyIfNoSeed && o.SheetFirst), It.IsAny<CancellationToken>()), Times.Once);
         h.Pull.Verify(p => p.PullAsync(2, It.Is<StartListPullOptions>(o => !o.StopEarlyIfNoSeed && o.SheetFirst), It.IsAny<CancellationToken>()), Times.Once);
         h.Pull.Verify(p => p.PullAsync(3, It.Is<StartListPullOptions>(o => o.StopEarlyIfNoSeed && o.SheetFirst), It.IsAny<CancellationToken>()), Times.Once);
-        h.Pull.Verify(p => p.PullAsync(4, It.Is<StartListPullOptions>(o => o.StopEarlyIfNoSeed && o.SheetFirst), It.IsAny<CancellationToken>()), Times.Once);
         h.Pull.VerifyNoOtherCalls();
     }
 
-    // Уровень 1 (loglig-request-levels-plan §2.3, §2.7). Слот 00:00 — уже наступил в любое время суток, тест не
-    // зависит от часа прогона.
-    private static readonly Swimm.Application.Mapping.StartListSweepOptions L1Midnight =
-        Swimm.Application.Mapping.StartListSweepOptions.Default with { L1FarSlots = "0", L1NearSlots = "0", L1StartDaySlots = "0" };
 
     [Fact]
     public async Task Run_Level1_OnlyWindowOfThreeDays_SheetByFederationDates()

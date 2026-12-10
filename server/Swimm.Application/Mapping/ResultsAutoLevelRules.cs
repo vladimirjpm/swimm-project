@@ -3,15 +3,16 @@ using Swimm.Application.Abstractions;
 namespace Swimm.Application.Mapping;
 
 /// <summary>
-/// results-auto на уровне 1 (docs/plans/loglig-request-levels-plan.md §5.2, решения Влада 10.12.2026, В13): заходы только
-/// в слоты <see cref="SlotsKey"/> (умолчание 20:00 и 22:00 по Израилю, третьего нет), за слот —
-/// <see cref="RowsPerSlotKey"/> строк; перепроверки «ещё идёт» / «ждёт тебя» попадают в ближайший слот, а не в час;
-/// шаги после импорта на :2053 не идут (режим принудительно One PDF). С 12.2026 (уровни :2053,
-/// docs/plans/loglig-week-budget-plan.md §8) так — на всех трёх уровнях (<see cref="LogligLevels.GentlePulls"/>);
-/// прежний «каждый час с <see cref="ResultsAutoTickWindow"/>» недостижим до уборки (шаг Ч).
+/// results-auto на всех трёх уровнях (docs/plans/loglig-request-levels-plan.md §5.2, решения Влада 10.12.2026, В13; уровни
+/// :2053 — docs/plans/loglig-week-budget-plan.md §8): заходы только в слоты <see cref="SlotsKey"/> (умолчание 20:00 и
+/// 22:00 по Израилю, третьего нет), за слот — <see cref="RowsPerSlotKey"/> строк; перепроверки «ещё идёт» / «ждёт тебя»
+/// попадают в ближайший слот, а не в час; шаги после импорта на :2053 фон не ведёт (их берёт ночная очередь).
 /// </summary>
 public static class ResultsAutoLevelRules
 {
+    /// <summary>Заметка итога: шаги после импорта фон не ведёт.</summary>
+    public const string PostImportSkippedText = "пропущено — шаги после импорта на :2053 фон не ведёт (их берёт ночная очередь)";
+
     public const string SlotsKey = "ResultsAutoL1Slots";
     public const string DefaultSlots = "20,22";
 
@@ -37,7 +38,7 @@ public static class ResultsAutoLevelRules
     public static bool IsValidRowsPerSlot(int value) => value is >= 1 and <= MaxRowsPerSlot;
 
     /// <summary>
-    /// Пора ли заход уровня 1: сегодня (по Израилю) наступил слот, а прошлый заход был раньше него. Пропущенный слот
+    /// Пора ли заход: сегодня (по Израилю) наступил слот, а прошлый заход был раньше него. Пропущенный слот
     /// (процесс лежал) догоняется в тот же день; вчерашний — нет.
     /// </summary>
     public static bool IsDue(DateTime? lastAttemptUtc, DateTime nowUtc, IReadOnlyList<int> slots) =>

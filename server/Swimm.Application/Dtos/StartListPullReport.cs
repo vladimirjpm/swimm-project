@@ -56,13 +56,13 @@ public sealed record StartListPullReport(
 /// ничего не менялось, заплывы не спрашиваем; иначе полный обход. Только фоновый обход.
 /// </param>
 /// <param name="SheetOnly">
-/// «One SL» (<c>StartListModes.Sheet</c>, 09.12.2026): посев изменился — заявки берутся из самого листа, как
+/// Из самого листа (фоновый обход, 09.12.2026): посев изменился — заявки берутся из самого листа, как
 /// при ручной загрузке PDF, заплывы не спрашиваются. Действует только вместе с <paramref name="SheetFirst"/>.
 /// </param>
 /// <param name="SheetDaysFromFederation">
 /// Уровень 1 (docs/plans/loglig-request-levels-plan.md §2.7, 10.12.2026): программу (<c>AthleticsDisciplines</c>) и
 /// регламент не запрашивать; SL — за даты федерации из «Входящих» (<c>StartListSheetRules.FederationDays</c>);
-/// изменился — заявки из листа, как в One SL; SL не прочитался — <c>error</c>, обхода заплывов нет. Только фон.
+/// изменился — заявки из листа, как при <paramref name="SheetOnly"/>; SL не прочитался — <c>error</c>, обхода заплывов нет. Только фон.
 /// </param>
 public sealed record StartListPullOptions(
     bool StopEarlyIfNoSeed = false, bool SheetFirst = false, bool SheetOnly = false, bool SheetDaysFromFederation = false)
@@ -121,7 +121,7 @@ public sealed record StartListSweepReport(
 /// </summary>
 /// <param name="Verdict">Решение правила сейчас: due / tooEarly / started / waitingLogligId / outOfLevelWindow.</param>
 /// <param name="NextDueAt">Когда посмотрят в следующий раз (UTC); null — не посмотрят.</param>
-/// <param name="RequestsPerCheck">Запросов к :2053 за одну проверку: уровень 1 — SL за каждую дату федерации, уровень 2 — программа + SL.</param>
+/// <param name="RequestsPerCheck">Запросов к :2053 за одну проверку: SL за каждую дату федерации.</param>
 /// <param name="SheetEmptyOnStartDay">Уровень 1: сегодня день старта, слот прошёл, а SL пуст — у loglig может быть другая дата.</param>
 public sealed record StartListSweepPlanRow(
     int OrgCompId,

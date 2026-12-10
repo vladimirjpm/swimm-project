@@ -104,7 +104,7 @@ public sealed record JobToggle(string Key, bool Value, bool IsDefault);
 /// </summary>
 public sealed record JobModeSwitch(string Key, string Value, string Label, bool IsDefault, IReadOnlyList<JobModeOption> Options);
 
-/// <summary>Вариант режима: значение настройки, метка («One SL») и пояснение одной фразой.</summary>
+/// <summary>Вариант режима: значение настройки, метка («off») и пояснение одной фразой.</summary>
 public sealed record JobModeOption(string Value, string Label, string Hint);
 
 /// <summary>
@@ -172,7 +172,7 @@ public sealed record JobMonitorExtras
     public TimeSpan? Interval { get; init; }
     public string? IntervalKey { get; init; }
     public JobToggle? Toggle { get; init; }
-    /// <summary>Режим забора задачи (One SL / Full SL, One PDF / Full): бейдж в строке и переключатель в панели; null — режима нет.</summary>
+    /// <summary>Режим задачи: бейдж в строке и переключатель в панели; null — режима нет.</summary>
     public JobModeSwitch? Mode { get; init; }
     public IReadOnlyList<JobSettingValue> Settings { get; init; } = [];
 
@@ -241,7 +241,7 @@ public sealed record JobMonitorItem
     public int? IntervalSeconds { get; init; }
     public string? IntervalKey { get; init; }
     public JobToggle? Toggle { get; init; }
-    /// <summary>Режим забора задачи (One SL / Full SL, One PDF / Full): бейдж в строке и переключатель в панели; null — режима нет.</summary>
+    /// <summary>Режим задачи: бейдж в строке и переключатель в панели; null — режима нет.</summary>
     public JobModeSwitch? Mode { get; init; }
     public IReadOnlyList<JobSettingValue> Settings { get; init; } = [];
 

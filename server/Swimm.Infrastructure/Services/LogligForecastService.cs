@@ -27,7 +27,6 @@ internal sealed class LogligForecastService(
         var costs = stats.JobCosts ?? [];
         var lastSuccess = (await jobRuns.ListStatesAsync(ct)).ToDictionary(s => s.Name, s => s.LastSuccessAt);
         var port2053 = settings.GetValue(OutboundPaceRules.Loglig2053JobsKey, OutboundPaceRules.DefaultLoglig2053Enabled);
-        var gentle = LogligLevels.GentlePulls;
 
         var rows = new List<LogligForecastRow>();
         foreach (var name in LogligForecastRules.LogligJobs)
@@ -39,7 +38,7 @@ internal sealed class LogligForecastService(
 
             if (name == JobNames.ResultsAuto)
             {
-                rows.Add(await ResultsAutoRowAsync(def, enabled, last, now, cost, port2053, ct));
+                rows.Add(await ResultsAutoRowAsync(def, enabled, now, cost, port2053, ct));
                 continue;
             }
 
@@ -55,27 +54,20 @@ internal sealed class LogligForecastService(
                 rows.Add(LogligForecastRules.Row(name, false, 0, 0, cost, port2053, $"не запускается: {LogligLevels.SkipText(name)}"));
                 continue;
             }
-            if (gentle && name == JobNames.StartList)
+            if (name == JobNames.StartList)
             {
                 rows.Add(await StartListLevel1RowAsync(enabled, now, cost, port2053, ct));
                 continue;
             }
 
             var runs = enabled ? LogligForecastRules.RunTimes(now, last, def.Interval(settings)).Count : 0;
-            // Режим start-list (09.12.2026): в One SL заход — программа и лист за каждый день, без обхода заплывов.
-            var note = name == JobNames.StartList
-                ? $"режим {StartListModes.Label(StartListModes.Parse(settings.Get(StartListModes.SettingKey)?.Value))}" +
-                  (StartListModes.Parse(settings.Get(StartListModes.SettingKey)?.Value) == StartListModes.Sheet
-                      ? " — заход 2–4 запроса на старт; замер за 7 дней мог быть в Full SL и завышает"
-                      : string.Empty)
-                : null;
-            rows.Add(LogligForecastRules.Row(name, enabled, runs, runs, cost, port2053, note));
+            rows.Add(LogligForecastRules.Row(name, enabled, runs, runs, cost, port2053));
         }
 
         return new LogligForecast(now, now + LogligForecastRules.Horizon, port2053, stats.Connection, rows);
     }
 
-    private async Task<LogligForecastRow> ResultsAutoRowAsync(JobDefinition def, bool enabled, DateTime? last,
+    private async Task<LogligForecastRow> ResultsAutoRowAsync(JobDefinition def, bool enabled,
         DateTime now, LogligPaceJobCost? cost, bool port2053, CancellationToken ct)
     {
         var mode = ResultsAutoModes.Parse(settings.Get(ResultsAutoModes.SettingKey)?.Value);
@@ -83,27 +75,17 @@ internal sealed class LogligForecastService(
             return LogligForecastRules.Row(def.Name, false, 0, 0, cost, port2053,
                 enabled ? "режим off (ResultsAutoMode)" : null);
 
-        var fromHour = ResultsAutoTickWindow.FromHour(settings);
-        var gentle = LogligLevels.GentlePulls;
         var slots = ResultsAutoLevelRules.Slots(settings);
-        var runTimes = gentle
-            ? LogligForecastRules.ResultsAutoLevel1RunTimes(now, slots, ResultsAutoLevelRules.RowsPerSlot(settings))
-            : LogligForecastRules.RunTimes(now, last, def.Interval(settings), at => ResultsAutoTickWindow.NextOpenUtc(at, fromHour));
+        var runTimes = LogligForecastRules.ResultsAutoLevel1RunTimes(now, slots, ResultsAutoLevelRules.RowsPerSlot(settings));
         var candidates = await resultsAuto.ListCandidatesAsync(ct);
         var withData = LogligForecastRules.ResultsAutoPulls(candidates, runTimes, dataAvailable: true);
         var noData = LogligForecastRules.ResultsAutoPulls(candidates, runTimes, dataAvailable: false);
-        var scope = gentle ? ResultsAutoScopes.Protocol : ResultsAutoScopes.Parse(settings.Get(ResultsAutoScopes.SettingKey)?.Value);
         return LogligForecastRules.Row(def.Name, true, withData, noData, cost, port2053,
-            (gentle
-                ? $"слоты {LocalHourSlots.Human(slots)}, заходов — {runTimes.Count}; режим One PDF принудительно; "
-                : $"режим {ResultsAutoScopes.Label(scope)}; заходов в окне с {fromHour}:00 — {runTimes.Count}; ") +
-            $"строк возьмёт: {withData} / {noData}; " +
-            (scope == ResultsAutoScopes.Full
-                ? "шаги после импорта (промежуточные, игроки, пол) в числе запросов за заход не учтены"
-                : "шаги после импорта не идут"));
+            $"слоты {LocalHourSlots.Human(slots)}, заходов — {runTimes.Count}; только протокол; " +
+            $"строк возьмёт: {withData} / {noData}; шаги после импорта не идут");
     }
 
-    /// <summary>start-list уровня 1: по стартам окна и слотам их полос, проверка — SL за даты федерации (§6.3).</summary>
+    /// <summary>start-list: по стартам окна и слотам их полос, проверка — SL за даты федерации (§6.3).</summary>
     private async Task<LogligForecastRow> NightRowAsync(bool enabled, LogligPaceJobCost? cost, bool port2053, CancellationToken ct)
     {
         if (!enabled) return LogligForecastRules.Row(JobNames.LogligRowsNight, false, 0, 0, cost, port2053);
