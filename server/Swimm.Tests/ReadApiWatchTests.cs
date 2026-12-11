@@ -298,6 +298,32 @@ public class ReadApiWatchTests
         Assert.Equal(next.AddMilliseconds(-400), again.GetProperty("t0").GetDateTimeOffset()); // до секунды
     }
 
+    /// <summary>
+    /// В десятке у вошедшего — его id (<c>u</c>, решение Влада 11.12.2026: страница называет вошедшего по имени);
+    /// у не вошедшего поля нет вовсе — адрес в сводку по-прежнему не попадает.
+    /// </summary>
+    [Fact]
+    public void Summary_TopNamesSignedInUser_AndNotAnonymous()
+    {
+        var rig = new Rig(new ReadApiWatchOptions(true, 1500, 200, 100, 5));
+        rig.Watch.Record(Http(userId: "42"), false);
+        rig.Watch.Record(Http(userId: "42"), false);
+        Hit(rig, 1, ip: "203.0.113.7");
+
+        rig.Clock.Advance(TimeSpan.FromMinutes(5));
+        Hit(rig, 1, ip: "198.51.100.200");
+
+        var summary = Assert.Single(rig.Summaries);
+        using var doc = JsonDocument.Parse(summary.Get<string>("Top"));
+        var items = doc.RootElement.EnumerateArray().ToList();
+        Assert.Equal(2, items.Count);
+        var signed = items.Single(t => t.GetProperty("s").GetBoolean());
+        var anon = items.Single(t => !t.GetProperty("s").GetBoolean());
+        Assert.Equal("42", signed.GetProperty("u").GetString());
+        Assert.False(anon.TryGetProperty("u", out _));
+        Assert.DoesNotContain("203.0.113.7", summary.Get<string>("Top"));
+    }
+
     [Fact]
     public void Summary_CountsSuspects()
     {

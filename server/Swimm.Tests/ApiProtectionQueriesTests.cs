@@ -77,6 +77,13 @@ public class ApiProtectionQueriesTests
         Assert.Contains("LastSeen=max(coalesce(todatetime(T.t1), TimeGenerated))", kql);
     }
 
+    /// <summary>Id вошедшего — из десятки (<c>u</c>); <c>max</c> берёт непустое, у старых сводок и не вошедших пусто.</summary>
+    [Fact]
+    public void Clients_carry_signed_in_user_id()
+    {
+        Assert.Contains("UserId=max(tostring(T.u))", ApiProtectionQueries.Clients(TimeSpan.FromHours(24)));
+    }
+
     [Fact]
     public void Each_query_filters_its_event()
     {

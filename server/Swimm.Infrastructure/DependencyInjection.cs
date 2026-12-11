@@ -223,6 +223,7 @@ public static class DependencyInjection
         services.AddScoped<IShowcaseSeasonProvider, ShowcaseSeasonProvider>();
         services.AddScoped<ISwimmerPageRepository, SwimmerPageRepository>();
         services.AddScoped<IUserFavoriteRepository, UserFavoriteRepository>();
+        services.AddScoped<IAppUserNames, AppUserNames>();
         // Персональный план на соревнование в табе Start list (Т3)
         services.AddScoped<IStartListPlanRepository, StartListPlanRepository>();
         services.AddScoped<IUserMediaRepository, UserMediaRepository>();

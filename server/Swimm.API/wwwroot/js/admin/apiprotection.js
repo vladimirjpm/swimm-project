@@ -157,14 +157,24 @@
             ${table}</div>`;
     }
     const when = iso => `<td class="whitespace-nowrap text-xs">${esc(stamp(iso))}</td>`;
-    const yesNo = b => b ? 'да' : 'нет';
+    // Вошедший пользователь: имя из базы (его присылает только ProdAdmin) и номер; без имени — один номер.
+    const userLabel = (d, id) => {
+        const name = (d.userNames || {})[id];
+        return name
+            ? `${esc(name)} <span class="font-mono text-admin-text-muted">#${esc(id)}</span>`
+            : `пользователь <span class="font-mono">${esc(id)}</span>`;
+    };
+    // Колонка «Вошёл» у клиента: «не вошёл» / «вошёл · кто». У сводок до 11.12.2026 номера нет — просто «вошёл».
+    const signedCell = (d, c) => !c.signedIn
+        ? '<span class="text-admin-text-muted">не вошёл</span>'
+        : `вошёл${c.userId ? ` · ${userLabel(d, c.userId)}` : ''}`;
     const REASONS = { requests: 'запросов за час', swimmers: 'разных пловцов', competitions: 'разных соревнований' };
 
     function clients(d) {
         const rows = (d.clients || []).map(c => `<tr>
             <td class="font-mono text-xs">${esc(c.key)}${c.flagged ? ' <span class="text-admin-warning">⚠ подозрительный</span>' : ''}</td>
             <td class="text-xs">${esc(c.userAgentClass || '—')}</td>
-            <td class="text-xs">${yesNo(c.signedIn)}</td>
+            <td class="text-xs">${signedCell(d, c)}</td>
             <td class="text-right font-semibold">${fmtN(c.requests)}</td>
             <td class="text-right ${c.rejected > 0 ? 'text-admin-warning font-semibold' : 'text-admin-text-muted'}">${fmtN(c.rejected)}</td>
             <td class="text-right">${fmtN(c.peakHour)}</td>
@@ -173,7 +183,7 @@
             <td class="text-right ${c.stripped > 0 ? 'text-admin-warning font-semibold' : 'text-admin-text-muted'}">${fmtN(c.stripped)}</td>
             ${when(c.firstSeen)}${when(c.lastSeen)}</tr>`);
         return section('Top API clients',
-            'Клиент — суточный хэш адреса (у вошедшего — пользователя): соль меняется каждые сутки по Израилю, поэтому на периоде в несколько дней один и тот же клиент — разные строки. Здесь только те, кто попадал в десятку сводки.',
+            'Клиент — суточный хэш адреса (у вошедшего — пользователя): соль меняется каждые сутки по Израилю и при каждом перезапуске сайта, поэтому один и тот же клиент бывает разными строками. У вошедшего в колонке «Вошёл» — кто это (имя — только в ProdAdmin, локально номер). Здесь только те, кто попадал в десятку сводки.',
             ['Клиент', 'User-Agent', 'Вошёл', 'Запросов', '429', 'Пик за час', 'Пловцов', 'Соревнований', 'Урезано', 'Первый раз', 'Последний раз'],
             rows, 'Клиентов в сводках за период нет.', 'apiprotection.tip-clients');
     }
@@ -184,7 +194,7 @@
         const rows = (d.suspects || []).map(s => `<tr>
             ${when(s.at)}
             <td class="font-mono text-xs">${esc(s.key)}</td>
-            <td class="text-xs"><span class="font-mono">${esc(s.ip || '—')}</span>${place(s)}${s.userId ? `<br>пользователь <span class="font-mono">${esc(s.userId)}</span>` : ''}</td>
+            <td class="text-xs"><span class="font-mono">${esc(s.ip || '—')}</span>${place(s)}${s.userId ? `<br>${userLabel(d, s.userId)}` : ''}</td>
             <td class="text-xs">${esc(REASONS[s.reason] || s.reason)}</td>
             <td class="text-right font-semibold">${fmtN(s.requests)}</td>
             <td class="text-right ${s.rejected > 0 ? 'text-admin-warning font-semibold' : 'text-admin-text-muted'}">${fmtN(s.rejected)}</td>
@@ -192,7 +202,7 @@
             <td class="text-right">${fmtN(s.competitions)}</td>
             <td class="text-xs">${esc(s.userAgentClass || '—')}${s.signedIn ? ' · вошёл' : ''}</td>
             <td class="font-mono text-xs text-admin-text-muted">${(s.topPaths ? s.topPaths.split(';') : []).map(esc).join('<br>') || '—'}</td></tr>`);
-        return section('Подозрительные клиенты', 'Свежие первыми, до 50. Адрес и id пользователя пишутся только здесь, у подозрительных; страну определяет Azure по адресу. Адрес — это провайдер или прокси, а не человек. Путь — шаблон (числа заменены на N), после «=» — сколько раз.',
+        return section('Подозрительные клиенты', 'Свежие первыми, до 50. Адрес пишется только здесь, у подозрительных (и в таблице ступеней); страну определяет Azure по адресу. Адрес — это провайдер или прокси, а не человек. Путь — шаблон (числа заменены на N), после «=» — сколько раз.',
             ['Когда', 'Клиент', 'Кто', 'Порог', 'Запросов', '429', 'Пловцов', 'Соревнований', 'User-Agent', 'Топ путей'],
             rows, 'Подозрительных за период нет.', 'apiprotection.tip-suspects');
     }
@@ -205,7 +215,7 @@
             ${when(g.at)}
             <td class="text-xs ${g.stage >= 3 ? 'text-admin-danger font-semibold' : 'text-admin-warning'}">${esc(STAGES[g.stage] || String(g.stage))}</td>
             <td class="font-mono text-xs">${esc(g.key || '—')}</td>
-            <td class="text-xs"><span class="font-mono">${esc(g.ip || '—')}</span>${place(g)}${g.userId ? `<br>пользователь <span class="font-mono">${esc(g.userId)}</span>` : ''}</td>
+            <td class="text-xs"><span class="font-mono">${esc(g.ip || '—')}</span>${place(g)}${g.userId ? `<br>${userLabel(d, g.userId)}` : ''}</td>
             <td class="text-right font-semibold">${fmtN(g.requests)}</td>
             <td class="text-xs">${esc(DEGRADE_REASONS[g.reason] || g.reason)}</td>
             <td class="text-xs">${esc(g.userAgentClass || '—')}${g.signedIn ? ' · вошёл' : ''}</td></tr>`);
