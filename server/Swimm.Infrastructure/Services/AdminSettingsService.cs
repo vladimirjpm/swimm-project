@@ -278,6 +278,12 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
                 "дисциплин loglig не обходит — это делает эта задача с прода. Выключено — CLI --stamp-row-players <compID>"),
             new("LogligRowsNightIntervalHours", "20", "int", "admin",
                 "Шаг ночной задачи игроков loglig в часах (20 вместе с окном 01–06 — раз за ночь)"),
+            // Обход папки Azure (И1, docs/plans/azure-inbox-plan.md): по умолчанию ВЫКЛ (Влад 11.12.2026).
+            new(Swimm.Application.Inbox.InboxScanRules.EnabledKey, "false", "bool", "admin",
+                "Обход папки Azure (inbox/ISR): в конце захода results-auto и start-list прочитать список файлов " +
+                "и записать журнал Sys_InboxFiles — что лежит, что новое, что дубль. Файлы никуда не " +
+                "импортируются. Нужны адрес Inbox:BlobAccountUrl и роль чтения на хранилище; выключено — " +
+                "в Azure не ходим. Вручную: CLI --inbox-scan [--dry-run]"),
             // Доклейка промежуточных сама после импорта (решение Влада 23.11.2026).
             new(Swimm.Application.Mapping.SplitAutoAttachRules.SettingKey, "true", "bool", "admin",
                 "После импорта доклеивать промежуточные с loglig к строкам соревнования (тот же " +

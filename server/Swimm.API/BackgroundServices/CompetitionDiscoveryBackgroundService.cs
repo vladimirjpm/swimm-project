@@ -2,6 +2,7 @@ using Swimm.Application.Abstractions;
 using Swimm.Application.Constants;
 using Swimm.Application.Mapping;
 using Swimm.Application.Dtos;
+using Swimm.Application.Inbox;
 
 namespace Swimm.API.BackgroundServices;
 
@@ -102,6 +103,8 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                         var sweep = jobScope.ServiceProvider.GetRequiredService<IStartListScheduleService>();
                         var sweepReport = await sweep.RunAsync(daysAhead, previous.LastSuccessAt, ct, sweepOptions);
                         var summary = JobRunSummaries.StartList(sweepReport, daysAhead);
+                        // И1: хвост «папка» — обход папки Azure в конце захода (выключено — пусто).
+                        summary += await RunInboxTailAsync(settings, ct);
                         _logger.LogInformation("Стартовый протокол (фон): {Summary}", summary);
                         return summary;
                     }, _logger, stoppingToken);
@@ -143,7 +146,8 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
                             // Этап 2а: проба «есть ли промежуточные» — после обычной работы слота, под тем же
                             // BackgroundJobScope (в счётчике — results-auto, вид probe). Идёт и когда «Входящих» не нашлось.
                             var probeTail = await RunSplitProbeAsync(settings, ct);
-                            var summary = string.Join(" | ", summaries) + probeTail;
+                            var inboxTail = await RunInboxTailAsync(settings, ct);
+                            var summary = string.Join(" | ", summaries) + probeTail + inboxTail;
                             _logger.LogInformation("Результаты (фон, слоты): {Summary}", summary);
                             return new JobRunOutcome(summary, details);
                         }, _logger, stoppingToken);
@@ -245,6 +249,22 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
             _logger.LogWarning(ex, "Проба промежуточных (фон): проход не удался");
             return "; проба промежуточных: не удалась";
         }
+    }
+
+    /// <summary>
+    /// Хвост «папка» (И1, docs/plans/azure-inbox-plan.md): обход inbox/ISR в конце захода results-auto и start-list.
+    /// Выключатель <see cref="InboxScanRules.EnabledKey"/> (умолчание false) — выключено, хвост пустой и в Azure не ходим.
+    /// Сбой обхода заход не роняет: Warning и хвост « | папка: сбой — …».
+    /// </summary>
+    private async Task<string> RunInboxTailAsync(ISettingsService settings, CancellationToken ct)
+    {
+        return await InboxScanRules.RunTailAsync(InboxScanRules.IsEnabled(settings), async token =>
+        {
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var report = await scope.ServiceProvider.GetRequiredService<IInboxScanService>().ScanAsync(dryRun: false, token);
+            foreach (var line in report.Lines) _logger.LogInformation("Папка: {Line}", line);
+            return report;
+        }, ct, ex => _logger.LogWarning(ex, "Папка (фон): обход не удался"));
     }
 
     /// <summary>

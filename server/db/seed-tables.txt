@@ -66,6 +66,9 @@ Sys_VenuePoolAliases         # написания мест для справоч
 # Ключи API «что качать» (только SHA-256, но это доступ — выдаются на проде заново):
 #   Sys_InboxKeys
 #
+# Журнал папки Azure (что лежит в inbox, статусы, хэши) — на проде свой, из локальной не переносится:
+#   Sys_InboxFiles
+#
 # Журнал действий администраторов (ActorName / ActorUserId / IpAddress):
 #   Sys_AdminAudit
 #

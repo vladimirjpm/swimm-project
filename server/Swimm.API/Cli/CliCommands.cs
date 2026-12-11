@@ -64,6 +64,7 @@ internal static class CliCommands
         (args => args.Contains("--backfill-discovery-orgcompid"), RecalcCli.BackfillDiscoveryOrgcompidAsync),
         (args => args.Contains("--refresh-swimmer-clubs"), SwimmerClubsCli.RefreshSwimmerClubsAsync),
         (args => args.Contains("--results-auto-tick"), DiscoveryCli.ResultsAutoTickAsync),
+        (args => args.Contains("--inbox-scan"), InboxCli.ScanAsync),
         (args => args.Contains("--inbox-key-create"), InboxCli.CreateKeyAsync),
         (args => args.Contains("--inbox-key-list"), InboxCli.ListKeysAsync),
         (args => args.Contains("--inbox-key-revoke"), InboxCli.RevokeKeyAsync),
