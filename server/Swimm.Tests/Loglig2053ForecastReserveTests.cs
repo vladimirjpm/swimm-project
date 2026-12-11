@@ -143,8 +143,8 @@ public class Loglig2053ForecastReserveTests
             new FakeResultsAuto([Row(1, 10), Row(2, 11)]), new JobRunStore(db), new FakeLogligSplitProbe(), db, new MemoryCache(new MemoryCacheOptions()), Clock);
 
         var f = await service.GetDaysAsync(2);
-        Assert.Equal(3, f.Days[0].Mandatory.Total); // программа, регламент, зачёт
-        Assert.Equal(3, f.Days[1].Mandatory.Total); // цена та же: один запрос регламента на заход
+        Assert.Equal(2, f.Days[0].Mandatory.Total); // регламент сохранён: программа и зачёт
+        Assert.Equal(3, f.Days[1].Mandatory.Total); // не сохранён: программа, регламент, зачёт
     }
 
     [Fact]

@@ -8,19 +8,21 @@ namespace Swimm.Application.Mapping;
 /// <c>AthleticsDisciplines</c> — с неё берётся seasonId (с чужим сезоном таблица пустая) и номера заплывов для шкалы —
 /// и <c>LoadClubStandingSwimmingPoints</c>. Зачёт есть — ещё до 24 страниц заплывов ради шкалы: вид
 /// <c>results-page</c>, необязательный, сюда не входит.</item>
-/// <item>Превью, флаги (<c>DiscoveryPreviewService.SuggestFlagsAsync</c>): регламент через <c>IRegulationFetchService</c>
-/// мимо сохранённого — программа (на ней ссылка <c>ShowLeagueDoc/{docId}</c>) и сам регламент.</item>
+/// <item>Превью, флаги (<c>DiscoveryPreviewService.SuggestFlagsAsync</c>): регламент из хранилища
+/// (<c>IRegulationStore.GetOrFetchAsync</c>, с 11.12.2026); не сохранён — программа (на ней ссылка
+/// <c>ShowLeagueDoc/{docId}</c>) и сам регламент, найденный сохраняется.</item>
 /// <item>Классификатор (<c>IRegulationStore.GetOrFetchAsync</c>): регламент не сохранён — ещё программа и регламент.</item>
 /// </list>
 /// Было 4 (регламент сохранён) или 6; с шага 1д (10.12.2026) страница программы и регламент запрашиваются один раз на
-/// заход (<c>LogligClient.ProgrammePage</c>, память на 5 минут) — итого 3: программа, регламент, зачёт. Страницы
+/// заход (<c>LogligClient.ProgrammePage</c>, память на 5 минут) — итого 3: программа, регламент, зачёт; регламент сохранён — 2
+/// (решение Влада 11.12.2026: сохранённый заново не качать). Страницы
 /// заплывов ради шкалы на уровне 1 фон не читает (<see cref="Loglig2053BudgetRules.ScalePagesOff"/>). Программа нужна не Full-режиму, а чтобы найти id регламента и сезон зачёта, —
 /// поэтому остаётся. Чемпионаты и многодневки (<see cref="ResultsAutoRules.PreGate"/>) в сеть не ходят: 0.
 /// </summary>
 public static class ResultsAutoRowCost
 {
     /// <summary>Раскладка одного захода по видам; <paramref name="regulationStored"/> — регламент уже лежит в базе.</summary>
-    public static LogligMandatory For(bool regulationStored) => new(Programme: 1, Regulation: 1, Standings: 1);
+    public static LogligMandatory For(bool regulationStored) => new(Programme: 1, Regulation: regulationStored ? 0 : 1, Standings: 1);
 
     /// <summary>Запросов за заход: «от» — регламент сохранён, «до» — нет.</summary>
     public static CostRange Range => new(For(true).Total, For(false).Total);
