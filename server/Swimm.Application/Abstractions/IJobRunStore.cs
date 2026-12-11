@@ -60,6 +60,13 @@ public interface IJobRunStore
     /// <summary>Одна строка истории с подробностями; null — нет такой (вытеснена обрезкой).</summary>
     Task<JobRunLogRow?> GetLogAsync(long id, CancellationToken ct = default);
 
+    /// <summary>
+    /// Последний прогон задачи, у которого есть подробности; null — таких нет. Так читается
+    /// «последнее состояние» шага, который пишет его в <c>Details</c> не каждый прогон (проба
+    /// ожидающих у records-check).
+    /// </summary>
+    Task<JobRunLogRow?> GetLatestWithDetailsAsync(string name, CancellationToken ct = default);
+
     /// <summary>Сколько прогонов (всех задач) было за сутки и за неделю до <paramref name="now"/> и сколько из них упало.</summary>
     Task<JobRunStats> GetStatsAsync(DateTime now, CancellationToken ct = default);
 }

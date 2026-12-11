@@ -62,6 +62,8 @@
     // Свежесть источников рекордов из журнала проверок (records-freshness-plan U4) — тоже
     // своим запросом: сбой журнала не роняет блок «Рекорды».
     let recFresh = null;
+    // «Ждём национальные / можно брать» (решение Влада 11.12.2026) — GET /records/countries/waiting-status.
+    let recWaiting = null;
     let dashOrder = null;   // массив ключей блоков в текущем порядке
     let dashSelected = null; // ключ выбранного блока
     let dashDrag = null;    // ключ блока, который тащат
@@ -552,11 +554,22 @@
             ? `<a href="/Admin/Import?diff=records" class="block mt-1.5 text-admin-warning text-[12px] font-semibold no-underline hover:underline"
                  title="Мировые применены ${esc(fmtDT(behind))}">⚠ Мировые свежее национальных: страны не сверялись после применения мировых → «Прогнать все страны» в /Admin/Import</a>`
             : '';
+        // «Ждём национальные / можно брать» (решение Влада 11.12.2026): правило и текст на сервере
+        // (RecordsWaitingStatus), проба источника — хвост records-check. Здесь — показ и «когда».
+        const w = recWaiting;
+        const wWhen = w?.checkedAt ? ` (проверено ${agoRu(w.checkedAt)})` : '';
+        const wTitle = w?.checkedAt ? `Последняя проба источника: ${fmtDT(w.checkedAt)}` : 'Проба источника ещё не шла';
+        const waitingHtml = !w?.text ? ''
+            : w.state === 'ready'
+                ? `<a href="${esc(w.link || '/Admin/Import?diff=records')}" class="block mt-1.5 text-admin-success text-[12px] font-semibold no-underline hover:underline"
+                     title="${esc(wTitle)}">✅ ${esc(w.text + wWhen)} → «Прогнать только ожидающие» в /Admin/Import</a>`
+                : `<div class="mt-1.5 text-[12px] ${w.state === 'failed' ? 'text-admin-warning' : 'text-admin-text-muted'}"
+                     title="${esc(wTitle)}">⏳ ${esc(w.text + wWhen)}</div>`;
         return `<div class="mt-3">
             <button id="btn-check-records" ${running ? 'disabled aria-busy="true"' : ''}
                 class="admin-btn admin-btn-primary text-sm">${running ? 'Проверяю…' : 'Проверить апдейты'}</button>
             ${recCheck.status !== 'idle' || recFresh ? `<div class="mt-2">${rows}</div>` : ''}
-            ${summary ? `<div class="mt-1.5">${summary}</div>` : ''}${behindHtml}</div>`;
+            ${summary ? `<div class="mt-1.5">${summary}</div>` : ''}${behindHtml}${waitingHtml}</div>`;
     }
 
     // --- Качество рекордов: сверка с протоколами + реестр спорных записей ---
@@ -883,12 +896,13 @@
         loadAppInsights();
         loadApiProtection(); // тоже Log Analytics — так же отдельно
         // Сводка кэша — своим запросом: сбой её не роняет остальные блоки.
-        [dashStatus, dashCache, dashJobs, recFresh, dashLoglig] = await Promise.all([
+        [dashStatus, dashCache, dashJobs, recFresh, dashLoglig, recWaiting] = await Promise.all([
             api(`${API}/dashboard/status`),
             api(`${API}/cache/summary`).catch(() => null),
             api(`${API}/jobs/monitor`).catch(() => null),
             api(`${API}/records/freshness`).catch(() => null),
             api(`${API}/dashboard/loglig`).catch(() => null),
+            api(`${API}/records/countries/waiting-status`).catch(() => null),
         ]);
         renderRows();
     }

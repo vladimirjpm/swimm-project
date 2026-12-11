@@ -190,6 +190,21 @@ public class RecordsImportController : ControllerBase
         => Ok(await query.ListAsync(HttpContext.RequestAborted));
 
     /// <summary>
+    /// Строка состояния дашборда «ждём национальные / можно брать» (решение Влада 11.12.2026):
+    /// живой список ожидающих + итог последней пробы из подробностей прогона records-check.
+    /// Правило и тексты — <see cref="RecordsWaitingStatus"/>.
+    /// </summary>
+    [HttpGet("countries/waiting-status")]
+    public async Task<IActionResult> GetCountriesWaitingStatus(
+        [FromServices] ICountryRecordsBehindWorldQuery query, [FromServices] IJobRunStore jobRuns)
+    {
+        var ct = HttpContext.RequestAborted;
+        var behind = await query.ListAsync(ct);
+        var lastProbe = await jobRuns.GetLatestWithDetailsAsync(JobNames.RecordsCheck, ct);
+        return Ok(RecordsWaitingStatus.Evaluate(behind, RecordsWaitingProbeDetails.Parse(lastProbe?.Details)));
+    }
+
+    /// <summary>
     /// Страны источника для выбора в админке (11.1.1): 235 реальных, псевдо-сборные отсеяны.
     /// Ходит в сеть, поэтому недоступность источника — мягкий ответ с текстом ошибки, как у
     /// ссылок isr.org.il: список стран не должен ронять страницу целиком.

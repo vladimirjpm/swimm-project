@@ -59,7 +59,8 @@ public class AdminSettingsServiceTests
         // + AzureInboxScanEnabled (обход папки Azure, И1, 11.12.2026)
         // + Loglig2053DayCapL1/L2/L3 (дневной потолок :2053, 10.12.2026)
         // − шесть интервалов start-list, StartListMode, ResultsAutoScope, ResultsAutoFromLocalHour (убраны 11.12.2026, строки в базе остаются безвредными)
-        Assert.Equal(73, all.Count);
+        // + RecordsWaitingProbeEnabled (проба ожидающих национальных рекордов, 11.12.2026)
+        Assert.Equal(74, all.Count);
     }
 
     [Fact]
