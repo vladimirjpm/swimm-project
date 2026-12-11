@@ -199,7 +199,7 @@ public class RecordsImportController : ControllerBase
         [FromServices] ICountryRecordsBehindWorldQuery query, [FromServices] IJobRunStore jobRuns)
     {
         var ct = HttpContext.RequestAborted;
-        var behind = await query.ListAsync(ct);
+        var behind = await query.ListWaitingAsync(ct); // без принятых «как есть»
         var lastProbe = await jobRuns.GetLatestWithDetailsAsync(JobNames.RecordsCheck, ct);
         return Ok(RecordsWaitingStatus.Evaluate(behind, RecordsWaitingProbeDetails.Parse(lastProbe?.Details)));
     }

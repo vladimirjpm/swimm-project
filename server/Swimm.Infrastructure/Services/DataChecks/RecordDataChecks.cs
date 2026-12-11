@@ -14,7 +14,8 @@ namespace Swimm.Infrastructure.Services.DataChecks;
 /// </summary>
 public sealed class CountryRecordSlowerThanOwnWorldCheck(ICountryRecordsBehindWorldQuery query) : IDataCheck
 {
-    public string Id => "records.country-slower-than-own-wr";
+    public const string CheckId = "records.country-slower-than-own-wr";
+    public string Id => CheckId;
     public string Title => "Национальный рекорд медленнее мирового своего пловца";
     public string Description =>
         "Мировой рекорд держит пловец (команда) страны, а её национальный рекорд в той же дисциплине " +
