@@ -46,6 +46,19 @@
         if (b < 1024 * 1024) return `${Math.round(b / 1024)} КБ`;
         return `${(b / (1024 * 1024)).toFixed(1).replace('.', ',')} МБ`;
     }
+    // Короткая дата чипа: «07.12»; «сегодня 09:14» / «вчера 09:14» / «завтра 09:14» / «07.12 09:14».
+    function shortDate(iso) {
+        if (!iso) return '—';
+        const d = new Date(iso);
+        return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`;
+    }
+    function shortWhen(iso) {
+        if (!iso) return '—';
+        const d = new Date(iso), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+        const diff = Math.round((day(d) - day(new Date())) / 86400000);
+        const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        return `${diff === 0 ? 'сегодня' : diff === -1 ? 'вчера' : diff === 1 ? 'завтра' : shortDate(iso)} ${time}`;
+    }
     function fmtDT(iso) {
         if (!iso) return '—';
         const d = new Date(iso);
@@ -428,13 +441,25 @@
         // поэтому тон серый (нейтральный), а не warning. Формулировку не «улучшать».
         // Свежесть источников (U4): «пора проверить» — не проверялся, старше недели или
         // последняя попытка упала. Появляется, только когда есть что проверять.
+        // «Ждём национальные / можно брать» — чипом в самом боксе (просьба Влада 11.12.2026): это важнее
+        // сверки с протоколами, прятать его в панель нельзя. Правило и числа — с сервера (recWaiting,
+        // RecordsWaitingStatus); полный текст и «когда проверено» — строкой в панели (renderRecordsCheck).
+        if (recWaiting && recWaiting.waiting > 0) metrics.push(recWaiting.state === 'ready'
+            ? { v: recWaiting.updated, label: 'Национальные обновились — можно брать',
+                sub: `из ${fmtN(recWaiting.waiting)} ожидающих · «Прогнать только ожидающие» в /Admin/Import`,
+                tone: 'ok', href: recWaiting.link || '/Admin/Import?diff=records' }
+            : { v: recWaiting.waiting, label: 'Ждём национальные',
+                sub: recWaiting.state === 'failed' ? 'проверить источник не удалось'
+                    : recWaiting.state === 'unknown' ? 'источник ещё не проверяли'
+                    : 'источник ещё не обновил',
+                tone: 'warn', href: '/Admin/Import?diff=records' });
         const staleSources = (recFresh || []).filter(f => f.needsCheck);
         if (staleSources.length > 0) metrics.push({
             v: staleSources.length, label: 'Источники: пора проверить',
             sub: staleSources.some(f => f.lastOutcome === 'failed')
                 ? 'есть упавшие — см. «Проверить апдейты»'
                 : 'старше 7 дней или ни разу — «Проверить апдейты»',
-            tone: 'warn', href: '/Admin/Import?diff=records',
+            tone: 'warn', href: '/Admin/Import?diff=records', detailOnly: true,
         });
         const pendingSources = (recFresh || []).filter(f => f.pendingAdded + f.pendingChanged > 0);
         if (pendingSources.length > 0) metrics.push({
@@ -443,6 +468,31 @@
             sub: pendingSources.map(f => f.source).join(', '),
             tone: 'warn', href: '/Admin/Import?diff=records',
         });
+        // Мировые свежее национальных (правило CountryRunBehindWorld) — в панели есть строкой.
+        const behindSince = (recFresh || []).find(f => f.source === 'worldrecords-countries')?.behindWorldSince;
+        if (behindSince) metrics.push({
+            label: '⚠ Мировые свежее национальных', text: `страны не сверялись с ${shortWhen(behindSince)}`,
+            tone: 'warn', boxOnly: true,
+        });
+        // Даты апдейтов справочника + «пора проверить» одним чипом (выбор Влада 11.12.2026).
+        if (recordSets.length > 0) metrics.push({
+            label: 'Обновлено',
+            text: recordSets.map(rs => `${recordSetTitle(rs)} ${shortDate(rs.lastUpdatedAt)}`).join(' · ')
+                + (staleSources.length > 0 ? ` · пора проверить: ${staleSources.length}` : ''),
+            tone: staleSources.length > 0 ? 'warn' : 'info', boxOnly: true,
+        });
+        // Джоб records-check: когда шёл, чем кончился, когда следующий (данные /jobs/monitor).
+        const recJob = (dashJobs?.jobs || []).find(j => j.key === 'records-check');
+        if (recJob) {
+            const failed = recJob.lastRun ? recJob.lastRun.success === false : !!recJob.lastError;
+            metrics.push({ label: 'Проверено', text: recJob.lastRunAt ? shortWhen(recJob.lastRunAt) : 'ещё не было',
+                tone: recJob.lastRunAt ? 'info' : 'warn', boxOnly: true });
+            const outcome = failed ? (recJob.lastError || 'сбой') : (recJob.lastSummary || recJob.lastRun?.summary);
+            if (outcome) metrics.push({ label: failed ? 'Сбой' : 'Итог', text: outcome, tone: failed ? 'danger' : 'gray', boxOnly: true });
+            if (recJob.nextAt) metrics.push({
+                label: 'Следующий заход', text: (recJob.nextApprox ? '~' : '') + (recJob.dueNow ? 'сейчас' : shortWhen(recJob.nextAt)),
+                tone: 'gray', boxOnly: true });
+        }
         if (quality) {
             metrics.push({
                 v: quality.issuesOpen, label: 'Спорные записи',
@@ -462,19 +512,19 @@
             metrics.push({
                 v: quality.found - quality.foundWrongDate, label: 'Подтверждены протоколом',
                 sub: 'нашёлся заплыв с этим временем и в этот день',
-                tone: 'info', href: '/Admin/Records',
+                tone: 'info', href: '/Admin/Records', detailOnly: true,
             });
             metrics.push({
                 // Время встречается часто, поэтому совпадение без даты — слабый сигнал,
                 // а не подтверждение: скорее всего это чужой заплыв с тем же временем.
                 v: quality.foundWrongDate, label: 'Время совпало, дата другая',
                 sub: 'слабое совпадение — смотреть глазами',
-                tone: 'gray', href: '/Admin/Records',
+                tone: 'gray', href: '/Admin/Records', detailOnly: true,
             });
             metrics.push({
                 v: quality.notFound, label: 'Не найдены в протоколах',
                 sub: 'данные загружены не за все годы — это НЕ баг',
-                tone: 'gray', href: '/Admin/Records',
+                tone: 'gray', href: '/Admin/Records', detailOnly: true,
             });
         }
         return {
@@ -704,7 +754,13 @@
     }
 
     // --- Рендер: строка блока (мини-пилюли метрик) ---
+    // Текстовый чип (m.text): подпись жирным + текст, без числа — «Проверено сегодня 09:14».
+    // m.boxOnly — только в боксе (в панели то же сказано подробнее); m.detailOnly — только в панели.
     function renderMini(m) {
+        if (m.text != null)
+            return `<span class="inline-flex items-center gap-1 bg-admin-bg border border-admin-border rounded-md px-2.5 py-1 text-[11px] max-w-[340px]" title="${esc(m.title || `${m.label} ${m.text}`)}">
+                <span class="font-bold whitespace-nowrap ${TONE_CLS[m.tone] || TONE_CLS.gray}">${esc(m.label)}</span>
+                <span class="text-admin-text-muted truncate">${esc(m.text)}</span></span>`;
         if (m.chip || (m.v === 0 && COLLAPSE_ZERO)) {
             const cls = m.v === 0 ? 'text-admin-success border-admin-success/35' : `${toneCls(m.tone, m.v)} border-current/35`;
             const mark = m.v === 0 ? '✓ ' : '';
@@ -727,7 +783,7 @@
                 <div class="text-admin-text text-[13px] font-semibold">${esc(b.title)}</div>
                 <div class="text-admin-text text-xl font-bold mt-0.5">${b.heroValue}</div>
             </div>
-            ${b.rowHtml != null ? `<div class="flex-1 min-w-0 flex flex-col gap-1.5">${b.rowHtml}</div>` : `<div class="flex-1 flex flex-wrap gap-1.5 items-center min-w-0">${b.metrics.map(renderMini).join('')}${b.rowNote ? `<span class="text-[11px] text-admin-text-muted">${esc(b.rowNote)}</span>` : ''}</div>`}
+            ${b.rowHtml != null ? `<div class="flex-1 min-w-0 flex flex-col gap-1.5">${b.rowHtml}</div>` : `<div class="flex-1 flex flex-wrap gap-1.5 items-center min-w-0">${b.metrics.filter(m => !m.detailOnly).map(renderMini).join('')}${b.rowNote ? `<span class="text-[11px] text-admin-text-muted">${esc(b.rowNote)}</span>` : ''}</div>`}
             <div class="text-admin-text-muted/60 text-sm flex-shrink-0">›</div>
         </div>`;
     }
@@ -812,7 +868,7 @@
                 <span class="text-admin-text text-[34px] font-bold leading-none">${b.heroValue}</span>
                 <span class="text-admin-text-muted text-xs">${esc(b.heroSubs)}</span>
             </div>
-            ${b.detailHtml != null ? b.detailHtml : `<div class="flex flex-col mt-3">${b.metrics.map(renderDetailRow).join('')}</div>
+            ${b.detailHtml != null ? b.detailHtml : `<div class="flex flex-col mt-3">${b.metrics.filter(m => !m.boxOnly).map(renderDetailRow).join('')}</div>
             ${b.extraDetailHtml || ''}
             <div class="mt-4 border border-dashed border-[#3a3f4c] rounded-lg h-[100px] flex items-center justify-center text-admin-text-muted/70 font-mono text-[11px]">тренд метрики по снапшотам — v2</div>`}`;
     }
