@@ -564,6 +564,7 @@
   `AutoPull.Enabled: true` в `server/Swimm.API/appsettings.Production.json` (не переменной App Service:
   ProdAdmin читает этот файл и тогда своё расписание этих двух задач снимает сам — Р-6).
   → [plans/prod-auto-pull-plan.md](plans/prod-auto-pull-plan.md) §7, «П2 — ход».
+  **09.12.2026 флаг снова `false`:** loglig закрыл `:2053` для адресов прода (429), забор — из ProdAdmin; шапка плана.
   Код П5 (20.11.2026): задача `results-auto`, режим `ResultsAutoMode` (умолчание `off`). В `report` пишет
   строке «Входящих» вердикт «взяла бы сама» / «ждёт тебя» с причиной и **ничего не импортирует**; `import`
   до П6 работает как `report`. Две недели `report` → отчёт (SQL в «П5 — ход») → отдельное «да» Влада на П6.

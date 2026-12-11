@@ -383,6 +383,9 @@ loglig-verify, loglig-batch); ручная работа из админки не
 
 План — [prod-auto-pull-plan.md](../plans/prod-auto-pull-plan.md) §4.2, решения Р-1 и Р-6.
 
+**С 09.12.2026 флаг `false`** — `loglig.com:2053` отвечает 429 адресам прода; все задачи этого раздела снова идут
+из ProdAdmin и только пока он запущен (почему — шапка плана).
+
 - **Где идёт `CompetitionDiscoveryBackgroundService`** (`discovery` + `start-list`) — правило
   `HostingMode.DiscoveryScheduleEnabled` (тесты `HostingModeTests`): свой `AutoPull:Enabled` — да; иначе
   по `BackgroundJobs:Enabled`, но в ProdAdmin — только пока прод сам не забирает. «Прод забирает» ProdAdmin

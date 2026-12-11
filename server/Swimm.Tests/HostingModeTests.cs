@@ -131,17 +131,17 @@ public class HostingModeTests
     }
 
     [Fact]
-    public void ProductionConfig_ShipsWithAutoPullOn_AfterNetworkProbe()
+    public void ProductionConfig_ShipsWithAutoPullOff_LogligBlocksProd()
     {
-        // П0 пройдена 20.11.2026 (с App Service loglig.com:2053 и isr.org.il отвечают 200) — флаг включён.
-        // Аварийное выключение — та же одна строка в файле; тест тогда меняется вместе с ней.
+        // П0 пройдена 20.11.2026 — флаг включали. 09.12.2026 выключен: loglig.com:2053 отвечает 429 адресам
+        // прода (prod-auto-pull-plan, шапка). Включение обратно — та же строка в файле, тест меняется вместе с ней.
         var path = Path.Combine(RepoRoot(), "server", "Swimm.API", "appsettings.Production.json");
         var cfg = new ConfigurationBuilder().AddJsonFile(path).Build();
 
-        Assert.True(HostingMode.AutoPullEnabled(cfg));
-        Assert.True(HostingMode.DiscoveryScheduleEnabled(cfg, Production));
-        // ProdAdmin читает тот же файл: прод забирает сам → своё расписание этих задач ProdAdmin снимает (Р-6).
-        Assert.True(HostingMode.ProdAutoPullEnabled(Path.Combine(RepoRoot(), "server", "Swimm.API")));
+        Assert.False(HostingMode.AutoPullEnabled(cfg));
+        Assert.False(HostingMode.DiscoveryScheduleEnabled(cfg, Production));
+        // ProdAdmin читает тот же файл: прод не забирает → расписание этих задач у ProdAdmin (Р-6).
+        Assert.False(HostingMode.ProdAutoPullEnabled(Path.Combine(RepoRoot(), "server", "Swimm.API")));
     }
 
     [Fact]
