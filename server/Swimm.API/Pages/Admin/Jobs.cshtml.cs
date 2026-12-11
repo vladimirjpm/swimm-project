@@ -12,6 +12,7 @@ namespace Swimm.API.Pages.Admin;
 ///
 /// Единственное, что рисует сервер, — полоса «Темп запросов к loglig» (06.12.2026): две настройки
 /// и не остановлены ли запросы этого процесса после 429. Состояние — на момент загрузки страницы.
+/// С 11.12.2026 полоса лежит в попапе «Подробно», а те же значения уходят JSON-ом в строку «loglig».
 /// </summary>
 [Authorize(Roles = "Admin")]
 public class JobsModel(ISettingsService settings, IOutboundPaceStatus pace, ICompetitionLoglig2053Marks marks) : PageModel

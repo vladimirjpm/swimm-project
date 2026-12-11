@@ -69,6 +69,8 @@
         $('jobs-view').innerHTML = view === 'wall' ? M.renderWall(d) : M.renderTimeline(d);
         if (fKey) { const el = $('jobs-view').querySelector(`[data-job="${CSS.escape(fKey)}"]`); if (el) el.focus({ preventScroll: true }); }
         M.updateDetail(d);
+        // Строка «loglig» берёт из тех же данных ближайшие слоты start-list и results-auto (jobs-loglig-line.js).
+        document.dispatchEvent(new CustomEvent('jobs:monitor', { detail: d }));
     }
 
     function setView(v, save) {

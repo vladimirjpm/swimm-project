@@ -18,9 +18,20 @@
     const table = (head, body) => `<table class="w-full border-collapse font-mono text-[11px]">
         <thead><tr class="text-admin-text-muted border-b border-admin-border">${head}</tr></thead><tbody>${body}</tbody></table>`;
 
+    // Коробка пилюли — одна на дашборд и на строку «loglig» страницы /Admin/Jobs (chip ниже).
+    const BOX = 'inline-flex items-center gap-1 bg-admin-bg border border-admin-border rounded-md px-2.5 py-1 text-[11px] whitespace-nowrap';
+
     function pill(value, label, cls) {
-        return `<span class="inline-flex items-center gap-1 bg-admin-bg border border-admin-border rounded-md px-2.5 py-1 text-[11px] whitespace-nowrap"><span class="font-bold text-[13px] ${cls || 'text-admin-text'}">${esc(value)}</span><span class="text-admin-text-muted">${esc(label)}</span></span>`;
+        return `<span class="${BOX}"><span class="font-bold text-[13px] ${cls || 'text-admin-text'}">${esc(value)}</span><span class="text-admin-text-muted">${esc(label)}</span></span>`;
     }
+
+    // Чип «подпись: значение» для строки /Admin/Jobs (jobs-loglig-line.js): та же коробка, подпись впереди.
+    function chip(key, label, value, cls, title) {
+        return `<span data-chip="${esc(key)}" class="${BOX}"${title ? ` title="${esc(title)}"` : ''}><span class="text-admin-text-muted">${esc(label)}:</span><span class="font-bold ${cls || 'text-admin-text'}">${esc(value)}</span></span>`;
+    }
+
+    // Процесс, чьи цифры в карточке главные: тот, где идут заборы по расписанию.
+    const headOf = c => c.todayByProcess.find(t => t.runsPulls) || c.todayByProcess[0];
 
     // --- Строка блока ---
     function buildRowHtml(c, head) {
@@ -100,7 +111,7 @@
     function build(c) {
         const base = { key: 'loglig', title: 'loglig :2053', href: '/Admin/Jobs', metrics: [] };
         if (!c) return { ...base, heroValue: '—', heroSubs: 'карточка запросов к loglig.com:2053 не загрузилась' };
-        const head = c.todayByProcess.find(t => t.runsPulls) || c.todayByProcess[0];
+        const head = headOf(c);
         return {
             ...base,
             heroValue: `<span class="${TONE[c.tone] || ''}">${fmtN(head.used.total)}</span><span class="text-admin-text-muted text-sm font-normal"> / ${fmtN(c.cap)}</span>`,
@@ -110,5 +121,9 @@
         };
     }
 
-    window.AdminDashLoglig = { build };
+    // chip / head / tone / noteTone / proc — для строки и панели «loglig» на /Admin/Jobs: те же правила и та же коробка.
+    window.AdminDashLoglig = {
+        build, chip, head: headOf,
+        tone: c => TONE[c.tone] || '', noteTone: c => NOTE[c.tone] || '', proc: p => PROC[p] || p,
+    };
 })();

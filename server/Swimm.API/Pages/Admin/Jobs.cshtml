@@ -29,6 +29,51 @@
 <div id="jobs-error" role="alert" hidden
      class="mb-3 flex items-start gap-2 rounded-md border border-admin-warning/60 bg-admin-warning/10 px-3 py-2 text-xs text-admin-warning"></div>
 
+@* Строка «loglig» (11.12.2026): десять чипов вместо блока на весь экран. Клик по строке или чипу — узкая панель
+   справа с теми же показателями развёрнуто (#jobs-loglig-panel), «Подробно» — попап с прежним блоком целиком
+   (#jobs-loglig-pop). Чипы и панель рисует jobs-loglig-line.js; что страница знает сама — в #jobs-loglig-server. *@
+@{
+    var logligServer = System.Text.Json.JsonSerializer.Serialize(new
+    {
+        gapSeconds = Model.GapMs / 1000.0,
+        rateLabel = Model.RateLabel,
+        blockPauseMinutes = Model.BlockPauseMinutes,
+        manual = Model.Loglig2053Manual,
+        jobs = Model.Loglig2053Jobs,
+        blocked = Model.BlockedHosts.Select(b => new
+        {
+            host = b.Key,
+            until = DateTime.SpecifyKind(b.Value, DateTimeKind.Utc),
+            retryAfter = Model.LastRetryAfter.GetValueOrDefault(b.Key),
+        }),
+        skipped = Model.Skipped2053.Select(c => new
+        {
+            id = c.Id, name = c.Name, date = c.Date,
+            skippedAt = DateTime.SpecifyKind(c.SkippedAt, DateTimeKind.Utc),
+        }),
+    });
+}
+<script type="application/json" id="jobs-loglig-server">@Html.Raw(logligServer)</script>
+<div id="jobs-loglig-line" class="mb-3 flex items-start gap-2 rounded-md border border-admin-border px-3 py-1.5 text-xs">
+    <button type="button" id="jobs-loglig-line-open" aria-haspopup="dialog" aria-controls="jobs-loglig-panel" aria-expanded="false"
+            title="Показатели loglig развёрнуто — панель справа"
+            class="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-1.5 border-0 bg-transparent p-0 text-left">
+        <span class="mr-1 font-semibold text-white">loglig</span>
+        <span id="jobs-loglig-chips" class="contents"><span class="admin-wait text-admin-text-muted">Загрузка…</span></span>
+    </button>
+    <button type="button" data-loglig-pop aria-haspopup="dialog" aria-controls="jobs-loglig-pop" class="admin-btn admin-btn-ghost shrink-0 px-2.5 py-1">Подробно</button>
+</div>
+
+@* Попап «Подробно»: прежний блок loglig целиком, секции с теми же id (jobs-loglig-pop.js — открытие, Esc, якоря). *@
+<div id="jobs-loglig-pop" hidden class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
+<div id="jobs-loglig-pop-box" role="dialog" aria-modal="true" aria-labelledby="jobs-loglig-pop-title" tabindex="-1"
+     class="flex max-h-[90vh] w-[min(1200px,95vw)] flex-col overflow-hidden rounded-lg border border-admin-border bg-admin-surface text-admin-text shadow-2xl shadow-black/60 outline-none">
+<div class="flex shrink-0 items-center gap-3 border-b border-admin-border px-5 py-3">
+    <h2 id="jobs-loglig-pop-title" class="m-0 flex-1 text-base font-semibold text-white">loglig — подробно</h2>
+    <button type="button" data-loglig-pop-close class="admin-btn admin-btn-ghost px-2.5 py-1" aria-label="Закрыть">✕</button>
+</div>
+<div id="jobs-loglig-pop-body" class="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-1">
+
 @* Уровень обращений к loglig.com:2053 (docs/plans/loglig-request-levels-plan.md §6): переключатель, параметры
    уровней, запросов на одно соревнование. Рисует jobs-loglig-level.js из GET /api/admin/jobs/loglig-level. *@
 <section id="jobs-loglig-level" aria-label="Уровень обращений к loglig.com:2053" class="mb-3 rounded-md border border-admin-border px-3 py-2 text-xs text-admin-text-muted">
@@ -105,6 +150,10 @@
     <div id="jobs-loglig-night-body" class="mt-2"></div>
 </details>
 
+</div>
+</div>
+</div>
+
 <div id="jobs-counters" class="mb-3"></div>
 
 <div id="jobs-view" class="min-w-0">
@@ -115,6 +164,17 @@
 <aside id="job-detail" role="dialog" aria-modal="false" hidden
        class="fixed inset-y-0 right-0 z-40 w-full border-l border-admin-border bg-admin-surface shadow-2xl shadow-black/60 sm:w-[560px]">
     <div id="job-detail-body" class="h-full overflow-y-auto"></div>
+</aside>
+
+@* Панель показателей loglig — те же десять чипов развёрнуто; на месте панели службы, чуть уже. *@
+<aside id="jobs-loglig-panel" role="dialog" aria-modal="false" aria-labelledby="jobs-loglig-panel-title" hidden
+       class="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-admin-border bg-admin-surface shadow-2xl shadow-black/60 sm:w-[480px]">
+    <header class="flex shrink-0 items-center gap-3 border-b border-admin-border px-5 py-4">
+        <h2 id="jobs-loglig-panel-title" class="m-0 min-w-0 flex-1 text-base font-semibold text-white">loglig — показатели</h2>
+        <button type="button" data-loglig-pop aria-haspopup="dialog" aria-controls="jobs-loglig-pop" class="admin-btn admin-btn-ghost px-2.5 py-1">Подробно</button>
+        <button type="button" data-loglig-panel-close class="admin-btn admin-btn-ghost px-2.5 py-1" aria-label="Закрыть показатели">✕</button>
+    </header>
+    <div id="jobs-loglig-panel-body" class="min-h-0 flex-1 overflow-y-auto"></div>
 </aside>
 
 @* «Что изменилось» за прогон discovery / подробности прогона (GET /api/admin/jobs/runs/{id}). *@
@@ -134,6 +194,9 @@
 <script src="~/js/admin/jobs/jobs-wall.js" asp-append-version="true"></script>
 <script src="~/js/admin/jobs/jobs-detail.js" asp-append-version="true"></script>
 <script src="~/js/admin/jobs/jobs-page.js" asp-append-version="true"></script>
+<script src="~/js/admin/dashboard-loglig.js" asp-append-version="true"></script>
+<script src="~/js/admin/jobs/jobs-loglig-line.js" asp-append-version="true"></script>
+<script src="~/js/admin/jobs/jobs-loglig-pop.js" asp-append-version="true"></script>
 <script src="~/js/admin/jobs/jobs-loglig-pace.js" asp-append-version="true"></script>
 <script src="~/js/admin/jobs/jobs-loglig-level.js" asp-append-version="true"></script>
 <script src="~/js/admin/jobs/jobs-loglig-night.js" asp-append-version="true"></script>

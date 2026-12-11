@@ -112,13 +112,19 @@
     const total = (rows, scenario, part) => rows.reduce((t, r) => t + (part(r[scenario]) || 0), 0);
 
     // Итог в заголовке блока — виден без раскрытия: от меньшего сценария до большего.
+    // Тот же итог уходит событием jobs:loglig-forecast — его показывает чип строки «loglig» (jobs-loglig-line.js).
+    const publish = detail => document.dispatchEvent(new CustomEvent('jobs:loglig-forecast', { detail }));
     function summary(f) {
-        if (!sumEl) return;
-        if (f.costs.state !== 'ok') { sumEl.textContent = '— запросы за заход не замерены'; return; }
+        if (f.costs.state !== 'ok') {
+            if (sumEl) sumEl.textContent = '— запросы за заход не замерены';
+            publish({ state: 'no-costs', jobs2053Enabled: f.jobs2053Enabled });
+            return;
+        }
         const unknown = f.rows.some(r => r.enabled && (!r.withData || !r.noData));
-        sumEl.textContent = `— loglig.com: ${range(total(f.rows, 'withData', pdf), total(f.rows, 'noData', pdf))}`
-            + ` · :2053: ${range(total(f.rows, 'withData', p2053), total(f.rows, 'noData', p2053))}`
-            + (unknown ? ' (без незамеренных)' : '');
+        const loglig = range(total(f.rows, 'withData', pdf), total(f.rows, 'noData', pdf));
+        const port = range(total(f.rows, 'withData', p2053), total(f.rows, 'noData', p2053));
+        if (sumEl) sumEl.textContent = `— loglig.com: ${loglig} · :2053: ${port}${unknown ? ' (без незамеренных)' : ''}`;
+        publish({ state: 'ok', loglig, port, unknown, jobs2053Enabled: f.jobs2053Enabled, from: f.from, to: f.to });
     }
 
     function table(rows) {
@@ -170,6 +176,7 @@
     async function load(refresh) {
         body.innerHTML = `<p class="m-0 text-xs text-admin-text-muted"><span class="admin-wait">Загрузка…</span></p>`;
         if (sumEl) sumEl.textContent = '— считаю…';
+        publish({ state: 'loading' });
         try {
             const res = await fetch(URL_FORECAST + (refresh ? '?refresh=true' : ''), { credentials: 'same-origin' });
             if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -177,6 +184,7 @@
         } catch (e) {
             body.innerHTML = `<p class="m-0 text-xs text-admin-warning">Прогноз не загрузился: ${esc(e.message)}</p>`;
             if (sumEl) sumEl.textContent = '— не загрузился';
+            publish({ state: 'failed', error: e.message });
         }
     }
 
