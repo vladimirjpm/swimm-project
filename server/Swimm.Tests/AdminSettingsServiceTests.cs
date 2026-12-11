@@ -56,9 +56,10 @@ public class AdminSettingsServiceTests
         // + Loglig2053ManualEnabled/Loglig2053JobsEnabled (выключатели loglig.com:2053, 09.12.2026)
         // + LogligLevel, StartListL1WindowDays/FarSlots/NearSlots/StartDaySlots, ResultsAutoL1Slots/RowsPerSlot
         //   (уровни запросов к loglig.com:2053, 10.12.2026)
+        // + AzureInboxScanEnabled (обход папки Azure, И1, 11.12.2026)
         // + Loglig2053DayCapL1/L2/L3 (дневной потолок :2053, 10.12.2026)
         // − шесть интервалов start-list, StartListMode, ResultsAutoScope, ResultsAutoFromLocalHour (убраны 11.12.2026, строки в базе остаются безвредными)
-        Assert.Equal(72, all.Count);
+        Assert.Equal(73, all.Count);
     }
 
     [Fact]

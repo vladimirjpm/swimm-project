@@ -59,6 +59,9 @@ ProdAdmin (`Sys_Loglig2053Counts`). Обязательные (SL, регламе
 `LogligRowsNightEnabled` (true) / `LogligRowsNightIntervalHours` (20) — с 08.12.2026 задача `loglig-rows-night`:
 ночью (01–06 по Израилю) игроки loglig по строкам и пол у стартов за 3 суток, где игроков ещё нет; импорт
 из админки страницы дисциплин loglig больше не обходит ([jobs.md](jobs.md) «Игроки loglig по строкам ночью»).
+`AzureInboxScanEnabled` (false) — с 11.12.2026 обход папки Azure `inbox/ISR` хвостом захода results-auto и start-list: пишет журнал
+`Sys_InboxFiles` (что лежит, что новое, что дубль), файлы не импортирует. Нужны `Inbox:BlobAccountUrl` и роль чтения на
+хранилище; выключено — в Azure не ходим. Вручную: `--inbox-scan [--dry-run]` ([azure-inbox-plan.md](../plans/azure-inbox-plan.md) §4-бис).
 `LogligStampOnImport` (loglig-id по имени после импорта) снят тем же изменением — привязку делает Р132.
 `LogligRowPlayersOnImport` / `LogligGenderOnImport` теперь включают эти шаги в results-auto; у ночной задачи
 свой выключатель, пол она берёт только при `LogligGenderOnImport = true`.

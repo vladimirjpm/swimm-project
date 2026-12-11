@@ -47,6 +47,19 @@ internal static class InboxCli
         Console.WriteLine("Ключ действует только в базе, куда записан. Отозвать: --inbox-key-revoke " + created.Id);
     }
 
+    // Обход папки Azure (И1): журнал Sys_InboxFiles. Работает и при AzureInboxScanEnabled=false (ручной запуск — явная воля).
+    //   dotnet run -- --inbox-scan [--dry-run]
+    internal static async Task ScanAsync(WebApplication app, string[] args)
+    {
+        var dryRun = args.Contains("--dry-run");
+        using var scope = app.Services.CreateScope();
+        var report = await scope.ServiceProvider.GetRequiredService<IInboxScanService>().ScanAsync(dryRun, CancellationToken.None);
+        foreach (var line in report.Lines) Console.WriteLine(line);
+        Console.WriteLine(report.Configured
+            ? $"Папка{(dryRun ? " (пробный прогон, журнал не пишем)" : "")}: файлов {report.Listed}, новых {report.New}, дублей {report.Duplicates}, отказов {report.Failed}, ещё ждут {report.Deferred}."
+            : "Папка не настроена: Inbox:BlobAccountUrl пуст, в Azure не ходили.");
+    }
+
     //   dotnet run -- --inbox-key-list
     internal static async Task ListKeysAsync(WebApplication app, string[] args)
     {

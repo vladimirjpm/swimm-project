@@ -206,6 +206,9 @@ public static class DependencyInjection
         services.AddScoped<ICompetitionCalendarRepository, CompetitionCalendarRepository>();
         // API «что качать» для друга с ключом (docs/plans/azure-inbox-plan.md §7-бис).
         services.AddScoped<IInboxService, InboxService>();
+        // Журнал папки Azure (И1): порт хранилища (только чтение) и обход. Адрес Inbox:BlobAccountUrl пуст — не настроено.
+        services.AddSingleton<IInboxBlobStore, Swimm.Infrastructure.Services.Inbox.AzureInboxBlobStore>();
+        services.AddScoped<IInboxScanService, Swimm.Infrastructure.Services.Inbox.InboxScanService>();
         services.AddScoped<IClubOverviewRepository, ClubOverviewRepository>();
         services.AddScoped<ISeasonBestRepository, SeasonBestRepository>();
         // Витринный сезон — ОДИН на продукт (docs/season-boundary-rule.md): его спрашивают
