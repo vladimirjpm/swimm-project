@@ -47,7 +47,7 @@ public class ApiProtectionReaderTests
                     {
                         ["Key"] = "ab12cd34", ["Requests"] = 800L, ["Rejected"] = 5L, ["PeakHour"] = 600L, ["Ua"] = "script",
                         ["SignedIn"] = false, ["Flagged"] = true, ["Swimmers"] = 210L, ["Competitions"] = 12L, ["Stripped"] = 33L,
-                        ["FirstSeen"] = T0.AddHours(-3), ["LastSeen"] = T0,
+                        ["FirstSeen"] = T0.AddHours(-3), ["LastSeen"] = T0, ["UserId"] = "7",
                     }]),
                 [ApiProtectionQueries.TimelineName] = new(Empty
                     ? []
@@ -102,7 +102,8 @@ public class ApiProtectionReaderTests
         Assert.Equal("1 час", o.BucketLabel);
 
         var client = Assert.Single(o.Clients);
-        Assert.Equal(new ApiProtectionClient("ab12cd34", 800, 5, 600, "script", false, true, 210, 12, 33, T0.AddHours(-3), T0), client);
+        Assert.Equal(new ApiProtectionClient("ab12cd34", 800, 5, 600, "script", false, true, 210, 12, 33, T0.AddHours(-3), T0, "7"), client);
+        Assert.Empty(o.UserNames); // имена подставляет контроллер и только в ProdAdmin
         Assert.Equal(new ApiProtectionBucket(T0, 300, 2, 9), Assert.Single(o.Timeline));
 
         var s = Assert.Single(o.Suspects);
@@ -111,6 +112,21 @@ public class ApiProtectionReaderTests
 
         Assert.Equal(new ApiProtectionDegrade(T0, "ab12cd34", 3, "threshold", 5001, "script", false, "", "203.0.113.7",
             "Israel", ""), Assert.Single(o.Degrades));
+    }
+
+    /// <summary>Id для поиска имён — из всех трёх таблиц, без повторов; пустое и нечисловое (текст с прода) мимо.</summary>
+    [Fact]
+    public async Task User_ids_are_collected_from_all_tables()
+    {
+        var (reader, _) = Make();
+        var o = await reader.GetOverviewAsync(Day);
+        o = o with { Degrades = [o.Degrades[0] with { UserId = "42" }, o.Degrades[0] with { UserId = "x1" }] };
+
+        var ids = Swimm.Application.Mapping.ApiProtectionUserIds.Collect(o);
+
+        Assert.Equal([7, 42], ids.Order());
+        var keys = Swimm.Application.Mapping.ApiProtectionUserIds.ToKeys(new Dictionary<int, string> { [7] = "Vlad" });
+        Assert.Equal("Vlad", keys["7"]);
     }
 
     [Fact]

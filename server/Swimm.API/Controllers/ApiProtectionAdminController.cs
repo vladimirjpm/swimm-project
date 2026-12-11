@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Swimm.Application.Abstractions;
+using Swimm.API.Hosting;
 using Swimm.Application.Dtos;
+using Swimm.Application.Mapping;
 
 namespace Swimm.API.Controllers;
 
@@ -15,7 +17,8 @@ namespace Swimm.API.Controllers;
 [Route("api/admin/apiprotection")]
 [Authorize(Roles = "Admin")]
 [AutoValidateAntiforgeryToken]
-public class ApiProtectionAdminController(IApiProtectionReader reader) : ControllerBase
+public class ApiProtectionAdminController(IApiProtectionReader reader, IAppUserNames userNames, IHostEnvironment env)
+    : ControllerBase
 {
     /// <summary>Плитки, график и таблицы страницы. <c>range</c> — 1h | 24h | 7d (умолчание 24h).</summary>
     /// <param name="refresh">true — мимо двухминутного кэша (кнопка «Обновить»).</param>
@@ -24,6 +27,13 @@ public class ApiProtectionAdminController(IApiProtectionReader reader) : Control
     {
         if (AppInsightsRanges.Parse(range) is not { } span)
             return BadRequest(new { error = "range — 1h, 24h или 7d" });
-        return Ok(await reader.GetOverviewAsync(span, refresh, ct));
+        var overview = await reader.GetOverviewAsync(span, refresh, ct);
+
+        // Имена вошедших — только в ProdAdmin: id в записях сайта — из прод-базы, а в локальной (учётки в ней
+        // свои, с прода не синхронизируются) под тем же номером может быть другой человек. Локально — голый номер.
+        if (!env.IsProdAdmin()) return Ok(overview);
+        var ids = ApiProtectionUserIds.Collect(overview);
+        if (ids.Count == 0) return Ok(overview);
+        return Ok(overview with { UserNames = ApiProtectionUserIds.ToKeys(await userNames.GetAsync(ids, ct)) });
     }
 }

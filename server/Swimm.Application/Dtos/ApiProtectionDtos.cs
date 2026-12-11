@@ -25,7 +25,14 @@ public sealed record ApiProtectionOverview(
     IReadOnlyList<ApiProtectionClient> Clients,
     IReadOnlyList<ApiProtectionSuspect> Suspects,
     IReadOnlyList<ApiProtectionBucket> Timeline,
-    IReadOnlyList<ApiProtectionDegrade> Degrades);
+    IReadOnlyList<ApiProtectionDegrade> Degrades)
+{
+    /// <summary>
+    /// Имена вошедших клиентов: id пользователя (как в записях сайта) → отображаемое имя. Заполняет контроллер
+    /// и только в ProdAdmin: id в записях — из прод-базы, в локальной под тем же номером может быть другой человек.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> UserNames { get; init; } = new Dictionary<string, string>();
+}
 
 /// <summary>Итоги периода по сводкам.</summary>
 /// <param name="Requests">Читающих запросов всего (API + страницы).</param>
@@ -67,7 +74,9 @@ public sealed record ApiProtectionThresholds(
 /// <param name="Stripped">Ответов клиенту, отданных урезанными (ступень 2, З3б).</param>
 public sealed record ApiProtectionClient(
     string Key, long Requests, long Rejected, long PeakHour, string UserAgentClass, bool SignedIn, bool Flagged,
-    long Swimmers, long Competitions, long Stripped, DateTime FirstSeen, DateTime LastSeen);
+    long Swimmers, long Competitions, long Stripped, DateTime FirstSeen, DateTime LastSeen,
+    // Id вошедшего пользователя (сайт пишет с 11.12.2026); у не вошедшего и у старых сводок пусто.
+    string UserId = "");
 
 /// <summary>Запись «подозрительный клиент».</summary>
 /// <param name="Reason">requests | swimmers | competitions — какой порог пробит.</param>

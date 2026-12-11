@@ -48,9 +48,11 @@ public readonly record struct ReadApiTally(string Key, string Hash, int HourRequ
 /// сводка раз в несколько минут. Считаются ровно те запросы, у которых
 /// <see cref="ReadApiRateLimiter.PartitionKey"/> не <c>null</c>.
 /// <para>Наружу уходит только хэш ключа: HMAC с солью из памяти процесса, меняется каждые сутки по
-/// Израилю (образец — <c>DailyVisitors</c>). Сырой IP и userId в сводку не попадают.
-/// Исключение — запись «подозрительный клиент»: в ней адрес и id вошедшего пишутся как есть (решение
-/// Влада 07.12.2026 — иначе не узнать, кто качает, и нечем блокировать на этапе З3).</para>
+/// Израилю (образец — <c>DailyVisitors</c>). Сырой IP в сводку не попадает.
+/// Исключения: запись «подозрительный клиент» — в ней адрес и id вошедшего пишутся как есть (решение
+/// Влада 07.12.2026 — иначе не узнать, кто качает, и нечем блокировать на этапе З3); и id вошедшего в десятке
+/// сводки (<c>u</c>, решение Влада 11.12.2026 — чтобы страница называла вошедшего по имени, а не хэшем;
+/// у не вошедшего поля нет).</para>
 /// <para>Фоновой службы нет: сводка пишется на первом учтённом запросе после истечения интервала.
 /// Состояние — в памяти процесса (перезапуск его обнуляет), на два экземпляра сайта не рассчитано.</para>
 /// </summary>
@@ -349,7 +351,9 @@ public sealed class ReadApiWatch
         [property: JsonPropertyName("c")] int Competitions,
         [property: JsonPropertyName("st")] int Stripped,
         [property: JsonPropertyName("t0")] DateTimeOffset First,
-        [property: JsonPropertyName("t1")] DateTimeOffset Last);
+        [property: JsonPropertyName("t1")] DateTimeOffset Last,
+        // Id вошедшего (ключ «u:<id>»); у не вошедшего поля в JSON нет.
+        [property: JsonPropertyName("u"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UserId);
 
     private void WriteSummary(Totals totals, DateTimeOffset start, int intervalId, DateTimeOffset now)
     {
@@ -361,7 +365,8 @@ public sealed class ReadApiWatch
                 if (state.IntervalId != intervalId || state.IntervalRequests == 0) continue;
                 items.Add(new TopItem(state.Hash, state.IntervalRequests, state.IntervalRejected, state.Requests,
                     state.UserAgentClass, state.SignedIn, state.Flagged, state.Swimmers.Count, state.Competitions.Count,
-                    state.IntervalStripped, ToSecond(state.IntervalFirst), ToSecond(state.IntervalLast)));
+                    state.IntervalStripped, ToSecond(state.IntervalFirst), ToSecond(state.IntervalLast),
+                    state.SignedIn ? state.RawKey[2..] : null));
             }
         }
 

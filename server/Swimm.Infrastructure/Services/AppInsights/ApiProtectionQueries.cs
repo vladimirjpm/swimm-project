@@ -76,6 +76,8 @@ internal static class ApiProtectionQueries
         + "| summarize Requests=sum(tolong(T.n)), Rejected=sum(tolong(T.r)), PeakHour=max(tolong(T.h)), "
         + "Ua=take_any(tostring(T.ua)), SignedIn=countif(tobool(T.s)) > 0, Flagged=countif(tobool(T.f)) > 0, "
         + "Swimmers=max(tolong(T.sw)), Competitions=max(tolong(T.c)), Stripped=sum(tolong(T.st)), "
+        // Id вошедшего (u в десятке, с 11.12.2026); у не вошедшего и у старых сводок пусто — max берёт непустое.
+        + "UserId=max(tostring(T.u)), "
         + "FirstSeen=min(coalesce(todatetime(T.t0), TimeGenerated)), "
         + "LastSeen=max(coalesce(todatetime(T.t1), TimeGenerated)) "
         + $"by Key=tostring(T.k) | top {TopClients} by Requests desc";

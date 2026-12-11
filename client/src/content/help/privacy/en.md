@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 7 December 2026.
+Last updated: 11 December 2026.
 
 SwimHub (swimhub.co.il) shows results of swimming competitions in Israel and swimming records. This policy explains what information we hold, why, who can see or receive it and what you can ask of us. Using the site is also governed by the [Terms of use](route:terms).
 
@@ -66,7 +66,7 @@ Pages of competitions, clubs and adult swimmers can appear in search engines suc
 - swimmers’ results — while the site exists, as part of the competition record;
 - account information and what you added — until you remove it or your account is deleted;
 - sign-in history — about 90 days;
-- technical logs — page addresses requested (without search or link parameters), response times, errors and the browser and device type, and an approximate location (country and city) worked out from the IP address; the IP address itself is not stored — up to 90 days. The exception is a suspected attempt to steal data or harm the site: if the server notices one, the IP address — and, for a signed-in user, the account — is kept with the log record for the same period, so that we can protect the site and the people who use it. To count how many people visit each day, the server keeps an anonymous value in memory that cannot be traced back to you and is discarded every day;
+- technical logs — page addresses requested (without search or link parameters), response times, errors and the browser and device type, and an approximate location (country and city) worked out from the IP address; the IP address itself is not stored — up to 90 days. If you are signed in, the log also records how actively your account reads the site (the number of requests, kept with the internal number of the account, not your name or email), so that we can tell ordinary use from an attempt to copy the data. The exception is a suspected attempt to steal data or harm the site: if the server notices one, the IP address — and, for a signed-in user, the account — is kept with the log record for the same period, so that we can protect the site and the people who use it. To count how many people visit each day, the server keeps an anonymous value in memory that cannot be traced back to you and is discarded every day;
 - emails you send us — as long as needed to handle your request;
 - database backups — 14 days; information deleted from the site disappears from backups within that time.
 
