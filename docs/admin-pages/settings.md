@@ -74,6 +74,8 @@ ProdAdmin (`Sys_Loglig2053Counts`). Обязательные (SL, регламе
 LogligVerifyEnabled/LogligVerifyIntervalHours (дефолт вкл/24ч),
 LogligBatchEnabled/LogligBatchPerRun/LogligBatchIntervalHours (дефолт ВЫКЛ/50/24ч),
 RecordsCheckEnabled/RecordsCheckIntervalHours (проверка источников рекордов, дефолт вкл/24ч — 16.11.2026),
+RecordsWaitingProbeEnabled (проба ожидающих национальных рекордов хвостом records-check, дефолт вкл — 11.12.2026;
+ничего не применяет, кормит строку «Ждём национальные / можно брать» дашборда, см. [import.md](import.md)),
 SwimmerClubCheckEnabled/SwimmerClubCheckIntervalHours (сверка смены клуба пловца с loglig, дефолт вкл/24ч — 18.11.2026, Р98),
 **RecordAgeAxis** (дефолт `calendar`, значения `calendar`/`season`),
 **CacheRowPrecision** / **CacheColumnPrecision** / **CacheHitVerifyPercent** (кэш, раздел ниже).

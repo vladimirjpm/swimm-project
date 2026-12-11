@@ -168,6 +168,13 @@ public class JobRunStore(SwimmDbContext db, JobRunOrigin? origin = null) : IJobR
             .Select(e => new JobRunLogRow(e.Id, e.Name, e.Trigger, e.StartedAt, e.FinishedAt, e.Success, e.Summary, e.Error, e.Details, e.RunBy))
             .FirstOrDefaultAsync(ct);
 
+    public async Task<JobRunLogRow?> GetLatestWithDetailsAsync(string name, CancellationToken ct = default) =>
+        await db.JobRunLog.AsNoTracking()
+            .Where(e => e.Name == name && e.Details != null)
+            .OrderByDescending(e => e.StartedAt).ThenByDescending(e => e.Id)
+            .Select(e => new JobRunLogRow(e.Id, e.Name, e.Trigger, e.StartedAt, e.FinishedAt, e.Success, e.Summary, e.Error, e.Details, e.RunBy))
+            .FirstOrDefaultAsync(ct);
+
     public async Task<JobRunStats> GetStatsAsync(DateTime now, CancellationToken ct = default)
     {
         // Один запрос за неделю: строк там не больше KeepPerJob на задачу — считаем в памяти.

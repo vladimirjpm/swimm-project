@@ -176,6 +176,12 @@ public static class DependencyInjection
         services.AddScoped<IRecordDiffService, RecordDiffService>();
         services.AddScoped<IRecordSourceCheckService, RecordSourceCheckService>();
         services.AddScoped<ICountryRecordsBehindWorldQuery, CountryRecordsBehindWorldQuery>();
+        services.AddScoped<IRecordsWaitingProbe>(sp => new RecordsWaitingProbe(
+            sp.GetRequiredService<ICountryRecordsBehindWorldQuery>(),
+            sp.GetRequiredService<IRecordCountriesProvider>(),
+            sp.GetRequiredService<IRecordCountryFetcher>(),
+            sp.GetRequiredService<IRecordCountryRunQueue>(),
+            sp.GetRequiredService<ISettingsService>()));
         services.AddScoped<IAdminRepository, AdminRepository>();
         services.AddScoped<ICompetitionAdminRepository, CompetitionAdminRepository>();
         services.AddScoped<ICategoryAdminRepository, CategoryAdminRepository>();

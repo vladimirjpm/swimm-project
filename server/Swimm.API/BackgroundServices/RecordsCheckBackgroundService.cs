@@ -13,6 +13,11 @@ namespace Swimm.API.BackgroundServices;
 /// «ждёт Apply» на дашборде. Упавший источник — строка <c>failed</c> в его журнале, а не упавший
 /// прогон: остальные источники проверены, дашборд подсветит упавший сам.
 ///
+/// Хвост прогона — проба ожидающих стран (<see cref="IRecordsWaitingProbe"/>, 11.12.2026):
+/// только когда есть национальные рекорды медленнее мирового своего же пловца. Её итог — в
+/// подробностях прогона (<c>Sys_JobRunLog.Details</c>), оттуда его читает дашборд; сбой пробы
+/// прогон не роняет — источники уже проверены.
+///
 /// Управляется RecordsCheckEnabled / RecordsCheckIntervalHours (Admin/Settings, читаются каждый
 /// тик); работает только при включённых фоновых расписаниях (ProdAdmin) — как loglig-verify.
 /// </summary>
@@ -50,8 +55,13 @@ public sealed class RecordsCheckBackgroundService : BackgroundService
                         // Упавшие источники — ещё раз через минуту (RecordsCheckRun).
                         var results = await RecordsCheckRun.RunAsync(checks, RecordsCheckRun.RetryDelay, ct);
                         var summary = JobRunSummaries.RecordsCheck(results);
+
+                        // Проба ожидающих — после источников и не чаще раза за заход.
+                        var probe = await scope.ServiceProvider.GetRequiredService<IRecordsWaitingProbe>().RunAsync(ct);
+                        if (RecordsWaitingStatus.ProbeSummary(probe) is { } tail) summary += " · " + tail;
+
                         _logger.LogInformation("Records check (фон): {Summary}", summary);
-                        return summary;
+                        return new JobRunOutcome(summary, RecordsWaitingProbeDetails.Serialize(probe.Result));
                     }, _logger, stoppingToken);
                 }
             }

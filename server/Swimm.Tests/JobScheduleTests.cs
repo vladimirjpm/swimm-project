@@ -129,6 +129,25 @@ public class JobScheduleTests
     }
 
     [Fact]
+    public async Task Store_returns_latest_run_with_details_of_that_job_only()
+    {
+        // «Последнее состояние» шага, который пишет подробности не каждый прогон (проба
+        // ожидающих у records-check): свежий прогон без подробностей его не заслоняет.
+        await using var db = CreateDb(nameof(Store_returns_latest_run_with_details_of_that_job_only));
+        var store = new JobRunStore(db);
+        Assert.Null(await store.GetLatestWithDetailsAsync(JobNames.RecordsCheck));
+
+        await store.AppendLogAsync(Run(JobNames.RecordsCheck, Now.AddDays(-3)) with { Details = "{\"n\":1}" });
+        await store.AppendLogAsync(Run(JobNames.RecordsCheck, Now.AddDays(-2)) with { Details = "{\"n\":2}" });
+        await store.AppendLogAsync(Run(JobNames.RecordsCheck, Now.AddDays(-1)));
+        await store.AppendLogAsync(Run(JobNames.Discovery, Now) with { Details = "{\"n\":3}" });
+
+        var latest = await store.GetLatestWithDetailsAsync(JobNames.RecordsCheck);
+
+        Assert.Equal("{\"n\":2}", latest?.Details);
+    }
+
+    [Fact]
     public async Task Store_stamps_every_history_row_with_process_origin()
     {
         // Откуда шёл прогон — подпись процесса, а не триггера: её ставит само хранилище,
