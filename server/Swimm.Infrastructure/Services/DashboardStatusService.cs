@@ -377,6 +377,7 @@ public class DashboardStatusService(
         var newCount = 0;
         var ignored = 0;
         var errors = 0;
+        var nowForErrors = DateTime.UtcNow;
         foreach (var row in discoveryRows)
         {
             var isMatched = matches.GetValueOrDefault(row.Id) is not null;
@@ -387,7 +388,8 @@ public class DashboardStatusService(
             else
                 newCount++;
 
-            if (row.LastError != null)
+            // Принятые человеком («нет результатов») и ещё не начавшиеся старты — не повод (DiscoveryErrorRule).
+            if (DiscoveryErrorRule.NeedsAttention(row.LastError, row.EmptySourceAt, row.EmptySourceBy, row.DateStart, nowForErrors))
                 errors++;
         }
 

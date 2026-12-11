@@ -122,7 +122,7 @@
                 heroSubs: `с результатами ${fmtN(co.withResults)} · пустых ${fmtN(co.total - co.withResults)}`,
                 metrics: [
                     { v: co.discoveryNew, label: 'Входящие не загружено', sub: 'discovery: new', tone: 'warn', href: '/Admin/Competitions?filter=discovery-new' },
-                    { v: co.discoveryErrors, label: 'Discovery с ошибкой', sub: 'LastError != null', tone: 'danger', href: '/Admin/Competitions?filter=discovery-error' },
+                    { v: co.discoveryErrors, label: 'Discovery с ошибкой', sub: 'без принятых «нет результатов» и будущих стартов', tone: 'danger', href: '/Admin/Competitions?filter=discovery-error' },
                     // results-auto (П5, режим report): за сутки — что задача взяла бы сама и что ждёт Влада.
                     { v: co.autoPullBlocked24h || 0, label: 'Results-auto: ждут тебя', sub: `за сутки; взяла или затянула сама ${fmtN(co.autoPullWouldTake24h || 0)}`, tone: 'warn', href: '/Admin/Competitions?filter=autopull-blocked' },
                     { v: co.autoPullWouldTake24h || 0, label: 'Results-auto: взяла / затянула сама', sub: 'за сутки; report — только «взяла бы», import — затянула сама', tone: 'info', href: '/Admin/Competitions?filter=autopull-would-take' },
