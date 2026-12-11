@@ -249,7 +249,8 @@ public class CompetitionAdminRepository : ICompetitionAdminRepository
         // по любому дню/сумме дней события, а не только по «голове».
         unified = qualityFilter switch
         {
-            "discovery-error" => unified.Where(u => u.Site?.LastError != null).ToList(),
+            "discovery-error" => unified.Where(u => u.Site is { } s && DiscoveryErrorRule.NeedsAttention(
+                s.LastError, s.EmptySourceAt, s.EmptySourceBy, s.DateStart, DateTime.UtcNow)).ToList(),
             "no-org-comp-id" => unified.Where(u => u.Db != null && (
                 u.Db.Single != null ? u.Db.Single.OrgCompId == null : u.Db.Days.Any(d => d.OrgCompId == null))).ToList(),
             "no-results" => unified.Where(u => u.Db != null && (
