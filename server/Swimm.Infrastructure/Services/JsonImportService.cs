@@ -290,6 +290,7 @@ public class JsonImportService : IImportService
         public async Task<ImportResult> RunAsync()
         {
             if (await ReadItemsAsync() is { } early) return early;
+            await CorrectProtocolDateAsync();
             await LoadReferenceCachesAsync();
             if (await RefuseCollapsedProtocolAsync() is { } collapsed) return collapsed;
 
@@ -362,6 +363,22 @@ public class JsonImportService : IImportService
                     Message = "Import failed and was rolled back"
                 };
             }
+        }
+
+        /// <summary>
+        /// Р141: у заплывов однодневного протокола напечатан не тот день, а календарь федерации и
+        /// старт-лист сходятся на другом (<see cref="Swimm.Application.Validation.ProtocolDateRule"/>) —
+        /// строки получают их дату. ДО кэшей и Р119: сопоставление дня по дате и ключ соревнования
+        /// должны видеть уже исправленную дату, иначе перезабор не найдёт свой день.
+        /// </summary>
+        private async Task CorrectProtocolDateAsync()
+        {
+            if (orgCompId is not int oc) return;
+            var finding = await ProtocolDateGuard.DetectAsync(_db, oc, items.Select(i => i.Date));
+            if (finding is null) return;
+
+            foreach (var item in items) item.Date = finding.WitnessDate;
+            diagnosticLog.Add(finding.Message);
         }
 
         /// <summary>
@@ -2001,6 +2018,15 @@ public class JsonImportService : IImportService
         var result = new List<ExistingCompetitionMatch>();
         if (competitions.Count == 0) return result;
 
+        // Р141: превью сопоставляет день той же датой, какой его запишет импорт. Наружу уходит дата
+        // файла (вызывающие узнают по ней свой день), исправленная — только в поиск и в предупреждение.
+        var dateFix = orgCompId is int fixOc
+            ? await ProtocolDateGuard.DetectAsync(_db, fixOc, competitions.Select(d => d.Date))
+            : null;
+        var fileDays = competitions;
+        if (dateFix != null)
+            competitions = competitions.Select(d => d with { Date = dateFix.WitnessDate }).ToList();
+
         // Проекция в Competition (а не анонимный тип): индекс по compID строится из тех же
         // сущностей, что у импорта, и обе половины правила MatchDay — одного типа.
         var existing = await _db.Competitions.AsNoTracking()
@@ -2049,7 +2075,8 @@ public class JsonImportService : IImportService
                 : orgCompId is int aoc && ambiguousDates.Contains(day.Date)
                     ? ImportCompetitionMatcher.AmbiguousDateWarning(day.Date, aoc)
                     : null;
-            result.Add(new ExistingCompetitionMatch(day.Competition, day.Date, found?.Id, found?.Name, existingResultCount, warning));
+            result.Add(new ExistingCompetitionMatch(day.Competition, fileDays[result.Count].Date, found?.Id, found?.Name,
+                existingResultCount, warning ?? dateFix?.Message));
         }
 
         return result;
