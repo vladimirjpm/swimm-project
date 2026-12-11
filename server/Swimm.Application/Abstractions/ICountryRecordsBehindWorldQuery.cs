@@ -10,4 +10,11 @@ namespace Swimm.Application.Abstractions;
 public interface ICountryRecordsBehindWorldQuery
 {
     Task<IReadOnlyList<CountryRecordBehindWorldDto>> ListAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// То же без строк, которые человек принял «как есть» на /Admin/Health (источник не обновит
+    /// никогда — NED 4×50 в/с ж: NR 2009, WR 2020). Это и есть «ждём источник» для строки состояния
+    /// дашборда и пробы ожидающих (решение Влада 11.12.2026): давние отставания в «ждём» не входят.
+    /// </summary>
+    Task<IReadOnlyList<CountryRecordBehindWorldDto>> ListWaitingAsync(CancellationToken ct = default) => ListAsync(ct);
 }

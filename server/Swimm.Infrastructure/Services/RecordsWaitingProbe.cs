@@ -51,7 +51,7 @@ public sealed class RecordsWaitingProbe : IRecordsWaitingProbe
         var countryCount = 0;
         try
         {
-            var waiting = RecordsWaitingProbeRule.Waiting(await _behindWorld.ListAsync(ct));
+            var waiting = RecordsWaitingProbeRule.Waiting(await _behindWorld.ListWaitingAsync(ct));
             if (waiting.Count == 0) return RecordsWaitingProbeOutcome.NotNeeded;
 
             if (_runs.Snapshot().Any(r => r.State is RecordCountryRunState.Queued or RecordCountryRunState.Running))

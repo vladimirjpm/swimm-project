@@ -23,6 +23,22 @@ public sealed class CountryRecordsBehindWorldQuery(SwimmDbContext db) : ICountry
         return CountryRecordBehindOwnWorld.Find(countries, world);
     }
 
+    public async Task<IReadOnlyList<CountryRecordBehindWorldDto>> ListWaitingAsync(CancellationToken ct = default)
+    {
+        var rows = await ListAsync(ct);
+        if (rows.Count == 0) return rows;
+
+        // Принятые «как есть» находки проверки records.country-slower-than-own-wr — ключ находки (CheckId, Record, Id).
+        var accepted = (await db.DataCheckFindings.AsNoTracking()
+                .Where(f => f.CheckId == DataChecks.CountryRecordSlowerThanOwnWorldCheck.CheckId
+                            && f.EntityType == "Record" && f.EntityId != null
+                            && f.Resolution == DataCheckResolutions.Accepted)
+                .Select(f => f.EntityId!.Value)
+                .ToListAsync(ct))
+            .ToHashSet();
+        return accepted.Count == 0 ? rows : rows.Where(r => !accepted.Contains(r.RecordId)).ToList();
+    }
+
     private Task<List<CountryRecordBehindOwnWorld.Row>> Rows(string regionType, CancellationToken ct) =>
         db.Records.AsNoTracking()
             .Where(r => r.RegionType == regionType && r.Category == Open)
