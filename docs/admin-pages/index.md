@@ -178,7 +178,7 @@
     остаток дня 0, обязательных на какой-то день ≥ 80 % потолка или прогноз не посчитался. Выключатель «:2053
     для фона» — пометка, цвет не меняет. Данные — `GET /api/admin/dashboard/loglig` (`ILogligDayCardService`:
     таблицы `Sys_Loglig2053Counts`, `Sys_Loglig2053Blocks` + прогноз `ILogligDayForecastService`, кэш прогноза
-    5 мин), правила — `LogligDayCardRules`, разметка — `dashboard-loglig.js`. Свой запрос: сбой роняет только
+    5 мин), правила — `LogligDayCardRules`, разметка — `dashboard-loglig.js` (его же коробку чипа и правила берёт строка «loglig» на /Admin/Jobs, [jobs.md](jobs.md)). Свой запрос: сбой роняет только
     этот блок. Справка «ⓘ» — `docs/admin-notes/dashboard.loglig.md`.
 
 Блок может нести `rowNote` — короткий текст в строке после пилюль метрик (у «Кэша» — дата
