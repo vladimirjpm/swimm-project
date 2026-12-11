@@ -35,6 +35,7 @@ public class DiscoveryPreviewService : IDiscoveryPreviewService
     private readonly IImportRecordPreviewService _recordPreview;
     private readonly IOfficialClubStandingService _clubStandings;
     private readonly IRegulationFetchService _regulations;
+    private readonly IRegulationStore? _regulationStore;
     private readonly ICategoryRepository _categories;
     private readonly IRelaySplitProvider _relaySplits;
     private readonly ICollapsedDaysFixer _collapsedDays;
@@ -57,8 +58,10 @@ public class DiscoveryPreviewService : IDiscoveryPreviewService
         IVenuePoolService venuePools,
         SwimmDbContext db,
         IMemoryCache cache,
-        ILogger<DiscoveryPreviewService> logger)
+        ILogger<DiscoveryPreviewService> logger,
+        IRegulationStore? regulationStore = null)
     {
+        _regulationStore = regulationStore;
         _discovery = discovery;
         _provider = provider;
         _sourceProvider = sourceProvider;
@@ -289,7 +292,11 @@ public class DiscoveryPreviewService : IDiscoveryPreviewService
         {
             try
             {
-                regulation = await _regulations.FetchAsync(logligId, ct);
+                // Сохранённый регламент заново не качаем (Влад, 11.12.2026): два запроса к :2053 за то, что уже лежит в
+                // базе. Перечитать — кнопка «Проверить» шага «§ Регламент». Сосед-день (Р124) — чужой номер loglig, мимо хранилища.
+                regulation = sibling is null && _regulationStore is not null && row is not null
+                    ? await _regulationStore.GetOrFetchAsync(row.OrgCompId, logligId, ct)
+                    : await _regulations.FetchAsync(logligId, ct);
             }
             catch (Exception ex)
             {

@@ -48,7 +48,7 @@ public class LogligDayForecastRulesTests
     {
         var input = Input(rows: [new LogligDayForecastRow(Row(1, 12), RegulationStored: true)]);
         var day = LogligDayForecastRules.Days(input, Utc(10, 10), 3).Days[2].Mandatory;
-        Assert.Equal(new LogligMandatory(Regulation: 1, Standings: 1, Programme: 1), day);
+        Assert.Equal(new LogligMandatory(Standings: 1, Programme: 1), day);
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public class LogligDayForecastRulesTests
     {
         // 23:00, сегодня results-auto не заходил (процесс лежал) — догонит сейчас один раз.
         var input = Input(rows: [new LogligDayForecastRow(Row(1, 10), true)], lastAttempt: Utc(9, 20, 1));
-        Assert.Equal(3, LogligDayForecastRules.Days(input, Utc(10, 21), 1).RemainingToday.Total);
+        Assert.Equal(2, LogligDayForecastRules.Days(input, Utc(10, 21), 1).RemainingToday.Total);
         // Заход в 22:00 был — до завтра ничего.
         var done = input with { ResultsLastAttemptAt = Utc(10, 20, 1) };
         Assert.Equal(0, LogligDayForecastRules.Days(done, Utc(10, 21), 1).RemainingToday.Total);
@@ -128,7 +128,7 @@ public class LogligDayForecastRulesTests
         // report: «взяла бы сама» перепроверяется раз в сутки — каждый вечер заход, пока строка в окне.
         var input = Input(rows: [new LogligDayForecastRow(Row(1, 10), true)]) with { ResultsAutoImports = false };
         var f = LogligDayForecastRules.Days(input, Utc(10, 10), 3);
-        Assert.Equal(new[] { 3, 3, 3 }, f.Days.Select(d => d.Mandatory.Total));
+        Assert.Equal(new[] { 2, 2, 2 }, f.Days.Select(d => d.Mandatory.Total));
     }
 
     // ── Этап 2а: проба ──────────────────────────────────────────────────────

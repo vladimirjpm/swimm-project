@@ -27,17 +27,18 @@ public class LogligLevelCostTests(ITestOutputHelper output)
         Assert.Equal(new[] { "за 3 дн.", "за 2 дн.", "за 1 день", "день старта", "вечер результатов (results-auto)" },
             t.Rows.Select(r => r.Label));
         Assert.Equal(new[] { 1, 2, 2, 1, 1 }, t.Rows.Select(r => r.Checks.Max));
-        Assert.Equal(new CostRange(9, 9), t.TotalOneDay);          // 6 SL + 3 results-auto
+        Assert.Equal(new CostRange(8, 9), t.TotalOneDay);          // 6 SL + 2–3 results-auto (регламент сохранён — 2)
         Assert.Equal(new CostRange(18, 18), t.TotalMultiDay);      // 6 × 3 SL; многодневку results-auto не качает
         Assert.DoesNotContain(t.Rows, r => r.Label == "регламент");
     }
 
     [Fact]
-    public void Results_auto_row_cost_is_three()
+    public void Results_auto_row_cost_is_two_with_stored_regulation_else_three()
     {
-        // Шаг 1д: программа и регламент — по одному запросу на заход, плюс зачёт.
-        Assert.Equal(new CostRange(3, 3), LogligLevelCost.ResultsAutoRowRequests);
-        Assert.Equal(new LogligMandatory(Programme: 1, Regulation: 1, Standings: 1), ResultsAutoRowCost.For(regulationStored: true));
+        // Шаг 1д: программа и регламент — по одному запросу на заход, плюс зачёт. Сохранённый регламент заново не
+        // качается (Влад, 11.12.2026) — заход стоит 2.
+        Assert.Equal(new CostRange(2, 3), LogligLevelCost.ResultsAutoRowRequests);
+        Assert.Equal(new LogligMandatory(Programme: 1, Regulation: 0, Standings: 1), ResultsAutoRowCost.For(regulationStored: true));
         Assert.Equal(new LogligMandatory(Programme: 1, Regulation: 1, Standings: 1), ResultsAutoRowCost.For(regulationStored: false));
     }
 
@@ -53,8 +54,8 @@ public class LogligLevelCostTests(ITestOutputHelper output)
         var o = Defaults with { L1NearSlots = "6,12,20", L1WindowDays = 4 };
         var t = LogligLevelCost.PerCompetition(o, 14, 1);
         Dump(t);
-        // за 4 дня — 1, за 3 — 1, за 2 и 1 — по 3, день старта — 1, results-auto — 3.
-        Assert.Equal(new CostRange(12, 12), t.TotalOneDay);
+        // за 4 дня — 1, за 3 — 1, за 2 и 1 — по 3, день старта — 1, results-auto — 2–3.
+        Assert.Equal(new CostRange(11, 12), t.TotalOneDay);
     }
 
     [Fact]
