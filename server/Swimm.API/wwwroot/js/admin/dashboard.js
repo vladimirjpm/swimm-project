@@ -434,6 +434,7 @@
                 sub: `${countries}обновлено ${fmtDT(rs.lastUpdatedAt)}${stale ? ` · устарело (> ${RECORDS_STALE_MONTHS} мес)` : ''}`,
                 tone: stale ? 'gray' : 'info',
                 href: recordSetHref(rs),
+                detailOnly: true, // счётчики наборов — только в панели (Влад, 11.12.2026); в боксе — «Обновлено: …»
             };
         });
         // Качество справочника: спорные записи + сверка с нашими протоколами.
