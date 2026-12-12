@@ -86,6 +86,8 @@ function SbRow({ row, modules, stroke, distance, isMasters, highlightSwimmerId }
       // Первое место в срезе — это и есть season best, носится как рекорд (правило Влада).
       place={{ kind: 'rank', value: row.place, isFirst: row.place === 1 }}
       badge={row.place === 1 ? 'sb' : null}
+      // Значок называет бассейн: SB считается отдельно по 25 м и 50 м.
+      badgeNote={row.pool_type}
       swimmer={{
         name,
         club: modules.clubInRow ? club : null,

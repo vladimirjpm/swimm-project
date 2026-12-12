@@ -10,8 +10,9 @@ import { Result } from '../../../utils/interfaces/results';
 import {
   PositionFilterValue,
   getPositionLabel,
-  nextPositionValue,
+  POSITION_VALUES,
 } from '../../../utils/constants/position-filter';
+import { cycleClick } from '../../../utils/helpers/cycle-value';
 
 /**
  * Подпись клуба в ячейке Club: не шире колонки, длинное название переносится на вторую строку
@@ -64,10 +65,11 @@ function ResultsFilteredInfo({
   // потому его и показываем — он единственный, кто урезает выдачу молча.
   const position: PositionFilterValue = filters?.position_filter || 'top';
   const positionLabel = getPositionLabel(position);
-  const cyclePosition = () =>
+  // Клик по чипу — общее «следующее по кругу» (`cycleClick`), то же, что у Pool на /season-best.
+  const cyclePosition = cycleClick(POSITION_VALUES, position, (next) =>
     dispatch(rootActions.updateState({
-      filterSelected: { ...filters, position_filter: nextPositionValue(position) },
-    }));
+      filterSelected: { ...filters, position_filter: next },
+    })));
 
   const podiumValue = (medalSize: string, textSize: string) => (
     <span className={`${medalSize} leading-[1.3] tracking-[-0.5px] whitespace-nowrap`}>

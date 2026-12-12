@@ -152,6 +152,11 @@ a.swim-row:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   unicode-bidi: plaintext;
+  /* Коробка по тексту, а не во всю ширину: у блочной строки с `plaintext` ивритское название
+     выравнивалось по ПРАВОМУ краю колонки и уезжало от имени пловца под время, а латинское
+     оставалось слева. По содержимому оба стоят под именем, у эмблемы. */
+  width: fit-content;
+  max-width: 100%;
 }
 
 .swim-row__time {
@@ -183,6 +188,7 @@ a.swim-row:hover {
 }
 /* SB — заливное золото с тёмным текстом, как медальные кружки: тот же «физический объект»
    в обеих темах. Обводка золотом по золотому давала контраст ниже 4.5 при 10px bold. */
+.swim-row__chip-note { font-weight: 800; white-space: nowrap; }
 .swim-row__chip--sb {
   background: var(--sr-gold-chip-bg, #fbbf24);
   border-color: transparent;

@@ -9,7 +9,9 @@ import {
   SB_ADULT_TO,
   SB_AGES,
   SB_AGE_ADULT,
+  SB_POOLS,
   clubLabel,
+  normalizePool,
   strokeLabel,
   type SbFilters,
 } from './sb-filters-model';
@@ -54,7 +56,7 @@ export function useSeasonBestFilterHost(params: {
       style_name: filters.stroke ?? '',
       // Дистанция строкой — общая модель это допускает («4X50» у эстафет).
       style_len: filters.distance ?? '',
-      pool_type: filters.poolType ?? 'all',
+      pool_type: filters.poolType,
       gender: filters.gender ?? 'all',
       // Возраст в общей модели — одна строка, поэтому три состояния витрины кодируются ею:
       // конкретный год, хвост «18+» и мастерская группа «25-29».
@@ -88,7 +90,8 @@ export function useSeasonBestFilterHost(params: {
         next.distance = patch.style_len ? String(patch.style_len) : null;
       }
       if ('pool_type' in patch) {
-        next.poolType = patch.pool_type === 'all' ? null : (patch.pool_type ?? null);
+        // «All» у бассейна на этой странице нет: любое значение сводится к 25m или 50m.
+        next.poolType = normalizePool(patch.pool_type);
       }
       if ('gender' in patch) {
         next.gender =
@@ -127,11 +130,11 @@ export function useSeasonBestFilterHost(params: {
 
   /**
    * Сброс не трогает сезон и дисциплину: без них списка нет вовсе, и «сбросить» до пустого
-   * экрана — не то, чего ждут от кнопки. Гасятся именно сужения среза.
+   * экрана — не то, чего ждут от кнопки. Гасятся именно сужения среза. Бассейн тоже не
+   * трогаем: он не сужение, а обязательная часть среза (25m или 50m, смешанного нет).
    */
   const reset = useCallback(() => {
     onChange({
-      poolType: null,
       gender: null,
       age: null,
       ageTo: null,
@@ -150,7 +153,8 @@ export function useSeasonBestFilterHost(params: {
       })),
       genders: ['all', 'male', 'female'],
       // Бассейн подписан как в данных этой страницы: '25m'/'50m', а не '25'/'50' с results.
-      poolTypes: ['all', '25m', '50m'],
+      // Кнопки «all» нет: смешанного списка на странице не бывает.
+      poolTypes: [...SB_POOLS],
       ages: {
         mode: 'age',
         // Хвост «18+» — взрослые в обычных стартах, одним кругом (Р84).
