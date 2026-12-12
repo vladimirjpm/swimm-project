@@ -11,7 +11,7 @@ import { peerGroupLabel, seasonLabel } from '../../utils/helpers/season-helper';
 import { useSeasonBestList, useSeasonBestOptions } from '../../hooks/useSeasonBestList';
 import SEASON_BEST_MODULES from './season-best-modules';
 import UI_SeasonNotice from '../components/mix/season-notice/season-notice';
-import { normalizeAdultAge, strokeLabel, type SbFilters } from './sb-filters-model';
+import { normalizeAdultAge, normalizePool, strokeLabel, type SbFilters } from './sb-filters-model';
 import { useSeasonBestFilterHost } from './sb-filter-host';
 import SbFilterPanel from './components/sb-filter-panel';
 import SbFilterBar from './components/sb-filter-bar';
@@ -55,7 +55,8 @@ function SeasonBestProject() {
     season: query.season,
     stroke: query.stroke,
     distance: query.distance,
-    poolType: query.poolType,
+    // Бассейн всегда один: адрес без `pool=` открывает 25m (смешанного списка нет).
+    poolType: normalizePool(query.poolType),
     gender: query.gender,
     // `age=24` и старый хвост `age=21` — это круг «18+» (Р84); адрес перепишется ниже.
     ...normalizeAdultAge(query.age, query.ageTo),
@@ -155,7 +156,7 @@ function SeasonBestProject() {
                 eventTitle ?? 'no event selected',
                 // Бассейн называем словами: «50m» рядом с дистанцией «50» читается как
                 // повтор одного и того же числа.
-                filters.poolType ? `${filters.poolType} pool` : 'both pools',
+                `${filters.poolType} pool`,
               ].join(' · ')}
             </div>
           </div>
@@ -199,6 +200,7 @@ function SeasonBestProject() {
                 clubs={data?.clubs ?? []}
                 showClub={MODULES.filterClub}
                 latinNames={MODULES.latinNames}
+                onChange={patch}
               />
             )}
 
@@ -286,7 +288,7 @@ function SeasonBestProject() {
                   <div className="sb-note">
                     Places are counted among the {data.meets} meets we have imported, not from an
                     official ranking. Equal times share a place. Times from 25 m and 50 m pools are
-                    not comparable — pick a pool to compare like with like.
+                    not comparable, so the list always shows one pool — click Pool to switch.
                   </div>
                 )}
               </>

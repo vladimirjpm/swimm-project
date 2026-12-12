@@ -11,8 +11,12 @@ export interface SbFilters {
   season: number | null;
   stroke: string | null;
   distance: string | null;
-  /** '25m' | '50m' | null — null значит «оба бассейна в одной выборке». */
-  poolType: string | null;
+  /**
+   * '25m' | '50m' — ВСЕГДА один бассейн (решение Влада 12.12.2026). Смешанного списка
+   * «оба бассейна» на странице нет: времена 25 м и 50 м несравнимы, а значок SB считается
+   * отдельно по каждому — в смешанном списке лучший в 25 м стоял шестым без значка.
+   */
+  poolType: SbPool;
   gender: 'male' | 'female' | null;
   /** Возраст В СЕЗОНЕ. */
   age: number | null;
@@ -27,6 +31,22 @@ export interface SbFilters {
   clubId: number | null;
   /** true — по одному лучшему заплыву на пловца; false — все заплывы подряд. */
   bestPerSwimmer: boolean;
+}
+
+/** Бассейны страницы, в порядке клика по чипу Pool (25m ↔ 50m). */
+export const SB_POOLS = ['25m', '50m'] as const;
+export type SbPool = (typeof SB_POOLS)[number];
+/** Бассейн не задан адресом — показываем короткую воду: зимой это основной бассейн. */
+export const SB_DEFAULT_POOL: SbPool = '25m';
+
+/**
+ * Бассейн из адреса или из общей панели → один из двух. Пусто, «all» и мусор — 25m:
+ * старые ссылки без `pool=` открывали смешанный список, теперь открывают 25 м.
+ */
+export function normalizePool(value: string | null | undefined): SbPool {
+  const v = (value ?? '').trim().toLowerCase();
+  if (v === '50m' || v === '50' || v === 'lcm') return '50m';
+  return SB_DEFAULT_POOL;
 }
 
 /** «individual_medley» → «individual medley»: ключ стиля приходит машинным. */

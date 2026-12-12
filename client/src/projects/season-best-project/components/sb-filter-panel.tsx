@@ -38,8 +38,8 @@ interface Props {
 }
 
 function SbFilterPanel({ host, filters, onChange, modules }: Props) {
+  // Бассейн в счёт не идёт: он задан всегда и кнопкой Reset не снимается.
   const anyActive =
-    filters.poolType != null ||
     filters.gender != null ||
     filters.age != null ||
     // Мастерская группа — тоже сужение среза, причём самое сильное (другая выборка целиком).

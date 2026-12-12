@@ -1,4 +1,5 @@
 import { TOP_N_POSITIONS } from './filter-constants';
+import { nextInCycle } from '../helpers/cycle-value';
 
 /** Значения фильтра Position. Один словарь на сайдбар и на полосу выбранных фильтров. */
 export type PositionFilterValue = 'all' | 'top' | 'podium';
@@ -18,7 +19,8 @@ export const getPositionLabel = (value: PositionFilterValue): string =>
   POSITION_OPTIONS.find((o) => o.value === value)?.label ?? 'All';
 
 /** Клик по чипу Position прокручивает значения по кругу: all → top → podium → all. */
-export const nextPositionValue = (value: PositionFilterValue): PositionFilterValue => {
-  const i = POSITION_OPTIONS.findIndex((o) => o.value === value);
-  return POSITION_OPTIONS[(i + 1) % POSITION_OPTIONS.length].value;
-};
+export const POSITION_VALUES: PositionFilterValue[] = POSITION_OPTIONS.map((o) => o.value);
+
+/** Общее правило клика по чипу фильтра — `nextInCycle` (`utils/helpers/cycle-value.ts`). */
+export const nextPositionValue = (value: PositionFilterValue): PositionFilterValue =>
+  nextInCycle(POSITION_VALUES, value);

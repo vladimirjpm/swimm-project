@@ -112,6 +112,11 @@ export interface SwimRowProps {
   /** SB сильнее BEST и ЗАМЕЩАЕТ его: одна строка не носит два чипа. */
   badge?: SwimRowBadge;
   /**
+   * Приписка к чипу SB — бассейн («SB · 25m»). SB считается отдельно по 25 м и 50 м, и там,
+   * где бассейн не назван плиткой события (`showEvent=false`), значок обязан назвать его сам.
+   */
+  badgeNote?: string | null;
+  /**
    * Официальный рекорд — бейдж `UI_RecordBadge` ПОД ВРЕМЕНЕМ, на месте чипа. Правило меток
    * «рекорд > SB > PB»: задан рекорд — чип `badge` не рисуется. Пометка качества его не
    * прячет (в отличие от чипа): спорная запись справочника всё равно числится рекордом,
@@ -236,6 +241,7 @@ function SwimRow({
   timeFail = false,
   timeFailNote = null,
   badge = null,
+  badgeNote = null,
   record = null,
   place,
   heatType,
@@ -376,9 +382,9 @@ function SwimRow({
           {!record && showAchievements && badge === 'sb' && (
             <span
               className="swim-row__chip swim-row__chip--sb"
-              title="Fastest in the age group this season"
+              title={`Fastest in the age group this season${badgeNote ? ` (${courseShortLabel(badgeNote)} pool)` : ''}`}
             >
-              SB
+              SB{badgeNote ? <span className="swim-row__chip-note"> · {courseShortLabel(badgeNote)}</span> : null}
             </span>
           )}
         </div>

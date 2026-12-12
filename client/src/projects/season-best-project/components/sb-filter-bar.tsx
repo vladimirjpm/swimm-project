@@ -2,7 +2,8 @@ import React from 'react';
 import UI_SwimmStyleIcon from '../../components/mix/swimm-style-icon/swimm-style-icon';
 import UI_PoolIcon from '../../components/mix/pool-icon/pool-icon';
 import FilterBar, { FilterBarChip } from '../../components/filter-section/filter-bar';
-import { clubLabel, strokeLabel, type SbFilters } from '../sb-filters-model';
+import { SB_POOLS, clubLabel, strokeLabel, type SbFilters } from '../sb-filters-model';
+import { cycleClick } from '../../../utils/helpers/cycle-value';
 import type { SeasonBestClubOption } from '../../../hooks/useSeasonBestList';
 
 /**
@@ -18,7 +19,9 @@ import type { SeasonBestClubOption } from '../../../hooks/useSeasonBestList';
  * равные колонки размазывали выбранное между пустыми «All». Отсюда `desktop="rows"`.
  *
  * Чипы некликабельны: выбор живёт в сайдбаре, полоса только отвечает на вопрос
- * «что я сейчас смотрю».
+ * «что я сейчас смотрю». Исключение — Pool: значений два, и клик по чипу переключает
+ * 25m ↔ 50m общим `cycleClick` (тот же приём, что у Position на results). Другому чипу
+ * клик добавляется так же — списком значений и `onClick: cycleClick(…)`.
  */
 
 interface Props {
@@ -29,9 +32,10 @@ interface Props {
   showClub: boolean;
   /** Латинские названия клубов вместо протокольных (модуль `latinNames`). */
   latinNames: boolean;
+  onChange: (patch: Partial<SbFilters>) => void;
 }
 
-function SbFilterBar({ filters, seasonLabel, clubs, showClub, latinNames }: Props) {
+function SbFilterBar({ filters, seasonLabel, clubs, showClub, latinNames, onChange }: Props) {
   const club = clubs.find((c) => c.club_id === filters.clubId);
 
   const chips: FilterBarChip[] = [
@@ -58,19 +62,20 @@ function SbFilterBar({ filters, seasonLabel, clubs, showClub, latinNames }: Prop
     {
       key: 'pool',
       label: 'Pool',
-      active: filters.poolType != null,
+      // Бассейн выбран всегда — смешанного списка нет (решение Влада 12.12.2026).
+      active: true,
+      onClick: cycleClick(SB_POOLS, filters.poolType, (poolType) => onChange({ poolType })),
       // Бассейн — общим `UI_PoolIcon` (тот же, что в плашке события на странице пловца).
-      // «Both» — не то же самое, что «All» у остальных фильтров: времена 25м и 50м
-      // несравнимы, поэтому смешанный список надо назвать вслух, а не показать иконкой.
-      value: filters.poolType ? (
-        <UI_PoolIcon
-          styleType="icon-text-center"
-          iconWidth="46"
-          label={filters.poolType}
-          labelClassName="sb-chip__pool-label"
-        />
-      ) : null,
-      idleValue: 'Both 25m + 50m',
+      value: (
+        <span title="Click to switch pool">
+          <UI_PoolIcon
+            styleType="icon-text-center"
+            iconWidth="46"
+            label={filters.poolType}
+            labelClassName="sb-chip__pool-label"
+          />
+        </span>
+      ),
     },
     {
       key: 'gender',
