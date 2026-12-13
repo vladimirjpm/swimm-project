@@ -276,11 +276,12 @@
       ]
     },
     {
-      "title": "כפות + פולי",
+      "title": "מרכזי · כפות + פולי",
       "repeat": 1,
       "level_ids": [
         37
       ],
+      "main": true,
       "lines": [
         {
           "reps": 1,
@@ -364,13 +365,14 @@
       ]
     },
     {
-      "title": "כפות + פולי",
+      "title": "מרכזי · כפות + פולי",
       "repeat": 1,
       "level_ids": [
         38,
         39,
         36
       ],
+      "main": true,
       "lines": [
         {
           "reps": 1,
@@ -454,11 +456,12 @@
       ]
     },
     {
-      "title": "בלי ציוד",
+      "title": "מרכזי · בלי ציוד",
       "repeat": 1,
       "level_ids": [
         37
       ],
+      "main": true,
       "lines": [
         {
           "reps": 1,
@@ -542,13 +545,14 @@
       ]
     },
     {
-      "title": "בלי ציוד",
+      "title": "מרכזי · בלי ציוד",
       "repeat": 1,
       "level_ids": [
         38,
         39,
         36
       ],
+      "main": true,
       "lines": [
         {
           "reps": 1,
