@@ -1,0 +1,635 @@
+{
+  "note": null,
+  "sets": [
+    {
+      "title": "חימום",
+      "repeat": 1,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "חופשי",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": "היפוקסי",
+      "repeat": 1,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 4,
+          "distance": 25,
+          "text": "נשימה 1 לבריכה",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": ":35",
+              "reps": null
+            },
+            "37": {
+              "send_off": ":35",
+              "reps": null
+            },
+            "38": {
+              "send_off": ":35",
+              "reps": null
+            },
+            "39": {
+              "send_off": ":35",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 2,
+          "distance": 100,
+          "text": "4 נשימות ל-50",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "1:10",
+              "reps": null
+            },
+            "37": {
+              "send_off": "1:10",
+              "reps": null
+            },
+            "38": {
+              "send_off": "1:10",
+              "reps": null
+            },
+            "39": {
+              "send_off": "1:10",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 2,
+          "distance": 75,
+          "text": "7 נשימות ל-75",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "1:35",
+              "reps": null
+            },
+            "37": {
+              "send_off": "1:35",
+              "reps": null
+            },
+            "38": {
+              "send_off": "1:35",
+              "reps": null
+            },
+            "39": {
+              "send_off": "1:35",
+              "reps": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "מרכזי · זומרס",
+      "repeat": 1,
+      "level_ids": [
+        37
+      ],
+      "main": true,
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "רגליים חתירה (אפשר שנורקל)",
+          "intensity": "1V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :30",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 2,
+          "distance": 100,
+          "text": "מלא. אופציה – מעורב. רמה 4 –⁠ 1 חזרה",
+          "intensity": "2V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :20",
+              "reps": null
+            }
+          },
+          "reps_print": "1-2"
+        },
+        {
+          "reps": 2,
+          "distance": 50,
+          "text": "מלא. אופציה – סגנון א'",
+          "intensity": "3V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :30",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "קל",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": "מרכזי · זומרס",
+      "repeat": 1,
+      "level_ids": [
+        38,
+        39,
+        36
+      ],
+      "main": true,
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 100,
+          "text": "רגליים חתירה (אפשר שנורקל)",
+          "intensity": "1V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :30",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 100,
+          "text": "מלא. אופציה – מעורב",
+          "intensity": "2V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :20",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 2,
+          "distance": 50,
+          "text": "מלא. אופציה – סגנון א'",
+          "intensity": "3V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :30",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "קל",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": "כפות + פולי",
+      "repeat": 1,
+      "level_ids": [
+        37
+      ],
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "חתירה",
+          "intensity": "1V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :30",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 3,
+          "distance": 100,
+          "text": "חתירה. רמה 4 –⁠ 2 חזרות",
+          "intensity": "2V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :20",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 4,
+          "distance": 50,
+          "text": "חתירה",
+          "intensity": "3V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :30",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "קל",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": "כפות + פולי",
+      "repeat": 1,
+      "level_ids": [
+        38,
+        39,
+        36
+      ],
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 100,
+          "text": "חתירה",
+          "intensity": "1V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :30",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 2,
+          "distance": 100,
+          "text": "חתירה",
+          "intensity": "2V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :20",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 4,
+          "distance": 50,
+          "text": "חתירה",
+          "intensity": "3V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :30",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "קל",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": "בלי ציוד",
+      "repeat": 1,
+      "level_ids": [
+        37
+      ],
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "חתירה",
+          "intensity": "1V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :30",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 4,
+          "distance": 100,
+          "text": "חתירה. רמה 4 –⁠ 3 חזרות",
+          "intensity": "2V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :20",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 6,
+          "distance": 50,
+          "text": "אופציה – סגנון א'",
+          "intensity": "3V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :30",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "קל",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": "בלי ציוד",
+      "repeat": 1,
+      "level_ids": [
+        38,
+        39,
+        36
+      ],
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 100,
+          "text": "חתירה",
+          "intensity": "1V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :30",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 3,
+          "distance": 100,
+          "text": "חתירה",
+          "intensity": "2V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :20",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 6,
+          "distance": 50,
+          "text": "אופציה – סגנון א'",
+          "intensity": "3V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :30",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "קל",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    }
+  ]
+}
