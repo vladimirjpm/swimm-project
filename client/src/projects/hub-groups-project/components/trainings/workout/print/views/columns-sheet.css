@@ -267,3 +267,82 @@
 .wprc-floor {
   overflow-wrap: anywhere;
 }
+
+/*
+ * ── Вид «Columns apart» (хендофф 14.12 §7): заглушка главных на странице 1 и полоса возврата на странице 2 ──
+ * Заглушка — узкая колонка по содержимому: серая шапка с номерами сетов столбиком, ниже по центру слово
+ * главного на сером · метры · стрелка · «page 2» в рамке. Всегда LTR, стрелка вправо и на ивритском листе.
+ */
+.wprc-col.is-stub {
+  flex: 0 0 auto;
+}
+.wprc-col.is-stub .wprc-colhead {
+  justify-content: center;
+}
+.wprc-nums {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.wprc-stub {
+  flex: 1 1 auto;
+  direction: ltr;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25em;
+  padding: 0.2em 0.3em;
+}
+.wprc-stub-tag {
+  font-size: 0.5em;
+  font-weight: 900;
+  border: 0.12em solid var(--wp-ink);
+  border-radius: 0.3em;
+  padding: 0 0.4em;
+  background: var(--wp-fill);
+  white-space: nowrap;
+}
+.wprc-stub-metres {
+  font-size: 0.42em;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.wprc-stub-goto {
+  display: flex;
+}
+.wprc-stub-page {
+  font-size: 0.55em;
+  padding: 0 0.4em;
+  white-space: nowrap;
+}
+
+/* Полоса возврата «← page 1 … Next ④» внизу страницы 2: английский текст, всегда LTR, «Next» прижат вправо. */
+.wprc-foot {
+  flex: none;
+  direction: ltr;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  white-space: nowrap;
+  font-size: clamp(12px, 0.55em, 18pt);
+  font-weight: 800;
+  margin-top: 0.5em;
+  padding-top: 0.35em;
+  border-top: 0.16em solid var(--wp-ink);
+}
+.wprc-foot-next {
+  margin-left: auto;
+}
+.wprc-foot-no {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.55em;
+  height: 1.55em;
+  box-sizing: border-box;
+  border: 0.13em solid var(--wp-ink);
+  border-radius: 0.35em;
+  padding: 0 0.2em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}

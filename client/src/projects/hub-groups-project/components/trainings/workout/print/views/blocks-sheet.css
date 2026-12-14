@@ -315,3 +315,66 @@
 .wpb-floor {
   overflow-wrap: anywhere;
 }
+
+/* ── «Blocks apart», страница 1: заглушка главных — один широкий серый блок со стрелкой «page 2». Всегда LTR и вправо. ── */
+.wpb-goto {
+  grid-column: 1 / -1;
+  direction: ltr;
+  display: flex;
+  align-items: center;
+  background: var(--wp-fill);
+  border: 0.2em solid var(--wp-ink);
+  border-radius: 0.24em;
+  padding: 0.1em 0.45em;
+}
+.wpb-goto-line {
+  flex: 1;
+  border-top: 0.2em solid var(--wp-ink); /* древко — рамка: печатается всегда */
+}
+.wpb-goto svg {
+  height: 0.9em;
+  width: auto;
+  flex: none;
+}
+.wpb-goto-page {
+  flex: none;
+  font-size: 0.62em;
+  font-weight: 900;
+  white-space: nowrap;
+  margin-left: 0.5em;
+}
+
+/* ── «Blocks apart», страница 2: полоса возврата «← page 1 ……… Next ④». Английский текст, всегда LTR. ── */
+.wpb-foot {
+  flex: none;
+  direction: ltr;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  white-space: nowrap;
+  font-size: clamp(12px, 0.55em, 18pt);
+  font-weight: 800;
+  margin-top: 0.5em;
+  padding-top: 0.35em;
+  border-top: 0.16em solid var(--wp-ink);
+}
+.wpb-foot svg {
+  height: 1.1em;
+  width: auto;
+  flex: none;
+}
+.wpb-foot-next {
+  margin-left: auto;
+}
+.wpb-foot-no {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 1.55em;
+  height: 1.55em;
+  padding: 0 0.2em;
+  border: 0.13em solid var(--wp-ink);
+  border-radius: 0.35em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}

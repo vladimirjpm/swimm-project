@@ -2,11 +2,13 @@
  * Стенд вида печати `columns` (хендофф дизайнера 14.12.2026, §6, §8): альбомный лист на фикстурах
  * `print-fixtures.ts` (и английском листе макета `columns-english-ltr-test`), подпись подгонки
  * «Columns · 29 pt». `scale` — масштаб листа на стенде (1 — для скриншота в натуральную величину).
- * `Open print dialog` — НАСТОЯЩЕЕ окно печати с прод-реестром `PRINT_VIEWS`, открытое на `columns`.
+ * `Open print dialog` — НАСТОЯЩЕЕ окно печати с прод-реестром `PRINT_VIEWS`, открытое на выбранном виде.
+ * Переключатель «Columns apart» — только здесь (двустраничный вид, хендофф §7); `?wpview=apart` в адресе — для скриншотов.
  */
 import React, { useMemo, useState } from 'react';
 import { workoutForLevel } from '../../projects/hub-groups-project/components/trainings/workout/workout-for-level';
 import type { PrintSheetFit, WorkoutPrintSource } from '../../projects/hub-groups-project/components/trainings/workout/print/print-types';
+import { ColumnsMainApartSheet } from '../../projects/hub-groups-project/components/trainings/workout/print/views/columns-main-apart-view';
 import { ColumnsSheet } from '../../projects/hub-groups-project/components/trainings/workout/print/views/columns-view';
 import { WorkoutPrintDialog } from '../../projects/hub-groups-project/components/trainings/workout/print/workout-print-dialog';
 import type { Workout, WorkoutLine } from '../../projects/hub-groups-project/types';
@@ -51,6 +53,7 @@ export const COLUMNS_FIXTURES: Record<string, { label: string; workout: Workout;
 
 const PrintColumnsPreview: React.FC<{ fixture: string; scale: string }> = ({ fixture, scale }) => {
   const [open, setOpen] = useState(false);
+  const [apart, setApart] = useState(() => new URLSearchParams(window.location.search).get('wpview') === 'apart');
   const [fit, setFit] = useState<PrintSheetFit | null>(null);
   const fx = COLUMNS_FIXTURES[fixture] ?? COLUMNS_FIXTURES['mid-main'];
   const source = useMemo<WorkoutPrintSource>(
@@ -73,6 +76,10 @@ const PrintColumnsPreview: React.FC<{ fixture: string; scale: string }> = ({ fix
         >
           Open print dialog
         </button>
+        <label className="flex items-center gap-1 text-sm">
+          <input type="checkbox" checked={apart} onChange={(e) => setApart(e.target.checked)} data-testid="wprint-columns-apart" />
+          Columns apart (2 pages)
+        </label>
         <span className="text-sm font-semibold" data-testid="wprint-columns-caption">
           {fit ? fit.caption : '…'}
           {fit?.overflow && ' · Too long for one page'}
@@ -81,10 +88,12 @@ const PrintColumnsPreview: React.FC<{ fixture: string; scale: string }> = ({ fix
       {/* Лист — 297×210 мм в масштабе `scale`. */}
       <div className="flex flex-wrap gap-4" style={{ ['--wprc-zoom' as string]: Number(scale) || 0.5 }}>
         <div className="flex flex-wrap gap-4 [&>.wprint-sheet]:[zoom:var(--wprc-zoom)]" data-testid="wprint-columns-sheet">
-          <ColumnsSheet key={fixture} source={source} onFit={setFit} />
+          {apart
+            ? <ColumnsMainApartSheet key={`${fixture}-apart`} source={source} onFit={setFit} />
+            : <ColumnsSheet key={fixture} source={source} onFit={setFit} />}
         </div>
       </div>
-      {open && <WorkoutPrintDialog source={source} defaultView="columns" remember={false} onClose={() => setOpen(false)} />}
+      {open && <WorkoutPrintDialog source={source} defaultView={apart ? 'columns-main-apart' : 'columns'} remember={false} onClose={() => setOpen(false)} />}
     </div>
   );
 };
