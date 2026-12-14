@@ -28,7 +28,7 @@ const NO_BELOW: ReadonlySet<string> = new Set();
  *
  * `size` — основной шрифт, px (у копии его ставит замер); без `size` и не копия — пустой белый лист
  * (ещё не подогнан). `below` — строки с текстом под блоком при этом размере. `renderStub` — заглушка
- * главных сетов (`MainStub` страницы 1 двустраничного вида, этап 5); у одиночного листа их нет.
+ * главных сетов (`MainStub` страницы 1 двустраничного вида, `blocks-stub.tsx`); у одиночного листа их нет.
  */
 export const BlocksSheetFrame: React.FC<{
   model: SheetModel;

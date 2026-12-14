@@ -1,7 +1,6 @@
 import React from 'react';
 import { lineDir } from '../../workout-format';
 import { PrintArrow } from '../parts/print-arrow';
-import { FIT_X_ATTR } from '../sheet-fit-measure';
 import type { MainStub } from './numbers-pages';
 import { ColumnsColumn } from './columns-set';
 
@@ -24,12 +23,12 @@ export const ColumnsStub: React.FC<{ stub: MainStub }> = ({ stub }) => (
       </span>
     }
   >
-    <span className="wprc-stub-tag" dir={lineDir(stub.word)} {...{ [FIT_X_ATTR]: '' }}>{stub.word}</span>
+    <span className="wprc-stub-tag" dir={lineDir(stub.word)}>{stub.word}</span>
     {stub.metersLabel && <bdi dir="ltr" className="wprc-stub-metres">{stub.metersLabel}</bdi>}
     <span dir="ltr" className="wprc-stub-goto" aria-hidden>
       <PrintArrow dir="right" />
     </span>
-    <bdi dir="ltr" className="wprc-page wprc-stub-page" {...{ [FIT_X_ATTR]: '' }}>page 2</bdi>
+    <bdi dir="ltr" className="wprc-page wprc-stub-page">page 2</bdi>
   </ColumnsColumn>
 );
 

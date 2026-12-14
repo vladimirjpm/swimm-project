@@ -6,8 +6,8 @@ import { numbersPages, type NumbersPage } from './numbers-pages';
  *
  * Лист — та же `NumbersPage`, что у листа кубов: шапка, заметка, сеты по порядку (и заглушки главных у
  * двустраничного вида), метка «1 / 2», подпись «R = … · @ = …». Разбиение на страницы не дублируется:
- * `Blocks` — один лист `numbersPages(…, 'numbers')`; `Blocks apart` (этап 5) возьмёт
- * `numbersPages(…, 'numbers-main-apart')` и нарисует свою заглушку.
+ * `Blocks` — один лист `numbersPages(…, 'numbers')`; `Blocks apart` (`blocks-apart-pages.ts`) берёт
+ * `numbersPages(…, 'numbers-main-apart')`, заглушка — `blocks-stub.tsx`.
  */
 
 /** Лист вида `blocks`: один, все сеты по порядку. */

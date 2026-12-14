@@ -56,6 +56,7 @@
   font-weight: 700;
 }
 .wprc-level {
+  font-weight: 700; /* название уровня бывает на иврите — как у .wprc-group */
   display: inline-flex;
   align-items: center;
   gap: 0.3em;
@@ -296,7 +297,7 @@
 }
 .wprc-stub-tag {
   font-size: 0.5em;
-  font-weight: 900;
+  font-weight: 700; /* не 800+: на Windows без иврита (см. шапку файла) */
   border: 0.12em solid var(--wp-ink);
   border-radius: 0.3em;
   padding: 0 0.4em;

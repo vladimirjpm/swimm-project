@@ -47,7 +47,7 @@ const exemptKey = (file, d) => `${file}|${d.selector}|${d.prop}|${d.value}`;
 const EXEMPT_KEYS = new Map(EXEMPT.map((e) => [exemptKey(e.file, e), 0]));
 
 const LITERAL = /#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(|\b(?:black|white)\b/i;
-const BLACK_FILL = /^(?:#000(?:000)?\b|black\b|var\(--wp-ink\))/i;
+const BLACK_FILL = /^(?:#000(?:000)?\b|black\b|currentColor\b|var\(--wp-(?:ink|v\d?)\))/i;
 
 test('блок параметров один, в workout-print.css, со всеми переменными', () => {
   const params = FILES.flatMap((f) => f.decls.filter(isParam).map((d) => ({ ...d, file: f.file })));
@@ -82,6 +82,22 @@ test('чёрных заливок нет: ни background: #000, ни background
       if (d.prop !== 'background' && d.prop !== 'background-color') continue;
       if (BLACK_FILL.test(d.value)) bad.push(`${file}: ${d.selector} { ${d.prop}: ${d.value} }`);
     }
+  }
+  assert.deepEqual(bad, []);
+});
+
+/** Разметка печати (`*.tsx`): цвет в SVG и inline-стилях — тоже только `currentColor` / `var(--wp-…)` (§3). */
+function tsxFiles(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? tsxFiles(join(dir, e.name)) : e.name.endsWith('.tsx') ? [join(dir, e.name)] : []);
+}
+const TSX_COLOUR = /(?:\b(?:fill|stroke|color|background|backgroundColor|borderColor)\s*[=:]\s*\{?\s*['"`])(#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|black\b|white\b)/gi;
+
+test('в разметке печати (tsx) нет литералов цвета в fill / stroke / style', () => {
+  const bad = [];
+  for (const p of tsxFiles(ROOT)) {
+    const src = readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+    for (const m of src.matchAll(TSX_COLOUR)) bad.push(`${relative(ROOT, p).replaceAll('\\', '/')}: ${m[0]}`);
   }
   assert.deepEqual(bad, []);
 });

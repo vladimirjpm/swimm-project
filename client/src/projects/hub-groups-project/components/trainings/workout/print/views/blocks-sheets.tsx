@@ -14,7 +14,7 @@ import { BlocksSheetFrame } from './blocks-sheet-frame';
  * — оба размера; «не влезло» — если не влез хоть один лист.
  *
  * Какие листы — решает `pagesOf` (модуль-уровневая функция, ссылка стабильна): `blocksPages` — один лист;
- * этап 5 (`Blocks apart`) подставит разбиение `numbersPages(…, 'numbers-main-apart')`, свою заглушку
+ * `Blocks apart` (`blocks-main-apart-view.tsx`) подставляет разбиение `numbersPages(…, 'numbers-main-apart')`, свою заглушку
  * (`renderStub`) и полосу возврата (`renderFoot`) — всё остальное здесь общее.
  */
 export const BlocksSheets: React.FC<{

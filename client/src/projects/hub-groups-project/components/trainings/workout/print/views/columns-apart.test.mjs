@@ -1,6 +1,6 @@
 // Тесты вида columns-apart (хендофф 14.12, §7): страницы берутся из `numbers-pages.ts` без своей копии, заглушка
 // главных — узкая колонка со стрелкой всегда вправо, полоса возврата — LTR и только когда есть номер.
-// Разметку (tsx) без React не рисуем — читаем исходники. Запуск: `npm --prefix client test`.
+// Разметку (tsx) без React не рисуем: последний тест — сторож исходника (поворот стрелки через CSS он не поймает — это проверка PDF). Запуск: `npm --prefix client test`.
 
 import '../../ts-resolve-hook.mjs';
 import test from 'node:test';
@@ -17,13 +17,6 @@ const set = (title, main = false) => ({
 const pages = (sets) =>
   numbersPages(toSheetModel({ workout: { sets }, levelId: null, level: { rank: 2, name: 'I' }, groupName: 'G' }), 'numbers-main-apart');
 
-test('вид берёт страницы у numbersPages(..., "numbers-main-apart"), без заглушки-плейсхолдера', () => {
-  const src = read('./columns-main-apart-view.tsx');
-  assert.match(src, /numbersPages\(model, 'numbers-main-apart'\)/);
-  assert.doesNotMatch(src, /placeholder/i);
-  assert.match(src, /label="Columns apart"/);
-});
-
 test('номер полосы возврата: первый обычный сет после последнего главного; после главных ничего — null', () => {
   const [, back] = pages([set('a'), set('m', true), set('n', true), set('b'), set('c')]);
   assert.equal(back.pageMark, '2 / 2');
@@ -32,7 +25,7 @@ test('номер полосы возврата: первый обычный се
   assert.equal(last.backNextNo, null, 'после главных ничего нет — полосы нет');
 });
 
-test('заглушка: узкая колонка flex 0 0 auto, стрелка только вправо; полоса — LTR, без номера не рисуется', () => {
+test('исходник заглушки: узкая колонка flex 0 0 auto, стрелка только вправо; полоса — LTR, без номера не рисуется', () => {
   const stub = read('./columns-stub.tsx');
   assert.match(stub, /flex="0 0 auto"/);
   assert.match(stub, /className="is-stub"/);

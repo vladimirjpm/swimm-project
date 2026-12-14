@@ -142,7 +142,7 @@
   background: var(--wp-fill);
   border-width: 0.2em;
 }
-/* Номера группы у заглушки двустраничного вида (этап 5) — вплотную. */
+/* Номера группы у заглушки двустраничного вида (`blocks-stub.tsx`) — вплотную. */
 .wpb-no + .wpb-no {
   margin-inline-start: -0.3em;
 }
