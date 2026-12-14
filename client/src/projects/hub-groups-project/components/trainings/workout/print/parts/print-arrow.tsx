@@ -1,7 +1,7 @@
 import React from 'react';
 
 /**
- * Стрелка листа печати (docs/plans/workout-print-plan.md §3.4): SVG, чёрная, без символов шрифта
+ * Стрелка листа печати (docs/plans/workout-print-plan.md §3.4): SVG, цвета текста (`currentColor` — лист задаёт `--wp-ink`), без символов шрифта
  * («◀▶▼» в системных шрифтах разные и не везде есть). Размеры в `em` — растёт с основным шрифтом.
  * Масштаб рисунка: 1em = 20 единиц, толщина линии 0.12em = 2.4.
  *
@@ -12,12 +12,12 @@ import React from 'react';
 export type PrintArrowDir = 'left' | 'right' | 'down';
 
 const STROKE = 2.4;
-const ink = { stroke: '#000', strokeWidth: STROKE, fill: 'none' } as const;
+const ink = { stroke: 'currentColor', strokeWidth: STROKE, fill: 'none' } as const;
 
 /** Наконечник вправо в коробке 10×20 (для растянутой стрелки). */
 const Head: React.FC<{ flip: boolean }> = ({ flip }) => (
   <svg viewBox="0 0 10 20" width="0.5em" height="1em" aria-hidden className="block flex-none">
-    <polygon points={flip ? '10,4 0.5,10 10,16' : '0,4 9.5,10 0,16'} fill="#000" />
+    <polygon points={flip ? '10,4 0.5,10 10,16' : '0,4 9.5,10 0,16'} fill="currentColor" />
   </svg>
 );
 
@@ -39,7 +39,7 @@ export const PrintArrow: React.FC<{ dir: PrintArrowDir; stretch?: boolean; class
     return (
       <svg viewBox="0 0 20 32" width="1em" height="1.6em" aria-hidden className={`block ${className ?? ''}`}>
         <line x1="10" y1="1" x2="10" y2="23" {...ink} />
-        <polygon points="4,22 10,31 16,22" fill="#000" />
+        <polygon points="4,22 10,31 16,22" fill="currentColor" />
       </svg>
     );
   }
@@ -47,7 +47,7 @@ export const PrintArrow: React.FC<{ dir: PrintArrowDir; stretch?: boolean; class
     <svg viewBox="0 0 32 20" width="1.6em" height="1em" aria-hidden className={`block ${className ?? ''}`}>
       <g transform={dir === 'left' ? 'translate(32 0) scale(-1 1)' : undefined}>
         <line x1="2" y1="10" x2="23" y2="10" {...ink} />
-        <polygon points="22,4 31,10 22,16" fill="#000" />
+        <polygon points="22,4 31,10 22,16" fill="currentColor" />
       </g>
     </svg>
   );

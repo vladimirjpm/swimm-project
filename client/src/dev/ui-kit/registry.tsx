@@ -17,6 +17,8 @@ import UI_SwimmStyleIcon, {
 import PrintLargePreview, { PRINT_FIXTURES } from './print-large-preview';
 import PrintDemoViews, { DEMO_PRINT_VIEWS } from './print-demo-views';
 import PrintNumbersPreview, { NUMBERS_FIXTURES, NUMBERS_STAND_VIEWS } from './print-numbers-preview';
+import PrintBlocksPreview, { BLOCKS_FIXTURES } from './print-blocks-preview';
+import PrintColumnsPreview, { COLUMNS_FIXTURES } from './print-columns-preview';
 
 interface PropCommon {
   name: string;
@@ -313,6 +315,53 @@ export const COMPONENTS: ComponentEntry[] = [
       },
     ],
     render: (v) => <PrintNumbersPreview view={v.view} fixture={v.fixture} />,
+  },
+  {
+    id: 'workout-print-blocks',
+    name: 'BLOCKS_VIEW',
+    file: 'src/projects/hub-groups-project/components/trainings/workout/print/views/blocks-sheets.tsx',
+    summary:
+      'Вид печати Blocks (хендофф 14.12, §5): книжный лист, каждая дистанция в блоке — обычный сет тонкой рамкой, главный серым блоком с толстой; одна сетка «блок · текст · время» на лист, время в пилюле, шрифт Rubik.',
+    notes: [
+      'Подпись — итог подгонки: «Blocks · 32 pt» (макеты §9: 26.11 — 32, 30.11 — 22, 24.11 — 23, 22.11 — 32, English — 41; на Windows ±1–2 pt).',
+      'Open print dialog — настоящее окно с прод-реестром, открытое на Blocks; Print → PDF: ровно 1 страница, серый главного виден и без «Background graphics».',
+      'scale=1 — лист в натуральную величину (для снимка экрана).',
+    ],
+    defaultWidth: 0,
+    props: [
+      {
+        name: 'fixture',
+        kind: 'enum',
+        def: 'mid-main',
+        options: Object.keys(BLOCKS_FIXTURES),
+        labels: Object.fromEntries(Object.entries(BLOCKS_FIXTURES).map(([k, f]) => [k, f.label])),
+      },
+      { name: 'scale', kind: 'enum', def: '0.5', options: ['0.5', '1'] },
+    ],
+    render: (v) => <PrintBlocksPreview fixture={v.fixture} scale={v.scale} />,
+  },
+  {
+    id: 'workout-print-columns',
+    name: 'COLUMNS_VIEW',
+    file: 'src/projects/hub-groups-project/components/trainings/workout/print/views/columns-sheets.tsx',
+    summary:
+      'Вид печати Columns (хендофф 14.12, §6): альбомный лист A4, каждый сет — колонка; ширина колонки — вес по содержимому, главный — рамка толще и серая шапка; на ивритском листе сет 1 справа.',
+    notes: [
+      'Подпись — итог подгонки «Columns · 29 pt»; размер решает самая тесная колонка (§8). На Windows на 1–2 pt иначе, чем в макетах.',
+      'scale 1 — лист в натуральную величину (для скриншота); Open print dialog — настоящее окно с прод-реестром, открытое на Columns; Print → PDF: 1 альбомная страница.',
+    ],
+    defaultWidth: 0,
+    props: [
+      {
+        name: 'fixture',
+        kind: 'enum',
+        def: 'mid-main',
+        options: Object.keys(COLUMNS_FIXTURES),
+        labels: Object.fromEntries(Object.entries(COLUMNS_FIXTURES).map(([k, f]) => [k, f.label])),
+      },
+      { name: 'scale', kind: 'enum', def: '0.5', options: ['0.5', '1'] },
+    ],
+    render: (v) => <PrintColumnsPreview fixture={v.fixture} scale={v.scale} />,
   },
 ];
 

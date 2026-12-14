@@ -1,7 +1,6 @@
 import React from 'react';
-import { toSheetModel } from '../print-sheet-model';
 import type { PrintSheetFit, WorkoutPrintSource, WorkoutPrintView } from '../print-types';
-import { mainApartAvailable } from './numbers-pages';
+import { mainApartViewAvailable } from './numbers-pages';
 import { NumbersSheets } from './numbers-sheets';
 
 /**
@@ -15,8 +14,6 @@ import { NumbersSheets } from './numbers-sheets';
 export const NumbersMainApartSheet: React.FC<{ source: WorkoutPrintSource; onFit?: (fit: PrintSheetFit) => void }> = ({
   source, onFit,
 }) => <NumbersSheets source={source} kind="numbers-main-apart" label="Main apart" onFit={onFit} />;
-
-export const mainApartViewAvailable = (source: WorkoutPrintSource) => mainApartAvailable(toSheetModel(source).cubes);
 
 export const NUMBERS_MAIN_APART_VIEW: WorkoutPrintView = {
   id: 'numbers-main-apart',

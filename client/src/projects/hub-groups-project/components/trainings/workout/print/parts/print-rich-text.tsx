@@ -2,6 +2,7 @@ import React from 'react';
 import type { SheetRichText } from '../print-types';
 import { PrintChip } from './print-intensity';
 import { PrintText } from './print-text';
+import { vLevelClass } from './print-v-level';
 
 /**
  * Текст строки с уровнями нагрузки чипами (хендофф 27.11 §5): «חתירה 1-3V» → «חתירה 1-[V3]».
@@ -19,10 +20,10 @@ export const PrintRichText: React.FC<{ rich: SheetRichText; chipClassName: strin
       ) : p.prefix ? (
         <span key={i} className={nowrapClassName}>
           {p.prefix}
-          <PrintChip label={p.label} className={chipClassName} />
+          <PrintChip label={p.label} className={`${chipClassName} ${vLevelClass(p.label)}`} />
         </span>
       ) : (
-        <PrintChip key={i} label={p.label} className={chipClassName} />
+        <PrintChip key={i} label={p.label} className={`${chipClassName} ${vLevelClass(p.label)}`} />
       ),
     )}
   </bdi>
