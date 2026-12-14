@@ -1,0 +1,269 @@
+/*
+ * Вид `columns` — альбомный лист A4, каждый сет — колонка, тренировка читается поперёк листа (хендофф
+ * дизайнера 14.12.2026, §6). Всё под `.wprc` (на `.wprint-sheet`); механика печати и параметры цвета —
+ * в `../workout-print.css`. Значения — из эталона `blocks-columns.css` хендоффа (часть COLUMNS), имена —
+ * свои. Один основной размер `f` на `.wprc-fit` (его ставит подгонка, `columns-fit-measure.ts`), всё
+ * остальное — в `em` от него. Цвета — только `var(--wp-*)` и `currentColor`, литералов цвета здесь нет.
+ *
+ * Обычный сет — колонка в тонкой рамке; главный — рамка толще и серая шапка колонки.
+ */
+
+.wprc {
+  /* Шрифты — как у `numbers`: у Inter нет иврита — буквы иврита берутся у Segoe UI / Arial / Noto. */
+  font-family: Inter, 'Segoe UI', Arial, 'Noto Sans Hebrew', sans-serif;
+  /* 700, а не 800 макета — как у `numbers`: на 800 Windows берёт Segoe UI Black / Arial Black без иврита. */
+  font-weight: 700;
+  line-height: 1.14;
+  text-align: start;
+  /* Серая шапка главной колонки печатается и при выключенной «Background graphics» (хендофф 14.12 §3). */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* Рабочая область внутри отступа 10 мм: принтеры не печатают у самого края. */
+.wprc-area {
+  position: absolute;
+  inset: 10mm;
+  overflow: hidden;
+}
+
+/* Блок содержимого во всю высоту — и на листе, и в копии замера: колонки растянуты, замер меряет их содержимое. */
+.wprc-fit {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-size: 20px;
+}
+
+/* ── Шапка листа: группа · ② уровень · км (без рамки) · «1 / 2» в двустраничном. Не растёт вместе с f. ── */
+.wprc-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  font-size: clamp(12px, 0.55em, 15pt);
+  font-weight: 800;
+  white-space: nowrap;
+  padding-bottom: 0.3em;
+  margin-bottom: 0.45em;
+  border-bottom: 0.16em solid var(--wp-ink);
+}
+.wprc-group {
+  margin-inline-end: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+}
+.wprc-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  flex: none;
+}
+.wprc-rank {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 1.35em;
+  height: 1.35em;
+  border: 0.12em solid var(--wp-ink);
+  border-radius: 999px;
+  font-size: 0.85em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.wprc-km {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.wprc-page {
+  flex: none;
+  border: 0.14em solid var(--wp-ink);
+  border-radius: 0.3em;
+  padding: 0.02em 0.45em;
+  font-weight: 900;
+}
+
+.wprc-note {
+  flex: none;
+  font-weight: 500;
+  /* Заметки в макете нет; как у `numbers` — не растёт вместе с f, иначе на коротком листе съедает колонки. */
+  font-size: clamp(12px, 0.5em, 15pt);
+  white-space: pre-line;
+  margin-bottom: 0.45em;
+}
+
+/*
+ * ── Тело: ряд колонок в порядке сетов. Ряд идёт по направлению листа: на ивритском (`dir="rtl"`) сет 1
+ * справа. Ширина колонки — её вес `flex: <weight> 1 0` (inline, `columns-weight.ts`).
+ */
+.wprc-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  gap: 0.3em;
+  align-items: stretch;
+}
+.wprc-col {
+  box-sizing: border-box;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 0.1em solid var(--wp-ink);
+  border-radius: 0.4em;
+  overflow: hidden;
+}
+.wprc-col.is-main {
+  border-width: 0.17em;
+}
+
+/* Шапка колонки: крупный номер · (слово главного · название / метры) · «×2». Не хватает ширины — части переносятся. */
+.wprc-colhead {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.3em;
+  padding: 0.12em 0.3em;
+  border-bottom: 0.1em solid var(--wp-ink);
+}
+.wprc-col.is-main .wprc-colhead {
+  background: var(--wp-fill);
+}
+.wprc-bigno {
+  font-size: 1.5em;
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.wprc-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 0.42em;
+  line-height: 1.2;
+}
+.wprc-metres {
+  font-weight: 800;
+  white-space: nowrap;
+}
+.wprc-rep {
+  align-self: flex-start;
+  border: 0.12em solid currentColor;
+  border-radius: 0.3em;
+  padding: 0 0.3em;
+  font-weight: 800;
+}
+
+/* ── Пункты колонки: «дистанция + время» строкой, текст под ними. Свободная высота — вокруг пунктов. ── */
+.wprc-items {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  padding: 0.05em 0.3em 0.1em;
+}
+.wprc-item {
+  padding: 0.1em 0;
+}
+.wprc-item + .wprc-item {
+  border-top: 0.06em solid var(--wp-ink);
+}
+/* Дистанция и время по разным краям; не помещаются рядом — время переносится под дистанцию. */
+.wprc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 0.3em;
+}
+.wprc-dist {
+  white-space: nowrap;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.08;
+}
+.wprc-time {
+  font-size: 0.58em;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Текст — всегда под дистанцией и может занять несколько строк: колонки узкие, правила «в одну строку» здесь нет. */
+.wprc-text {
+  font-size: 0.5em;
+  line-height: 1.2;
+}
+
+/* Чипы контуром: нагрузка V1…V5 (из поля — после текста; из текста — на месте). Цвет — по уровню. */
+.wprc-chips {
+  white-space: nowrap;
+}
+.wprc-chip {
+  display: inline-block;
+  border: 0.1em solid currentColor;
+  border-radius: 0.25em;
+  white-space: nowrap;
+  font-weight: 800;
+  font-size: 0.88em;
+  padding: 0 0.3em;
+  line-height: 1.25;
+  margin: 0 0.35em;
+  vertical-align: 0.08em;
+  color: var(--wp-v);
+}
+.wprc-chips > .wprc-chip + .wprc-chip {
+  margin-inline-start: 0;
+}
+.wprc-chip.is-v1 {
+  color: var(--wp-v1);
+}
+.wprc-chip.is-v2 {
+  color: var(--wp-v2);
+}
+.wprc-chip.is-v3 {
+  color: var(--wp-v3);
+}
+.wprc-chip.is-v4 {
+  color: var(--wp-v4);
+}
+.wprc-chip.is-v5 {
+  color: var(--wp-v5);
+}
+.wprc-chip-in-text {
+  padding: 0 0.25em;
+  line-height: 1.2;
+  margin: 0 0.12em;
+  vertical-align: 0.06em;
+}
+.wprc-nowrap {
+  white-space: nowrap; /* «1-[V3]» не рвётся */
+}
+.wprc-intensity-text {
+  font-weight: 600;
+  margin-inline-start: 0.35em;
+}
+
+/* ── Подпись «R = מנוחה · @ = יציאה» — последняя мелкая строка листа, у края начала. ── */
+.wprc-legend {
+  flex: none;
+  font-size: clamp(10px, 0.42em, 12pt);
+  line-height: 1.2;
+  margin-top: 0.6em;
+  white-space: nowrap;
+}
+.wprc-legend-sign {
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-weight: 800;
+}
+.wprc-legend-sep {
+  margin: 0 0.5em;
+}
+
+/* Не влезло и на полу: переносим где угодно, чтобы хоть ширина не вылезала. */
+.wprc-floor {
+  overflow-wrap: anywhere;
+}
