@@ -1,8 +1,9 @@
 import React from 'react';
+import { vLevelClass } from './print-v-level';
 
 /**
- * Нагрузка строки на листе печати (§3.2): чипы «V1 V2 V3» КОНТУРОМ — чёрный текст, рамка, без
- * заливки. Свой компонент, а не `UI_IntensityIcon`: тот цветной и открывает шкалу по нажатию.
+ * Нагрузка строки на листе печати (§3.2): чипы «V1 V2 V3» КОНТУРОМ — текст и рамка цвета уровня
+ * (`is-vN`, параметры `--wp-vN`), без заливки. Свой компонент, а не `UI_IntensityIcon`: тот цветной и открывает шкалу по нажатию.
  * Не по шкале — текстом. Ключи уже разобраны моделью (`SheetLine.chips` / `intensityText`).
  *
  * Вид листа выбирает классы: у `large` — `wpl-*` (по умолчанию), у листа кубов — свои
@@ -25,7 +26,7 @@ export const PrintIntensity: React.FC<{
   if (chips) {
     return (
       <bdi dir="ltr" className={className}>
-        {chips.map((c) => <span key={c} className={chipClassName}>{c}</span>)}
+        {chips.map((c) => <span key={c} className={`${chipClassName} ${vLevelClass(c)}`}>{c}</span>)}
       </bdi>
     );
   }

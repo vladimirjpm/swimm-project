@@ -181,7 +181,7 @@ export function WorkoutPrintDialog({
         )}
         {view?.duplex && pages.count > 1 && (
           <p className="m-0 basis-full text-[12px] font-bold" style={{ color: 'var(--t-text-2)' }}>
-            {pages.count} pages — turn on “Print on both sides” in the print dialog to get one sheet of paper
+            {pages.count} pages — turn on “Print on both sides” ({view.duplexEdge === 'short' ? 'flip on short edge' : 'flip on long edge'}) in the print dialog to get one sheet of paper
           </p>
         )}
         {status?.overflow && (

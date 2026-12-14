@@ -1,7 +1,7 @@
 /*
  * Вид печати `large` (docs/plans/workout-print-plan.md §3.2–3.7). Всё под `.wpl` (на `.wprint-sheet`);
  * механика печати — в `../workout-print.css`. Один основной размер шрифта на `.wpl-fit` (его ставит
- * подгонка, `use-sheet-fit.ts`), всё остальное — в `em` от него. Только чёрное на белом.
+ * подгонка, `use-sheet-fit.ts`), всё остальное — в `em` от него. Цвета — только из параметров `--wp-*` (блок в `../workout-print.css`).
  */
 
 .wpl {
@@ -36,7 +36,7 @@
   font-size: max(12px, 0.55em);
   white-space: nowrap;
   padding-bottom: 0.25em;
-  border-bottom: 2px solid #000;
+  border-bottom: 2px solid var(--wp-ink);
   margin-bottom: 0.5em;
 }
 .wpl-group {
@@ -72,7 +72,7 @@
 .wpl-cube {
   box-sizing: border-box;
   min-width: 0;
-  border: 2px solid #000;
+  border: 2px solid var(--wp-ink);
   border-radius: 0.3em;
   padding: 0.4em;
 }
@@ -145,7 +145,7 @@
   min-width: 1.4em;
   height: 1.4em;
   padding: 0 0.25em;
-  border: 0.08em solid #000;
+  border: 0.08em solid var(--wp-ink);
   border-radius: 999px;
   font-size: 0.8em;
   line-height: 1;
@@ -160,13 +160,38 @@
 }
 .wpl-chip {
   display: inline-block;
-  border: 0.08em solid #000;
+  border: 0.08em solid var(--wp-ink);
   border-radius: 0.2em;
   padding: 0 0.2em;
   font-size: 0.72em;
   line-height: 1.2;
 }
 /* Уровень, найденный в тексте тренера (В19): чип на месте; «1-[V3]» не рвётся. */
+.wpl-chip.is-v1 {
+  color: var(--wp-v1);
+  border-color: currentColor;
+}
+.wpl-chip.is-v2 {
+  color: var(--wp-v2);
+  border-color: currentColor;
+}
+.wpl-chip.is-v3 {
+  color: var(--wp-v3);
+  border-color: currentColor;
+}
+.wpl-chip.is-v4 {
+  color: var(--wp-v4);
+  border-color: currentColor;
+}
+.wpl-chip.is-v5 {
+  color: var(--wp-v5);
+  border-color: currentColor;
+}
+.wpl-chip.is-v {
+  color: var(--wp-v);
+  border-color: currentColor;
+}
+/* Слово главного сета (`wpl-main-word`) — не V: класса уровня нет, цвет `--wp-ink`. */
 .wpl-chip-in-text {
   margin: 0 0.08em;
   vertical-align: 0.05em;
@@ -238,7 +263,7 @@
   bottom: 0;
   padding: 10px 14px;
   background: #b00020;
-  color: #fff;
+  color: var(--wp-paper);
   font: 700 22px/1.3 Inter, 'Segoe UI', Arial, sans-serif;
   text-align: center;
 }

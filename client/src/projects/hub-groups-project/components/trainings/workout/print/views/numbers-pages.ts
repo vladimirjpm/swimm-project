@@ -1,4 +1,5 @@
-import type { SheetCube, SheetDir, SheetLine, SheetModel, SheetTimeKind } from '../print-types';
+import { toSheetModel } from '../print-sheet-model';
+import type { SheetCube, SheetDir, SheetLine, SheetModel, SheetTimeKind, WorkoutPrintSource } from '../print-types';
 import { formatMeters } from '../../workout-totals';
 
 /**
@@ -100,6 +101,9 @@ export type NumbersViewKind = 'numbers' | 'numbers-two-sides' | 'numbers-main-ap
 export function mainApartAvailable(cubes: SheetCube[]): boolean {
   return cubes.some((c) => c.main) && cubes.some((c) => !c.main);
 }
+
+/** `available` видов main-apart (`numbers-`, `blocks-`, `columns-`): одно правило на всех, считается по кубам уровня. */
+export const mainApartViewAvailable = (source: WorkoutPrintSource): boolean => mainApartAvailable(toSheetModel(source).cubes);
 
 /** Заглушка на группу подряд идущих главных кубов `run`: метры — сумма сетов (повторы уже в `meters`). */
 export function mainStub(run: SheetCube[]): MainStub {

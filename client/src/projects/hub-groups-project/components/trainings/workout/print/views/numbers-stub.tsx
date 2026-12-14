@@ -27,7 +27,7 @@ export const NumbersStub: React.FC<{ stub: MainStub }> = ({ stub }) => (
       {/* Древко — рамка, а не SVG: рамка печатается всегда; наконечник — как у `PrintArrow`. */}
       <span className="wprn-goto-line" />
       <svg viewBox="0 0 14 18" aria-hidden>
-        <path d="M1 1 13 9 1 17Z" fill="#000" />
+        <path d="M1 1 13 9 1 17Z" fill="currentColor" />
       </svg>
       <span className="wprn-goto-page">page 2</span>
     </div>
