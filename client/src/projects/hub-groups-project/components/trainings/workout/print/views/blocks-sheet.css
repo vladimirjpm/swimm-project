@@ -1,0 +1,317 @@
+/*
+ * Вид «Blocks» — книжный лист, каждая дистанция в блоке (хендофф дизайнера 14.12.2026, §5). Всё под `.wpb`
+ * (на `.wprint-sheet`); механика печати — в `../workout-print.css`. Значения — из эталона `blocks-columns.css`
+ * хендоффа (часть BLOCKS), имена — свои. Один основной размер `f` на `.wpb-fit` (его ставит подгонка,
+ * `blocks-fit-measure.ts`), всё остальное — в `em` от него. Цвета — только параметры `--wp-*` (блок в
+ * `../workout-print.css`) и `currentColor`, литералов цвета здесь нет.
+ */
+
+.wpb {
+  /* Rubik 600–900 с ивритом (`@fontsource/rubik`, подключён в `blocks-sheet-frame.tsx`); запасные — как в эталоне. */
+  font-family: Rubik, 'Segoe UI', Arial, sans-serif;
+  font-weight: 700;
+  line-height: 1.14;
+  text-align: start;
+  /* Серый фон главного сета (`--wp-fill`) печатается и при выключенной «Background graphics» (§3). */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* Рабочая область внутри отступа 10 мм: принтеры не печатают у самого края. */
+.wpb-area {
+  position: absolute;
+  inset: 10mm;
+  overflow: hidden;
+}
+
+.wpb-fit {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-size: 20px;
+}
+
+/* ── Шапка: группа (у начала) · ② уровень · км в рамке (· «1 / 2»). Не растёт вместе с f на крупных листах. ── */
+.wpb-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  font-size: clamp(12px, 0.52em, 15pt);
+  white-space: nowrap;
+  padding-bottom: 0.4em;
+  margin-bottom: 0.55em;
+  border-bottom: 0.22em solid var(--wp-ink);
+}
+.wpb-group {
+  margin-inline-end: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 800;
+}
+.wpb-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  flex: none;
+}
+.wpb-rank {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 1.35em;
+  height: 1.35em;
+  border: 0.12em solid var(--wp-ink);
+  border-radius: 999px;
+  font-size: 0.85em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.wpb-km,
+.wpb-page {
+  flex: none;
+  border: 0.16em solid var(--wp-ink);
+  border-radius: 0.3em;
+  padding: 0.02em 0.45em;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.wpb-page {
+  border-width: 0.14em;
+}
+
+.wpb-note {
+  flex: none;
+  font-weight: 600;
+  /* Заметки в макете нет; как шапка — не растёт вместе с f, иначе на коротком листе съедает сеты. */
+  font-size: clamp(12px, 0.6em, 18pt);
+  white-space: pre-line;
+  margin-bottom: 0.6em;
+}
+
+/*
+ * ── Тело: ОДНА сетка на весь лист — «блок | текст | время» (сет и строка — subgrid), поэтому все блоки
+ * одной ширины, а времена стоят в одну колонку. Свободная высота — между сетами.
+ */
+.wpb-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  column-gap: 0.45em;
+  align-content: space-between;
+}
+.wpb-set {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  row-gap: 0.13em;
+  align-items: center;
+}
+
+/* ── Подпись сета: номер · «×2» · слово главного · название · линейка · метры. Переносится при длинном названии. ── */
+.wpb-cap {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1em 0.5em;
+  min-width: 0;
+  font-size: 0.5em;
+  font-weight: 800;
+  line-height: 1.2;
+  margin-bottom: 0.06em;
+}
+.wpb-no {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 1.75em;
+  height: 1.75em;
+  padding: 0 0.15em;
+  border: 0.16em solid var(--wp-ink);
+  border-radius: 0.35em;
+  font-size: 1.15em;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.wpb-set.is-main .wpb-no {
+  background: var(--wp-fill);
+  border-width: 0.2em;
+}
+/* Номера группы у заглушки двустраничного вида (этап 5) — вплотную. */
+.wpb-no + .wpb-no {
+  margin-inline-start: -0.3em;
+}
+.wpb-rep {
+  flex: none;
+  border: 0.14em solid var(--wp-ink);
+  border-radius: 0.3em;
+  padding: 0 0.35em;
+  font-weight: 900;
+  white-space: nowrap;
+}
+/* Слово главного сета (מרכזי / Main) — не V: цвет `--wp-ink`, фон `--wp-fill`. */
+.wpb-tag {
+  flex: none;
+  background: var(--wp-fill);
+  border: 0.16em solid var(--wp-ink);
+  border-radius: 0.3em;
+  padding: 0 0.4em;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.wpb-title {
+  min-width: 0;
+}
+.wpb-rule {
+  flex: 1 1 1.5em;
+  min-width: 1.5em;
+  border-top: 0.14em solid var(--wp-ink);
+}
+.wpb-set.is-main .wpb-rule {
+  border-top-width: 0.26em;
+}
+.wpb-metres {
+  flex: none;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+/* ── Строка: блок дистанции | текст | время в пилюле ── */
+.wpb-line {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.wpb-dist {
+  grid-column: 1;
+  grid-row: 1;
+  border: 0.1em solid var(--wp-ink);
+  border-radius: 0.24em;
+  padding: 0.03em 0.3em 0.01em;
+  text-align: center;
+  white-space: nowrap;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.12;
+}
+/* Главный: серый блок с толстой рамкой; внешняя ширина та же (.1 + .3 = .2 + .2). */
+.wpb-set.is-main .wpb-dist {
+  background: var(--wp-fill);
+  border-width: 0.2em;
+  padding: 0 0.2em;
+}
+.wpb-text {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  font-size: 0.6em;
+  font-weight: 600;
+  line-height: 1.2;
+}
+/* Строка без времени — текст может занять и колонку времени. */
+.wpb-text.is-to-end {
+  grid-column: 2 / -1;
+}
+/* Строка без дистанции (пояснение) — текст с начала строки. */
+.wpb-text.is-wide {
+  grid-column: 1 / 3;
+}
+.wpb-text.is-wide.is-to-end {
+  grid-column: 1 / -1;
+}
+/* Текст не помещается рядом с блоком в ОДНУ строку — второй строкой под ним на всю ширину листа (§5). */
+.wpb-line[data-wprint-below] > .wpb-text {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  padding: 0 0.15em;
+}
+/* Время — в пилюле, прижато к дальнему краю листа. */
+.wpb-time {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  font-size: 0.6em;
+  font-weight: 800;
+  border: 0.13em solid var(--wp-ink);
+  border-radius: 1em;
+  padding: 0.1em 0.55em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+/* ── Чипы V контуром — цвет уровня (`is-v1…is-v5`, иначе `is-v`): и текст, и рамка (§3). ── */
+.wpb-chips {
+  white-space: nowrap;
+}
+.wpb-chip {
+  display: inline-block;
+  border: 0.1em solid currentColor;
+  border-radius: 0.25em;
+  white-space: nowrap;
+  font-weight: 800;
+  font-size: 0.88em;
+  padding: 0 0.3em;
+  line-height: 1.25;
+  margin: 0 0.35em;
+  vertical-align: 0.08em;
+  color: var(--wp-v);
+}
+.wpb-chips > .wpb-chip + .wpb-chip {
+  margin-inline-start: 0;
+}
+.wpb-chip.is-v1 {
+  color: var(--wp-v1);
+}
+.wpb-chip.is-v2 {
+  color: var(--wp-v2);
+}
+.wpb-chip.is-v3 {
+  color: var(--wp-v3);
+}
+.wpb-chip.is-v4 {
+  color: var(--wp-v4);
+}
+.wpb-chip.is-v5 {
+  color: var(--wp-v5);
+}
+/* Уровень, найденный в тексте тренера («1-3V» → «1-[V3]»). */
+.wpb-chip-in-text {
+  padding: 0 0.25em;
+  line-height: 1.2;
+  margin: 0 0.12em;
+  vertical-align: 0.06em;
+}
+.wpb-nowrap {
+  white-space: nowrap; /* «1-[V3]» не рвётся */
+}
+.wpb-intensity-text {
+  margin-inline-start: 0.35em;
+}
+
+/* ── Подпись «R = מנוחה · @ = יציאה» — последняя мелкая строка листа, у края начала. ── */
+.wpb-legend {
+  flex: none;
+  font-size: clamp(10px, 0.42em, 12pt);
+  font-weight: 700;
+  line-height: 1.2;
+  margin-top: 0.6em;
+  white-space: nowrap;
+}
+.wpb-legend-sign {
+  font-weight: 900;
+}
+.wpb-legend-sep {
+  margin: 0 0.5em;
+}
+
+/* Не влезло и на полу: переносим где угодно, чтобы хоть ширина не вылезала. */
+.wpb-floor {
+  overflow-wrap: anywhere;
+}
