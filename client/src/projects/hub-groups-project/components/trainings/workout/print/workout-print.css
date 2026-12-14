@@ -139,3 +139,7 @@
 .wprint-pages > .wprint-sheet {
   box-shadow: 0 2px 18px color-mix(in srgb, var(--wp-ink) 35%, transparent);
 }
+
+/* Окно предпросмотра: ряд 2 переключателя видов (раскладка семейства) — тот же `.deep-seg`, но мельче и тише. */
+.deep-seg.wprint-seg2 { padding: 2px; gap: 2px; }
+.deep-seg.wprint-seg2 > button { font-size: 11px; font-weight: 700; padding: 4px 10px; }

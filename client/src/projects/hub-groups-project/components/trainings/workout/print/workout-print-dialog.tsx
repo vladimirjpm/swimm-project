@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useDeepThemeClass } from '../../../../../components/deep/use-deep-theme-class';
 import { DEFAULT_PRINT_VIEW, PRINT_VIEWS } from './print-views';
 import { availableViews, pickView, readSavedView, saveView } from './print-view-pick';
+import { familiesFor, familyOf, layoutsFor, showLayoutRow, switchFamily } from './print-view-groups';
 import { previewScale, sheetSize } from './print-preview-scale';
 import type { PrintSheetFit, WorkoutPrintSource, WorkoutPrintView } from './print-types';
 import { usePrintSession } from './use-print-session';
@@ -116,6 +117,16 @@ export function WorkoutPrintDialog({
 
   if (!root) return null;
 
+  // Два ряда переключателя: семейство (ряд 1) и раскладка семейства (ряд 2, при двух и более годных).
+  // Виды вне таблицы групп (реестр стенда) — отдельные кнопки ряда 1 со своим `label`.
+  const ids = list.map((v) => v.id);
+  const family = familyOf(view?.id);
+  const layouts = family ? layoutsFor(family, ids) : [];
+  const row1: { key: string; label: string; active: boolean; id: string | null }[] = [
+    ...familiesFor(ids).map((f) => ({ key: f.id, label: f.label, active: f.id === family, id: switchFamily(view?.id, f.id, ids) })),
+    ...list.filter((v) => !familyOf(v.id)).map((v) => ({ key: v.id, label: v.label, active: v.id === view?.id, id: v.id })),
+  ];
+
   const k = previewScale(avail.w, avail.h, orientation);
   const size = sheetSize(orientation);
   const stackHeight = pages.height || size.height;
@@ -164,19 +175,36 @@ export function WorkoutPrintDialog({
         >
           Print
         </button>
-        {list.length > 1 && (
-          <div className="deep-seg basis-full sm:basis-auto" role="group" aria-label="Print view">
-            {list.map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                className={v.id === view?.id ? 'active' : ''}
-                aria-pressed={v.id === view?.id}
-                onClick={() => choose(v.id)}
-              >
-                {v.label}
-              </button>
-            ))}
+        {row1.length > 1 && (
+          <div className="flex basis-full flex-col items-start gap-1.5">
+            <div className="deep-seg max-w-full" role="group" aria-label="Print view">
+              {row1.map((it) => (
+                <button
+                  key={it.key}
+                  type="button"
+                  className={it.active ? 'active' : ''}
+                  aria-pressed={it.active}
+                  onClick={() => it.id && choose(it.id)}
+                >
+                  {it.label}
+                </button>
+              ))}
+            </div>
+            {showLayoutRow(layouts) && (
+              <div className="deep-seg wprint-seg2 max-w-full" role="group" aria-label="Print layout">
+                {layouts.map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    className={l.id === view?.id ? 'active' : ''}
+                    aria-pressed={l.id === view?.id}
+                    onClick={() => choose(l.id)}
+                  >
+                    {l.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
         {view?.duplex && pages.count > 1 && (
