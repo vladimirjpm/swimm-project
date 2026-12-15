@@ -98,6 +98,7 @@ const PRIVATE_GROUP_NOTICE =
 function ResultsMain() {
   const dispatch = useAppDispatch();
   const isPopup = useAppSelector((state) => state.isPopup);
+  const sportsmenPopup = useAppSelector((state) => state.sportsmenPopup);
   const popUpType = useAppSelector((state) => state.popUpType);
   const filters = useAppSelector((state) => state.filterSelected);
   const selectedSource = useAppSelector((state) => state.dataSourceSelected);
@@ -479,12 +480,18 @@ function ResultsMain() {
     window.history.replaceState(null, '', url.toString());
   }, [dispatch, filters]);
 
-  // Сброс selected_name при закрытии мобильного модала
+  // Закрытие попапа пловца. Открыт кликом по имени в строке ('row') — снимаем и фильтр
+  // по имени, как было всегда; открыт из Quick view — выбор в фильтре Name остаётся.
   const handleMobileModalClose = useCallback(() => {
-    dispatch(rootActions.updateState({
-      filterSelected: { ...filters, selected_name: 'all' },
-    }));
-  }, [dispatch, filters]);
+    dispatch(rootActions.updateState(
+      sportsmenPopup === 'row'
+        ? { sportsmenPopup: 'closed', filterSelected: { ...filters, selected_name: 'all' } }
+        : { sportsmenPopup: 'closed' },
+    ));
+  }, [dispatch, filters, sportsmenPopup]);
+
+  const hasSelectedName = !!filters?.selected_name && filters.selected_name !== 'all';
+  const sportsmenPopupName = hasSelectedName && sportsmenPopup !== 'closed' ? filters.selected_name : null;
 
   // === Проверка, выбран ли источник ===
   // По title, а не по длине results: в paged-режиме первая страница с дефолтными
@@ -734,10 +741,10 @@ function ResultsMain() {
 
           {/* Мобильный модал с деталями спортсмена (показывается вместо правой колонки на моб/планшет) */}
           <MobileSportsmenModal
-            selectedName={filters?.selected_name && filters.selected_name !== 'all' ? filters.selected_name : null}
+            selectedName={sportsmenPopupName}
             onClose={handleMobileModalClose}
           >
-            {filters?.selected_name && filters.selected_name !== 'all' && <SportsmenDetails />}
+            {sportsmenPopupName && <SportsmenDetails />}
           </MobileSportsmenModal>
         </>
       )}

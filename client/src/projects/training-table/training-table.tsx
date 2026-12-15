@@ -10,6 +10,8 @@ import TrainingBySession from './training-by-session/training-by-session';
 import TrainingShowFullTable from './training-show-full-table/training-show-full-table';
 import TrainingTableHeader from './training-table-header/training-table-header';
 import Helper from '../../utils/helpers/data-helper';
+import HelperSwimmer from '../../utils/helpers/helper-swimmer';
+import { tableFilterUpdate } from '../sportsmen-details/sportsmen-popup';
 
 function TrainingTable() {
   const dispatch = useAppDispatch();
@@ -31,7 +33,11 @@ function TrainingTable() {
     const activityType = activity_type || 'training';
     if (activityType === 'training' && !hasTraining) return false;
     if (activityType === 'competition' && hasTraining) return false;
-    
+
+    // Фильтр Name (матчинг тот же, что у попапа пловца).
+    const name = filters.selected_name;
+    if (name && name !== 'all' && !HelperSwimmer.resultMatchesName(res, name)) return false;
+
     return (
       (!filterPoolType || resPoolType === filterPoolType) &&
       (gender === 'all' || res.event_style_gender === gender) &&
@@ -49,8 +55,9 @@ function TrainingTable() {
     );
   });
 
+  // Клик по имени в строке → ещё и попап пловца (tableFilterUpdate).
   const updateFilter = (newFilter: Partial<typeof filters>) => {
-    dispatch(rootActions.updateState({ filterSelected: { ...filters, ...newFilter } }));
+    dispatch(rootActions.updateState(tableFilterUpdate(filters, newFilter)));
   };
 
   // внутри TrainingTable после filteredResults
