@@ -35,6 +35,7 @@ import { useSeasonBestTable } from '../../hooks/useSeasonBestTable';
 import { addUserMedia } from '../my-media-project/use-all-my-media';
 import UI_CompetitionName from '../components/mix/competition-name/competition-name';
 import { recordParamsOf } from './record-params';
+import { tableFilterUpdate } from '../sportsmen-details/sportsmen-popup';
 
 function ResultsTable() {
   const dispatch = useAppDispatch();
@@ -91,6 +92,11 @@ function ResultsTable() {
     return applyCombinedPositions(raw);
   }, [selectedSource, isRecalculated]);
 
+  const serverFiltersName = loadMode === 'paged' && !!selectedSource.sourceParams;
+  const nameFilter = !serverFiltersName && filters.selected_name && filters.selected_name !== 'all'
+    ? filters.selected_name
+    : null;
+
   // Базовая фильтрация (все фильтры, КРОМЕ level_filter)
   const baseFilteredResults = useMemo(() => sourceResults.filter((res) => {
     const { pool_type, gender, style_name, style_len, date, age, club, activity_type, position_filter, event_date } = filters;
@@ -121,6 +127,11 @@ function ResultsTable() {
     if (filters.swimmer_id != null && !HelperSwimmer.resultBelongsToSwimmer(res, filters.swimmer_id)) {
       return false;
     }
+
+    // Фильтр Name. В paged-режиме имя уже отфильтровал сервер (`name=` в /api/results) —
+    // второй раз по загруженной странице не режем: формат имени сервера может отличаться.
+    // Эстафета, где пловец в составе, тоже его заплыв — матчинг тот же, что у попапа пловца.
+    if (nameFilter && !HelperSwimmer.resultMatchesName(res, nameFilter)) return false;
 
     // Скоуп «мои/избранные» (персональная полоса шапки соревнования, ?filter=).
     // Гостю или без primary — скоуп молча не применяется (пустая таблица хуже).
@@ -156,7 +167,7 @@ function ResultsTable() {
       )) &&
       (club === 'all' || res.club === club)
     );
-  }), [sourceResults, filters, isAuthenticated, primarySwimmerId, favoriteSwimmerIds]);
+  }), [sourceResults, filters, nameFilter, isAuthenticated, primarySwimmerId, favoriteSwimmerIds]);
 
   // Вычисляем наивысший уровень из базовых результатов и пушим в store
   // Ось возраста для сверки с рекордами приезжает из /api/client-config: без неё
@@ -396,8 +407,9 @@ function ResultsTable() {
   // Сезон — тот же, что у карточки Season best, то есть сезон открытого протокола.
   const seasonBestReady = useSeasonBestTable(competitionSeason);
 // Функция обновления фильтров
+  // Клик по имени в строке → ещё и попап пловца (tableFilterUpdate).
   const updateFilter = (newFilter: Partial<typeof filters>) => {
-      dispatch(rootActions.updateState({ filterSelected: { ...filters, ...newFilter } }));
+      dispatch(rootActions.updateState(tableFilterUpdate(filters, newFilter)));
   };
 
   // Paged-режим: «Show more» догружает следующую страницу и аппендит к уже загруженным (контракт 3.2 §3).

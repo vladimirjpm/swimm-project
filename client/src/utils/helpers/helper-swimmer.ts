@@ -23,11 +23,12 @@ const parseDateDMY = (d?: string): number => {
  * (см. [[favorites-media-feature]] / server ResultDto: relay_swimmers[] отложен).
  */
 const matchesSwimmerName = (res: Result, nameLower: string): boolean => {
-  const fullName = `${res.first_name}${res.last_name ?? ''}`.toLowerCase();
-  const fullNameWithSpace = `${res.first_name} ${res.last_name ?? ''}`.toLowerCase();
+  const first = res.first_name ?? '';
+  const fullName = `${first}${res.last_name ?? ''}`.toLowerCase();
+  const fullNameWithSpace = `${first} ${res.last_name ?? ''}`.toLowerCase();
 
   if (
-    res.first_name.toLowerCase() === nameLower ||
+    first.toLowerCase() === nameLower ||
     fullName === nameLower ||
     fullNameWithSpace === nameLower
   ) {
@@ -111,6 +112,11 @@ export default class HelperSwimmer {
   static filterResultsByName(results: Result[], selectedName: string): Result[] {
     const nameLower = selectedName.toLowerCase();
     return results.filter((res) => matchesSwimmerName(res, nameLower));
+  }
+
+  /** Одна строка — для фильтра Name таблиц (тот же матчинг, что у попапа пловца). */
+  static resultMatchesName(res: Result, selectedName: string): boolean {
+    return matchesSwimmerName(res, selectedName.toLowerCase());
   }
 
   /**

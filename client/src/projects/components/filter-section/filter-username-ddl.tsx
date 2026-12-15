@@ -46,13 +46,19 @@ const FilterNameDropdown: React.FC = () => {
       ? { value: filters.selected_name, label: filters.selected_name }
       : ALL_OPTION);
 
+  // Выбор в DDL только фильтрует таблицу; попап пловца — по ссылке Quick view ниже.
   const handleChange = (selected: { value: string; label: string } | null) => {
     dispatch(rootActions.updateState({
+      sportsmenPopup: 'closed',
       filterSelected: {
         ...filters,
         selected_name: selected?.value || 'all'
       }
     }));
+  };
+
+  const openQuickView = () => {
+    dispatch(rootActions.updateState({ sportsmenPopup: 'quickview' }));
   };
 
   if (mode !== 'paged' && nameOptions.length <= 1) return null;
@@ -79,6 +85,15 @@ const FilterNameDropdown: React.FC = () => {
         menuPortalTarget={typeof document !== 'undefined' ? document.body : undefined}
         styles={{ menuPortal: (base) => ({ ...base, zIndex: 60 }) }}
       />
+      {isActive && (
+        <button
+          type="button"
+          onClick={openQuickView}
+          className="mt-2 cursor-pointer border-0 bg-transparent p-0 text-[13px] font-bold underline-offset-2 hover:underline text-[var(--fc-summary-active,var(--theme-mode-accent-on-surface,var(--theme-primary)))]"
+        >
+          Quick view →
+        </button>
+      )}
     </FilterCard>
   );
 };

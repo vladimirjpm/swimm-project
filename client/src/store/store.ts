@@ -43,7 +43,14 @@ export interface StateInterface extends IIndexable {
    *  Пишет results-main-project из overview (`club_points_unofficial`), читает фильтр Club
    *  в табе Swims: в full-режиме sourceParams в стор не попадают, и сам он overview не знает. */
   clubPointsUnofficial: boolean;
+  /** Попап деталей пловца (`SportsmenDetails`); ЧЕЙ он — решает `filterSelected.selected_name`.
+   *  Выбор в фильтре Name только фильтрует таблицу, попап открывают отдельно:
+   *  'row' — клик по имени в строке таблицы (закрытие снимает и фильтр по имени),
+   *  'quickview' — ссылка Quick view под фильтром Name (закрытие фильтр оставляет). */
+  sportsmenPopup: SportsmenPopupMode;
 }
+
+export type SportsmenPopupMode = 'closed' | 'row' | 'quickview';
 
 // Начальное состояние (может быть заполнено динамически)
 const initialState: StateInterface = {
@@ -58,6 +65,7 @@ const initialState: StateInterface = {
   bestLevelInfo: null,
   showCombineAllResults: false,
   clubPointsUnofficial: false,
+  sportsmenPopup: 'closed',
   filterSelected:{
     selected_name: "all", // спортсмен
     date: (new Date()).toString(), // Текущая дата
