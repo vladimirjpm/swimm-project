@@ -200,7 +200,7 @@ function TrainingsLink({ group }: { group: HubGroupDetails }) {
 
   return (
     <a
-      href={`${routes.groupResults(group.slug)}?tab=trainings`}
+      href={routes.groupResults(group.slug, 'trainings')}
       className="hp-mono shrink-0 rounded-[10px] border border-[var(--t-accent-border)] bg-[var(--t-accent-soft)] px-4 py-2 text-[13px] font-extrabold text-[var(--t-accent)] no-underline hover:border-[var(--t-accent)]"
       title="Private — visible to the group owner and admins only"
     >
