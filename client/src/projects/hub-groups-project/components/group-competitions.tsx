@@ -39,7 +39,7 @@ function GroupCompetitionsCard({ group }: { group: HubGroupDetails }) {
         </div>
         {real && list.length > 0 && (
           <a
-            href={routes.groupResults(group.slug)}
+            href={routes.groupResults(group.slug, 'competitions')}
             className="hp-mono text-[12.5px] font-extrabold no-underline"
             style={{ color: 'var(--deep-accent)' }}
           >

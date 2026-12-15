@@ -110,7 +110,7 @@ function ResultsMain() {
 
   const { isTraining } = checkIsTraining(selectedSource, filters);
 
-  // Единый ХАБ группы: ?group=<slug>[&tab=trainings|competitions] (default competitions).
+  // Единый ХАБ группы: /groups/<slug>/results?tab=competitions|trainings (без tab — competitions).
   // Competitions — публичные результаты ростера (заужение /api/results на HubGroupMembers),
   // Trainings — приватный Sys_-источник (доступ решает сервер: владелец/админ/участник-аккаунт).
   // Идентичность — из чистого пути (/groups/{slug}/results); ?group= — легаси-фоллбек.
@@ -119,6 +119,17 @@ function ResultsMain() {
   const [groupTab, setGroupTab] = useState<'trainings' | 'competitions'>(
     groupParams.get('tab') === 'trainings' ? 'trainings' : 'competitions',
   );
+  // Таб группы всегда виден в адресе (?tab=competitions|trainings, решение Влада 15.12.2026):
+  // ссылкой можно поделиться, перезагрузка открывает тот же таб. Адрес без ?tab= (старые
+  // ссылки) дописывается здесь же. replaceState, как у табов соревнования: «Назад» уводит
+  // со страницы, а не по табам. ?date= — день тренировки, вне Trainings ему не место.
+  useEffect(() => {
+    if (!groupSlug) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', groupTab);
+    if (groupTab !== 'trainings') url.searchParams.delete('date');
+    if (url.href !== window.location.href) window.history.replaceState(null, '', url.toString());
+  }, [groupSlug, groupTab]);
   const [groupInfo, setGroupInfo] = useState<HubGroupDetails | null>(null);
   const [groupError, setGroupError] = useState<string | null>(null);
 

@@ -55,7 +55,12 @@ export const routes = {
 
   groupsList: () => '/groups',
   group: (slug: string) => `/groups/${enc(slug)}`,
-  groupResults: (slug: string) => `/groups/${enc(slug)}/results`,
+  /**
+   * Хаб результатов группы, таб — в query (`?tab=competitions|trainings`, 15.12.2026). Без
+   * `tab` страница откроет Competitions и сама допишет его в адрес.
+   */
+  groupResults: (slug: string, tab?: 'competitions' | 'trainings') =>
+    `/groups/${enc(slug)}/results${tab ? `?tab=${tab}` : ''}`,
   /**
    * Таблица времён ОДНОЙ тренировки группы (01.12.2026): хаб результатов, вкладка тренировок,
    * дата выбрана. `date` — `yyyy-MM-dd`; страница читает её через `trainingDayFromQuery`.

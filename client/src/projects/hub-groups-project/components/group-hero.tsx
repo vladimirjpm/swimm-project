@@ -122,7 +122,7 @@ function GroupHero({ group, membership, insider, rsvp, onWhosComing, hideTrainin
                 label="Competitions →"
                 value={competitions}
                 hint="all meets"
-                href={routes.groupResults(group.slug)}
+                href={routes.groupResults(group.slug, 'competitions')}
               />
             )}
           </DeepKpiRow>
