@@ -10,13 +10,17 @@ namespace Swimm.API.BackgroundServices;
 /// (<c>Loglig2053ProbeEnabled</c>). От выключателей :2053 и уровня не зависит — в этом её смысл.
 /// ПРОД-РАСПИСАНИЕ: регистрируется там же, где забор (<c>HostingMode.DiscoveryScheduleEnabled</c>) — мерить надо адрес прода.
 /// Любой исход пробы (и 429, и «закрыто», и сбой сети) — успешный прогон: следующий через интервал, а не через час.
+/// После 429 (замер блока, <c>Loglig2053ProbeBlockCheckMinutes</c> &gt; 0) шаг — минуты замера, пока loglig не ответит не 429.
 /// </summary>
 public sealed class Loglig2053ProbeBackgroundService(
     IServiceScopeFactory scopeFactory,
     ILogger<Loglig2053ProbeBackgroundService> logger) : BackgroundService
 {
-    /// <summary>Как часто смотрим журнал: шаг пробы — часы, опоздание тика не больше 5 минут.</summary>
-    private static readonly TimeSpan IdleCheck = TimeSpan.FromMinutes(5);
+    /// <summary>
+    /// Как часто смотрим, пора ли: замер блока ходит раз в <c>Loglig2053ProbeBlockCheckMinutes</c> (умолчание 15 мин), опоздание
+    /// тика — не больше минуты. Тик дешёвый: последняя строка журнала задачи и <c>Sys_JobRuns</c>.
+    /// </summary>
+    private static readonly TimeSpan IdleCheck = TimeSpan.FromMinutes(1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -29,7 +33,12 @@ public sealed class Loglig2053ProbeBackgroundService(
                 var job = JobNames.Get(JobNames.Loglig2053Probe);
                 if (job.IsEnabled(settings))
                 {
-                    await ScheduledJob.RunIfDueAsync(scopeFactory, job.Name, job.Interval(settings), async ct =>
+                    // Шаг живой: пока идёт замер блока после 429 — минуты замера, иначе обычный шаг пробы.
+                    var previous = Loglig2053ProbeRules.Parse((await scope.ServiceProvider.GetRequiredService<IJobRunStore>()
+                        .GetLatestWithDetailsAsync(job.Name, stoppingToken))?.Details);
+                    var interval = Loglig2053ProbeBlockRules.Interval(previous, job.Interval(settings),
+                        Loglig2053ProbeSettings.BlockCheckMinutes(settings));
+                    await ScheduledJob.RunIfDueAsync(scopeFactory, job.Name, interval, async ct =>
                     {
                         var outcome = await scope.ServiceProvider.GetRequiredService<ILoglig2053ProbeService>().RunAsync(ct);
                         return new JobRunOutcome(JobRunSummaries.Loglig2053Probe(outcome), Loglig2053ProbeRules.Serialize(outcome));

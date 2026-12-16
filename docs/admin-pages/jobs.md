@@ -610,19 +610,46 @@ loglig-verify, loglig-batch); ручная работа из админки не
 
 - **Что делает.** Раз в шаг — ОДИН GET `https://loglig.com:2053/` (корень, без перехода по редиректу: клиент
   `loglig-probe` настроен как `loglig`, но `AllowAutoRedirect = false`) и запись исхода в журнал прогона.
-  Служба `Loglig2053ProbeBackgroundService` (журнал смотрит раз в 5 мин), работа — `ILoglig2053ProbeService` /
-  `Loglig2053ProbeService`, правила и итог строкой — `Loglig2053ProbeRules`.
+  Служба `Loglig2053ProbeBackgroundService` (смотрит раз в 1 мин; шаг живой — см. «Замер блока»), работа —
+  `ILoglig2053ProbeService` / `Loglig2053ProbeService` (один запрос — `Loglig2053ProbeSender`, серия —
+  `Loglig2053ProbeSeriesRunner`), правила и итог строкой — `Loglig2053ProbeRules`, `Loglig2053ProbeBlockRules`,
+  `Loglig2053ProbeSeriesRules`, настройки — `Loglig2053ProbeSettings`.
 - **Где идёт.** Регистрируется вместе с забором (`HostingMode.DiscoveryScheduleEnabled`): на проде
   (`AutoPull:Enabled`), в ProdAdmin — только пока прод не забирает сам, в разработке — нет. Карточка в ProdAdmin
   «следит» за прод-журналом, как у забора. Мерится адрес того процесса, где задача идёт.
 - **Настройки** (карточка, блок «Параметры», и `/Admin/Settings`): `Loglig2053ProbeEnabled` (умолчание **false**),
   `Loglig2053ProbeIntervalHours` (умолчание **3**, минимум 1).
-- **Мимо выключателей и потолка, но не мимо «закрыт до».** Запрос идёт под пометкой цели
+- **Мимо выключателей и потолка; мимо «закрыт до» — только с замером блока.** Запрос идёт под пометкой цели
   `Loglig2053Purpose.Begin(Loglig2053Rows.RateProbe)`. `OutboundPaceHandler.ThrowIfSwitchedOff` пропускает её при
   выключенных `Loglig2053JobsEnabled` / `Loglig2053ManualEnabled`; `Loglig2053DayBudget` пускает без места в счёте дня
   (`Loglig2053Rows.IsOutsideCap`) и не считает вид `rate-probe` при сверке счёта с базой. Уровень (`LogligLevel`) пробу
   не касается. Темп, счётчик `Sys_Loglig2053Counts` (вид `rate-probe`) и запись «закрыт до» по Retry-After — как у любого
-  запроса к `:2053`. В «закрыт до» (`Sys_Loglig2053Blocks` / очередь) запрос не уходит — исход `blocked`.
+  запроса к `:2053`. Замер выключен (`Loglig2053ProbeBlockCheckMinutes` = 0) — в «закрыт до» (`Sys_Loglig2053Blocks` /
+  очередь) запрос не уходит, исход `blocked`, как было; включён — см. следующий пункт.
+- **Замер блока — `Loglig2053ProbeBlockCheckMinutes`** (int 0..1440, умолчание **15**, 0 — выкл; «Параметры» карточки и
+  `/Admin/Settings`). Факт 16.12.2026: 429 в 11:27 IL с Retry-After 45182 с (до 00:00 IL), а к 12:46 IL тот же адрес уже
+  открывался в браузере — обещанный срок сильно завышен, и проба, уважающая «закрыт до», настоящей длины не увидит.
+  Поэтому после 429 проба переходит в замер: ходит раз в N минут (а не в `Loglig2053ProbeIntervalHours`), и ЕЁ запрос
+  идёт мимо «закрыт до» процесса — по явной пометке `Loglig2053ProbeBlockPass` вместе с целью `rate-probe`
+  (`OutboundPaceHandler.ThrowIfBlocked`, правило `Loglig2053ProbeBlockPass.MayPass`). Остальные вызывающие закрыты, как
+  были; срок «закрыт до» проба не снимает и не сокращает, даже получив 200 (снимать ли — отдельное решение Влада).
+  Повторный 429 в замере — НЕ новое событие: исход `still` («всё ещё 429 · блок длится ≥ 45 мин (проверка 3)»), счёт
+  «подряд» и «с прошлого 429» не трогает, но в счётчик `Sys_Loglig2053Counts` идёт как любой запрос пробы (повторный 429
+  продлевает «закрыт до» по своему Retry-After — как у всех). Первый ответ не 429 закрывает замер: `ok` с
+  `block.measuredSeconds` = сейчас − 429 — верхняя граница, точность — шаг проверки; итог «200 · блок длился ≤ 1 ч 15
+  мин (Retry-After обещал 12 ч 33 мин, проверок 5)». Дальше — обычный шаг. Сбой сети замер не закрывает. Пока замер
+  включён, проба идёт мимо «закрыт до» и тогда, когда 429 получила служба, а не она, — `blocked` бывает только при 0.
+  Шаг расписания считается на каждом тике по последней строке журнала (`Loglig2053ProbeBlockRules.Interval`), тик —
+  1 мин.
+- **Серия — `Loglig2053ProbeSeriesEnabled`** (bool, умолчание **false**), `Loglig2053ProbeSeriesMax` (1..300, умолчание
+  60), `Loglig2053ProbeSeriesGapSeconds` (0..600, умолчание 6); все три — в «Параметрах» карточки. Включена и замер не
+  идёт — в ближайший срок вместо одного запроса проба шлёт запросы к своей цели подряд до первого 429, сбоя или
+  потолка. Настоящая пауза — max(эта, `LogligRequestGapMs`): общую паузу очереди держит обработчик, её не обходим.
+  Тот же UA, та же пометка цели (вне потолка, в счётчике), отмена приложения прерывает серию. **Разовая:** если ушёл
+  хоть один запрос, ключ `Loglig2053ProbeSeriesEnabled` выключается сам (и при отмене) — «· серия выключена» в итоге;
+  не вышло — «серия НЕ выключена — выключите вручную». Исход `series` с `series` = {sent, ok, first429At, seconds,
+  gapSeconds, max, disabled}; кончилась 429 — это событие 429 (Retry-After, «кто отказал», замер блока начинается).
+  Итог: «серия: 429 на 23-м запросе за 2 мин 12 с (шаг 6 с) · Retry-After … · серия выключена · UA: neutral».
 - **«Только пробе» — `Loglig2053ProbeOnly`** (bool, умолчание false; блок «Параметры» карточки пробы и
   `/Admin/Settings`). true — на `:2053` ходит ТОЛЬКО проба: любой другой запрос (ручная работа и любая фоновая задача,
   с любой целью) получает в `OutboundPaceHandler` тот же отказ до сети, что при выключенном выключателе (Р139 —
@@ -632,7 +659,7 @@ loglig-verify, loglig-batch); ручная работа из админки не
   `--fix-en-names`, results-auto/классификатор пачки, превью и шаги после импорта пропускают работу чисто — «пропущено —
   loglig.com:2053 разрешён только пробе (Loglig2053ProbeOnly)» (`Loglig2053SkippedText(settings)`). Прогнозы
   обязательных (`LogligDayForecastService`, `LogligForecastService`) и пометка «:2053 выключен для фона» карточки loglig
-  считают фон закрытым. Пробе по-прежнему нужен свой `Loglig2053ProbeEnabled`, «закрыт до» она уважает. Состояние видно
+  считают фон закрытым. Пробе по-прежнему нужен свой `Loglig2053ProbeEnabled`. Состояние видно
   в разделе «Проба :2053» дашборда («только проба: вкл/выкл») и в подписи кнопки `:2053` красной полосы ProdAdmin
   («… · только проба», подсказка) — сама кнопка по-прежнему переключает только два выключателя.
 - **User-Agent пробы — `Loglig2053ProbeUserAgent`** (выбор из списка, не свободный текст; умолчание **neutral**;
@@ -651,22 +678,27 @@ loglig-verify, loglig-batch); ручная работа из админки не
   «429 · Retry-After 45182 с (до 17.12 00:00 IL) · запросов с прошлого 429: 23 (проб 7) · UA: neutral» (прошлого 429 не было —
   «запросов с начала счётчика»); «закрыто до 17.12 00:00 IL — запрос не отправлен» (запроса не было — без UA);
   «сбой: … — ответа нет · UA: neutral».
+  Замер и серия: «всё ещё 429 · блок длится ≥ 45 мин (проверка 3)», «200 · блок длился ≤ 1 ч 15 мин (Retry-After
+  обещал 12 ч 33 мин, проверок 5)», «серия: 60 запросов без 429 за 6 мин (шаг 6 с, потолок 60) · серия выключена».
 - **Подробности** (`Details`, JSON `Loglig2053ProbeOutcome`, дата в истории кликается):
 
   ```json
   {"status":"429","atUtc":"2026-12-16T15:00:00Z","process":"prod","httpStatus":429,"retryAfterSeconds":45182,
    "blockedUntilUtc":"2026-12-17T03:33:02Z","probesSinceLast429":7,"requestsTodayProcess":4,
    "requestsSinceLast429Process":23,"requestsSinceDay":"2026-12-14","previous429AtUtc":"2026-12-14T09:00:00Z",
-   "errorMessage":null,"userAgent":"neutral"}
+   "errorMessage":null,"userAgent":"neutral","denial":{…},
+   "block":{"startedAtUtc":"2026-12-16T15:00:00Z","checks":0,"promisedSeconds":45182,"measuredSeconds":null},"series":null}
   ```
 
-  `status` — `ok` (ответ не 429) / `429` / `blocked` / `error`. `probesSinceLast429` — проб подряд с ответом не 429
+  `status` — `ok` (ответ не 429) / `429` / `still` (замер: снова 429) / `series` / `blocked` / `error`. `block` —
+  замер (открыт 429-м, `measuredSeconds` = null — идёт). `probesSinceLast429` — проб подряд с ответом не 429
   с прошлого 429 (у `ok` — вместе с этой, у `429` — до неё; `blocked` и `error` счёт не двигают); берётся из прошлого
   прогона задачи (`IJobRunStore.GetLatestWithDetailsAsync`). `requestsTodayProcess` — все запросы процесса к `:2053` за
   сутки по Израилю, все виды. `requestsSinceLast429Process` — с суток прошлого 429 (включая всю ту сутку — счётчик
   суточный) до сейчас; перед чтением счётчика проба ждёт 10 с, чтобы писатель успел положить её собственную отметку.
 - **Дашборд** — раздел «Проба :2053» блока loglig ([index.md](index.md), п. 12).
-- Тесты: `Loglig2053ProbeRulesTests`, `Loglig2053ProbeServiceTests`, `OutboundPaceTests.RateProbe`. Справка «ⓘ» —
+- Тесты: `Loglig2053ProbeRulesTests`, `Loglig2053ProbeBlockRulesTests`, `Loglig2053ProbeServiceTests`,
+  `OutboundPaceTests.RateProbe`. Справка «ⓘ» —
   `docs/admin-notes/job.loglig-2053-probe.md`.
 
 ## Пары клубов ↔ loglig (`club-pair-loglig`, Р112)

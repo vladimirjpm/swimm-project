@@ -198,4 +198,32 @@ public partial class OutboundPaceTests
         Assert.DoesNotContain(Loglig2053Rows.All, r => r.Key == Loglig2053Rows.RateProbe);
         Assert.True(Loglig2053Rows.RateProbe.Length <= 16);
     }
+
+    [Fact]
+    public async Task Замер_блока_мимо_закрыто_до_только_проба_с_пометкой_замера()
+    {
+        var kit = new Loglig2053TestKit();
+        var until = kit.Gate.Block("loglig.com:2053", TimeSpan.FromHours(10));
+
+        // Проба без пометки замера — закрыта, как все.
+        using (RateProbe())
+            Assert.Equal(HttpStatusCode.TooManyRequests,
+                (await Assert.ThrowsAsync<HttpRequestException>(() => kit.Client.GetAsync(Root2053))).StatusCode);
+        // Пометка замера без цели rate-probe — не пропуск: другая цель закрыта.
+        using (Loglig2053ProbeBlockPass.Begin())
+        using (Loglig2053Purpose.Begin(Loglig2053Rows.StartList))
+            await Assert.ThrowsAsync<HttpRequestException>(() => kit.Client.GetAsync(Root2053));
+        using (Loglig2053ProbeBlockPass.Begin())
+            await Assert.ThrowsAsync<HttpRequestException>(() => kit.Client.GetAsync(Sl));
+        Assert.Equal(0, kit.Network.Calls);
+
+        // Обе пометки — запрос уходит; срок «закрыт до» остаётся.
+        using (Loglig2053ProbeBlockPass.Begin())
+        using (RateProbe())
+            Assert.Equal(HttpStatusCode.OK, (await kit.Client.GetAsync(Root2053)).StatusCode);
+        Assert.Equal(1, kit.Network.Calls);
+        Assert.Equal(until, kit.Gate.BlockedUntil("loglig.com:2053"));
+        Assert.False(Loglig2053ProbeBlockPass.Active);   // пометка снята по выходу из области
+        await Assert.ThrowsAsync<HttpRequestException>(() => kit.Client.GetAsync(Sl));
+    }
 }

@@ -75,11 +75,8 @@ public sealed class LogligDayCardService(
                 .Where(r => r.Name == JobNames.Loglig2053Probe)
                 .Select(r => new { r.LastAttemptAt, r.LastSuccessAt })
                 .FirstOrDefaultAsync(ct);
-            var job = JobNames.Get(JobNames.Loglig2053Probe);
-            return Loglig2053ProbeRules.Card(job.IsEnabled(settings), (int)job.Interval(settings).TotalHours,
-                state?.LastAttemptAt, state?.LastSuccessAt, runs, nowUtc,
-                settings.GetValue(OutboundPaceRules.Loglig2053ProbeOnlyKey, OutboundPaceRules.DefaultLoglig2053ProbeOnly),
-                Loglig2053ProbeUserAgent.Current(settings));
+            return Loglig2053ProbeRules.Card(Loglig2053ProbeSettings.Read(settings),
+                state?.LastAttemptAt, state?.LastSuccessAt, runs, nowUtc);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

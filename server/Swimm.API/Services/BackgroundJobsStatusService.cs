@@ -285,12 +285,15 @@ public sealed class BackgroundJobsStatusService(
         [JobNames.Loglig2053Probe] = ("Проба темпа loglig :2053", "Loglig2053ProbeBackgroundService",
             "Раз в интервал ОДИН запрос к корню loglig.com:2053 — узнать, когда loglig отвечает 429 и на сколько закрывает. " +
             "Идёт мимо выключателей :2053 (Loglig2053JobsEnabled / Loglig2053ManualEnabled) и дневного потолка — в счётчике " +
-            "отдельный вид rate-probe; в «закрыт до» запрос не шлёт и пишет «закрыто до…». В истории: код ответа, проб подряд " +
+            "отдельный вид rate-probe. После 429 — замер блока (Loglig2053ProbeBlockCheckMinutes, умолчание 15, 0 — выкл): " +
+            "раз в столько минут один запрос мимо своего «закрыт до» (срок не трогается, остальные закрыты), пока loglig не " +
+            "ответит не 429 — «блок длился ≤ …». Серия (Loglig2053ProbeSeriesEnabled, разовая, выключается сама): подряд до " +
+            "первого 429 или Loglig2053ProbeSeriesMax, пауза Loglig2053ProbeSeriesGapSeconds, но не меньше общей LogligRequestGapMs. В истории: код ответа, проб подряд " +
             "без 429, при 429 — Retry-After, срок и сколько запросов процесс сделал с прошлого 429. Сводка — раздел «Проба " +
             ":2053» блока loglig на дашборде. Прод-расписание, как забор (AutoPull:Enabled). Loglig2053ProbeOnly = true — " +
             "на :2053 не ходит никто, кроме пробы (ни админка, ни фон). Loglig2053ProbeUserAgent — neutral (умолчание, " +
             "нейтральный робот-UA) или none (без User-Agent, как весь наш трафик); режим пишется в каждый прогон.",
-            "5 мин", OutboundPaceRules.Loglig2053ProbeOnlyKey),
+            "1 мин", OutboundPaceRules.Loglig2053ProbeOnlyKey),
     };
 
     private IReadOnlyList<JobCard> BuildSchedules(
@@ -324,6 +327,10 @@ public sealed class BackgroundJobsStatusService(
         if (key == ResultsAutoModes.SettingKey) return ResultsAutoModes.Off;
         if (key == OutboundPaceRules.Loglig2053ProbeOnlyKey) return OutboundPaceRules.DefaultLoglig2053ProbeOnly ? "true" : "false";
         if (key == Loglig2053ProbeUserAgent.SettingKey) return Loglig2053ProbeUserAgent.Neutral;
+        if (key == Loglig2053ProbeSettings.BlockCheckMinutesKey) return Loglig2053ProbeSettings.DefaultBlockCheckMinutes.ToString();
+        if (key == Loglig2053ProbeSettings.SeriesEnabledKey) return Loglig2053ProbeSettings.DefaultSeriesEnabled ? "true" : "false";
+        if (key == Loglig2053ProbeSettings.SeriesMaxKey) return Loglig2053ProbeSettings.DefaultSeriesMax.ToString();
+        if (key == Loglig2053ProbeSettings.SeriesGapKey) return Loglig2053ProbeSettings.DefaultSeriesGapSeconds.ToString();
         foreach (var j in JobNames.All)
             if (j.IntervalKey == key) return j.DefaultIntervalHours.ToString();
         return null;
@@ -540,7 +547,9 @@ public sealed class BackgroundJobsStatusService(
                         : Array.Empty<JobSettingValue>(),
                     // Проба темпа :2053: режим User-Agent (neutral / none; другое значение сервер не примет).
                     .. job.Name == JobNames.Loglig2053Probe
-                        ? [SettingValue(Loglig2053ProbeUserAgent.SettingKey)]
+                        ? [SettingValue(Loglig2053ProbeUserAgent.SettingKey), SettingValue(Loglig2053ProbeSettings.BlockCheckMinutesKey),
+                           SettingValue(Loglig2053ProbeSettings.SeriesEnabledKey), SettingValue(Loglig2053ProbeSettings.SeriesMaxKey),
+                           SettingValue(Loglig2053ProbeSettings.SeriesGapKey)]
                         : Array.Empty<JobSettingValue>(),
                 ],
                 LastRunAt = state?.LastAttemptAt,

@@ -49,7 +49,8 @@ public class Loglig2053ProbeServiceTests
             var factory = new Mock<IHttpClientFactory>();
             factory.Setup(f => f.CreateClient(Loglig2053ProbeService.HttpClientName)).Returns(Kit.Client);
             var service = new Loglig2053ProbeService(Db, factory.Object, Kit.Gate, Kit.Keeper, new Loglig2053Process("prod", true),
-                Runs.Object, settings ?? Kit.Settings, NullLogger<Loglig2053ProbeService>.Instance, Kit.Clock, TimeSpan.Zero);
+                Runs.Object, settings ?? Kit.Settings, NullLogger<Loglig2053ProbeService>.Instance, Kit.Clock, TimeSpan.Zero,
+                Kit.Clock.Delay);
             return service.RunAsync();
         }
     }
@@ -112,9 +113,10 @@ public class Loglig2053ProbeServiceTests
     }
 
     [Fact]
-    public async Task Закрыто_до_запрос_не_уходит()
+    public async Task Замер_выключен_закрыто_до_запрос_не_уходит()
     {
         var rig = new Rig();
+        rig.Kit.Settings.Update(Loglig2053ProbeSettings.BlockCheckMinutesKey, "0");
         var until = rig.Kit.Gate.Block("loglig.com:2053", TimeSpan.FromHours(10));
         rig.Previous(new Loglig2053ProbeOutcome("429", rig.Kit.Clock.Now().AddHours(-2), "prod", 429, ProbesSinceLast429: 3));
 
@@ -180,6 +182,124 @@ public class Loglig2053ProbeServiceTests
 
         Assert.Equal((Loglig2053ProbeRules.TooMany, Loglig2053ProbeUserAgent.None), (o.Status, o.UserAgent));
         Assert.EndsWith(" · UA: none", Loglig2053ProbeRules.Summary(o));
+    }
+
+
+    // --- Замер блока (Loglig2053ProbeBlockCheckMinutes, умолчание 15) ---
+
+    [Fact]
+    public async Task Замер_проба_идёт_мимо_своего_закрыто_до_а_срок_не_трогается()
+    {
+        var rig = new Rig();
+        var until = rig.Kit.Gate.Block("loglig.com:2053", TimeSpan.FromHours(10));
+        var opened = rig.Kit.Clock.Now().AddMinutes(-15);
+        rig.Previous(new Loglig2053ProbeOutcome("429", opened, "prod", 429, 45182, until, ProbesSinceLast429: 3,
+            Block: new Loglig2053ProbeBlock(opened, 0, 45182)));
+
+        var o = await rig.RunAsync();
+
+        Assert.Equal(1, rig.Kit.Network.Calls);
+        Assert.Equal((Loglig2053ProbeRules.Ok, 200), (o.Status, o.HttpStatus));
+        Assert.Equal(new Loglig2053ProbeBlock(opened, 1, 45182, 15 * 60), o.Block);
+        Assert.Equal(until, rig.Kit.Gate.BlockedUntil("loglig.com:2053"));   // 200 срок не снимает
+        // Остальные вызывающие по-прежнему закрыты — именно «закрыт до», а не выключателем.
+        rig.Kit.Settings.Update(OutboundPaceRules.Loglig2053ManualKey, "true");
+        var cut = await Assert.ThrowsAsync<HttpRequestException>(() => rig.Kit.Client.GetAsync("https://loglig.com:2053/"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, cut.StatusCode);
+        Assert.Contains("остановлены до", cut.Message);
+        Assert.Equal(1, rig.Kit.Network.Calls);
+    }
+
+    [Fact]
+    public async Task Замер_повторный_429_это_still_а_не_новое_событие()
+    {
+        var rig = new Rig();
+        rig.Kit.Network.Status = HttpStatusCode.TooManyRequests;
+        rig.Kit.Network.RetryAfter = TimeSpan.FromSeconds(40000);
+        var opened = rig.Kit.Clock.Now().AddMinutes(-30);
+        rig.Kit.Gate.Block("loglig.com:2053", TimeSpan.FromHours(10));
+        rig.Previous(new Loglig2053ProbeOutcome("still", rig.Kit.Clock.Now().AddMinutes(-15), "prod", 429,
+            Previous429AtUtc: opened, Block: new Loglig2053ProbeBlock(opened, 1, 45182)));
+
+        var o = await rig.RunAsync();
+
+        Assert.Equal(1, rig.Kit.Network.Calls);
+        Assert.Equal((Loglig2053ProbeRules.Still, 0, opened), (o.Status, o.ProbesSinceLast429, o.Previous429AtUtc!.Value));
+        Assert.Equal(new Loglig2053ProbeBlock(opened, 2, 45182), o.Block);
+        Assert.StartsWith("всё ещё 429 · блок длится ≥ 30 мин (проверка 2)", Loglig2053ProbeRules.Summary(o));
+    }
+
+    [Fact]
+    public async Task Чужой_закрыто_до_при_включённом_замере_проба_проверяет()
+    {
+        var rig = new Rig();
+        rig.Kit.Gate.Block("loglig.com:2053", TimeSpan.FromHours(10));   // 429 получила служба, не проба
+
+        var o = await rig.RunAsync();
+
+        Assert.Equal((1, Loglig2053ProbeRules.Ok), (rig.Kit.Network.Calls, o.Status));
+        Assert.Null(o.Block);   // замер открывает только 429 пробе
+    }
+
+    // --- Серия (Loglig2053ProbeSeriesEnabled, разовая) ---
+
+    [Fact]
+    public async Task Серия_до_первого_429_пауза_и_выключается_сама()
+    {
+        var rig = new Rig();
+        rig.Kit.Settings.Update(Loglig2053ProbeSettings.SeriesEnabledKey, "true");
+        rig.Kit.Settings.Update(Loglig2053ProbeSettings.SeriesGapKey, "6");
+        foreach (var code in new[] { HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests })
+            rig.Kit.Network.Script.Enqueue(code);
+        rig.Kit.Network.RetryAfter = TimeSpan.FromSeconds(3600);
+        rig.Previous(new Loglig2053ProbeOutcome("ok", rig.Kit.Clock.Now().AddHours(-3), "prod", 200, ProbesSinceLast429: 2));
+        var start = rig.Kit.Clock.Now();
+
+        var o = await rig.RunAsync();
+
+        Assert.Equal(4, rig.Kit.Network.Calls);
+        Assert.Equal(Loglig2053ProbeRules.Series, o.Status);
+        Assert.Equal(new Loglig2053ProbeSeries(4, 3, 4, 18, 6, 60, true), o.Series);
+        Assert.Equal(start.AddSeconds(18), rig.Kit.Clock.Now());   // три паузы по 6 с — часами теста, без сна
+        Assert.Equal(5, o.ProbesSinceLast429);                      // 2 до серии + 3 ответа перед 429
+        Assert.Equal((429, 3600L), (o.HttpStatus!.Value, o.RetryAfterSeconds!.Value));
+        Assert.Equal(o.AtUtc, o.Block!.StartedAtUtc);               // серия с 429 открывает замер
+        Assert.Equal("false", rig.Kit.Settings.Get(Loglig2053ProbeSettings.SeriesEnabledKey)!.Value);
+        Assert.StartsWith("серия: 429 на 4-м запросе за 18 с (шаг 6 с) · Retry-After 3600 с", Loglig2053ProbeRules.Summary(o));
+        Assert.Contains("· серия выключена · UA: neutral", Loglig2053ProbeRules.Summary(o));
+    }
+
+    [Fact]
+    public async Task Серия_без_429_останавливается_на_потолке()
+    {
+        var rig = new Rig();
+        rig.Kit.Settings.Update(Loglig2053ProbeSettings.SeriesEnabledKey, "true");
+        rig.Kit.Settings.Update(Loglig2053ProbeSettings.SeriesMaxKey, "5");
+        rig.Kit.Settings.Update(Loglig2053ProbeSettings.SeriesGapKey, "0");
+        rig.Kit.Settings.Update(OutboundPaceRules.GapKey, "2000");   // общая пауза больше — настоящий шаг 2 с
+
+        var o = await rig.RunAsync();
+
+        Assert.Equal(5, rig.Kit.Network.Calls);
+        Assert.Equal(new Loglig2053ProbeSeries(5, 5, null, o.Series!.Seconds, 2, 5, true), o.Series);
+        Assert.Equal(5, o.ProbesSinceLast429);
+        Assert.Null(o.Block);
+        Assert.StartsWith("серия: 5 запросов без 429 за ", Loglig2053ProbeRules.Summary(o));
+        Assert.False(rig.Kit.Settings.GetValue(Loglig2053ProbeSettings.SeriesEnabledKey, true));
+    }
+
+    [Fact]
+    public async Task Серия_не_идёт_пока_идёт_замер()
+    {
+        var rig = new Rig();
+        rig.Kit.Settings.Update(Loglig2053ProbeSettings.SeriesEnabledKey, "true");
+        var opened = rig.Kit.Clock.Now().AddMinutes(-15);
+        rig.Previous(new Loglig2053ProbeOutcome("429", opened, "prod", 429, Block: new Loglig2053ProbeBlock(opened)));
+
+        var o = await rig.RunAsync();
+
+        Assert.Equal((1, Loglig2053ProbeRules.Ok), (rig.Kit.Network.Calls, o.Status));
+        Assert.True(rig.Kit.Settings.GetValue(Loglig2053ProbeSettings.SeriesEnabledKey, false));   // ждёт следующего срока
     }
 
     [Fact]

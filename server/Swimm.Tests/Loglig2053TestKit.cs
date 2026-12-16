@@ -139,6 +139,9 @@ internal sealed class KitNetwork : HttpMessageHandler
     public List<string?> UserAgents { get; } = [];
     public int Calls => Requests.Count;
     public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
+
+    /// <summary>Коды ответов по порядку (серия); пусто — <see cref="Status"/>.</summary>
+    public Queue<HttpStatusCode> Script { get; } = new();
     public TimeSpan? RetryAfter { get; set; }
     public DateTimeOffset? RetryAfterDate { get; set; }
 
@@ -152,7 +155,7 @@ internal sealed class KitNetwork : HttpMessageHandler
     {
         Requests.Add(request.RequestUri!);
         UserAgents.Add(request.Headers.TryGetValues("User-Agent", out var ua) ? string.Join(" ", ua) : null);
-        var response = new HttpResponseMessage(Status);
+        var response = new HttpResponseMessage(Script.Count > 0 ? Script.Dequeue() : Status);
         if (RetryAfter is { } d)
             response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(d);
         else if (RetryAfterDate is { } at)
