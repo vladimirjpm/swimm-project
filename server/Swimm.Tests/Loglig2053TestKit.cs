@@ -72,6 +72,8 @@ internal sealed class FakeCountStore : ILoglig2053CountStore
 {
     public List<Loglig2053CountDelta> Added { get; } = [];
     public int StoredSum { get; set; }
+    /// <summary>Сумма дня по видам из «базы»; null — один вид «stored» со <see cref="StoredSum"/>.</summary>
+    public Dictionary<string, int>? ByKind { get; set; }
     public int SumReads { get; private set; }
     public bool Fail { get; set; }
     public List<DateOnly> PrunedBefore { get; } = [];
@@ -88,7 +90,7 @@ internal sealed class FakeCountStore : ILoglig2053CountStore
         SumReads++;
         if (Fail) throw new InvalidOperationException("база недоступна");
         // Вид, которого нет в таблице: на счёт видов не влияет, в общий счёт дня входит.
-        IReadOnlyDictionary<string, int> sums = new Dictionary<string, int> { ["stored"] = StoredSum };
+        IReadOnlyDictionary<string, int> sums = ByKind ?? new Dictionary<string, int> { ["stored"] = StoredSum };
         return Task.FromResult(sums);
     }
 
@@ -132,19 +134,36 @@ internal sealed class FakeBlockStore : ILoglig2053BlockStore
 internal sealed class KitNetwork : HttpMessageHandler
 {
     public List<Uri> Requests { get; } = [];
+
+    /// <summary>Заголовок User-Agent каждого запроса (null — заголовка не было), в порядке прихода.</summary>
+    public List<string?> UserAgents { get; } = [];
     public int Calls => Requests.Count;
     public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
+
+    /// <summary>Коды ответов по порядку (серия); пусто — <see cref="Status"/>.</summary>
+    public Queue<HttpStatusCode> Script { get; } = new();
     public TimeSpan? RetryAfter { get; set; }
     public DateTimeOffset? RetryAfterDate { get; set; }
+
+    /// <summary>Заголовки ответа сверх Retry-After (cf-ray, cf-mitigated, server…).</summary>
+    public Dictionary<string, string> Headers { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Тело ответа (страница отказа); null — пусто.</summary>
+    public string? Body { get; set; }
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         Requests.Add(request.RequestUri!);
-        var response = new HttpResponseMessage(Status);
+        UserAgents.Add(request.Headers.TryGetValues("User-Agent", out var ua) ? string.Join(" ", ua) : null);
+        var response = new HttpResponseMessage(Script.Count > 0 ? Script.Dequeue() : Status);
         if (RetryAfter is { } d)
             response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(d);
         else if (RetryAfterDate is { } at)
             response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(at);
+        foreach (var (name, value) in Headers)
+            response.Headers.TryAddWithoutValidation(name, value);
+        if (Body is not null)
+            response.Content = new StringContent(Body, System.Text.Encoding.UTF8, "text/html");
         return Task.FromResult(response);
     }
 }

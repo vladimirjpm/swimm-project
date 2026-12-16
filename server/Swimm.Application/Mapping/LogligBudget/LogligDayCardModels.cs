@@ -54,8 +54,10 @@ public sealed record LogligDayCardFuture(
 /// <param name="Headline">Строка блока: «Уровень 1 · сегодня 12 / 30 · заборам ещё 9 · остаток 9».</param>
 /// <param name="Notes">Причины цвета и пометки («:2053 выключен для фона», «закрыто до…»).</param>
 /// <param name="ExpectedToday">Обязательные, которые ещё ожидаются сегодня; null — прогноз не посчитался.</param>
+/// <param name="Probe">Раздел «Проба :2053» (<see cref="Loglig2053ProbeRules.Card"/>); null — журнал пробы не прочитался.</param>
 public sealed record LogligDayCard(
     DateTime At, DateOnly Today, int Level, int Cap, string Tone, string Headline, IReadOnlyList<string> Notes,
     bool JobsEnabled, bool ForecastFailed,
     IReadOnlyList<LogligDayCardToday> TodayByProcess, LogligDayCardFuture? ExpectedToday,
-    IReadOnlyList<LogligDayCardFuture> Future, IReadOnlyList<LogligDayCardUsage> Past, DateOnly? CounterSince);
+    IReadOnlyList<LogligDayCardFuture> Future, IReadOnlyList<LogligDayCardUsage> Past, DateOnly? CounterSince,
+    Loglig2053ProbeCard? Probe = null);

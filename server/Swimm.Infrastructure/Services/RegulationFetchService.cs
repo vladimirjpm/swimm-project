@@ -36,7 +36,7 @@ public class RegulationFetchService : IRegulationFetchService
         // «регламента нет»: иначе пачка и results-auto ставят 🟠 без медалей, а start-list неделю не перечитывает.
         if (_settings is not null && !Swimm.Application.Mapping.OutboundPaceRules.Loglig2053Allowed(_settings))
             return new RegulationFetchDto(false, null, null,
-                $"регламент не проверен: {Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText()}", Skipped: true);
+                $"регламент не проверен: {Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText(_settings)}", Skipped: true);
 
         var doc = await _loglig.GetRegulationAsync(logligId, ct);
         if (doc is null)

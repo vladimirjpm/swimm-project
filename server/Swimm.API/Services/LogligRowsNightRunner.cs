@@ -38,7 +38,7 @@ public sealed class LogligRowsNightRunner(
         {
             var settings = scope.ServiceProvider.GetRequiredService<ISettingsService>();
             notRunning = LogligNightRules.NotRunning(LogligLevels.Current(settings), OutboundPaceRules.Loglig2053Allowed(settings),
-                BlockedUntil());
+                BlockedUntil(), OutboundPaceRules.Loglig2053SkippedText(settings));
             table = Loglig2053Table.From(settings);
         }
         if (notRunning is not null)

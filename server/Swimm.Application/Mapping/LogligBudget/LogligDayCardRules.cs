@@ -70,7 +70,8 @@ public static class LogligDayCardRules
     /// <summary>Раскладка счётчика одного дня и процесса.</summary>
     public static LogligDayCardUsage Usage(IReadOnlyList<LogligDayCardCount> counts, DateOnly day, string process, DateOnly? since)
     {
-        var rows = counts.Where(c => c.Day == day && c.Process == process).ToList();
+        // Проба темпа (rate-probe) идёт мимо потолка — в раскладку и «ост» не входит, её видно в разделе «Проба :2053».
+        var rows = counts.Where(c => c.Day == day && c.Process == process && !Loglig2053Rows.IsOutsideCap(c.Kind)).ToList();
         if (rows.Count == 0)
             return new LogligDayCardUsage(day, process, "—", null, 0, 0, 0, 0, 0, 0, 0, 0, 0, null, 0, 0,
                 NoData: since is null || day < since);

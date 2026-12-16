@@ -490,6 +490,16 @@ public static class DependencyInjection
         services.AddSingleton<Services.LogligBudget.ILoglig2053BlockStore, Services.LogligBudget.Loglig2053BlockStore>();
         services.AddSingleton<Services.LogligBudget.Loglig2053BlockKeeper>();
         services.AddHostedService<Services.LogligBudget.Loglig2053BlockLoader>();
+        // Проба темпа :2053 (задача loglig-2053-probe, 16.12.2026): один GET корня мимо выключателей и потолка. Свой клиент —
+        // как «loglig» ниже, но без перехода по редиректу: проба — ровно один запрос.
+        services.AddScoped<ILoglig2053ProbeService, Services.LogligBudget.Loglig2053ProbeService>();
+        services.AddHttpClient(Services.LogligBudget.Loglig2053ProbeService.HttpClientName,
+                c => c.MaxResponseContentBufferSize = Swimm.Application.Constants.OutboundLimits.MaxResponseBytes)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                UseCookies = false,
+                AllowAutoRedirect = false,
+            });
 
         // Loglig ID (docs/loglig-id-plan.md, шаги 2-3): клиент карточки игрока + сверка результатов.
         // Карточка отдаётся после self-redirect с кукой DetailsPageVisited — нужны CookieContainer

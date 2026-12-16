@@ -47,6 +47,11 @@ public sealed class Loglig2053DayBudget(
         var level = Loglig2053BudgetRules.CurrentLevel(settings);
         var cap = Loglig2053BudgetRules.CapFor(level, settings);
         var job = BackgroundJobScope.Current ?? string.Empty;
+
+        // Проба темпа (rate-probe) — вне потолка: пускаем всегда, место в счёте дня не занимаем; ушедшая — в счётчик (Sent).
+        if (Loglig2053Rows.IsOutsideCap(kind))
+            return new(true, null, day, job, kind, level, cap);
+
         var quota = Loglig2053Table.From(settings).Quota(kind, level);
         var reserveNow = required || !process.RunsPulls ? 0 : await ReserveAsync(cap, ct);
 
@@ -102,7 +107,7 @@ public sealed class Loglig2053DayBudget(
 
     public void Release(Loglig2053Admission admission)
     {
-        if (!admission.Allowed) return;
+        if (!admission.Allowed || Loglig2053Rows.IsOutsideCap(admission.Kind)) return;   // проба места не занимала
         lock (_lock)
             if (_day == admission.Day && _used > 0)
             {
@@ -136,11 +141,13 @@ public sealed class Loglig2053DayBudget(
             if (_syncedDay == day && now - _syncedAt < SyncEvery) return;
             try
             {
-                var stored = await store.SumByKindAsync(day, process.Name, ct);
+                // Проба темпа в счётчике есть, но потолок её не считает.
+                var stored = (await store.SumByKindAsync(day, process.Name, ct))
+                    .Where(kv => !Loglig2053Rows.IsOutsideCap(kv.Key)).ToList();
                 lock (_lock)
                 {
                     RollTo(day);
-                    _used = Math.Max(_used, stored.Values.Sum());
+                    _used = Math.Max(_used, stored.Sum(kv => kv.Value));
                     foreach (var (row, n) in stored)
                         _usedByRow[row] = Math.Max(_usedByRow.GetValueOrDefault(row), n);
                 }

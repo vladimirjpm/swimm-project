@@ -44,7 +44,7 @@ public sealed class EnglishNameRepairService(
         // Карточки — loglig.com:2053. Закрыт выключателем — отказ карточки выглядел бы «карточки нет», и
         // иврит в латинском поле стирался бы вместо исправления (09.12.2026). Не начинаем вовсе.
         if (settings is not null && candidates.Any(c => c.LogligId is not null) && !Swimm.Application.Mapping.OutboundPaceRules.Loglig2053Allowed(settings))
-            throw new InvalidOperationException($"--fix-en-names: {Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText()} — без карточек loglig решения неверны");
+            throw new InvalidOperationException($"--fix-en-names: {Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText(settings)} — без карточек loglig решения неверны");
 
         var rows = new List<EnglishNameRepairRow>();
         var first = true;

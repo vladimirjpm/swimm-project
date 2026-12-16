@@ -43,6 +43,16 @@ public class LogligDayCardRulesTests
         Assert.Equal("1", u.Levels);
     }
 
+    /// <summary>Проба темпа (rate-probe) идёт мимо потолка: в раскладку, «всего» и «ост» не входит.</summary>
+    [Fact]
+    public void Usage_пробу_темпа_не_считает()
+    {
+        var u = LogligDayCardRules.Usage(
+            [Count(Today, "sl", 4), Count(Today, Loglig2053Rows.RateProbe, 3, refused429: 1)], Today, "prod", Today);
+
+        Assert.Equal((4, 0, 4, 26, 0), (u.Sl, u.Other, u.Total, u.Unused, u.Refused429));
+    }
+
     [Fact]
     public void День_с_двумя_уровнями_показывает_переход_и_последний_потолок()
     {

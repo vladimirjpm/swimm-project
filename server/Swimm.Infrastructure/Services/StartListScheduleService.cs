@@ -78,7 +78,7 @@ public sealed class StartListScheduleService : IStartListScheduleService
             var s = scope.ServiceProvider.GetService<ISettingsService>();
             if (due.Count > 0 && s is not null && !OutboundPaceRules.Loglig2053Allowed(s))
             {
-                skipped = OutboundPaceRules.Loglig2053SkippedText();
+                skipped = OutboundPaceRules.Loglig2053SkippedText(s);
                 due = [];
             }
         }

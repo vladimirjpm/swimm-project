@@ -152,7 +152,7 @@ public class JsonImportService : IImportService
         {
             await CompetitionLoglig2053Marks.StampAfterImportAsync(_db, result.CompetitionIds, open);
             if (!open)
-                result.DiagnosticLog.Add($"loglig.com:2053 закрыт ({Swimm.Application.Mapping.OutboundPaceRules.Loglig2053KeyFor(Swimm.Application.Mapping.BackgroundJobScope.Current)}): " +
+                result.DiagnosticLog.Add($"{Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText(_settings!)}: " +
                     "карточки loglig не открывались, соревнование помечено «затянуто без :2053» — перезатянуть, когда откроется");
         }
         return result;

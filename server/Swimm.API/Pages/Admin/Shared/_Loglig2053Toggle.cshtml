@@ -7,10 +7,13 @@
 @{
     var manual = Settings.GetValue(OutboundPaceRules.Loglig2053ManualKey, OutboundPaceRules.DefaultLoglig2053Enabled);
     var jobs = Settings.GetValue(OutboundPaceRules.Loglig2053JobsKey, OutboundPaceRules.DefaultLoglig2053Enabled);
-    var state = manual && jobs ? "включён" : !manual && !jobs ? "выключен" : manual ? "кнопки вкл · службы выкл" : "кнопки выкл · службы вкл";
+    // «Только пробе» (Loglig2053ProbeOnly, 16.12.2026): кнопка его НЕ переключает, только показывает — он важнее обоих ключей.
+    var probeOnly = Settings.GetValue(OutboundPaceRules.Loglig2053ProbeOnlyKey, OutboundPaceRules.DefaultLoglig2053ProbeOnly);
+    var state = (manual && jobs ? "включён" : !manual && !jobs ? "выключен" : manual ? "кнопки вкл · службы выкл" : "кнопки выкл · службы вкл") + (probeOnly ? " · только проба" : "");
     var turnOn = !(manual && jobs);
     var title = $"loglig.com:2053 — кнопки админки: {(manual ? "вкл" : "выкл")}, службы: {(jobs ? "вкл" : "выкл")}.\n"
-        + $"Клик — {(turnOn ? "включить" : "выключить")} оба ключа ({OutboundPaceRules.Loglig2053ManualKey}, {OutboundPaceRules.Loglig2053JobsKey}). Раздельно — /Admin/Settings.";
+        + $"Клик — {(turnOn ? "включить" : "выключить")} оба ключа ({OutboundPaceRules.Loglig2053ManualKey}, {OutboundPaceRules.Loglig2053JobsKey}). Раздельно — /Admin/Settings."
+        + (probeOnly ? $"\nСейчас {OutboundPaceRules.Loglig2053ProbeOnlyKey} = true: на :2053 ходит только проба темпа (loglig-2053-probe), оба ключа не действуют. Снять — /Admin/Settings или карточка пробы на /Admin/Jobs." : "");
 }
 <button type="button" id="loglig2053-toggle" data-turn-on="@(turnOn ? "true" : "false")" title="@title"
         class="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/40 px-2.5 py-0.5 text-[12px] font-semibold hover:bg-white/20">

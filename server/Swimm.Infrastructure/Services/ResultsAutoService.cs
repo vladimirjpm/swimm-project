@@ -127,7 +127,7 @@ public sealed class ResultsAutoService(
         if (!OutboundPaceRules.Loglig2053Allowed(settings)
             && (regulations is null || await regulations.GetAsync(row.OrgCompId, ct) is null))
             return await SaveAsync(Outcome(row, new ResultsAutoDecision(ResultsAutoVerdicts.Failed,
-                [$"регламент не проверить: {OutboundPaceRules.Loglig2053SkippedText()} — загрузи תקנון «Из PDF» (шаг «§ Регламент»)"]), null, null, watch), now, ct);
+                [$"регламент не проверить: {OutboundPaceRules.Loglig2053SkippedText(settings)} — загрузи תקנון «Из PDF» (шаг «§ Регламент»)"]), null, null, watch), now, ct);
 
         using var rowCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         rowCts.CancelAfter(RowTimeout);

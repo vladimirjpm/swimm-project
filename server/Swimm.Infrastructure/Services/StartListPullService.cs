@@ -110,7 +110,7 @@ public sealed partial class StartListPullService : IStartListPullService
         // шаг в «сорвался» при целых заявках (Влад, 09.12.2026, compID 16919).
         if (_settings is not null && !Swimm.Application.Mapping.OutboundPaceRules.Loglig2053Allowed(_settings))
             return Fail(orgCompId, logligId,
-                $"Стартовый протокол не забран: {Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText()}. Журнал заборов не тронут.");
+                $"Стартовый протокол не забран: {Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText(_settings)}. Журнал заборов не тронут.");
 
         // Уровень 1 (loglig-request-levels-plan §2.7): только SL за даты федерации — без регламента и программы.
         if (options.SheetDaysFromFederation && _sheetParser is not null)

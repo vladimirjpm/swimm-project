@@ -22,6 +22,9 @@ namespace Swimm.Infrastructure.Services.OutboundPace;
 ///
 /// Кроме того, loglig.com:2053 можно выключить настройкой целиком (<c>Loglig2053ManualEnabled</c> —
 /// работа из админки, <c>Loglig2053JobsEnabled</c> — расписания): запрос не уходит в сеть, ответ тот же.
+/// Проба темпа (<c>Loglig2053Purpose.Begin(Loglig2053Rows.RateProbe)</c>) идёт мимо выключателя и потолка, но не мимо
+/// стопа после 429 (кроме замера блока — <see cref="Loglig2053ProbeBlockPass"/>: её запрос идёт мимо «закрыт до», сам
+/// срок не меняется); темп, счётчик и запись «закрыт до» у неё как у всех.
 ///
 /// Дневной потолок :2053 (docs/plans/loglig-week-budget-plan.md §3, <see cref="ILoglig2053Budget"/>): порядок проверок —
 /// выключатель → стоп после 429 → потолок. Отказ потолка — тот же 429-отказ без сети; ушедший запрос отмечается в
@@ -101,6 +104,8 @@ public sealed class OutboundPaceHandler(
             var now = gate.UtcNow();
             var retryAfter = OutboundPaceRules.DescribeRetryAfter(header?.Delta, header?.Date, raw, now);
             gate.NoteRetryAfter(host, retryAfter);
+            // Кто отказал — Cloudflare или сервер за ним (16.12.2026: заголовки cf-* и страницу отказа не смотрели).
+            var denial = OutboundDenialRules.Text(await OutboundDenialReader.ReadAsync(response, cancellationToken));
 
             var minutes = settings.GetValue(OutboundPaceRules.BlockPauseKey, OutboundPaceRules.DefaultBlockPauseMinutes);
             if (!OutboundPaceRules.IsValidBlockPause(minutes)) minutes = OutboundPaceRules.DefaultBlockPauseMinutes;
@@ -112,16 +117,16 @@ public sealed class OutboundPaceHandler(
                 var until = gate.Block(host, p);
                 if (is2053 && blocks is not null) await blocks.RememberAsync(until, raw, CancellationToken.None);
                 logger.LogWarning(
-                    "{Host} ответил 429 на {Path} (Retry-After: {RetryAfter}) — запросы к {Host} остановлены до {Until:u}, " +
+                    "{Host} ответил 429 на {Path} (Retry-After: {RetryAfter}; {Denial}) — запросы к {Host} остановлены до {Until:u}, " +
                     "другие адреса не задеты (настройки {GapKey}, {PauseKey})",
-                    host, request.RequestUri!.AbsolutePath, retryAfter, host, until,
+                    host, request.RequestUri!.AbsolutePath, retryAfter, denial, host, until,
                     OutboundPaceRules.GapKey, OutboundPaceRules.BlockPauseKey);
             }
             else
             {
                 logger.LogWarning(
-                    "{Host} ответил 429 на {Path} (Retry-After: {RetryAfter}); остановка выключена ({PauseKey} = 0)",
-                    host, request.RequestUri!.AbsolutePath, retryAfter, OutboundPaceRules.BlockPauseKey);
+                    "{Host} ответил 429 на {Path} (Retry-After: {RetryAfter}; {Denial}); остановка выключена ({PauseKey} = 0)",
+                    host, request.RequestUri!.AbsolutePath, retryAfter, denial, OutboundPaceRules.BlockPauseKey);
             }
         }
 
@@ -132,19 +137,26 @@ public sealed class OutboundPaceHandler(
     /// Выключатель loglig.com:2053 (решение Влада 09.12.2026): выключен — запрос в сеть не уходит,
     /// вызывающий видит тот же отказ, что при остановке после 429, и идёт по своей штатной ветке
     /// «сеть не ответила». Фоновая задача и ручная работа смотрят каждая свой ключ.
+    /// Исключение одно — проба темпа (<see cref="Loglig2053Rows.RateProbe"/>, задача loglig-2053-probe, 16.12.2026): она
+    /// мерит, когда loglig закрывает адрес, и должна идти именно пока :2053 выключен. Стоп после 429 она не обходит.
+    /// «Только пробе» (<see cref="OutboundPaceRules.Loglig2053ProbeOnlyKey"/>, 16.12.2026) закрывает :2053 всем, кроме неё,
+    /// даже при включённых выключателях. Решает <see cref="OutboundPaceRules.Loglig2053ClosedBy"/> — то же, что спрашивают
+    /// шаги заранее (<see cref="OutboundPaceRules.Loglig2053Allowed"/>).
     /// </summary>
     private void ThrowIfSwitchedOff(HttpRequestMessage request)
     {
         if (!OutboundPaceRules.IsLoglig2053(request.RequestUri)) return;
         var job = BackgroundJobScope.Current;
-        var key = OutboundPaceRules.Loglig2053KeyFor(job);
-        if (settings.GetValue(key, OutboundPaceRules.DefaultLoglig2053Enabled)) return;
+        if (OutboundPaceRules.Loglig2053ClosedBy(settings, job, Loglig2053Purpose.Current) is not { } key) return;
 
-        logger.LogInformation("Запрос к {Host}{Path} не отправлен: выключено настройкой {Key} ({Who})",
-            OutboundPaceRules.BlockKey(request.RequestUri!), request.RequestUri!.AbsolutePath, key,
+        var host = OutboundPaceRules.BlockKey(request.RequestUri!);
+        logger.LogInformation("Запрос к {Host}{Path} не отправлен: {Reason} ({Who})",
+            host, request.RequestUri!.AbsolutePath, OutboundPaceRules.Loglig2053ClosedText(key),
             job is null ? "ручная работа" : $"задача {job}");
         throw new HttpRequestException(
-            $"{OutboundPaceRules.BlockKey(request.RequestUri!)}: обращения выключены настройкой {key}",
+            key == OutboundPaceRules.Loglig2053ProbeOnlyKey
+                ? $"{host}: обращения разрешены только пробе темпа (настройка {key})"
+                : $"{host}: обращения выключены настройкой {key}",
             inner: null, statusCode: HttpStatusCode.TooManyRequests);
     }
 
@@ -158,10 +170,17 @@ public sealed class OutboundPaceHandler(
         return admission;
     }
 
+    /// <summary>
+    /// Стоп после 429: запрос к закрытому адресу в сеть не уходит. Исключение одно — замер блока пробой темпа
+    /// (<see cref="Loglig2053ProbeBlockPass.MayPass"/>: пометка замера И цель rate-probe, только :2053, 16.12.2026). Сам срок
+    /// при этом не трогается: остальные вызывающие закрыты по-прежнему.
+    /// </summary>
     private void ThrowIfBlocked(HttpRequestMessage request)
     {
         var host = OutboundPaceRules.BlockKey(request.RequestUri!);
         if (gate.BlockedUntil(host) is not DateTime until) return;
+        if (OutboundPaceRules.IsLoglig2053(request.RequestUri) && Loglig2053ProbeBlockPass.MayPass(Loglig2053Purpose.Current))
+            return;
         throw new HttpRequestException(
             $"{host}: запросы остановлены до {until:u} после ответа 429",
             inner: null, statusCode: HttpStatusCode.TooManyRequests);

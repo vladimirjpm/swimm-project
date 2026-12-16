@@ -386,8 +386,12 @@ public class JobScheduleTests
     {
         Assert.Equal(
             [JobNames.Discovery, JobNames.StartList, JobNames.ResultsAuto, JobNames.ResultsAutoMail, JobNames.LogligRowsNight, JobNames.LogligVerify, JobNames.LogligBatch, JobNames.RecordsCheck,
-             JobNames.SwimmerClubCheck],
+             JobNames.SwimmerClubCheck, JobNames.Loglig2053Probe],
             JobNames.All.Select(j => j.Name));
+        // Проба темпа :2053 (16.12.2026): выключена, шаг 3 ч.
+        Assert.Equal(("Loglig2053ProbeEnabled", false, "Loglig2053ProbeIntervalHours", 3),
+            (JobNames.Get(JobNames.Loglig2053Probe).EnabledKey, JobNames.Get(JobNames.Loglig2053Probe).EnabledDefault,
+             JobNames.Get(JobNames.Loglig2053Probe).IntervalKey, JobNames.Get(JobNames.Loglig2053Probe).DefaultIntervalHours));
         // По умолчанию включены сверка loglig-id (без неё предложения висели бы вечно), проверка
         // источников рекордов (только дифф и журнал, ничего не применяет) и сверка смены клуба с
         // loglig (без неё смена клуба не применилась бы никогда, Р98).

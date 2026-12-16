@@ -71,9 +71,10 @@ public static class LogligNightRules
     }
 
     /// <summary>Почему ночь не идёт вовсе: уровень 1, выключатель :2053 фону, «закрыт до». null — идёт.</summary>
-    public static string? NotRunning(int level, bool open, DateTime? blockedUntilUtc) =>
+    /// <param name="closedText">Почему :2053 закрыт (<c>OutboundPaceRules.Loglig2053SkippedText(settings)</c>); null — текст выключателя фона.</param>
+    public static string? NotRunning(int level, bool open, DateTime? blockedUntilUtc, string? closedText = null) =>
         level <= LogligLevels.Level1 ? LevelOneText
-        : !open ? OutboundPaceRules.Loglig2053SkippedText()
+        : !open ? closedText ?? OutboundPaceRules.Loglig2053SkippedText()
         : blockedUntilUtc is DateTime until ? $"loglig.com:2053 закрыт до {IsraelTime.ToLocal(until):dd.MM HH:mm} (Израиль)"
         : null;
 
