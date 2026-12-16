@@ -179,7 +179,7 @@ public sealed class ImportBackgroundService : BackgroundService
             if (!OutboundPaceRules.Loglig2053Allowed(settings))
             {
                 _logger.LogInformation("Import job {JobId}: промежуточные compID {OrgCompId} — {Skipped}",
-                    jobId, compId, OutboundPaceRules.Loglig2053SkippedText());
+                    jobId, compId, OutboundPaceRules.Loglig2053SkippedText(settings));
                 return null;
             }
             _queue.SetSplits(jobId, new ImportSplitsStatus { State = "queued" });
@@ -206,7 +206,7 @@ public sealed class ImportBackgroundService : BackgroundService
             if (!OutboundPaceRules.Loglig2053Allowed(sp.GetRequiredService<ISettingsService>()))
             {
                 _logger.LogInformation("Import job {JobId}: клубный зачёт compID {OrgCompId} — {Skipped}",
-                    jobId, compId, OutboundPaceRules.Loglig2053SkippedText());
+                    jobId, compId, OutboundPaceRules.Loglig2053SkippedText(sp.GetRequiredService<ISettingsService>()));
                 return;
             }
 

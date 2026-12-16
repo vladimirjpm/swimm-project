@@ -34,7 +34,7 @@ public class OfficialClubStandingService : IOfficialClubStandingService
     {
         if (_settings is not null && !Swimm.Application.Mapping.OutboundPaceRules.Loglig2053Allowed(_settings))
             return OfficialClubStandingProbe.NotChecked(
-                $"Официальный клубный зачёт не проверен: {Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText()}.");
+                $"Официальный клубный зачёт не проверен: {Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText(_settings)}.");
 
         var standing = await _loglig.GetCompetitionStandingAsync(logligId, ct: ct);
         if (standing is null)

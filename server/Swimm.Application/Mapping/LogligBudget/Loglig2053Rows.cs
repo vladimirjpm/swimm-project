@@ -35,6 +35,15 @@ public static class Loglig2053Rows
     public const string ClubRepeat = "club-repeat";
     public const string Other = Loglig2053Kinds.Other;
 
+    /// <summary>
+    /// Проба темпа loglig (задача <c>loglig-2053-probe</c>, 16.12.2026): один GET корня :2053 раз в N часов — узнать, после
+    /// скольких запросов loglig отвечает 429 и на сколько закрывает. НЕ строка таблицы (в <see cref="All"/> её нет): потолок
+    /// дня её не держит и не считает (<see cref="IsOutsideCap"/>), выключатели :2053 её не останавливают — проба нужна как раз
+    /// пока :2053 выключен. «Закрыт до» после 429 она уважает, а в счётчике <c>Sys_Loglig2053Counts</c> лежит под этим видом.
+    /// Не путать с <see cref="Probe"/> — пробой «есть ли промежуточные».
+    /// </summary>
+    public const string RateProbe = "rate-probe";
+
     public static readonly IReadOnlyList<Loglig2053Row> All =
     [
         new(StartList, "Старт-листы (SL)", true, 1, 30, 60, 80),
@@ -59,6 +68,12 @@ public static class Loglig2053Rows
 
     public static Loglig2053Row Get(string key) => ByKey.TryGetValue(key, out var row) ? row : ByKey[Other];
 
+    /// <summary>Пометка цели — проба темпа: запрос идёт мимо выключателей :2053 и потолка (<see cref="RateProbe"/>).</summary>
+    public static bool IsRateProbe(string? purpose) => purpose == RateProbe;
+
+    /// <summary>Вид счётчика вне дневного потолка: место в счёте дня не занимает и потолком не режется.</summary>
+    public static bool IsOutsideCap(string? kind) => kind == RateProbe;
+
     /// <summary>
     /// Строка запроса: пометка цели, если она есть и известна; иначе по адресу. Страница заплыва без пометки — «страницы
     /// заплывов», карточка без пометки — «прочее». null — адрес не <c>loglig.com:2053</c>.
@@ -67,6 +82,7 @@ public static class Loglig2053Rows
     {
         var kind = Loglig2053Kinds.Of(uri);
         if (kind is null) return null;
+        if (IsRateProbe(purpose)) return RateProbe;
         if (purpose is not null && ByKey.ContainsKey(purpose)) return purpose;
         return kind switch
         {

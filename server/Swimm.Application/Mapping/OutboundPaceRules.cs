@@ -109,11 +109,50 @@ public static class OutboundPaceRules
     /// (решение Влада 09.12.2026).
     /// </summary>
     public static bool Loglig2053Allowed(Abstractions.ISettingsService settings) =>
-        settings.GetValue(Loglig2053KeyFor(BackgroundJobScope.Current), DefaultLoglig2053Enabled);
+        Loglig2053ClosedBy(settings, BackgroundJobScope.Current, Loglig2053Purpose.Current) is null;
 
-    /// <summary>Итог пропущенного шага: «пропущено — loglig.com:2053 выключен (Loglig2053ManualEnabled)».</summary>
+    /// <summary>
+    /// «:2053 — только пробе темпа» (решение Влада 16.12.2026): true — на loglig.com:2053 ходит ТОЛЬКО задача
+    /// <c>loglig-2053-probe</c> (пометка <see cref="Loglig2053Rows.RateProbe"/>); любой другой запрос — ручной и фоновый, с
+    /// любой целью — отказ до сети, как у выключателей, даже если <see cref="Loglig2053ManualKey"/> /
+    /// <see cref="Loglig2053JobsKey"/> включены. Мерить темп loglig, не смешивая пробу с остальной работой.
+    /// </summary>
+    public const string Loglig2053ProbeOnlyKey = "Loglig2053ProbeOnly";
+
+    public const bool DefaultLoglig2053ProbeOnly = false;
+
+    /// <summary>
+    /// Чем закрыт loglig.com:2053 для этого вызывающего — ключ настройки, null — открыт. Одно место для обработчика
+    /// (<c>OutboundPaceHandler</c>) и шагов, которые спрашивают заранее (<see cref="Loglig2053Allowed"/>). Проба темпа
+    /// (<see cref="Loglig2053Rows.RateProbe"/>) открыта всегда — её держит только «закрыт до»; иначе первым смотрится
+    /// <see cref="Loglig2053ProbeOnlyKey"/>, потом выключатель ручной работы или фона.
+    /// </summary>
+    public static string? Loglig2053ClosedBy(Abstractions.ISettingsService settings, string? currentJob, string? purpose)
+    {
+        if (Loglig2053Rows.IsRateProbe(purpose)) return null;
+        if (settings.GetValue(Loglig2053ProbeOnlyKey, DefaultLoglig2053ProbeOnly)) return Loglig2053ProbeOnlyKey;
+        var key = Loglig2053KeyFor(currentJob);
+        return settings.GetValue(key, DefaultLoglig2053Enabled) ? null : key;
+    }
+
+    /// <summary>Причина отказа по ключу: «выключен (Loglig2053JobsEnabled)» или «разрешён только пробе (Loglig2053ProbeOnly)».</summary>
+    public static string Loglig2053ClosedText(string key) =>
+        key == Loglig2053ProbeOnlyKey
+            ? $"loglig.com:2053 разрешён только пробе ({key})"
+            : $"loglig.com:2053 выключен ({key})";
+
+    /// <summary>Итог пропущенного шага по выключателю ручной работы или фона — без учёта «только пробе».</summary>
     public static string Loglig2053SkippedText() =>
-        $"пропущено — loglig.com:2053 выключен ({Loglig2053KeyFor(BackgroundJobScope.Current)})";
+        $"пропущено — {Loglig2053ClosedText(Loglig2053KeyFor(BackgroundJobScope.Current))}";
+
+    /// <summary>
+    /// Итог пропущенного шага по тому, что закрыло :2053 сейчас: «пропущено — loglig.com:2053 выключен
+    /// (Loglig2053ManualEnabled)» или «пропущено — loglig.com:2053 разрешён только пробе (Loglig2053ProbeOnly)».
+    /// </summary>
+    public static string Loglig2053SkippedText(Abstractions.ISettingsService settings) =>
+        Loglig2053ClosedBy(settings, BackgroundJobScope.Current, Loglig2053Purpose.Current) is { } key
+            ? $"пропущено — {Loglig2053ClosedText(key)}"
+            : Loglig2053SkippedText();
 
     private static bool IsHostOrSubdomain(string host, string domain) =>
         host.Equals(domain, StringComparison.OrdinalIgnoreCase)

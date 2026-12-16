@@ -28,7 +28,7 @@
 | Вид | Службы | Откуда состояние |
 |---|---|---|
 | **Расписания** — сами ходят наружу по таймеру | `discovery`, `start-list`, `results-auto` (П5, режим `ResultsAutoMode`, см. ниже) (`CompetitionDiscoveryBackgroundService`), `loglig-verify`, `loglig-batch`, `records-check` (`RecordsCheckBackgroundService`, 16.11.2026: проверка источников рекордов — дифф и журнал `Sys_RecordSourceChecks`, Apply НЕ делает), `swimmer-club-check` (`SwimmerClubCheckBackgroundService`, 18.11.2026, Р98: сверка кандидатов на смену клуба пловца с loglig — см. ниже) | журнал `Sys_JobRuns` (пора ли) + история `Sys_JobRunLog` (что сделали) |
-| **Прод-расписание забора** (П2, 20.11.2026) — `discovery`, `start-list` и `results-auto` (П5) под `AutoPull:Enabled` | те же карточки, что в строке «Расписания» | флаг ВЫКЛ, пока не пройдена проба сети П0 — задачи идут из ProdAdmin, как раньше. Включён в `appsettings.Production.json` → служба на проде, а ProdAdmin (читает тот же файл) свою не заводит и карточка «следит» за прод-журналом: факт «работает на ПРОДЕ», статус «на проде (AutoPull:Enabled): …», просрочка и сбой видны. См. «Прод-расписание забора» ниже |
+| **Прод-расписание забора** (П2, 20.11.2026) — `discovery`, `start-list` и `results-auto` (П5) под `AutoPull:Enabled`; той же точкой запуска — `loglig-2053-probe` (своя служба `Loglig2053ProbeBackgroundService`, 16.12.2026, см. «Проба темпа :2053») | те же карточки, что в строке «Расписания» | флаг ВЫКЛ, пока не пройдена проба сети П0 — задачи идут из ProdAdmin, как раньше. Включён в `appsettings.Production.json` → служба на проде, а ProdAdmin (читает тот же файл) свою не заводит и карточка «следит» за прод-журналом: факт «работает на ПРОДЕ», статус «на проде (AutoPull:Enabled): …», просрочка и сбой видны. См. «Прод-расписание забора» ниже |
 | **Прод-расписание** — идёт с ПРОДА круглосуточно | `training-reminders` (`TrainingReminderBackgroundService`, напоминания о тренировках через Web Push, [web-push-reminders-plan.md](../plans/web-push-reminders-plan.md)) | тот же журнал; флаг свой — `PushReminders:Enabled` (true только на проде). Тик 5 мин: каждый сдвигает «последний тик» (`IJobRunStore.RecordStateAsync`), строку истории пишет только тик, который что-то отправил или упал. В ProdAdmin карточка «следит» за прод-джобом: тик старше 35 мин — «молчит» (жёлтая) |
 | **Очереди** — исполняют то, что поставила админка | импорт (`ImportBackgroundService`), рекорды по странам (`RecordCountryRunBackgroundService`), проверка пар клубов в loglig (`ClubPairLogligCheckBackgroundService`, 19.11.2026, Р112 — см. ниже) | снимок очереди в памяти + их собственные таблицы: `Sys_ImportHistory`, журнал свежести рекордов `Sys_RecordSourceChecks` (`worldrecords-countries`); у проверки пар — только память процесса (ответы loglig — в `Sys_SwimmerLogligClubs`) |
 | **Служебные** | пинг БД (`DbPingBackgroundService`), отставание от прода (`DataSyncCheckBackgroundService`, только Development), мост кэша (`CacheBridgeListener`) | память процесса: `DbStatusService.LastPing`, `IDataSyncStatus.Current`, `ICacheBridgeStatus.State()` |
@@ -601,6 +601,73 @@ loglig-verify, loglig-batch); ручная работа из админки не
 - Итог строкой: «сверено 12: confirmed 9 · archive 2 · old 1; запросов 10, из кэша 2, применено 9».
 - Работает там же, где остальные расписания (ProdAdmin) — там же идёт и импорт. В разработке
   кандидаты ждут: сверить — CLI `--refresh-swimmer-clubs` или «Проверить сейчас» на `/Admin/Swimmers`.
+
+## Проба темпа :2053 (`loglig-2053-probe`, 16.12.2026)
+
+Зачем: узнать, когда `loglig.com:2053` отвечает 429 и на сколько закрывает адрес (16.12 ProdAdmin получил 429 на 4-м
+запросе дня, Retry-After 45182 с). Решение Влада 16.12.2026; абзац в
+[prod-auto-pull-plan.md](../plans/prod-auto-pull-plan.md), «Темп запросов к loglig».
+
+- **Что делает.** Раз в шаг — ОДИН GET `https://loglig.com:2053/` (корень, без перехода по редиректу: клиент
+  `loglig-probe` настроен как `loglig`, но `AllowAutoRedirect = false`) и запись исхода в журнал прогона.
+  Служба `Loglig2053ProbeBackgroundService` (журнал смотрит раз в 5 мин), работа — `ILoglig2053ProbeService` /
+  `Loglig2053ProbeService`, правила и итог строкой — `Loglig2053ProbeRules`.
+- **Где идёт.** Регистрируется вместе с забором (`HostingMode.DiscoveryScheduleEnabled`): на проде
+  (`AutoPull:Enabled`), в ProdAdmin — только пока прод не забирает сам, в разработке — нет. Карточка в ProdAdmin
+  «следит» за прод-журналом, как у забора. Мерится адрес того процесса, где задача идёт.
+- **Настройки** (карточка, блок «Параметры», и `/Admin/Settings`): `Loglig2053ProbeEnabled` (умолчание **false**),
+  `Loglig2053ProbeIntervalHours` (умолчание **3**, минимум 1).
+- **Мимо выключателей и потолка, но не мимо «закрыт до».** Запрос идёт под пометкой цели
+  `Loglig2053Purpose.Begin(Loglig2053Rows.RateProbe)`. `OutboundPaceHandler.ThrowIfSwitchedOff` пропускает её при
+  выключенных `Loglig2053JobsEnabled` / `Loglig2053ManualEnabled`; `Loglig2053DayBudget` пускает без места в счёте дня
+  (`Loglig2053Rows.IsOutsideCap`) и не считает вид `rate-probe` при сверке счёта с базой. Уровень (`LogligLevel`) пробу
+  не касается. Темп, счётчик `Sys_Loglig2053Counts` (вид `rate-probe`) и запись «закрыт до» по Retry-After — как у любого
+  запроса к `:2053`. В «закрыт до» (`Sys_Loglig2053Blocks` / очередь) запрос не уходит — исход `blocked`.
+- **«Только пробе» — `Loglig2053ProbeOnly`** (bool, умолчание false; блок «Параметры» карточки пробы и
+  `/Admin/Settings`). true — на `:2053` ходит ТОЛЬКО проба: любой другой запрос (ручная работа и любая фоновая задача,
+  с любой целью) получает в `OutboundPaceHandler` тот же отказ до сети, что при выключенном выключателе (Р139 —
+  «не проверили»), даже если `Loglig2053ManualEnabled` / `Loglig2053JobsEnabled` включены. Правило одно —
+  `OutboundPaceRules.Loglig2053ClosedBy` (проба → открыт; «только пробе» → закрыт; иначе выключатель). Его же
+  спрашивают шаги заранее (`Loglig2053Allowed`), поэтому start-list, сверка клуба, loglig-rows-night, loglig-batch,
+  `--fix-en-names`, results-auto/классификатор пачки, превью и шаги после импорта пропускают работу чисто — «пропущено —
+  loglig.com:2053 разрешён только пробе (Loglig2053ProbeOnly)» (`Loglig2053SkippedText(settings)`). Прогнозы
+  обязательных (`LogligDayForecastService`, `LogligForecastService`) и пометка «:2053 выключен для фона» карточки loglig
+  считают фон закрытым. Пробе по-прежнему нужен свой `Loglig2053ProbeEnabled`, «закрыт до» она уважает. Состояние видно
+  в разделе «Проба :2053» дашборда («только проба: вкл/выкл») и в подписи кнопки `:2053` красной полосы ProdAdmin
+  («… · только проба», подсказка) — сама кнопка по-прежнему переключает только два выключателя.
+- **User-Agent пробы — `Loglig2053ProbeUserAgent`** (выбор из списка, не свободный текст; умолчание **neutral**;
+  блок «Параметры» карточки пробы и `/Admin/Settings`, другое значение сервер не сохранит). `neutral` — нейтральный
+  робот-UA `Mozilla/5.0 (compatible; SwimStats/1.0)` (без имени SwimHub и адреса, форма «compatible; …» — видно, что
+  это программа); `none` — без заголовка, как весь наш трафик к loglig. Пустое или незнакомое значение в базе — `neutral`.
+  Строка — одна константа `Loglig2053ProbeUserAgent.NeutralValue` (Application); заголовок ставится только на запрос
+  пробы (клиент `loglig-probe`), остальные клиенты loglig не тронуты. **Зачем** (16.12.2026): гипотеза — loglig режет
+  запросы без User-Agent как бот жёстче; план — сперва мерить `neutral`, потом `none` для сравнения. Строку
+  настоящего браузера намеренно не предлагаем: выдавать себя за браузер, чтобы обойти защиту loglig, не делаем.
+  Режим пишется в каждый прогон (`userAgent` в Details, «· UA: neutral» в итоге), на дашборде — текущий режим,
+  столбец UA в таблице 429 и счёт за журнал по режимам (проб с ответом / из них 429).
+- **Любой исход — успешный прогон** (и 429, и «закрыто», и сбой сети): следующая проба через шаг, а не через час.
+  Упавший прогон (база лежит) — обычная неудача расписания.
+- **Итог строкой** (история): «200 · проб подряд без 429: 7 · запросов процесса за сутки: 3 · UA: neutral»;
+  «429 · Retry-After 45182 с (до 17.12 00:00 IL) · запросов с прошлого 429: 23 (проб 7) · UA: neutral» (прошлого 429 не было —
+  «запросов с начала счётчика»); «закрыто до 17.12 00:00 IL — запрос не отправлен» (запроса не было — без UA);
+  «сбой: … — ответа нет · UA: neutral».
+- **Подробности** (`Details`, JSON `Loglig2053ProbeOutcome`, дата в истории кликается):
+
+  ```json
+  {"status":"429","atUtc":"2026-12-16T15:00:00Z","process":"prod","httpStatus":429,"retryAfterSeconds":45182,
+   "blockedUntilUtc":"2026-12-17T03:33:02Z","probesSinceLast429":7,"requestsTodayProcess":4,
+   "requestsSinceLast429Process":23,"requestsSinceDay":"2026-12-14","previous429AtUtc":"2026-12-14T09:00:00Z",
+   "errorMessage":null,"userAgent":"neutral"}
+  ```
+
+  `status` — `ok` (ответ не 429) / `429` / `blocked` / `error`. `probesSinceLast429` — проб подряд с ответом не 429
+  с прошлого 429 (у `ok` — вместе с этой, у `429` — до неё; `blocked` и `error` счёт не двигают); берётся из прошлого
+  прогона задачи (`IJobRunStore.GetLatestWithDetailsAsync`). `requestsTodayProcess` — все запросы процесса к `:2053` за
+  сутки по Израилю, все виды. `requestsSinceLast429Process` — с суток прошлого 429 (включая всю ту сутку — счётчик
+  суточный) до сейчас; перед чтением счётчика проба ждёт 10 с, чтобы писатель успел положить её собственную отметку.
+- **Дашборд** — раздел «Проба :2053» блока loglig ([index.md](index.md), п. 12).
+- Тесты: `Loglig2053ProbeRulesTests`, `Loglig2053ProbeServiceTests`, `OutboundPaceTests.RateProbe`. Справка «ⓘ» —
+  `docs/admin-notes/job.loglig-2053-probe.md`.
 
 ## Пары клубов ↔ loglig (`club-pair-loglig`, Р112)
 

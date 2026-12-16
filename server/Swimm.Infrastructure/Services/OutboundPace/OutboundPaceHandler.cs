@@ -22,6 +22,8 @@ namespace Swimm.Infrastructure.Services.OutboundPace;
 ///
 /// Кроме того, loglig.com:2053 можно выключить настройкой целиком (<c>Loglig2053ManualEnabled</c> —
 /// работа из админки, <c>Loglig2053JobsEnabled</c> — расписания): запрос не уходит в сеть, ответ тот же.
+/// Проба темпа (<c>Loglig2053Purpose.Begin(Loglig2053Rows.RateProbe)</c>) идёт мимо выключателя и потолка, но не мимо
+/// стопа после 429; темп, счётчик и запись «закрыт до» у неё как у всех.
 ///
 /// Дневной потолок :2053 (docs/plans/loglig-week-budget-plan.md §3, <see cref="ILoglig2053Budget"/>): порядок проверок —
 /// выключатель → стоп после 429 → потолок. Отказ потолка — тот же 429-отказ без сети; ушедший запрос отмечается в
@@ -132,19 +134,26 @@ public sealed class OutboundPaceHandler(
     /// Выключатель loglig.com:2053 (решение Влада 09.12.2026): выключен — запрос в сеть не уходит,
     /// вызывающий видит тот же отказ, что при остановке после 429, и идёт по своей штатной ветке
     /// «сеть не ответила». Фоновая задача и ручная работа смотрят каждая свой ключ.
+    /// Исключение одно — проба темпа (<see cref="Loglig2053Rows.RateProbe"/>, задача loglig-2053-probe, 16.12.2026): она
+    /// мерит, когда loglig закрывает адрес, и должна идти именно пока :2053 выключен. Стоп после 429 она не обходит.
+    /// «Только пробе» (<see cref="OutboundPaceRules.Loglig2053ProbeOnlyKey"/>, 16.12.2026) закрывает :2053 всем, кроме неё,
+    /// даже при включённых выключателях. Решает <see cref="OutboundPaceRules.Loglig2053ClosedBy"/> — то же, что спрашивают
+    /// шаги заранее (<see cref="OutboundPaceRules.Loglig2053Allowed"/>).
     /// </summary>
     private void ThrowIfSwitchedOff(HttpRequestMessage request)
     {
         if (!OutboundPaceRules.IsLoglig2053(request.RequestUri)) return;
         var job = BackgroundJobScope.Current;
-        var key = OutboundPaceRules.Loglig2053KeyFor(job);
-        if (settings.GetValue(key, OutboundPaceRules.DefaultLoglig2053Enabled)) return;
+        if (OutboundPaceRules.Loglig2053ClosedBy(settings, job, Loglig2053Purpose.Current) is not { } key) return;
 
-        logger.LogInformation("Запрос к {Host}{Path} не отправлен: выключено настройкой {Key} ({Who})",
-            OutboundPaceRules.BlockKey(request.RequestUri!), request.RequestUri!.AbsolutePath, key,
+        var host = OutboundPaceRules.BlockKey(request.RequestUri!);
+        logger.LogInformation("Запрос к {Host}{Path} не отправлен: {Reason} ({Who})",
+            host, request.RequestUri!.AbsolutePath, OutboundPaceRules.Loglig2053ClosedText(key),
             job is null ? "ручная работа" : $"задача {job}");
         throw new HttpRequestException(
-            $"{OutboundPaceRules.BlockKey(request.RequestUri!)}: обращения выключены настройкой {key}",
+            key == OutboundPaceRules.Loglig2053ProbeOnlyKey
+                ? $"{host}: обращения разрешены только пробе темпа (настройка {key})"
+                : $"{host}: обращения выключены настройкой {key}",
             inner: null, statusCode: HttpStatusCode.TooManyRequests);
     }
 

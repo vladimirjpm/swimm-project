@@ -60,7 +60,11 @@ public class AdminSettingsServiceTests
         // + Loglig2053DayCapL1/L2/L3 (дневной потолок :2053, 10.12.2026)
         // − шесть интервалов start-list, StartListMode, ResultsAutoScope, ResultsAutoFromLocalHour (убраны 11.12.2026, строки в базе остаются безвредными)
         // + RecordsWaitingProbeEnabled (проба ожидающих национальных рекордов, 11.12.2026)
-        Assert.Equal(74, all.Count);
+        // + Loglig2053ProbeEnabled/Loglig2053ProbeIntervalHours/Loglig2053ProbeOnly/Loglig2053ProbeUserAgent (проба темпа :2053, 16.12.2026)
+        Assert.Equal(78, all.Count);
+        Assert.Equal("false", svc.Get("Loglig2053ProbeOnly")!.Value);
+        Assert.Equal(("false", "3"), (svc.Get("Loglig2053ProbeEnabled")!.Value, svc.Get("Loglig2053ProbeIntervalHours")!.Value));
+        Assert.Equal("neutral", svc.Get("Loglig2053ProbeUserAgent")!.Value);
     }
 
     [Fact]
@@ -75,6 +79,20 @@ public class AdminSettingsServiceTests
         Assert.True(svc.Update(Swimm.Application.Mapping.OutboundPaceRules.GapKey, "15000"));
         Assert.False(svc.Update(Swimm.Application.Mapping.OutboundPaceRules.BlockPauseKey, "1441"));
         Assert.True(svc.Update(Swimm.Application.Mapping.OutboundPaceRules.BlockPauseKey, "0"));
+    }
+
+    [Fact]
+    public void Loglig2053ProbeUserAgent_OnlyFromList_NoFreeText()
+    {
+        var svc = Build();
+        const string key = Swimm.Application.Mapping.Loglig2053ProbeUserAgent.SettingKey;
+
+        Assert.False(svc.Update(key, "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"));   // строка браузера — нельзя
+        Assert.False(svc.Update(key, "swimhub"));
+        Assert.False(svc.Update(key, ""));
+        Assert.True(svc.Update(key, "none"));
+        Assert.True(svc.Update(key, "neutral"));
+        Assert.Equal("neutral", svc.Get(key)!.Value);
     }
 
     [Fact]

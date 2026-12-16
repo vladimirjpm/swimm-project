@@ -206,7 +206,7 @@ public sealed class SwimmerClubLogligCheckService(
                 "Клуб пловца ↔ loglig: сверено {Checked}, запросов {Requests}, из кэша {Cached}, применено {Applied}",
                 verdicts.Count, requests, fromCache, applied);
         return new SwimmerClubCheckReport(verdicts.Count, requests, fromCache, applied, byVerdict, verdicts,
-            notAsked > 0 ? OutboundPaceRules.Loglig2053SkippedText() : null, overLimit, stopped);
+            notAsked > 0 ? (settings is null ? OutboundPaceRules.Loglig2053SkippedText() : OutboundPaceRules.Loglig2053SkippedText(settings)) : null, overLimit, stopped);
     }
 
     /// <summary>

@@ -180,6 +180,11 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
                 "То же для фоновых задач расписания (results-auto, start-list, ночной обход loglig-строк и " +
                 "др.). Отдельно от ручного, чтобы открыть :2053 админу для одного протокола, не выпуская туда " +
                 "фон. 09.12.2026 выключено: :2053 отвечает нам 429"),
+            new(OutboundPaceRules.Loglig2053ProbeOnlyKey, "false", "bool", "admin",
+                "true — на loglig.com:2053 ходит ТОЛЬКО проба темпа (задача loglig-2053-probe, её включатель — " +
+                "Loglig2053ProbeEnabled). Всё остальное — ручная работа и любые фоновые задачи — получает отказ до сети, как " +
+                "при выключенном Loglig2053ManualEnabled/Loglig2053JobsEnabled, даже если они включены; шаги пишут «пропущено — " +
+                "loglig.com:2053 разрешён только пробе». Чтобы мерить темп loglig, не смешивая пробу с другой работой"),
             // Дневной потолок запросов к loglig.com:2053 (docs/plans/loglig-week-budget-plan.md §3, 10.12.2026).
             new(Loglig2053BudgetRules.CapL1Key, Loglig2053BudgetRules.DefaultCapL1.ToString(), "int", "admin",
                 "Дневной потолок запросов к loglig.com:2053 на уровне 1 (LogligLevel), 0..500; 0 — на этом уровне на " +
@@ -356,6 +361,20 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
                 "там, где включены фоновые расписания (ProdAdmin)"),
             new("SwimmerClubCheckIntervalHours", "24", "int", "admin",
                 "Интервал сверки смены клуба с loglig в часах (минимум 1)"),
+            // Проба темпа loglig.com:2053 (задача loglig-2053-probe, 16.12.2026) — прод-расписание (AutoPull:Enabled).
+            new(JobNames.Loglig2053ProbeEnabledKey, "false", "bool", "admin",
+                "Проба темпа loglig.com:2053: раз в Loglig2053ProbeIntervalHours ОДИН запрос к корню :2053 и запись исхода " +
+                "(200 / 429 с Retry-After / «закрыто до» / сбой, сколько запросов процесс сделал с прошлого 429) — история " +
+                "на /Admin/Jobs и раздел «Проба :2053» карточки loglig дашборда. Идёт мимо Loglig2053JobsEnabled/" +
+                "Loglig2053ManualEnabled и дневного потолка (считается отдельным видом rate-probe), но в «закрыт до» " +
+                "запрос не шлёт. Работает там, где идёт забор (прод, AutoPull:Enabled)"),
+            new(JobNames.Loglig2053ProbeIntervalKey, "3", "int", "admin",
+                "Шаг пробы темпа loglig.com:2053 в часах (минимум 1)"),
+            new(Loglig2053ProbeUserAgent.SettingKey, Loglig2053ProbeUserAgent.Neutral, "string", "admin",
+                "User-Agent запроса пробы темпа :2053 — только из списка: neutral (умолчание, нейтральный робот-UA «" +
+                Loglig2053ProbeUserAgent.NeutralValue + "») или none (заголовка нет, как у всех наших запросов к loglig). " +
+                "Сравнить, режет ли loglig запросы без User-Agent жёстче (гипотеза 16.12.2026): сперва neutral, потом none. " +
+                "Выдавать себя за браузер — не делаем, такого значения нет"),
             new("DebugDetails", "false", "bool", "both",
                 "Общий тумблер отладочных подробностей на витринах. Пока выключен, ни одна " +
                 "опция из Sys_DebugOptions не действует — одним движением гасится всё. " +
@@ -527,6 +546,8 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             && !LocalHourSlots.IsValid(newValue))
             return false;
         if (key == LogligLevels.SettingKey && !LogligLevels.IsValid(newValue))
+            return false;
+        if (key == Loglig2053ProbeUserAgent.SettingKey && !Loglig2053ProbeUserAgent.IsValid(newValue))
             return false;
         if (key == ResultsAutoLevelRules.RowsPerSlotKey && !ResultsAutoLevelRules.IsValidRowsPerSlot(int.Parse(newValue)))
             return false;

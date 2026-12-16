@@ -282,6 +282,15 @@ public sealed class BackgroundJobsStatusService(
             "только если loglig показывает новый; остальные ждут с причиной на дашборде («Club changes»). " +
             "Сразу после импорта сверяет новых кандидатов (в истории — «после импорта»), раз в сутки — всех ждущих.",
             "15 мин или сигнал импорта", null),
+        [JobNames.Loglig2053Probe] = ("Проба темпа loglig :2053", "Loglig2053ProbeBackgroundService",
+            "Раз в интервал ОДИН запрос к корню loglig.com:2053 — узнать, когда loglig отвечает 429 и на сколько закрывает. " +
+            "Идёт мимо выключателей :2053 (Loglig2053JobsEnabled / Loglig2053ManualEnabled) и дневного потолка — в счётчике " +
+            "отдельный вид rate-probe; в «закрыт до» запрос не шлёт и пишет «закрыто до…». В истории: код ответа, проб подряд " +
+            "без 429, при 429 — Retry-After, срок и сколько запросов процесс сделал с прошлого 429. Сводка — раздел «Проба " +
+            ":2053» блока loglig на дашборде. Прод-расписание, как забор (AutoPull:Enabled). Loglig2053ProbeOnly = true — " +
+            "на :2053 не ходит никто, кроме пробы (ни админка, ни фон). Loglig2053ProbeUserAgent — neutral (умолчание, " +
+            "нейтральный робот-UA) или none (без User-Agent, как весь наш трафик); режим пишется в каждый прогон.",
+            "5 мин", OutboundPaceRules.Loglig2053ProbeOnlyKey),
     };
 
     private IReadOnlyList<JobCard> BuildSchedules(
@@ -313,6 +322,8 @@ public sealed class BackgroundJobsStatusService(
         if (key == ResultsAutoLevelRules.RowsPerSlotKey) return ResultsAutoLevelRules.DefaultRowsPerSlot.ToString();
         if (key == JobNames.StartListDaysAheadKey) return "14";
         if (key == ResultsAutoModes.SettingKey) return ResultsAutoModes.Off;
+        if (key == OutboundPaceRules.Loglig2053ProbeOnlyKey) return OutboundPaceRules.DefaultLoglig2053ProbeOnly ? "true" : "false";
+        if (key == Loglig2053ProbeUserAgent.SettingKey) return Loglig2053ProbeUserAgent.Neutral;
         foreach (var j in JobNames.All)
             if (j.IntervalKey == key) return j.DefaultIntervalHours.ToString();
         return null;
@@ -390,7 +401,9 @@ public sealed class BackgroundJobsStatusService(
     /// <summary>Задачи <c>CompetitionDiscoveryBackgroundService</c> — прод-расписание под <c>AutoPull:Enabled</c> (П2).</summary>
     private static bool IsAutoPullJob(string name) =>
         name is JobNames.Discovery or JobNames.StartList or JobNames.ResultsAuto or JobNames.ResultsAutoMail
-            or JobNames.LogligRowsNight;
+            or JobNames.LogligRowsNight
+            // Своя служба, но та же точка запуска (Program.cs, discoveryScheduleEnabled).
+            or JobNames.Loglig2053Probe;
 
     /// <summary>
     /// Где идёт задача и что видно отсюда. У discovery/start-list (П2, prod-auto-pull-plan §4.2) три
@@ -524,6 +537,10 @@ public sealed class BackgroundJobsStatusService(
                         : Array.Empty<JobSettingValue>(),
                     .. job.Name == JobNames.ResultsAuto
                         ? [SettingValue(ResultsAutoLevelRules.SlotsKey), SettingValue(ResultsAutoLevelRules.RowsPerSlotKey)]
+                        : Array.Empty<JobSettingValue>(),
+                    // Проба темпа :2053: режим User-Agent (neutral / none; другое значение сервер не примет).
+                    .. job.Name == JobNames.Loglig2053Probe
+                        ? [SettingValue(Loglig2053ProbeUserAgent.SettingKey)]
                         : Array.Empty<JobSettingValue>(),
                 ],
                 LastRunAt = state?.LastAttemptAt,

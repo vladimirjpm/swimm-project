@@ -44,7 +44,8 @@ public sealed class LogligDayForecastService(
         var options = StartListSweepOptions.From(settings);
         var daysAhead = settings.GetValue(JobNames.StartListDaysAheadKey, 14);
         // Фону :2053 закрыт — заборы в сеть не уходят, обязательных нет.
-        var port2053 = settings.GetValue(OutboundPaceRules.Loglig2053JobsKey, OutboundPaceRules.DefaultLoglig2053Enabled);
+        // Фону :2053 закрыт выключателем или «только пробе» (Loglig2053ProbeOnly) — то же правило, что у обработчика.
+        var port2053 = OutboundPaceRules.Loglig2053ClosedBy(settings, JobNames.StartList, purpose: null) is null;
         var mode = ResultsAutoModes.Parse(settings.Get(ResultsAutoModes.SettingKey)?.Value);
         var startListOn = port2053 && JobNames.Get(JobNames.StartList).IsEnabled(settings);
         var resultsOn = port2053 && mode != ResultsAutoModes.Off && JobNames.Get(JobNames.ResultsAuto).IsEnabled(settings);

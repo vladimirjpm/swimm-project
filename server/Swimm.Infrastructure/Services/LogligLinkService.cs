@@ -64,7 +64,7 @@ public class LogligLinkService(
             return new LogligLinkResult(false, null, false, []);
         // Кандидатов сверяем по карточкам loglig.com:2053; закрыт — платный поиск Serper впустую (09.12.2026).
         if (settings is not null && !Swimm.Application.Mapping.OutboundPaceRules.Loglig2053Allowed(settings))
-            return new LogligLinkResult(false, $"Поиск не запускался: {Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText()}", true, []);
+            return new LogligLinkResult(false, $"Поиск не запускался: {Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText(settings)}", true, []);
 
         var candidateIds = await searchProvider.FindCandidatesAsync(swimmer.LastName, swimmer.FirstName, ct);
         if (candidateIds.Count == 0)
@@ -138,7 +138,7 @@ public class LogligLinkService(
         if (take <= 0 || !searchProvider.IsConfigured)
             return new LogligBatchReport(0, 0, 0, 0);
         if (settings is not null && !Swimm.Application.Mapping.OutboundPaceRules.Loglig2053Allowed(settings))
-            return new LogligBatchReport(0, 0, 0, 0, Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText());
+            return new LogligBatchReport(0, 0, 0, 0, Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText(settings));
 
         // Кандидаты на прогон: без какого-либо loglig-статуса (Suggested/Rejected не трогаем —
         // ими занимается краудсорс-цикл), с ивритским именем (loglig ищется по ивриту;

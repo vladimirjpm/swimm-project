@@ -166,7 +166,12 @@ if (adminEnabled)
 var autoPullEnabled = HostingMode.AutoPullEnabled(builder.Configuration);
 var discoveryScheduleEnabled = HostingMode.DiscoveryScheduleEnabled(builder.Configuration, builder.Environment);
 if (discoveryScheduleEnabled)
+{
     builder.Services.AddHostedService<Swimm.API.BackgroundServices.CompetitionDiscoveryBackgroundService>();
+    // Проба темпа :2053 (loglig-2053-probe, 16.12.2026) мерит адрес того процесса, что забирает, — та же точка запуска:
+    // на проде (AutoPull:Enabled), в ProdAdmin — только пока прод не забирает сам. Выключатель — Loglig2053ProbeEnabled.
+    builder.Services.AddHostedService<Swimm.API.BackgroundServices.Loglig2053ProbeBackgroundService>();
+}
 if (backgroundJobsEnabled)
 {
     // Публичная кнопка «предложить loglig-id» на проде остаётся: предложения копятся в БД

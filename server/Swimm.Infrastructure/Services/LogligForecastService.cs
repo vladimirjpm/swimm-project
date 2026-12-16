@@ -26,7 +26,8 @@ internal sealed class LogligForecastService(
         var stats = await paceStats.GetAsync(refresh, ct);
         var costs = stats.JobCosts ?? [];
         var lastSuccess = (await jobRuns.ListStatesAsync(ct)).ToDictionary(s => s.Name, s => s.LastSuccessAt);
-        var port2053 = settings.GetValue(OutboundPaceRules.Loglig2053JobsKey, OutboundPaceRules.DefaultLoglig2053Enabled);
+        // Фону :2053 закрыт выключателем или «только пробе» (Loglig2053ProbeOnly) — то же правило, что у обработчика.
+        var port2053 = OutboundPaceRules.Loglig2053ClosedBy(settings, JobNames.StartList, purpose: null) is null;
 
         var rows = new List<LogligForecastRow>();
         foreach (var name in LogligForecastRules.LogligJobs)

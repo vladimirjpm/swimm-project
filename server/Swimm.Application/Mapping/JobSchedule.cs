@@ -63,6 +63,20 @@ public static class JobNames
     /// </summary>
     public const string TrainingReminders = "training-reminders";
 
+    /// <summary>
+    /// Проба темпа loglig.com:2053 (решение Влада 16.12.2026): раз в N часов ОДИН GET корня :2053 и запись исхода —
+    /// 200 / 429 с Retry-After / «закрыто до» / сбой, сколько запросов процесс сделал с прошлого 429
+    /// (<see cref="Loglig2053ProbeRules"/>). Идёт мимо выключателей :2053 и потолка дня (<see cref="Loglig2053Rows.RateProbe"/>),
+    /// но уважает «закрыт до». Прод-расписание: та же точка запуска, что у забора (<c>AutoPull:Enabled</c>).
+    /// </summary>
+    public const string Loglig2053Probe = "loglig-2053-probe";
+
+    /// <summary>Включатель пробы темпа :2053 — ключ Admin/Settings.</summary>
+    public const string Loglig2053ProbeEnabledKey = "Loglig2053ProbeEnabled";
+
+    /// <summary>Шаг пробы темпа :2053 в часах — ключ Admin/Settings.</summary>
+    public const string Loglig2053ProbeIntervalKey = "Loglig2053ProbeIntervalHours";
+
     /// <summary>Шаг обхода стартовых протоколов в часах (П3) — ключ Admin/Settings.</summary>
     public const string StartListIntervalKey = "StartListIntervalHours";
 
@@ -96,6 +110,8 @@ public static class JobNames
         // Включена по умолчанию: без неё смена клуба не применилась бы никогда (Р98). Бесплатно —
         // карточка loglig публичная; ~1 запрос в секунду, ответ кэшируется на сутки.
         new(SwimmerClubCheck, "SwimmerClubCheckEnabled", true, "SwimmerClubCheckIntervalHours", 24),
+        // Проба темпа :2053 (16.12.2026): выключена по умолчанию — включает Влад, когда пора мерить; шаг 3 ч для начала.
+        new(Loglig2053Probe, Loglig2053ProbeEnabledKey, false, Loglig2053ProbeIntervalKey, 3),
     ];
 
     public static JobDefinition Get(string name) => All.First(j => j.Name == name);
@@ -230,6 +246,9 @@ public static class JobRunSummaries
                 : $"сверено {r.Checked}: " + string.Join(" · ", r.ByVerdict.OrderByDescending(v => v.Value).Select(v => $"{v.Key} {v.Value}"))
                   + $"; запросов {r.Requests}, из кэша {r.FromCache}, применено {r.Applied}"
                   + (r.Skipped is { } s ? $"; без кэша не сверяли: {s}" : "");
+
+    /// <summary>Проба темпа :2053 одной строкой — <see cref="Loglig2053ProbeRules.Summary"/>.</summary>
+    public static string Loglig2053Probe(Loglig2053ProbeOutcome o) => Loglig2053ProbeRules.Summary(o);
 
     public static string LogligBatch(LogligBatchReport r, int perRun) =>
         r.Skipped is { } skipped ? $"лимит {perRun}: {skipped}" :
