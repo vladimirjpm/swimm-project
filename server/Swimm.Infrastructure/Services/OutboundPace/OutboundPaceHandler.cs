@@ -103,6 +103,8 @@ public sealed class OutboundPaceHandler(
             var now = gate.UtcNow();
             var retryAfter = OutboundPaceRules.DescribeRetryAfter(header?.Delta, header?.Date, raw, now);
             gate.NoteRetryAfter(host, retryAfter);
+            // Кто отказал — Cloudflare или сервер за ним (16.12.2026: заголовки cf-* и страницу отказа не смотрели).
+            var denial = OutboundDenialRules.Text(await OutboundDenialReader.ReadAsync(response, cancellationToken));
 
             var minutes = settings.GetValue(OutboundPaceRules.BlockPauseKey, OutboundPaceRules.DefaultBlockPauseMinutes);
             if (!OutboundPaceRules.IsValidBlockPause(minutes)) minutes = OutboundPaceRules.DefaultBlockPauseMinutes;
@@ -114,16 +116,16 @@ public sealed class OutboundPaceHandler(
                 var until = gate.Block(host, p);
                 if (is2053 && blocks is not null) await blocks.RememberAsync(until, raw, CancellationToken.None);
                 logger.LogWarning(
-                    "{Host} ответил 429 на {Path} (Retry-After: {RetryAfter}) — запросы к {Host} остановлены до {Until:u}, " +
+                    "{Host} ответил 429 на {Path} (Retry-After: {RetryAfter}; {Denial}) — запросы к {Host} остановлены до {Until:u}, " +
                     "другие адреса не задеты (настройки {GapKey}, {PauseKey})",
-                    host, request.RequestUri!.AbsolutePath, retryAfter, host, until,
+                    host, request.RequestUri!.AbsolutePath, retryAfter, denial, host, until,
                     OutboundPaceRules.GapKey, OutboundPaceRules.BlockPauseKey);
             }
             else
             {
                 logger.LogWarning(
-                    "{Host} ответил 429 на {Path} (Retry-After: {RetryAfter}); остановка выключена ({PauseKey} = 0)",
-                    host, request.RequestUri!.AbsolutePath, retryAfter, OutboundPaceRules.BlockPauseKey);
+                    "{Host} ответил 429 на {Path} (Retry-After: {RetryAfter}; {Denial}); остановка выключена ({PauseKey} = 0)",
+                    host, request.RequestUri!.AbsolutePath, retryAfter, denial, OutboundPaceRules.BlockPauseKey);
             }
         }
 

@@ -20,6 +20,7 @@ namespace Swimm.Application.Mapping;
 /// <param name="Previous429AtUtc">Прошлый ответ 429 пробе до этой (переносится от пробы к пробе).</param>
 /// <param name="ErrorMessage">Текст сбоя (status = error).</param>
 /// <param name="UserAgent">Режим User-Agent пробы (<see cref="Loglig2053ProbeUserAgent"/>): neutral / none. У строк до настройки — none (заголовка тогда не было).</param>
+/// <param name="Denial">У 429 — кто отказал: Cloudflare или сервер, заголовки cf-* и страница (<see cref="OutboundDenialRules"/>).</param>
 public sealed record Loglig2053ProbeOutcome(
     string Status,
     DateTime AtUtc,
@@ -33,13 +34,15 @@ public sealed record Loglig2053ProbeOutcome(
     DateOnly? RequestsSinceDay = null,
     DateTime? Previous429AtUtc = null,
     string? ErrorMessage = null,
-    string UserAgent = Loglig2053ProbeUserAgent.None);
+    string UserAgent = Loglig2053ProbeUserAgent.None,
+    OutboundDenial? Denial = null);
 
 /// <summary>Что случилось с самим запросом пробы — вход <see cref="Loglig2053ProbeRules.Next"/>.</summary>
 public sealed record Loglig2053ProbeAttempt(
     string Status, int? HttpStatus = null, long? RetryAfterSeconds = null, DateTime? BlockedUntilUtc = null,
     string? ErrorMessage = null,
-    string UserAgent = Loglig2053ProbeUserAgent.None);
+    string UserAgent = Loglig2053ProbeUserAgent.None,
+    OutboundDenial? Denial = null);
 
 /// <summary>Строка журнала пробы для карточки дашборда (<c>Sys_JobRunLog</c>, UTC).</summary>
 public sealed record Loglig2053ProbeRun(DateTime StartedAt, bool Success, string? Summary, string? Error, string? Details);
@@ -54,7 +57,7 @@ public sealed record Loglig2053ProbeRun(DateTime StartedAt, bool Success, string
 public sealed record Loglig2053Probe429(
     DateTime At, string AtText, string Process, int ProbesBefore, int? RequestsSincePrevious, DateOnly? SinceDay,
     long? RetryAfterSeconds, string RetryAfterText, DateTime? UntilUtc, string? UntilText,
-    string UserAgent = Loglig2053ProbeUserAgent.None);
+    string UserAgent = Loglig2053ProbeUserAgent.None, string? DeniedBy = null, string? DenialText = null);
 
 /// <summary>Раздел «Проба :2053» карточки loglig дашборда /Admin.</summary>
 /// <param name="LastStatus">Исход последней пробы (<see cref="Loglig2053ProbeRules"/>) или «failed» — прогон упал; null — проб не было.</param>

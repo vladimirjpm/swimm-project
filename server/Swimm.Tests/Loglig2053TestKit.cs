@@ -142,6 +142,12 @@ internal sealed class KitNetwork : HttpMessageHandler
     public TimeSpan? RetryAfter { get; set; }
     public DateTimeOffset? RetryAfterDate { get; set; }
 
+    /// <summary>Заголовки ответа сверх Retry-After (cf-ray, cf-mitigated, server…).</summary>
+    public Dictionary<string, string> Headers { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Тело ответа (страница отказа); null — пусто.</summary>
+    public string? Body { get; set; }
+
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         Requests.Add(request.RequestUri!);
@@ -151,6 +157,10 @@ internal sealed class KitNetwork : HttpMessageHandler
             response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(d);
         else if (RetryAfterDate is { } at)
             response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(at);
+        foreach (var (name, value) in Headers)
+            response.Headers.TryAddWithoutValidation(name, value);
+        if (Body is not null)
+            response.Content = new StringContent(Body, System.Text.Encoding.UTF8, "text/html");
         return Task.FromResult(response);
     }
 }

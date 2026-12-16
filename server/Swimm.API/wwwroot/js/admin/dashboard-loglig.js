@@ -126,9 +126,10 @@
             ${num(r.probesBefore)}
             <td class="px-0.5 py-1 text-right text-admin-danger whitespace-nowrap" title="${r.retryAfterSeconds == null ? '' : `${fmtN(r.retryAfterSeconds)} с`}">${esc(r.retryAfterText)}</td>
             <td class="px-0.5 py-1 text-right text-admin-text-muted whitespace-nowrap">${esc(r.untilText || '—')}</td>
-            <td class="px-0.5 py-1 text-right text-admin-text whitespace-nowrap">${esc(r.userAgent || 'none')}</td></tr>`).join('');
+            <td class="px-0.5 py-1 text-right text-admin-text whitespace-nowrap">${esc(r.userAgent || 'none')}</td>
+            <td class="px-0.5 py-1 text-right text-admin-text whitespace-nowrap" title="${esc(r.denialText || '')}">${esc(r.deniedBy === 'cloudflare' ? 'Cloudflare' : r.deniedBy === 'origin' ? 'сервер' : '—')}</td></tr>`).join('');
         const recent = rows
-            ? table(`<th class="px-0.5 py-1 text-left font-normal">429 пришёл</th>${th('запросов', 'запросов процесса к :2053 с суток прошлого 429 (все виды)')}${th('проб', 'проб подряд без 429 перед этим')}${th('Retry-After')}${th('закрыто до')}${th('UA', 'режим User-Agent пробы: neutral — нейтральный робот-UA, none — без заголовка')}`, rows)
+            ? table(`<th class="px-0.5 py-1 text-left font-normal">429 пришёл</th>${th('запросов', 'запросов процесса к :2053 с суток прошлого 429 (все виды)')}${th('проб', 'проб подряд без 429 перед этим')}${th('Retry-After')}${th('закрыто до')}${th('UA', 'режим User-Agent пробы: neutral — нейтральный робот-UA, none — без заголовка')}${th('отказал', 'Cloudflare или сервер за ним — по заголовкам cf-* и странице отказа; подробности — во всплывающей подсказке')}`, rows)
             : `<div class="px-1 text-[11px] text-admin-text-muted">429 в журнале пробы нет</div>`;
         return h4('Проба :2053 — один запрос раз в интервал, мимо выключателей и потолка')
             + `<div class="px-1 text-[11px] text-admin-text-muted flex flex-col gap-0.5">${facts}</div>`

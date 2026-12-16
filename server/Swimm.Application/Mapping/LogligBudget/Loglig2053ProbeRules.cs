@@ -68,7 +68,7 @@ public static class Loglig2053ProbeRules
             attempt.Status, nowUtc, process, attempt.HttpStatus, attempt.RetryAfterSeconds, attempt.BlockedUntilUtc,
             attempt.Status == Ok ? before + 1 : before,
             requestsToday, requestsSince, SinceDay(previous), Last429Before(previous), attempt.ErrorMessage,
-            Loglig2053ProbeUserAgent.Parse(attempt.UserAgent));
+            Loglig2053ProbeUserAgent.Parse(attempt.UserAgent), attempt.Denial);
     }
 
     /// <summary>
@@ -88,7 +88,8 @@ public static class Loglig2053ProbeRules
                    + (o.BlockedUntilUtc is { } until ? $" (до {Il(until)})" : "")
                    + (o.Previous429AtUtc is null ? " · запросов с начала счётчика: " : " · запросов с прошлого 429: ")
                    + (o.RequestsSinceLast429Process?.ToString(CultureInfo.InvariantCulture) ?? "?")
-                   + $" (проб {o.ProbesSinceLast429})",
+                   + $" (проб {o.ProbesSinceLast429})"
+                   + (o.Denial is { } d ? $" · {OutboundDenialRules.Text(d)}" : ""),
         Blocked => o.BlockedUntilUtc is { } until
             ? $"закрыто до {Il(until)} — запрос не отправлен"
             : "закрыто — запрос не отправлен",
@@ -148,7 +149,8 @@ public static class Loglig2053ProbeRules
             .Select(o => new Loglig2053Probe429(
                 o!.AtUtc, Il(o.AtUtc), o.Process, o.ProbesSinceLast429, o.RequestsSinceLast429Process, o.RequestsSinceDay,
                 o.RetryAfterSeconds, o.RetryAfterSeconds is { } s ? Duration(s) : "нет",
-                o.BlockedUntilUtc, o.BlockedUntilUtc is { } u ? Il(u) : null, Loglig2053ProbeUserAgent.Parse(o.UserAgent)))
+                o.BlockedUntilUtc, o.BlockedUntilUtc is { } u ? Il(u) : null, Loglig2053ProbeUserAgent.Parse(o.UserAgent),
+                o.Denial?.Source, o.Denial is { } d ? OutboundDenialRules.Text(d) : null))
             .ToList();
 
         var interval = TimeSpan.FromHours(Math.Max(1, intervalHours));

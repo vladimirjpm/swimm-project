@@ -81,9 +81,11 @@ public sealed class Loglig2053ProbeService(
                 return new Loglig2053ProbeAttempt(Loglig2053ProbeRules.Ok, code);
 
             var header = response.Headers.RetryAfter;
+            // Кто отказал — Cloudflare или сервер (заголовки cf-* и страница отказа, 16.12.2026).
+            var denial = await OutboundDenialReader.ReadAsync(response, ct);
             return new Loglig2053ProbeAttempt(Loglig2053ProbeRules.TooMany, code,
                 Loglig2053ProbeRules.RetryAfterSeconds(header?.Delta, header?.Date, _time.GetUtcNow().UtcDateTime),
-                gate.BlockedUntil(Loglig2053BlockKeeper.Host));
+                gate.BlockedUntil(Loglig2053BlockKeeper.Host), Denial: denial);
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.TooManyRequests
                                               && gate.BlockedUntil(Loglig2053BlockKeeper.Host) is not null)

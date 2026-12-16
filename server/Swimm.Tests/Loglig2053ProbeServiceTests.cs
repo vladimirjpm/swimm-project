@@ -94,6 +94,24 @@ public class Loglig2053ProbeServiceTests
     }
 
     [Fact]
+    public async Task Ответ_429_кто_отказал_в_исходе_и_итоге()
+    {
+        var rig = new Rig();
+        rig.Kit.Network.Status = HttpStatusCode.TooManyRequests;
+        rig.Kit.Network.RetryAfter = TimeSpan.FromSeconds(60);
+        rig.Kit.Network.Headers["server"] = "cloudflare";
+        rig.Kit.Network.Headers["cf-ray"] = "abc123-TLV";
+        rig.Kit.Network.Body = "<html><head><title>יותר מדי בקשות</title></head></html>";
+
+        var o = await rig.RunAsync();
+
+        Assert.Equal((OutboundDenialRules.Origin, "abc123-TLV", "יותר מדי בקשות"), (o.Denial!.Source, o.Denial.CfRay, o.Denial.Title));
+        Assert.Contains("отказал сервер (server=cloudflare, cf-ray=abc123-TLV, «יותר מדי בקשות»)", Loglig2053ProbeRules.Summary(o));
+        var back = Loglig2053ProbeRules.Parse(Loglig2053ProbeRules.Serialize(o));
+        Assert.Equal(o.Denial, back!.Denial);
+    }
+
+    [Fact]
     public async Task Закрыто_до_запрос_не_уходит()
     {
         var rig = new Rig();
