@@ -155,6 +155,7 @@ public class SeoPagesTests
 
     [Theory]
     [InlineData("/records", "/records")]
+    [InlineData("/normatives", "/normatives")]
     [InlineData("/records/", "/records")]
     [InlineData("/season-best", "/season-best")]
     [InlineData("/privacy", "/privacy")]

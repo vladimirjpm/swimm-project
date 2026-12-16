@@ -134,6 +134,8 @@ public static class SeoText
             "National, world and world junior swimming records: compare countries event by event."),
         ["/season-best"] = ($"Season bests — fastest swims of the season · {SiteName}",
             "Fastest swims of the season by event, age group and pool."),
+        ["/normatives"] = ($"Swimming normatives — qualifying times by level · {SiteName}",
+            "Qualifying times for swimming levels (MSMK, MS, KMS, adult and youth classes, masters) by stroke, distance and pool."),
         ["/about"] = ($"About · {SiteName}",
             $"What {SiteName} is: swimming results, personal bests, records and season bests in one place."),
         ["/privacy"] = ($"Privacy policy · {SiteName}",

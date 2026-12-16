@@ -30,7 +30,7 @@ const cleanUrlRewrite = () => ({
         return { results: '/results_main.html', competitions: '/competitions.html',
           groups: '/groups.html', clubs: '/results_main.html', 'my-media': '/media.html', 'my-favorites': '/my-favorites.html', reminders: '/reminders.html', 'setup-profile': '/setup-profile.html', about: '/about.html', privacy: '/help.html', terms: '/help.html',
           'season-best': '/season-best.html', h2h: '/h2h.html',
-          records: '/records.html' }[seg[0]] ?? null;
+          records: '/records.html', normatives: '/normatives.html' }[seg[0]] ?? null;
       }
       if (seg.length >= 2) {
         if (seg[0] === 'records' && seg[1] === 'compare') return '/records-compare.html';
@@ -109,6 +109,7 @@ export default defineConfig(({ command }) => ({
         season_best: resolve(__dirname, 'season-best.html'),
         h2h: resolve(__dirname, 'h2h.html'),
         records: resolve(__dirname, 'records.html'),
+        normatives: resolve(__dirname, 'normatives.html'),
         records_compare: resolve(__dirname, 'records-compare.html'),
         help: resolve(__dirname, 'help.html'),
       },

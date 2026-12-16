@@ -21,6 +21,7 @@
 //   /records                → records.html (рейтинг рекордов стран; дисциплина в query)
 //   /records/compare        → records-compare.html — только переадресация на /records?tab=h2h
 //                             (сравнение стран стало табом H2H, 18.11.2026)
+//   /normatives             → normatives.html (таблица нормативов уровней; срез в query)
 //   /help/{key}             → help.html (справка из src/content/help/{key}/{en,ru,he}.md)
 //   /privacy                → help.html (политика приватности = справка с ключом privacy)
 //   /terms                  → help.html (условия пользования = справка с ключом terms)
@@ -189,6 +190,22 @@ export const routes = {
     if (q.b) params.set('b', q.b);
     const query = params.toString();
     return query ? `/records?${query}` : '/records';
+  },
+
+  /**
+   * Страница `/normatives` — таблица нормативов уровней (MSMK … 3y) по дистанциям одного стиля.
+   * Те же данные, что в попапе «Normative Info» таблицы результатов. Идентичности в пути нет:
+   * срез (стиль, бассейн, мастерсы и их полоса) — в query, голый `/normatives` законен.
+   */
+  normatives: (q: { stroke?: string | null; poolType?: string | null;
+    masters?: boolean; ageGroup?: string | null } = {}) => {
+    const params = new URLSearchParams();
+    if (q.masters) params.set('kind', 'masters');
+    if (q.stroke) params.set('stroke', q.stroke);
+    if (q.poolType) params.set('pool', q.poolType);
+    if (q.masters && q.ageGroup) params.set('age', q.ageGroup);
+    const query = params.toString();
+    return query ? `/normatives?${query}` : '/normatives';
   },
 
   /**
@@ -417,6 +434,27 @@ export function parseRecordsQuery(search: string = window.location.search): Reco
     ageGroup: /^\d{2,3}-\d{2,3}$/.test((p.get('age') ?? '').trim()) ? p.get('age')!.trim() : null,
     // Только форма alpha-3: «world» и прочее — это и есть мировые рекорды (дефолт).
     region: /^[A-Za-z]{3}$/.test((p.get('region') ?? '').trim()) ? p.get('region')!.trim().toUpperCase() : null,
+  };
+}
+
+/** Срез страницы `/normatives` из query; дефолтов нет — их выбирает страница. */
+export interface NormativesQuery {
+  stroke: string | null;
+  poolType: '25m' | '50m' | null;
+  masters: boolean;
+  /** Возрастная полоса мастерсов «35-39» (`?age=`). */
+  ageGroup: string | null;
+}
+
+export function parseNormativesQuery(search: string = window.location.search): NormativesQuery {
+  const p = new URLSearchParams(search);
+  const pool = (p.get('pool') ?? '').toLowerCase();
+  const age = (p.get('age') ?? '').trim();
+  return {
+    stroke: (p.get('stroke') || '').trim().toLowerCase() || null,
+    poolType: pool === '25m' || pool === '50m' ? pool : null,
+    masters: (p.get('kind') ?? '').toLowerCase() === 'masters',
+    ageGroup: /^\d{2,3}-\d{2,3}$/.test(age) ? age : null,
   };
 }
 

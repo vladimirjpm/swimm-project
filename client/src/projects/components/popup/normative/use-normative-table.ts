@@ -15,9 +15,17 @@ import {
  */
 // Данные приходят из RecordsHelper (БД, /api/records + /api/normative-standards);
 // до загрузки — пустое дерево. NR = национальный рекорд HOME_REGION (см. records-helper.ts).
-export const useNormativeTable = () => {
+/** То, что попап берёт из `popUpObj`; страница `/normatives` передаёт это сама (из адреса). */
+export type NormativeTableSource = {
+  levelName?: string; styleName?: string; styleLen?: string; poolLen?: string; poolType?: string;
+  isMasters?: boolean | string | number; normativeAgeGroup?: string;
+};
+
+export const useNormativeTable = (source?: NormativeTableSource) => {
+  // `popUpObj` вне попапа равен null — у страницы источник свой.
+  const fromStore = useAppSelector((state) => state.popUpObj) as NormativeTableSource | null;
   const { levelName = '', styleName = '', styleLen = '', poolLen = '', poolType: popUpPoolType, isMasters = false, normativeAgeGroup } =
-    useAppSelector((state) => state.popUpObj);
+    source ?? fromStore ?? {};
 
   // Приведение isMasters к булеву типу (строгое сравнение + строка/число)
   const isMastersBool = isMasters === true || isMasters === 'true' || isMasters === 1;
