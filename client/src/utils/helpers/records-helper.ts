@@ -150,14 +150,29 @@ export default class RecordsHelper {
 
   /** Разовый прогрев всех пяти ресурсов (fire-and-forget). Вызывать один раз при старте приложения. */
   static warmUp(): void {
-    if (this.warmedUp) return;
-    this.warmedUp = true;
-    void this.loadOpenRecords();
-    void this.loadAgeRecords();
-    void this.loadMastersRecords();
-    void this.loadWorldMastersRecords();
-    void this.loadStandards();
-    void this.loadMastersStandards();
+    void this.whenReady();
+  }
+
+  private static readyPromise: Promise<void> | null = null;
+
+  /**
+   * Тот же прогрев, но с ожиданием: страница `/normatives` рисует таблицу из деревьев и обязана
+   * знать, когда они пришли (попапы открываются позже загрузки и обходятся без этого). Не
+   * бросает: каждый загрузчик ловит свою ошибку сам, упавшее дерево остаётся пустым.
+   */
+  static whenReady(): Promise<void> {
+    if (!this.readyPromise) {
+      this.warmedUp = true;
+      this.readyPromise = Promise.all([
+        this.loadOpenRecords(),
+        this.loadAgeRecords(),
+        this.loadMastersRecords(),
+        this.loadWorldMastersRecords(),
+        this.loadStandards(),
+        this.loadMastersStandards(),
+      ]).then(() => undefined);
+    }
+    return this.readyPromise;
   }
 
   private static async loadOpenRecords(): Promise<void> {
@@ -330,5 +345,6 @@ export default class RecordsHelper {
     this.standardsCache = null;
     this.mastersStandardsCache = null;
     this.warmedUp = false;
+    this.readyPromise = null;
   }
 }

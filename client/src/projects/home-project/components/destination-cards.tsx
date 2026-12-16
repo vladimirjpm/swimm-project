@@ -8,10 +8,6 @@ const TITLE_BASE = 'text-[21px] font-black tracking-[-0.02em] lg:text-[26px]';
 
 const SOON_CARDS = [
   {
-    title: 'Normatives',
-    body: 'Youth-3 to MSMK grids for every stroke & distance',
-  },
-  {
     title: 'Records',
     body: 'Age records, all-time bests, world & national marks',
   },
@@ -43,6 +39,20 @@ function DestinationCards() {
             Dolphin &amp; All Masters, Youth 8–11, Junior 11–15
           </p>
           <p className="mt-3 text-[14px] font-extrabold text-[var(--t-accent)]">4 events →</p>
+        </div>
+      </a>
+
+      {/* Normatives — живая страница с 16.12.2026; карточка без LIVE-метки, вид как у Competitions. */}
+      <a
+        href={routes.normatives()}
+        className={`${CARD_BASE} min-h-[110px] border border-[var(--t-accent-border)] text-inherit no-underline transition-[transform,border-color,box-shadow] duration-[180ms] ease-out hover:-translate-y-2 hover:border-[var(--t-accent)] focus-visible:-translate-y-2 focus-visible:border-[var(--t-accent)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[3px] focus-visible:outline-[var(--t-accent)]`}
+      >
+        <span className={`${TITLE_BASE} text-[var(--t-text)]`}>Normatives</span>
+        <div>
+          <p className="text-[13px] leading-snug text-[var(--t-text-2)]">
+            Youth-3 to MSMK grids for every stroke &amp; distance
+          </p>
+          <p className="mt-3 text-[14px] font-extrabold text-[var(--t-accent)]">Open table →</p>
         </div>
       </a>
 

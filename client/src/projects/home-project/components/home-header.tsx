@@ -23,7 +23,7 @@ const NAV_LINKS: { label: string; href?: string; key?: ActivePage }[] = [
   { label: 'Home', href: routes.home(), key: 'home' },
   { label: 'Competitions', href: routes.competitionsList(), key: 'competitions' },
   { label: 'Groups', href: routes.groupsList(), key: 'groups' },
-  { label: 'Normatives' },
+  { label: 'Normatives', href: routes.normatives() },
   { label: 'Records' },
   { label: 'About', href: routes.about() },
 ];
@@ -338,6 +338,7 @@ function HomeHeader({ active }: { active: ActivePage }) {
             }
           />
           <MenuItem
+            href={routes.normatives()}
             label="Normatives"
             onSelect={closeMenu}
             trailing={<span className="text-[17px] font-bold text-[var(--t-accent)]">→</span>}

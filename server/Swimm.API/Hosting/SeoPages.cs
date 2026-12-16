@@ -219,7 +219,7 @@ public static class SeoPages
     private static readonly (string Path, string Text)[] FooterLinks =
     [
         ("/", SeoText.SiteName), ("/competitions", "Competitions"), ("/records", "Records"),
-        ("/season-best", "Season bests"), ("/about", "About"),
+        ("/season-best", "Season bests"), ("/normatives", "Normatives"), ("/about", "About"),
     ];
 
     /// <summary>
@@ -376,7 +376,7 @@ public static class SeoPages
     /// </summary>
     public static readonly IReadOnlyList<string> StaticSitemapPaths =
     [
-        "/", "/competitions", "/season-best", "/records", "/about", "/privacy", "/terms", "/help/groups",
+        "/", "/competitions", "/season-best", "/records", "/normatives", "/about", "/privacy", "/terms", "/help/groups",
     ];
 
     /// <summary>
