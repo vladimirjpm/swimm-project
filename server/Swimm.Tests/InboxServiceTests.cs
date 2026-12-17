@@ -85,7 +85,8 @@ public class InboxServiceTests
             new StartListPull { OrgCompId = 101, PulledAt = Now.AddHours(-1), Status = StartListPullStatus.Empty });
         db.CompetitionMeetInfos.AddRange(
             // разбор регламента сохранён из PDF
-            new CompetitionMeetInfo { OrgCompId = 100, RegulationAnalysisJson = "{}", RegulationSource = "pdf", RegulationCheckedAt = Now.AddHours(-2), UpdatedAt = Now },
+            new CompetitionMeetInfo { OrgCompId = 100, RegulationAnalysisJson = "{}", RegulationSource = "pdf", RegulationCheckedAt = Now.AddHours(-2), UpdatedAt = Now,
+                RegulationUrl = "https://loglig.com:2053/LeagueTable/ShowLeagueDoc/3311" },
             // справка есть, а разбора нет — регламент всё ещё нужен
             new CompetitionMeetInfo { OrgCompId = 103, RegulationCheckedAt = Now.AddHours(-3), UpdatedAt = Now });
 
@@ -136,6 +137,15 @@ public class InboxServiceTests
         Assert.Contains("✓ есть", html);
         Assert.Contains("регламент, протокол", html);
         Assert.Contains("Папка: <span dir=\"ltr\">inbox/ISR/", html);
+
+        // Колонка «Ссылки» (17.12.2026): регламент по сохранённой ссылке, SL дня, PDF результатов; затянутому — наша страница.
+        Assert.Equal("https://loglig.com:2053/LeagueTable/ShowLeagueDoc/3311", a.Links.Single(l => l.Kind == InboxLinkRules.Regulation).Url);
+        Assert.Single(a.Links, l => l.Kind == InboxLinkRules.StartList);
+        Assert.Equal($"/competitions/{day.Id}", c.Links.Single(l => l.Kind == InboxLinkRules.Site).Url);
+        Assert.DoesNotContain(d.Links, l => l.Kind == InboxLinkRules.Site);
+        Assert.Contains("<th>Ссылки</th>", html);
+        Assert.Contains("✓ затянуто", html);
+        Assert.Contains("не затянуто", html);
     }
 
     [Fact]
