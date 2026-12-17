@@ -247,7 +247,7 @@ public sealed class CompetitionDiscoveryBackgroundService : BackgroundService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "Проба промежуточных (фон): проход не удался");
-            return "; проба промежуточных: не удалась";
+            return LogligSplitProbeRules.FailedTail;
         }
     }
 
