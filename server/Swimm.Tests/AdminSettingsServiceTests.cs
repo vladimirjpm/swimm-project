@@ -62,7 +62,8 @@ public class AdminSettingsServiceTests
         // + RecordsWaitingProbeEnabled (проба ожидающих национальных рекордов, 11.12.2026)
         // + Loglig2053ProbeEnabled/Loglig2053ProbeIntervalHours/Loglig2053ProbeOnly/Loglig2053ProbeUserAgent (проба темпа :2053, 16.12.2026)
         // + Loglig2053ProbeBlockCheckMinutes, Loglig2053ProbeSeriesEnabled/Max/GapSeconds (замер блока и серия пробы, 16.12.2026)
-        Assert.Equal(82, all.Count);
+        // + RecordsWaitingAutoRunEnabled (автозапуск прогона всех стран по пробе, 17.12.2026)
+        Assert.Equal(83, all.Count);
         Assert.Equal("false", svc.Get("Loglig2053ProbeOnly")!.Value);
         Assert.Equal(("false", "3"), (svc.Get("Loglig2053ProbeEnabled")!.Value, svc.Get("Loglig2053ProbeIntervalHours")!.Value));
         Assert.Equal("neutral", svc.Get("Loglig2053ProbeUserAgent")!.Value);
