@@ -165,6 +165,55 @@ public class HostingModeTests
         bool backgroundJobs, bool autoPull, bool isProdAdmin, bool prodAutoPull, bool expected) =>
         Assert.Equal(expected, HostingMode.DiscoveryScheduleEnabled(backgroundJobs, autoPull, isProdAdmin, prodAutoPull));
 
+    // ── records-check: прод-расписание со своим флагом (17.12.2026) ──
+
+    [Fact]
+    public void RecordsCheck_RunsInExactlyOnePlace()
+    {
+        // Флага нет: прод не проверяет, ProdAdmin — как раньше, разработка — нет.
+        Assert.False(HostingMode.RecordsCheckScheduleEnabled(Config(("BackgroundJobs:Enabled", "false")), Production));
+        Assert.False(HostingMode.RecordsCheckScheduleEnabled(Config(), Development));
+
+        // Флаг на проде — прод проверяет, хотя остальные расписания у него выключены.
+        Assert.True(HostingMode.RecordsCheckScheduleEnabled(
+            Config(("BackgroundJobs:Enabled", "false"), (HostingMode.RecordsCheckOnProdEnabledKey, "true")), Production));
+    }
+
+    [Fact]
+    public void ProdAdmin_DropsRecordsCheck_WhenProductionFileTurnsItOn()
+    {
+        var dir = Directory.CreateTempSubdirectory("utest-recordscheck-");
+        try
+        {
+            var env = new Env(HostingMode.ProdAdminEnvironment) { ContentRootPath = dir.FullName };
+            var cfg = Config(("BackgroundJobs:Enabled", "true"));
+
+            Assert.True(HostingMode.RecordsCheckScheduleEnabled(cfg, env));
+
+            File.WriteAllText(Path.Combine(dir.FullName, HostingMode.ProductionSettingsFile),
+                """{ "RecordsCheckOnProd": { "Enabled": true } }""");
+            Assert.True(HostingMode.ProdRecordsCheckEnabled(dir.FullName));
+            Assert.False(HostingMode.RecordsCheckScheduleEnabled(cfg, env));
+            // Флаг забора — отдельный: его этот файл не включал.
+            Assert.False(HostingMode.ProdAutoPullEnabled(dir.FullName));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ProductionConfig_TurnsRecordsCheckOn()
+    {
+        var path = Path.Combine(RepoRoot(), "server", "Swimm.API", "appsettings.Production.json");
+        var cfg = new ConfigurationBuilder().AddJsonFile(path).Build();
+
+        Assert.True(HostingMode.RecordsCheckOnProdEnabled(cfg));
+        Assert.True(HostingMode.RecordsCheckScheduleEnabled(cfg, Production));
+        Assert.True(HostingMode.ProdRecordsCheckEnabled(Path.Combine(RepoRoot(), "server", "Swimm.API")));
+    }
+
     [Fact]
     public void ProdAdmin_ReadsProdAutoPullFromProductionFile()
     {

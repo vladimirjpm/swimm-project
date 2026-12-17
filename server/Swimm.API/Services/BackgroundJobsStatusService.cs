@@ -420,6 +420,20 @@ public sealed class BackgroundJobsStatusService(
     /// </summary>
     private (bool ProcessOn, bool Watching, string Text) Placement(JobDefinition job)
     {
+        // records-check — прод-расписание со своим флагом (17.12.2026), правило то же, что у забора.
+        if (job.Name == JobNames.RecordsCheck)
+        {
+            var runsHere = HostingMode.RecordsCheckScheduleEnabled(configuration, environment);
+            if (runsHere && HostingMode.RecordsCheckOnProdEnabled(configuration))
+                return (true, false, "запущена — прод-расписание (RecordsCheckOnProd:Enabled)");
+            if (runsHere)
+                return (true, false, "запущена");
+            if (environment.IsProdAdmin() && HostingMode.ProdRecordsCheckEnabled(environment.ContentRootPath))
+                return (false, true, "не запущена — работает на ПРОДЕ (RecordsCheckOnProd:Enabled в appsettings.Production.json); " +
+                                     "здесь журнал прод-базы, кнопка «Проверить сейчас» и автопрогон всех стран по пробе");
+            return (false, false, "не запущена — фоновые расписания выключены (BackgroundJobs:Enabled)");
+        }
+
         if (!IsAutoPullJob(job.Name))
             return BackgroundJobsEnabled
                 ? (true, false, "запущена")

@@ -19,13 +19,19 @@ public sealed record RecordsWaitingUpdatedRow(int RecordId, string SourceTime);
 /// <param name="Updated">Строки, которые источник уже обновил.</param>
 /// <param name="FailedCountries">Страны, которые не скачались (остальные проверены).</param>
 /// <param name="Error">Проба не состоялась целиком — текст сбоя; иначе null.</param>
+/// <param name="FreshAt">
+/// Когда среди обновлённых строк в последний раз появилась новая (время той пробы, UTC); null —
+/// обновлённых нет. Переносится из пробы в пробу, пока находка та же: по нему ProdAdmin решает,
+/// нужен ли прогон всех стран (<see cref="Swimm.Application.Mapping.RecordsWaitingAutoRun"/>).
+/// </param>
 public sealed record RecordsWaitingProbeResult(
     DateTime CheckedAt,
     int Waiting,
     int Countries,
     IReadOnlyList<RecordsWaitingUpdatedRow> Updated,
     IReadOnlyList<string> FailedCountries,
-    string? Error = null);
+    string? Error = null,
+    DateTime? FreshAt = null);
 
 /// <summary>
 /// Что вернула проба: итог или причина пропуска. Оба null — проба не нужна (ожидающих нет или

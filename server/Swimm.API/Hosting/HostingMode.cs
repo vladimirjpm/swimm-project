@@ -82,20 +82,50 @@ public static class HostingMode
     /// а не переменная окружения App Service: её ProdAdmin не видит, поэтому включать забор надо
     /// именно файлом. Файла нет или он битый — false (ProdAdmin работает как раньше).
     /// </summary>
-    public static bool ProdAutoPullEnabled(string contentRootPath)
+    public static bool ProdAutoPullEnabled(string contentRootPath) =>
+        ProductionFlag(contentRootPath, AutoPullEnabled);
+
+    /// <summary>Флаг прод-расписания из закоммиченного <see cref="ProductionSettingsFile"/>; файла нет или он битый — false.</summary>
+    private static bool ProductionFlag(string contentRootPath, Func<IConfiguration, bool> flag)
     {
         try
         {
             var cfg = new ConfigurationBuilder()
                 .AddJsonFile(Path.Combine(contentRootPath, ProductionSettingsFile), optional: true, reloadOnChange: false)
                 .Build();
-            return AutoPullEnabled(cfg);
+            return flag(cfg);
         }
         catch (Exception ex) when (ex is FormatException or InvalidDataException or IOException)
         {
             return false;
         }
     }
+
+    public const string RecordsCheckOnProdEnabledKey = "RecordsCheckOnProd:Enabled";
+
+    /// <summary>
+    /// ПРОД-РАСПИСАНИЕ проверки источников рекордов (решение Влада 17.12.2026): <c>records-check</c>
+    /// с пробой ожидающих стран идёт с прода круглосуточно, а не из ProdAdmin. По умолчанию
+    /// ВЫКЛЮЧЕНО везде; включает строка в <c>appsettings.Production.json</c>. Прогон всех стран и
+    /// Apply остаются в ProdAdmin: очередь прогона живёт с админкой, дифф — в памяти процесса.
+    /// </summary>
+    public static bool RecordsCheckOnProdEnabled(IConfiguration config) =>
+        config.GetValue(RecordsCheckOnProdEnabledKey, false);
+
+    /// <summary>Проверяет ли источники ПРОД — тот же файл и та же причина, что у <see cref="ProdAutoPullEnabled"/>.</summary>
+    public static bool ProdRecordsCheckEnabled(string contentRootPath) =>
+        ProductionFlag(contentRootPath, RecordsCheckOnProdEnabled);
+
+    /// <summary>
+    /// Идёт ли в ЭТОМ процессе расписание <c>records-check</c>. Правило одной точки запуска — то же,
+    /// что у забора (<see cref="DiscoveryScheduleEnabled(bool, bool, bool, bool)"/>), со своим флагом.
+    /// </summary>
+    public static bool RecordsCheckScheduleEnabled(IConfiguration config, IHostEnvironment env) =>
+        DiscoveryScheduleEnabled(
+            BackgroundJobsEnabled(config, env),
+            RecordsCheckOnProdEnabled(config),
+            env.IsProdAdmin(),
+            env.IsProdAdmin() && ProdRecordsCheckEnabled(env.ContentRootPath));
 
     /// <summary>
     /// Идёт ли в ЭТОМ процессе расписание <c>discovery</c> + <c>start-list</c>
@@ -106,9 +136,10 @@ public static class HostingMode
     ///   только пока прод сам не забирает (<paramref name="prodAutoPull"/>, Р-6). Флаг выключен →
     ///   ProdAdmin работает ровно как раньше.</item>
     /// </list>
-    /// Остальных расписаний ProdAdmin (<c>loglig-verify</c>, <c>loglig-batch</c>, <c>records-check</c>,
+    /// Остальных расписаний ProdAdmin (<c>loglig-verify</c>, <c>loglig-batch</c>,
     /// <c>swimmer-club-check</c>) правило не касается: они живут в своих службах под одним
-    /// <see cref="BackgroundJobsEnabled"/>.
+    /// <see cref="BackgroundJobsEnabled"/>. У <c>records-check</c> — то же правило со своим флагом
+    /// (<see cref="RecordsCheckScheduleEnabled"/>).
     /// </summary>
     public static bool DiscoveryScheduleEnabled(bool backgroundJobs, bool autoPull, bool isProdAdmin, bool prodAutoPull) =>
         autoPull || (backgroundJobs && !(isProdAdmin && prodAutoPull));

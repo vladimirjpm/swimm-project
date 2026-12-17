@@ -157,35 +157,69 @@ public class RecordsWaitingStatusTests
     // ── автозапуск прогона всех стран (17.12.2026) ──
 
     [Fact]
-    public void Auto_run_starts_on_first_updated_row()
+    public void New_finding_is_a_row_or_time_the_previous_probe_did_not_have()
     {
-        Assert.True(RecordsWaitingAutoRun.ShouldRun(null, Probe(updated: [new(2, "22.57")])));
-        Assert.True(RecordsWaitingAutoRun.ShouldRun(Probe(), Probe(updated: [new(2, "22.57")])));
+        var before = Probe(updated: [new(2, "22.57"), new(3, "50.10")]);
+
+        Assert.True(RecordsWaitingAutoRun.IsNewFinding(null, Probe(updated: [new(2, "22.57")])));
+        Assert.True(RecordsWaitingAutoRun.IsNewFinding(Probe(), Probe(updated: [new(2, "22.57")])));
+        Assert.True(RecordsWaitingAutoRun.IsNewFinding(before, Probe(updated: [new(2, "22.57"), new(5, "01:02.17")])));
+        Assert.True(RecordsWaitingAutoRun.IsNewFinding(before, Probe(updated: [new(2, "22.40")])));
+
+        // Строка остаётся «обновлённой» до Apply — та же находка новой не считается.
+        Assert.False(RecordsWaitingAutoRun.IsNewFinding(before, Probe(updated: [new(3, "50.10"), new(2, "22.57")])));
+        Assert.False(RecordsWaitingAutoRun.IsNewFinding(before, Probe(updated: [new(3, "50.10")])));
+        Assert.False(RecordsWaitingAutoRun.IsNewFinding(null, null));
+        Assert.False(RecordsWaitingAutoRun.IsNewFinding(null, Probe()));
+        Assert.False(RecordsWaitingAutoRun.IsNewFinding(null, Probe(updated: [new(2, "22.57")], error: "сеть")));
     }
 
     [Fact]
-    public void Auto_run_does_not_repeat_for_the_same_finding()
+    public void Fresh_mark_is_set_on_new_finding_and_carried_while_it_stays()
     {
-        // Строка остаётся «обновлённой» до Apply — вторые сутки подряд прогон не ставим.
-        var same = Probe(updated: [new(2, "22.57"), new(3, "50.10")]);
-        Assert.False(RecordsWaitingAutoRun.ShouldRun(same, Probe(updated: [new(3, "50.10"), new(2, "22.57")])));
-        // Часть применили — оставшаяся строка не новая.
-        Assert.False(RecordsWaitingAutoRun.ShouldRun(same, Probe(updated: [new(3, "50.10")])));
+        var day1 = Probe(updated: [new(2, "22.57")]);
+        var mark1 = RecordsWaitingAutoRun.FreshAt(null, day1);
+        Assert.Equal(At, mark1);
+
+        // Сутки спустя находка та же — отметка прежняя, а не время новой пробы.
+        var day2 = Probe(updated: [new(2, "22.57")]) with { CheckedAt = At.AddDays(1) };
+        Assert.Equal(At, RecordsWaitingAutoRun.FreshAt(day1 with { FreshAt = mark1 }, day2));
+
+        // Появилась ещё одна — отметка сдвигается на эту пробу.
+        var day3 = Probe(updated: [new(2, "22.57"), new(5, "01:02.17")]) with { CheckedAt = At.AddDays(2) };
+        Assert.Equal(At.AddDays(2), RecordsWaitingAutoRun.FreshAt(day2 with { FreshAt = At }, day3));
+
+        // Обновлённых нет или проба упала — отметки нет.
+        Assert.Null(RecordsWaitingAutoRun.FreshAt(day1 with { FreshAt = mark1 }, Probe()));
+        Assert.Null(RecordsWaitingAutoRun.FreshAt(day1 with { FreshAt = mark1 }, Probe(updated: [new(2, "22.57")], error: "сеть")));
     }
 
     [Fact]
-    public void Auto_run_starts_again_on_new_row_or_new_time()
+    public void Auto_run_starts_once_per_mark_and_not_after_a_full_run()
     {
-        var before = Probe(updated: [new(2, "22.57")]);
-        Assert.True(RecordsWaitingAutoRun.ShouldRun(before, Probe(updated: [new(2, "22.57"), new(5, "01:02.17")])));
-        Assert.True(RecordsWaitingAutoRun.ShouldRun(before, Probe(updated: [new(2, "22.40")])));
+        var probe = Probe(updated: [new(2, "22.57")]) with { FreshAt = At };
+
+        // Полного прогона не было или он старше отметки — ставим.
+        Assert.True(RecordsWaitingAutoRun.ShouldRun(probe, null, null));
+        Assert.True(RecordsWaitingAutoRun.ShouldRun(probe, At.AddDays(-3), null));
+
+        // Прогон после отметки уже был (дифф ждёт Apply) — не повторяем.
+        Assert.False(RecordsWaitingAutoRun.ShouldRun(probe, At.AddHours(2), null));
+        // Этот процесс отметку уже отрабатывал (прогон упал, не дойдя до журнала) — круга нет.
+        Assert.False(RecordsWaitingAutoRun.ShouldRun(probe, null, At));
+
+        // Проба без отметки (старый формат), пустая или упавшая — не ставим.
+        Assert.False(RecordsWaitingAutoRun.ShouldRun(Probe(updated: [new(2, "22.57")]), null, null));
+        Assert.False(RecordsWaitingAutoRun.ShouldRun(Probe() with { FreshAt = At }, null, null));
+        Assert.False(RecordsWaitingAutoRun.ShouldRun(null, null, null));
     }
 
     [Fact]
-    public void Auto_run_needs_a_successful_probe_with_findings()
+    public void Fresh_mark_survives_the_details_round_trip()
     {
-        Assert.False(RecordsWaitingAutoRun.ShouldRun(null, null));
-        Assert.False(RecordsWaitingAutoRun.ShouldRun(null, Probe()));
-        Assert.False(RecordsWaitingAutoRun.ShouldRun(null, Probe(updated: [new(2, "22.57")], error: "сеть")));
+        var probe = Probe(updated: [new(2, "22.57")]) with { FreshAt = At };
+        Assert.Equal(At, RecordsWaitingProbeDetails.Parse(RecordsWaitingProbeDetails.Serialize(probe))!.FreshAt);
+        // Подробности до 17.12.2026 отметки не несут.
+        Assert.Null(RecordsWaitingProbeDetails.Parse(RecordsWaitingProbeDetails.Serialize(Probe()))!.FreshAt);
     }
 }
