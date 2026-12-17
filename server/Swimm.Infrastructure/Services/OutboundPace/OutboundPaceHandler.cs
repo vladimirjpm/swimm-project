@@ -23,8 +23,8 @@ namespace Swimm.Infrastructure.Services.OutboundPace;
 /// Кроме того, loglig.com:2053 можно выключить настройкой целиком (<c>Loglig2053ManualEnabled</c> —
 /// работа из админки, <c>Loglig2053JobsEnabled</c> — расписания): запрос не уходит в сеть, ответ тот же.
 /// Проба темпа (<c>Loglig2053Purpose.Begin(Loglig2053Rows.RateProbe)</c>) идёт мимо выключателя и потолка, но не мимо
-/// стопа после 429 (кроме замера блока — <see cref="Loglig2053ProbeBlockPass"/>: её запрос идёт мимо «закрыт до», сам
-/// срок не меняется); темп, счётчик и запись «закрыт до» у неё как у всех.
+/// стопа после 429: «закрыт до» она ждёт, как все (замер блока мимо срока убран 17.12.2026 — правило Влада «при 429 не
+/// делаешь больше запросов»); темп, счётчик и запись «закрыт до» у неё как у всех.
 ///
 /// Дневной потолок :2053 (docs/plans/loglig-week-budget-plan.md §3, <see cref="ILoglig2053Budget"/>): порядок проверок —
 /// выключатель → стоп после 429 → потолок. Отказ потолка — тот же 429-отказ без сети; ушедший запрос отмечается в
@@ -171,16 +171,13 @@ public sealed class OutboundPaceHandler(
     }
 
     /// <summary>
-    /// Стоп после 429: запрос к закрытому адресу в сеть не уходит. Исключение одно — замер блока пробой темпа
-    /// (<see cref="Loglig2053ProbeBlockPass.MayPass"/>: пометка замера И цель rate-probe, только :2053, 16.12.2026). Сам срок
-    /// при этом не трогается: остальные вызывающие закрыты по-прежнему.
+    /// Стоп после 429: запрос к закрытому адресу в сеть не уходит. Исключений нет — проба темпа тоже ждёт срока (правило
+    /// Влада 17.12.2026 «при 429 не делаешь больше запросов»; замер блока мимо «закрыт до» убран).
     /// </summary>
     private void ThrowIfBlocked(HttpRequestMessage request)
     {
         var host = OutboundPaceRules.BlockKey(request.RequestUri!);
         if (gate.BlockedUntil(host) is not DateTime until) return;
-        if (OutboundPaceRules.IsLoglig2053(request.RequestUri) && Loglig2053ProbeBlockPass.MayPass(Loglig2053Purpose.Current))
-            return;
         throw new HttpRequestException(
             $"{host}: запросы остановлены до {until:u} после ответа 429",
             inner: null, statusCode: HttpStatusCode.TooManyRequests);

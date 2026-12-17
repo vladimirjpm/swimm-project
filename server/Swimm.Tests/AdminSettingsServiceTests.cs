@@ -63,18 +63,18 @@ public class AdminSettingsServiceTests
         // + Loglig2053ProbeEnabled/Loglig2053ProbeIntervalHours/Loglig2053ProbeOnly/Loglig2053ProbeUserAgent (проба темпа :2053, 16.12.2026)
         // + Loglig2053ProbeBlockCheckMinutes, Loglig2053ProbeSeriesEnabled/Max/GapSeconds (замер блока и серия пробы, 16.12.2026)
         // + RecordsWaitingAutoRunEnabled (автозапуск прогона всех стран по пробе, 17.12.2026)
-        Assert.Equal(83, all.Count);
+        // − Loglig2053ProbeBlockCheckMinutes (замер блока убран 17.12.2026: «при 429 не делаешь больше запросов»; строка в базе безвредна)
+        Assert.Equal(82, all.Count);
         Assert.Equal("false", svc.Get("Loglig2053ProbeOnly")!.Value);
         Assert.Equal(("false", "3"), (svc.Get("Loglig2053ProbeEnabled")!.Value, svc.Get("Loglig2053ProbeIntervalHours")!.Value));
         Assert.Equal("neutral", svc.Get("Loglig2053ProbeUserAgent")!.Value);
-        Assert.Equal(("15", "false", "60", "6"), (svc.Get("Loglig2053ProbeBlockCheckMinutes")!.Value,
+        Assert.Equal(("false", "60", "6"), (
             svc.Get("Loglig2053ProbeSeriesEnabled")!.Value, svc.Get("Loglig2053ProbeSeriesMax")!.Value,
             svc.Get("Loglig2053ProbeSeriesGapSeconds")!.Value));
+        Assert.Null(svc.Get("Loglig2053ProbeBlockCheckMinutes"));
         Assert.False(svc.Update("Loglig2053ProbeSeriesMax", "301"));
         Assert.False(svc.Update("Loglig2053ProbeSeriesMax", "0"));
-        Assert.False(svc.Update("Loglig2053ProbeBlockCheckMinutes", "-1"));
         Assert.False(svc.Update("Loglig2053ProbeSeriesGapSeconds", "601"));
-        Assert.True(svc.Update("Loglig2053ProbeBlockCheckMinutes", "0"));
     }
 
     [Fact]
