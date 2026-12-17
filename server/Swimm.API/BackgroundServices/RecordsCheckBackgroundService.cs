@@ -16,7 +16,8 @@ namespace Swimm.API.BackgroundServices;
 /// Хвост прогона — проба ожидающих стран (<see cref="IRecordsWaitingProbe"/>, 11.12.2026):
 /// только когда есть национальные рекорды медленнее мирового своего же пловца. Её итог — в
 /// подробностях прогона (<c>Sys_JobRunLog.Details</c>), оттуда его читает дашборд; сбой пробы
-/// прогон не роняет — источники уже проверены.
+/// прогон не роняет — источники уже проверены. Нашла новую обновлённую строку — ставит в очередь
+/// прогон всех стран (<see cref="RecordsWaitingAutoRun"/>, 17.12.2026); Apply остаётся человеку.
 ///
 /// Управляется RecordsCheckEnabled / RecordsCheckIntervalHours (Admin/Settings, читаются каждый
 /// тик); работает только при включённых фоновых расписаниях (ProdAdmin) — как loglig-verify.
@@ -59,6 +60,20 @@ public sealed class RecordsCheckBackgroundService : BackgroundService
                         // Проба ожидающих — после источников и не чаще раза за заход.
                         var probe = await scope.ServiceProvider.GetRequiredService<IRecordsWaitingProbe>().RunAsync(ct);
                         if (RecordsWaitingStatus.ProbeSummary(probe) is { } tail) summary += " · " + tail;
+
+                        // Проба нашла новую обновлённую строку — полный прогон ставим сами (17.12.2026).
+                        // Прошлая проба читается до записи этого прогона, то есть это именно прошлая.
+                        if (probe.Result is not null && settings.GetValue(RecordsWaitingAutoRun.SettingKey, true))
+                        {
+                            var jobRuns = scope.ServiceProvider.GetRequiredService<IJobRunStore>();
+                            var previous = RecordsWaitingProbeDetails.Parse(
+                                (await jobRuns.GetLatestWithDetailsAsync(JobNames.RecordsCheck, ct))?.Details);
+                            if (RecordsWaitingAutoRun.ShouldRun(previous, probe.Result))
+                            {
+                                scope.ServiceProvider.GetRequiredService<IRecordCountryRunQueue>().Enqueue(null);
+                                summary += " · " + RecordsWaitingAutoRun.StartedSummary;
+                            }
+                        }
 
                         _logger.LogInformation("Records check (фон): {Summary}", summary);
                         return new JobRunOutcome(summary, RecordsWaitingProbeDetails.Serialize(probe.Result));

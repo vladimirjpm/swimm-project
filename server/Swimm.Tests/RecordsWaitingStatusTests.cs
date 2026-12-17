@@ -153,4 +153,39 @@ public class RecordsWaitingStatusTests
         Assert.Null(RecordsWaitingProbeDetails.Parse("{\"changes\":[]}"));   // подробности discovery
         Assert.Null(RecordsWaitingProbeDetails.Parse("не json"));
     }
+
+    // ── автозапуск прогона всех стран (17.12.2026) ──
+
+    [Fact]
+    public void Auto_run_starts_on_first_updated_row()
+    {
+        Assert.True(RecordsWaitingAutoRun.ShouldRun(null, Probe(updated: [new(2, "22.57")])));
+        Assert.True(RecordsWaitingAutoRun.ShouldRun(Probe(), Probe(updated: [new(2, "22.57")])));
+    }
+
+    [Fact]
+    public void Auto_run_does_not_repeat_for_the_same_finding()
+    {
+        // Строка остаётся «обновлённой» до Apply — вторые сутки подряд прогон не ставим.
+        var same = Probe(updated: [new(2, "22.57"), new(3, "50.10")]);
+        Assert.False(RecordsWaitingAutoRun.ShouldRun(same, Probe(updated: [new(3, "50.10"), new(2, "22.57")])));
+        // Часть применили — оставшаяся строка не новая.
+        Assert.False(RecordsWaitingAutoRun.ShouldRun(same, Probe(updated: [new(3, "50.10")])));
+    }
+
+    [Fact]
+    public void Auto_run_starts_again_on_new_row_or_new_time()
+    {
+        var before = Probe(updated: [new(2, "22.57")]);
+        Assert.True(RecordsWaitingAutoRun.ShouldRun(before, Probe(updated: [new(2, "22.57"), new(5, "01:02.17")])));
+        Assert.True(RecordsWaitingAutoRun.ShouldRun(before, Probe(updated: [new(2, "22.40")])));
+    }
+
+    [Fact]
+    public void Auto_run_needs_a_successful_probe_with_findings()
+    {
+        Assert.False(RecordsWaitingAutoRun.ShouldRun(null, null));
+        Assert.False(RecordsWaitingAutoRun.ShouldRun(null, Probe()));
+        Assert.False(RecordsWaitingAutoRun.ShouldRun(null, Probe(updated: [new(2, "22.57")], error: "сеть")));
+    }
 }
