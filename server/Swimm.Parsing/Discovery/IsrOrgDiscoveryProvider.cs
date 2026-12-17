@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
+using Swimm.Application.Constants;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Dtos;
 
@@ -55,13 +56,9 @@ public partial class IsrOrgDiscoveryProvider : ICompetitionDiscoveryProvider
     private const string StartListUrlTemplate =
         "https://loglig.com:2053/LeagueTable/StartList/{0}?isModal=True";
 
-    /// <summary>
-    /// Общий стартовый лист дня — кнопка «SL» на странице соревнования loglig (выяснено 08.12.2026 по
-    /// разметке: <c>a.js-all-startlist</c>). Дата — <c>dd/MM/yyyy</c>. Посева нет — 200 с пустым телом
-    /// (16322, 10.12.2026); есть — PDF всего дня (16134: 20 страниц, ~68 КБ).
-    /// </summary>
-    private const string StartListSheetUrlTemplate =
-        "https://loglig.com:2053/LeagueTable/GenerateSwimmingAllStartList?competitionId={0}&SelectedDate={1}";
+    // Общий стартовый лист дня — кнопка «SL» (выяснено 08.12.2026 по разметке: a.js-all-startlist):
+    // LogligUrls.StartListSheet. Посева нет — 200 с пустым телом (16322, 10.12.2026); есть — PDF всего
+    // дня (16134: 20 страниц, ~68 КБ). PDF результатов — LogligUrls.ResultsPdf.
 
     /// <summary>
     /// PDF промежуточных одной дисциплины: форма «זמני ביניים» на странице результатов события,
@@ -69,9 +66,6 @@ public partial class IsrOrgDiscoveryProvider : ICompetitionDiscoveryProvider
     /// </summary>
     private const string DisciplineSplitPdfUrlTemplate =
         "https://loglig.com:2053/LeagueTable/ExportSwimmingDisciplineResults?leagueId={0}&IsSplitResults=True";
-
-    private const string PdfUrlTemplate =
-        "https://loglig.com/Leagues/ExportSwimmingCompetitionResults?competitionId={0}&culture={1}&isSplitResults=false&isByHeat=false";
 
     /// <summary>Пауза между последовательными запросами к чужому проду.</summary>
     private static readonly TimeSpan PoliteDelay = TimeSpan.FromSeconds(2);
@@ -113,7 +107,7 @@ public partial class IsrOrgDiscoveryProvider : ICompetitionDiscoveryProvider
 
     public async Task<byte[]> FetchResultsPdfAsync(int logligId, string culture = "he-IL", CancellationToken ct = default)
     {
-        var url = string.Format(CultureInfo.InvariantCulture, PdfUrlTemplate, logligId, culture);
+        var url = LogligUrls.ResultsPdf(logligId, culture);
         // loglig игнорирует culture в query string — язык протокола выбирается ТОЛЬКО
         // по куке _culture (классическая ASP.NET MVC culture-кука; выяснено 2026-07-18:
         // curl без куки отдаёт иврит на любой culture=, браузер Влада с кукой — английский).
@@ -223,8 +217,7 @@ public partial class IsrOrgDiscoveryProvider : ICompetitionDiscoveryProvider
 
     public async Task<LogligStartListSheetDto> FetchStartListSheetAsync(int logligId, DateOnly day, CancellationToken ct = default)
     {
-        var date = Uri.EscapeDataString(day.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
-        var url = string.Format(CultureInfo.InvariantCulture, StartListSheetUrlTemplate, logligId, date);
+        var url = LogligUrls.StartListSheet(logligId, day);
         var bytes = await GetBytesAsync(url, $"loglig-sl-{logligId}-{day:yyyyMMdd}.pdf", ct);
         return Parsers.Loglig.LogligStartListSheet.Read(day, bytes);
     }

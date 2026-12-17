@@ -52,8 +52,7 @@ public static class InboxStatusRules
     public static (DateOnly From, DateOnly To) Window(DateOnly today) =>
         (today.AddDays(-DaysBack), today.AddDays(DaysAhead));
 
-    public static string LogligUrl(int logligId) =>
-        $"https://loglig.com:2053/LeagueTable/AthleticsDisciplines/{logligId}";
+    public static string LogligUrl(int logligId) => Constants.LogligUrls.Competition(logligId);
 
     public static string IsrUrl(int orgCompId) => $"https://isr.org.il/comp.asp?compID={orgCompId}";
 
@@ -118,6 +117,7 @@ public static class InboxStatusRules
             RegulationSource = f.RegulationSaved ? f.RegulationSource : null,
             RegulationCheckedAt = f.RegulationSaved ? f.RegulationCheckedAt : null,
             Needs = needs,
+            Links = InboxLinkRules.Build(f),
         };
     }
 

@@ -86,6 +86,7 @@ public sealed class InboxService : IInboxService
                         || (c.Event != null && c.Event.OrgCompId != null && ids.Contains(c.Event.OrgCompId.Value)))
             .Select(c => new
             {
+                c.Id,
                 c.OrgCompId,
                 EventOrgCompId = c.Event != null ? c.Event.OrgCompId : null,
                 HasResults = _db.Results.Any(r => r.CompetitionId == c.Id),
@@ -95,13 +96,16 @@ public sealed class InboxService : IInboxService
 
         var pulled = new HashSet<int>();
         var partial = new HashSet<int>();
-        foreach (var d in days.Where(d => d.HasResults))
+        // Наш первый день с результатами — ссылка «на swimhub» (колонка «Ссылки»).
+        var siteDay = new Dictionary<int, int>();
+        foreach (var d in days.Where(d => d.HasResults).OrderBy(d => d.Id))
         {
             foreach (var id in new[] { d.OrgCompId, d.EventOrgCompId })
             {
                 if (id is not int x) continue;
                 pulled.Add(x);
                 if (d.Partial) partial.Add(x);
+                siteDay.TryAdd(x, d.Id);
             }
         }
 
@@ -110,6 +114,12 @@ public sealed class InboxService : IInboxService
             .Where(m => ids.Contains(m.OrgCompId) && m.RegulationAnalysisJson != null)
             .Select(m => new { m.OrgCompId, m.RegulationSource, m.RegulationCheckedAt })
             .ToDictionaryAsync(m => m.OrgCompId, ct);
+
+        // Ссылка на регламент loglig, если забор её находил (разбора при этом может и не быть).
+        var regulationUrls = await _db.CompetitionMeetInfos.AsNoTracking()
+            .Where(m => ids.Contains(m.OrgCompId) && m.RegulationUrl != null)
+            .Select(m => new { m.OrgCompId, m.RegulationUrl })
+            .ToDictionaryAsync(m => m.OrgCompId, m => m.RegulationUrl, ct);
 
         var facts = discovered.Select(d =>
         {
@@ -134,6 +144,8 @@ public sealed class InboxService : IInboxService
                 RegulationSaved = regulation is not null,
                 RegulationSource = regulation?.RegulationSource,
                 RegulationCheckedAt = regulation?.RegulationCheckedAt,
+                RegulationUrl = regulationUrls.GetValueOrDefault(d.OrgCompId),
+                SiteCompetitionId = siteDay.TryGetValue(d.OrgCompId, out var siteId) ? siteId : null,
             };
         });
 

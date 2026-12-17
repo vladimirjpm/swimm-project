@@ -43,6 +43,8 @@ public static class InboxStatusHtml
             .warn{color:#b26a00}
             .bad{color:#c62828;font-weight:700}
             a{color:#1565c0}
+            td.links{font-size:13px;white-space:nowrap}
+            td.links a{display:inline-block;margin:0 6px 2px 0}
             </style></head><body>
             """);
 
@@ -60,7 +62,7 @@ public static class InboxStatusHtml
         }
 
         sb.Append("<table><thead><tr><th>Даты</th><th>Соревнование</th><th>loglig</th>")
-          .Append("<th>Старт-лист</th><th>Регламент</th><th>Протокол</th><th>Чего не хватает</th></tr></thead><tbody>");
+          .Append("<th>Старт-лист</th><th>Регламент</th><th>Протокол</th><th>Чего не хватает</th><th>Ссылки</th></tr></thead><tbody>");
 
         foreach (var c in status.Competitions)
         {
@@ -81,6 +83,7 @@ public static class InboxStatusHtml
             sb.Append("<td>").Append(Regulation(c)).Append("</td>");
             sb.Append("<td>").Append(Protocol(c)).Append("</td>");
             sb.Append("<td>").Append(Needs(c)).Append("</td>");
+            sb.Append("<td class=\"links\">").Append(Links(c)).Append("</td>");
             sb.Append("</tr>");
         }
 
@@ -153,6 +156,32 @@ public static class InboxStatusHtml
             InboxStatusRules.NeedProtocol => c.ProtocolState == InboxStatusRules.ProtocolStates.Partial ? "полный протокол" : "протокол",
             _ => E(n),
         })) + "</b>";
+    }
+
+    /// <summary>
+    /// Колонка «Ссылки» (17.12.2026): первой строкой — затянуто ли (и ссылка на нашу страницу), дальше регламент,
+    /// SL по дням и PDF результатов — открыть и сразу увидеть, есть ли файл на loglig.
+    /// </summary>
+    private static string Links(InboxCompetitionStatusDto c)
+    {
+        var site = c.Links.FirstOrDefault(l => l.Kind == InboxLinkRules.Site);
+        var sb = new StringBuilder();
+        sb.Append(site is not null
+            ? $"<div><span class=\"ok\">✓ затянуто</span> · {Link(site.Url, site.Text)}</div>"
+            : "<div class=\"muted\">не затянуто</div>");
+
+        var regulation = c.Links.FirstOrDefault(l => l.Kind is InboxLinkRules.Regulation or InboxLinkRules.RegulationPage);
+        if (regulation is not null)
+            sb.Append("<div>").Append(Link(regulation.Url, regulation.Text)).Append("</div>");
+
+        var sheets = c.Links.Where(l => l.Kind == InboxLinkRules.StartList).ToList();
+        if (sheets.Count > 0)
+            sb.Append("<div>").Append(string.Join("", sheets.Select(l => Link(l.Url, l.Text)))).Append("</div>");
+
+        var pdf = c.Links.FirstOrDefault(l => l.Kind == InboxLinkRules.ResultsPdf);
+        if (pdf is not null)
+            sb.Append("<div>").Append(Link(pdf.Url, pdf.Text)).Append("</div>");
+        return sb.ToString();
     }
 
     private static string PullStatus(string s) => s switch

@@ -46,7 +46,23 @@ public sealed record InboxStatusFacts
 
     /// <summary>Когда разбор сохранили (<c>RegulationCheckedAt</c>).</summary>
     public DateTime? RegulationCheckedAt { get; init; }
+
+    /// <summary>
+    /// Ссылка на регламент loglig (<c>ShowLeagueDoc/{docId}</c>), если забор её уже находил
+    /// (<c>CompetitionMeetInfos.RegulationUrl</c>). null — номера документа не знаем (он только на странице :2053).
+    /// </summary>
+    public string? RegulationUrl { get; init; }
+
+    /// <summary>Наш день с результатами (первый по id) — ссылка «на сайте». null — не затянуто.</summary>
+    public int? SiteCompetitionId { get; init; }
 }
+
+/// <summary>
+/// Ссылка в колонке «Ссылки» (<c>InboxLinkRules</c>). <paramref name="Kind"/>: <c>regulation</c> | <c>regulation-page</c>
+/// (номера документа нет — страница loglig с кнопкой «תקנון») | <c>start-list</c> (SL одного дня) | <c>results-pdf</c> |
+/// <c>site</c> (наша страница, путь от корня сайта).
+/// </summary>
+public sealed record InboxLinkDto(string Kind, string Text, string Url);
 
 /// <summary>Ответ <c>GET /api/inbox/status</c> (JSON) — он же модель HTML-таблицы.</summary>
 public sealed record InboxStatusDto
@@ -104,6 +120,9 @@ public sealed record InboxCompetitionStatusDto
 
     /// <summary>Чего не хватает: коды <c>start-list</c>, <c>regulation</c>, <c>protocol</c>. Пусто — всё есть или рано.</summary>
     public IReadOnlyList<string> Needs { get; init; } = [];
+
+    /// <summary>Готовые ссылки: регламент, SL по дням, PDF результатов, наша страница (<c>InboxLinkRules</c>).</summary>
+    public IReadOnlyList<InboxLinkDto> Links { get; init; } = [];
 }
 
 /// <summary>Строка списка ключей для CLI. Отпечаток наружу не отдаём.</summary>
