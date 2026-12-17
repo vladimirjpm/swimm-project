@@ -10,11 +10,10 @@ namespace Swimm.Infrastructure.Services.LogligBudget;
 /// <summary>
 /// <see cref="ILoglig2053ProbeService"/>: проба темпа loglig.com:2053 (задача <c>loglig-2053-probe</c>, 16.12.2026).
 /// <list type="number">
-/// <item>Прошлый исход — из журнала задачи (<c>Sys_JobRunLog.Details</c>): от него счёт «подряд без 429» и открытый замер блока.</item>
-/// <item>Замер блока включён (<see cref="Loglig2053ProbeSettings.BlockCheckMinutesKey"/> &gt; 0) — запрос пробы идёт мимо
-/// «закрыт до» этого процесса (<see cref="Loglig2053ProbeBlockPass"/>; срок не трогаем, остальные закрыты). Выключен (0) —
-/// при «закрыт до» запрос не шлём, исход <c>blocked</c>, как раньше.</item>
-/// <item>Серия включена и замер не идёт — серия (<see cref="Loglig2053ProbeSeriesRunner"/>), иначе ОДИН GET
+/// <item>Прошлый исход — из журнала задачи (<c>Sys_JobRunLog.Details</c>): от него счёт «подряд без 429».</item>
+/// <item>Действует «закрыт до» этого процесса — запрос не шлём (и серию не начинаем), исход <c>blocked</c>. Мимо срока
+/// проба не ходит никогда (правило Влада 17.12.2026 «при 429 не делаешь больше запросов»; замер блока убран).</item>
+/// <item>Серия включена — серия (<see cref="Loglig2053ProbeSeriesRunner"/>), иначе ОДИН GET
 /// <see cref="Loglig2053ProbeRules.Target"/> (<see cref="Loglig2053ProbeSender"/>) под пометкой <see cref="Loglig2053Rows.RateProbe"/>:
 /// мимо выключателей и потолка, но темп, счётчик и запись «закрыт до» при 429 — как у любого запроса к :2053.</item>
 /// <item>Счёт процесса из <c>Sys_Loglig2053Counts</c>: за сутки и с суток прошлого 429.</item>
@@ -53,20 +52,20 @@ public sealed class Loglig2053ProbeService(
     {
         var previous = Loglig2053ProbeRules.Parse((await jobRuns.GetLatestWithDetailsAsync(JobNames.Loglig2053Probe, ct))?.Details);
         var userAgent = Loglig2053ProbeUserAgent.Current(settings);
-        var blockCheck = Loglig2053ProbeSettings.BlockCheckMinutes(settings);
-        var measure = blockCheck > 0;
         var sender = new Loglig2053ProbeSender(http, gate, blocks, _time, logger);
 
-        var attempt = !Loglig2053ProbeBlockRules.Measuring(previous, blockCheck) && Loglig2053ProbeSettings.SeriesEnabled(settings)
-            ? await new Loglig2053ProbeSeriesRunner(sender, settings, _time, _delay, logger).RunAsync(userAgent, measure, ct)
-            : await sender.SendAsync(userAgent, passBlock: measure, ct);
+        var attempt = await sender.BlockedUntilAsync(ct) is { } until
+            ? new Loglig2053ProbeAttempt(Loglig2053ProbeRules.Blocked, BlockedUntilUtc: until, UserAgent: userAgent)
+            : Loglig2053ProbeSettings.SeriesEnabled(settings)
+                ? await new Loglig2053ProbeSeriesRunner(sender, settings, _time, _delay, logger).RunAsync(userAgent, ct)
+                : await sender.SendAsync(userAgent, ct);
 
         if (attempt.HttpStatus is not null && _settle > TimeSpan.Zero)
             await _delay(_settle, ct);
         var now = _time.GetUtcNow();
         var (today, since) = await CountsAsync(Loglig2053BudgetRules.Day(now), Loglig2053ProbeRules.SinceDay(previous), ct);
 
-        var outcome = Loglig2053ProbeRules.Next(previous, attempt, now.UtcDateTime, process.Name, today, since, measure);
+        var outcome = Loglig2053ProbeRules.Next(previous, attempt, now.UtcDateTime, process.Name, today, since);
         logger.LogInformation("Проба :2053 ({Process}): {Summary}", process.Name, Loglig2053ProbeRules.Summary(outcome));
         return outcome;
     }

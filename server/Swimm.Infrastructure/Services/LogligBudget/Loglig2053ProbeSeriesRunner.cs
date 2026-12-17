@@ -9,13 +9,15 @@ namespace Swimm.Infrastructure.Services.LogligBudget;
 /// за другим с паузой <see cref="Loglig2053ProbeSettings.SeriesGapKey"/> до первого 429, сбоя или потолка
 /// <see cref="Loglig2053ProbeSettings.SeriesMaxKey"/>. Общую паузу очереди обработчик держит сам — её не обходим, поэтому
 /// настоящая пауза — не меньше её. Разовая: если ушёл хоть один запрос, ключ <see cref="Loglig2053ProbeSettings.SeriesEnabledKey"/>
-/// выключается (и при отмене), чтобы серия не повторилась случайно.
+/// выключается (и при отмене), чтобы серия не повторилась случайно. При действующем «закрыт до» серия не начинается
+/// (<see cref="Loglig2053ProbeService"/>); серия, кончившаяся 429, просто записывает его — дальше запросов нет до срока
+/// (правило Влада 17.12.2026 «при 429 не делаешь больше запросов»).
 /// </summary>
 internal sealed class Loglig2053ProbeSeriesRunner(
     Loglig2053ProbeSender sender, ISettingsService settings, TimeProvider time,
     Func<TimeSpan, CancellationToken, Task> delay, ILogger logger)
 {
-    public async Task<Loglig2053ProbeAttempt> RunAsync(string userAgent, bool passBlock, CancellationToken ct)
+    public async Task<Loglig2053ProbeAttempt> RunAsync(string userAgent, CancellationToken ct)
     {
         var max = Loglig2053ProbeSettings.SeriesMax(settings);
         var gap = Loglig2053ProbeSettings.SeriesGapSeconds(settings);
@@ -33,9 +35,9 @@ internal sealed class Loglig2053ProbeSeriesRunner(
             for (var i = 1; i <= max; i++)
             {
                 if (i > 1 && gap > 0) await delay(TimeSpan.FromSeconds(gap), ct);
-                var attempt = await sender.SendAsync(userAgent, passBlock, ct);
+                var attempt = await sender.SendAsync(userAgent, ct);
                 last = attempt;
-                if (attempt.Status == Loglig2053ProbeRules.Blocked) break;   // «закрыт до» без замера: запрос не ушёл
+                if (attempt.Status == Loglig2053ProbeRules.Blocked) break;   // «закрыт до»: запрос не ушёл
                 sent++;
                 if (attempt.Status != Loglig2053ProbeRules.Ok) break;      // 429 или сбой сети — серия кончилась
                 ok++;

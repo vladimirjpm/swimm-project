@@ -105,7 +105,7 @@
     // --- Проба :2053 (задача loglig-2053-probe): включатель, последняя проба, подряд без 429, следующая, последние 429 ---
     const PROBE_STATUS = {
         ok: ['ответ', 'text-admin-success'], '429': ['429', 'text-admin-danger'],
-        still: ['всё ещё 429', 'text-admin-danger'], series: ['серия', 'text-admin-text'],
+        still: ['всё ещё 429 (старый замер)', 'text-admin-danger'], series: ['серия', 'text-admin-text'],
         blocked: ['закрыто', 'text-admin-warning'], error: ['сбой сети', 'text-admin-warning'], failed: ['прогон упал', 'text-admin-danger'],
     };
     function probeHtml(c) {
@@ -117,8 +117,6 @@
             `только проба: <span class="font-bold ${p.probeOnly ? 'text-admin-warning' : 'text-admin-text-muted'}">${p.probeOnly ? 'вкл — :2053 закрыт всем, кроме пробы' : 'выкл'}</span> (${esc(p.probeOnlyKey)})`,
             `User-Agent пробы: <span class="font-bold text-admin-text">${esc(p.userAgent || 'neutral')}</span> (${esc(p.userAgentKey)})`
                 + ((p.byUserAgent || []).length ? ' · за журнал: ' + p.byUserAgent.map(t => `${esc(t.userAgent)} — проб ${fmtN(t.probes)}, 429: <span class="${t.tooMany ? 'text-admin-danger' : 'text-admin-text'}">${fmtN(t.tooMany)}</span>`).join('; ') : ''),
-            `замер блока после 429: ${p.blockCheckMinutes > 0 ? `раз в ${fmtN(p.blockCheckMinutes)} мин` : '<span class="text-admin-text-muted">выкл — проба уважает Retry-After</span>'} (${esc(p.blockCheckKey)})`
-                + (p.measuringSince ? ` · <span class="font-bold text-admin-warning">идёт сейчас: с ${esc(p.measuringSinceText)}, проверок ${fmtN(p.measuringChecks)}</span>` : ''),
             `серия: ${p.seriesEnabled ? `<span class="font-bold text-admin-warning">вкл — в следующий срок, до ${fmtN(p.seriesMax)} запросов, пауза ${fmtN(p.seriesGapSeconds)} с</span>` : 'выкл'} (${esc(p.seriesEnabledKey)}, ${esc(p.seriesMaxKey)}, ${esc(p.seriesGapKey)})`
                 + (p.lastSeries ? ` · последняя: ${esc(p.lastSeries.atText)} — ${esc(p.lastSeries.summary)}` : ''),
             p.lastAt ? `последняя: ${esc(p.lastAtText)} — <span class="font-bold ${cls}">${esc(label)}</span>${p.lastSummary ? ` · ${esc(p.lastSummary)}` : ''}` : 'проб ещё не было',
@@ -130,14 +128,13 @@
             <td class="px-0.5 py-1 text-right text-admin-text" title="${r.sinceDay ? `с суток ${dm(r.sinceDay)} (счётчик суточный)` : 'с начала счётчика'}">${r.requestsSincePrevious == null ? '?' : fmtN(r.requestsSincePrevious)}</td>
             ${num(r.probesBefore)}
             <td class="px-0.5 py-1 text-right text-admin-danger whitespace-nowrap" title="${r.retryAfterSeconds == null ? '' : `${fmtN(r.retryAfterSeconds)} с`}">${esc(r.retryAfterText)}</td>
-            <td class="px-0.5 py-1 text-right ${r.lastedSeconds != null ? 'text-admin-success' : 'text-admin-text-muted'} whitespace-nowrap">${esc(r.lastedText || '—')}</td>
             <td class="px-0.5 py-1 text-right text-admin-text-muted whitespace-nowrap">${esc(r.untilText || '—')}</td>
             <td class="px-0.5 py-1 text-right text-admin-text whitespace-nowrap">${esc(r.userAgent || 'none')}</td>
             <td class="px-0.5 py-1 text-right text-admin-text whitespace-nowrap" title="${esc(r.denialText || '')}">${esc(r.deniedBy === 'cloudflare' ? 'Cloudflare' : r.deniedBy === 'origin' ? 'сервер' : '—')}</td></tr>`).join('');
         const recent = rows
-            ? table(`<th class="px-0.5 py-1 text-left font-normal">429 пришёл</th>${th('запросов', 'запросов процесса к :2053 с суток прошлого 429 (все виды)')}${th('проб', 'проб подряд без 429 перед этим')}${th('Retry-After')}${th('длился', 'замер блока: от 429 до первого ответа не 429 — верхняя граница, точность — шаг проверки; «идёт…» — замер сейчас; «—» — не мерили')}${th('закрыто до')}${th('UA', 'режим User-Agent пробы: neutral — нейтральный робот-UA, none — без заголовка')}${th('отказал', 'Cloudflare или сервер за ним — по заголовкам cf-* и странице отказа; подробности — во всплывающей подсказке')}`, rows)
+            ? table(`<th class="px-0.5 py-1 text-left font-normal">429 пришёл</th>${th('запросов', 'запросов процесса к :2053 с суток прошлого 429 (все виды)')}${th('проб', 'проб подряд без 429 перед этим')}${th('Retry-After')}${th('закрыто до')}${th('UA', 'режим User-Agent пробы: neutral — нейтральный робот-UA, none — без заголовка')}${th('отказал', 'Cloudflare или сервер за ним — по заголовкам cf-* и странице отказа; подробности — во всплывающей подсказке')}`, rows)
             : `<div class="px-1 text-[11px] text-admin-text-muted">429 в журнале пробы нет</div>`;
-        return h4('Проба :2053 — один запрос раз в интервал (после 429 — замер блока), мимо выключателей и потолка')
+        return h4('Проба :2053 — один запрос раз в интервал (после 429 — ждём срока, запросов нет), мимо выключателей и потолка')
             + `<div class="px-1 text-[11px] text-admin-text-muted flex flex-col gap-0.5">${facts}</div>`
             + h4(`Последние 429 (до 5)`) + recent;
     }

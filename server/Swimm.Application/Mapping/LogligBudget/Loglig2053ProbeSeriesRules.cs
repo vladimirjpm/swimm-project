@@ -4,7 +4,7 @@ namespace Swimm.Application.Mapping;
 /// Серия пробы темпа :2053 (решение Влада 16.12.2026, по умолчанию выключена): вместо одного запроса — подряд, с паузой
 /// <see cref="Loglig2053ProbeSettings.SeriesGapKey"/> (но не меньше общей паузы очереди), до первого 429 или до потолка
 /// <see cref="Loglig2053ProbeSettings.SeriesMaxKey"/>. Разовая: после серии ключ <see cref="Loglig2053ProbeSettings.SeriesEnabledKey"/>
-/// выключается сам. Серия с 429 — событие 429 (открывает замер блока, <see cref="Loglig2053ProbeBlockRules"/>).
+/// выключается сам. Серия с 429 — событие 429: дальше до срока «закрыт до» запросов нет (правило Влада 17.12.2026).
 /// </summary>
 public static class Loglig2053ProbeSeriesRules
 {

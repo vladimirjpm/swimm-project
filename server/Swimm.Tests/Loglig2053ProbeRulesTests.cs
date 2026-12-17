@@ -67,7 +67,7 @@ public class Loglig2053ProbeRulesTests
     {
         var o = new Loglig2053ProbeOutcome("429", Now, "prod", 429, 45182, new DateTime(2026, 12, 16, 22, 0, 0, DateTimeKind.Utc),
             ProbesSinceLast429: 7, RequestsSinceLast429Process: 23, Previous429AtUtc: Now.AddDays(-2), UserAgent: "neutral");
-        Assert.Equal("429 · Retry-After 45182 с (до 17.12 00:00 IL) · запросов с прошлого 429: 23 (проб 7) · UA: neutral",
+        Assert.Equal("429 · Retry-After 45182 с (до 17.12 00:00 IL) · запросов с прошлого 429: 23 (проб 7) · дальше — ждём срока, запросов нет · UA: neutral",
             Loglig2053ProbeRules.Summary(o));
     }
 
@@ -76,7 +76,7 @@ public class Loglig2053ProbeRulesTests
     {
         var o = new Loglig2053ProbeOutcome("429", Now, "prod", 429, null, Now.AddMinutes(180), ProbesSinceLast429: 0,
             RequestsSinceLast429Process: 4);
-        Assert.Equal("429 · без Retry-After (до 16.12 20:00 IL) · запросов с начала счётчика: 4 (проб 0) · UA: none",
+        Assert.Equal("429 · без Retry-After (до 16.12 20:00 IL) · запросов с начала счётчика: 4 (проб 0) · дальше — ждём срока, запросов нет · UA: none",
             Loglig2053ProbeRules.Summary(o));
     }
 
@@ -205,6 +205,46 @@ public class Loglig2053ProbeRulesTests
         Assert.Equal("Mozilla/5.0 (compatible; SwimStats/1.0)", Loglig2053ProbeUserAgent.HeaderFor(Loglig2053ProbeUserAgent.Neutral));
         Assert.False(Loglig2053ProbeUserAgent.IsValid("Mozilla/5.0"));
         Assert.Equal([Loglig2053ProbeUserAgent.Neutral, Loglig2053ProbeUserAgent.None], Loglig2053ProbeUserAgent.All);
+    }
+
+    /// <summary>Настоящая строка <c>Sys_JobRunLog.Details</c> прода 17.12.2026 — проверка убранного замера блока.</summary>
+    private const string LegacyStillDetails =
+        "{\"atUtc\":\"2026-12-17T12:35:18Z\",\"status\":\"still\",\"process\":\"prod\",\"httpStatus\":429,\"userAgent\":\"neutral\"," +
+        "\"block\":{\"checks\":9,\"startedAtUtc\":\"2026-12-17T10:18:36Z\",\"measuredSeconds\":null,\"promisedSeconds\":1822447}}";
+
+    [Fact]
+    public void Старая_строка_still_замера_блока_читается_как_продолжение_429()
+    {
+        var still = Loglig2053ProbeRules.Parse(LegacyStillDetails);
+
+        Assert.NotNull(still);
+        Assert.Equal((Loglig2053ProbeRules.LegacyStill, 429), (still!.Status, still.HttpStatus!.Value));
+        Assert.False(Loglig2053ProbeRules.Is429Event(still));   // не новое событие 429
+        Assert.True(Loglig2053ProbeRules.Is429Now(still));
+        Assert.Equal(0, Loglig2053ProbeRules.StreakBefore(still));
+        Assert.Equal("всё ещё 429 (старый замер блока) · UA: neutral", Loglig2053ProbeRules.Summary(still));
+        Assert.DoesNotContain("\"block\":", Loglig2053ProbeRules.Serialize(still));   // поле замера дальше не переносится
+
+        // Следующая проба после still: закрыто — счёт «подряд» остаётся 0; первый ответ не 429 — 1.
+        var blocked = Run(still, new Loglig2053ProbeAttempt(Loglig2053ProbeRules.Blocked, BlockedUntilUtc: Now.AddDays(14)));
+        Assert.Equal((Loglig2053ProbeRules.Blocked, 0), (blocked.Status, blocked.ProbesSinceLast429));
+        Assert.Equal(1, Run(still, Ok200).ProbesSinceLast429);
+    }
+
+    [Fact]
+    public void Карточка_со_старой_строкой_still_сверху_не_падает()
+    {
+        var at = new DateTime(2026, 12, 17, 12, 35, 18, DateTimeKind.Utc);
+        var opened = new Loglig2053ProbeOutcome("429", new DateTime(2026, 12, 17, 10, 18, 36, DateTimeKind.Utc), "prod", 429,
+            1822447, new DateTime(2026, 12, 31, 10, 18, 36, DateTimeKind.Utc), ProbesSinceLast429: 2, UserAgent: "neutral");
+        var stillRow = new Loglig2053ProbeRun(at, true, "всё ещё 429 · блок длится ≥ 2 ч 16 мин (проверка 9) · UA: neutral",
+            null, LegacyStillDetails);
+
+        var card = Loglig2053ProbeRules.Card(true, 3, at, at, [stillRow, Row(opened)], at);
+
+        Assert.Equal((Loglig2053ProbeRules.LegacyStill, 0), (card.LastStatus, card.Streak));
+        Assert.Equal(opened.AtUtc, Assert.Single(card.Recent429).At);   // still — не строка «последние 429»
+        Assert.Equal(new Loglig2053ProbeUaTally("neutral", 1, 1), Assert.Single(card.ByUserAgent!));
     }
 
     private static Loglig2053ProbeRun Row(Loglig2053ProbeOutcome o) =>
