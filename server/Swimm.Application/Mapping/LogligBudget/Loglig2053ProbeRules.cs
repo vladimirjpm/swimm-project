@@ -130,6 +130,16 @@ public static class Loglig2053ProbeRules
     };
 
     /// <summary>
+    /// Начала тревожных итогов (<see cref="Body"/>, <see cref="Loglig2053ProbeSeriesRules.Text"/>): 429, серия с 429 или
+    /// сбоем, «закрыто — запрос не отправлен», сбой без ответа; «всё ещё 429» — строки старого замера блока.
+    /// </summary>
+    private static readonly string[] WarningStarts = ["429 ", "всё ещё 429", "серия: 429", "серия: сбой", "закрыто", "сбой:"];
+
+    /// <summary>Итог пробы — тревога для /Admin/Jobs (<see cref="JobRunWarnings"/>): всё, кроме ответа без 429 и чистой серии.</summary>
+    public static bool IsWarningSummary(string? summary) =>
+        summary is not null && WarningStarts.Any(s => summary.StartsWith(s, StringComparison.Ordinal));
+
+    /// <summary>
     /// Хвост итога после 429: до срока «закрыт до» проба (и всё остальное к :2053) запросов не шлёт (правило Влада 17.12.2026
     /// «при 429 не делаешь больше запросов»).
     /// </summary>

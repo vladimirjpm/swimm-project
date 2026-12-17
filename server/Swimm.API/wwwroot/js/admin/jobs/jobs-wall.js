@@ -10,11 +10,12 @@
         const cells = [];
         for (let i = 0; i < 15 - out.length; i++) cells.push('<span class="h-1 flex-1 rounded-sm bg-admin-border/70"></span>');
         for (const o of out) {
-            const cls = o === 'failed' ? 'bg-admin-danger' : o === 'running' ? 'bg-admin-accent' : 'bg-admin-success';
+            const cls = o === 'failed' ? 'bg-admin-danger' : o === 'warning' ? 'bg-admin-warning' : o === 'running' ? 'bg-admin-accent' : 'bg-admin-success';
             cells.push(`<span class="h-1 flex-1 rounded-sm ${cls}"></span>`);
         }
         const fails = out.filter(o => o === 'failed').length;
-        const label = out.length ? `последние ${out.length}: ошибок ${fails}` : 'прогонов ещё не было';
+        const warns = out.filter(o => o === 'warning').length;
+        const label = out.length ? `последние ${out.length}: ошибок ${fails}${warns ? `, тревог ${warns}` : ''}` : 'прогонов ещё не было';
         return `<span class="mt-auto flex gap-1 pt-3" role="img" aria-label="${esc(label)}" title="${esc(label)}">${cells.join('')}</span>`;
     }
 

@@ -103,7 +103,7 @@
         const body = top.map(r => {
             const h = r.h;
             const what = r.running ? `<span class="text-admin-accent">${adminWaitHtml('в работе')}</span>`
-                : h.success ? `<span dir="auto">${M.bidi(h.summary || "—")}</span>`
+                : h.success ? `<span class="${h.warning ? 'text-admin-warning' : ''}" dir="auto">${M.bidi(h.summary || "—")}</span>`
                 : `<span class="text-admin-danger" dir="auto">ошибка: ${M.bidi((h.error || '').split(/\r?\n/)[0])}</span>`;
             return `<tr>
                 <td class="whitespace-nowrap font-mono text-xs">${esc(M.dayHm(r.at, nowMs))}</td>

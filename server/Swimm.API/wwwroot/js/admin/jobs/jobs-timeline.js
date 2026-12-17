@@ -83,8 +83,9 @@
                 parts.push(`<span class="absolute inset-y-0 min-w-[4px] bg-admin-accent" style="left:${l.toFixed(3)}%;width:${(w.nowPct - l).toFixed(3)}%" title="идёт с ${esc(M.hm(r.startedAt))}"></span>`);
                 continue;
             }
-            const cls = r.outcome === 'failed' ? 'bg-admin-danger' : 'bg-admin-success';
-            parts.push(`<span class="absolute inset-y-0 w-[3px] -ml-px ${cls}" style="left:${w.pct(start).toFixed(3)}%" title="${esc(M.dayHm(r.startedAt, nowMs))} — ${r.outcome === 'failed' ? 'ошибка' : 'успех'}"></span>`);
+            const cls = r.outcome === 'failed' ? 'bg-admin-danger' : r.outcome === 'warning' ? 'bg-admin-warning' : 'bg-admin-success';
+            const word = r.outcome === 'failed' ? 'ошибка' : r.outcome === 'warning' ? 'тревога' : 'успех';
+            parts.push(`<span class="absolute inset-y-0 w-[3px] -ml-px ${cls}" style="left:${w.pct(start).toFixed(3)}%" title="${esc(M.dayHm(r.startedAt, nowMs))} — ${word}"></span>`);
         }
         // План (у start-list — ориентир: короче и бледнее).
         for (const p of j.planned || []) {
@@ -175,6 +176,7 @@
         const item = (sw, text) => `<span class="inline-flex items-center gap-1.5">${sw}${text}</span>`;
         return `<span class="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px] text-admin-text-muted" aria-label="Легенда меток">
             ${item('<span class="h-3 w-1 bg-admin-success"></span>', 'успех')}
+            ${item('<span class="h-3 w-1 bg-admin-warning"></span>', 'тревога (429)')}
             ${item('<span class="h-3 w-1 bg-admin-danger"></span>', 'ошибка')}
             ${item('<span class="size-3 bg-admin-accent"></span>', 'идёт')}
             ${item('<span class="size-3 bg-admin-warning/45"></span>', 'просрочка')}
