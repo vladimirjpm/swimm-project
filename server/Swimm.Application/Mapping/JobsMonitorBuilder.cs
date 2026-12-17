@@ -109,7 +109,7 @@ public static class JobsMonitorBuilder
     /// <summary>Исходы последних прогонов, свежие первыми; идущий — первым.</summary>
     public static IReadOnlyList<string> Outcomes(IEnumerable<JobRunLogRow> historyNewestFirst, bool running) =>
         (running ? [JobRunOutcomes.Running] : Array.Empty<string>())
-            .Concat(historyNewestFirst.Select(r => r.Success ? JobRunOutcomes.Success : JobRunOutcomes.Failed))
+            .Concat(historyNewestFirst.Select(JobRunWarnings.Outcome))
             .Take(RecentRuns)
             .ToList();
 
@@ -129,7 +129,7 @@ public static class JobsMonitorBuilder
     public static JobHistoryEntry History(JobRunLogRow r) => new(
         r.Id, r.StartedAt, r.FinishedAt, DurationSeconds(r.StartedAt, r.FinishedAt),
         r.Trigger, JobTimeText.Trigger(r.Trigger), OriginCode(r.RunBy), JobTimeText.Origin(r.RunBy), r.RunBy,
-        r.Success, r.Summary, r.Error, r.HasDetails);
+        r.Success, r.Summary, r.Error, r.HasDetails, JobRunWarnings.Is(r));
 
     /// <summary>Служба целиком: структурные поля карточки + история и окно из журнала.</summary>
     public static JobMonitorItem Item(JobCard card, IReadOnlyList<JobRunLogRow> jobLogNewestFirst, DateTime now, DateTime from, DateTime to)
@@ -147,7 +147,7 @@ public static class JobsMonitorBuilder
             var runs = jobLogNewestFirst
                 .Where(r => r.FinishedAt >= from && r.StartedAt <= to)
                 .Select(r => new JobWindowRun(r.Id, r.StartedAt, r.FinishedAt,
-                    r.Success ? JobRunOutcomes.Success : JobRunOutcomes.Failed, r.Trigger, OriginCode(r.RunBy), r.RunBy))
+                    JobRunWarnings.Outcome(r), r.Trigger, OriginCode(r.RunBy), r.RunBy))
                 .ToList();
             if (claimLive)
                 runs.Insert(0, new JobWindowRun(null, m.Claim!.Since, null, JobRunOutcomes.Running,

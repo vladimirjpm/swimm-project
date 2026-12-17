@@ -830,7 +830,7 @@ JSON — camelCase, время — UTC ISO 8601 (`2026-11-20T14:20:00Z`); фор
 | `lastError` | полный текст последней ошибки (как хранится, до 1000 символов); null, если последняя попытка удалась |
 | `lastSummary` | итог последней работы одной строкой (у расписаний — из истории: итог или ошибка) |
 | `stateSince` | с какого момента в текущем состоянии: идёт с…, мост слушает с… |
-| `recentOutcomes[]` | до 15 исходов, **свежие первыми**: `success` \| `failed` \| `running` (идущий — первым) |
+| `recentOutcomes[]` | до 15 исходов, **свежие первыми**: `success` \| `warning` \| `failed` \| `running` (идущий — первым). `warning` — «тревога»: прогон прошёл, но итог плохой (проба :2053: 429, «закрыто», сбой; жёлтая метка; `JobRunWarnings`, решение Влада 17.12.2026) |
 | `timelineMode` | `runs` — метки прогонов + план; `ticker` — напоминания: сплошная лента «тикает» + метки непустых тиков, плана нет; `none` — служебные (плашка, без дорожки) |
 | `windowRuns[]` | прогоны в окне по возрастанию: `id` (null у идущего и у очередей), `startedAt`, `finishedAt` (null — идёт), `outcome`, `trigger`, `origin`, `runBy`. Идущий по заявке — открытый отрезок до «сейчас» |
 | `planned[]` | плановые моменты после `now` до `windowTo`: первый — `nextAt`, дальше шагом интервала (до 48); у выключенных и `ticker` пусто |
@@ -838,7 +838,7 @@ JSON — camelCase, время — UTC ISO 8601 (`2026-11-20T14:20:00Z`); фор
 | `queue` | очередь в памяти процесса: `queued`, `running`, `completed`, `failed` (с запуска процесса) |
 | `facts[]` | пары «подпись–значение» (`label`, `value`, `variant`) для панели деталей — те же факты, что у нынешней карточки (у `records-check` плюс факт «Источники») |
 | `actions[]` | `kind` (`link` — переход; `post` — кнопка: POST с antiforgery), `text`, `url`, `hint`. Сейчас: «Проверить сейчас» у `records-check` (`POST /api/admin/records/check-all`, до 5 минут) и ссылки (Входящие, ждут тебя, `/Admin/Import`, `/Admin/ImportHistory`, `/Admin/Clubs`, `/Admin/Cache`, `/Admin/Settings`) |
-| `history[]` | до 15 последних прогонов (свежие первыми): `id`, `startedAt`, `finishedAt`, `durationSeconds`, `trigger` + `triggerText` (фон/кнопка/CLI/после импорта), `origin` + `originText` (прод/ProdAdmin/локально; null у строк старше 20.11.2026), `runBy`, `success`, `summary`, `error`, `hasDetails` |
+| `history[]` | до 15 последних прогонов (свежие первыми): `id`, `startedAt`, `finishedAt`, `durationSeconds`, `trigger` + `triggerText` (фон/кнопка/CLI/после импорта), `origin` + `originText` (прод/ProdAdmin/локально; null у строк старше 20.11.2026), `runBy`, `success`, `summary`, `error`, `hasDetails`, `warning` (успешный прогон с тревожным итогом — бейдж «тревога» и жёлтый итог) |
 
 `origin` — код по подписи `RunBy`: `prod` \| `prodadmin` \| `local` \| `other` \| null.
 

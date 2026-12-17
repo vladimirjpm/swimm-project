@@ -44,7 +44,8 @@
                         class="cursor-pointer border-0 bg-transparent p-0 font-mono text-xs text-admin-accent underline decoration-dotted underline-offset-2 hover:decoration-solid">${esc(M.full(h.startedAt))}</button>`
                 : `<span class="font-mono">${esc(M.full(h.startedAt))}</span>`;
             const what = (h.success ? '' : `<span class="admin-badge mr-1 border-admin-danger/40 bg-admin-danger/15 text-admin-danger">ошибка</span><span class="text-admin-danger whitespace-pre-wrap break-words" dir="auto">${M.bidi(h.error)}</span> `)
-                + (h.summary ? `<span dir="auto">${M.bidi(h.summary)}</span>` : '');
+                + (h.warning ? '<span class="admin-badge mr-1 border-admin-warning/40 bg-admin-warning/15 text-admin-warning">тревога</span>' : '')
+                + (h.summary ? `<span class="${h.warning ? 'text-admin-warning' : ''}" dir="auto">${M.bidi(h.summary)}</span>` : '');
             return `<tr>
                 <td class="whitespace-nowrap text-xs" title="${esc(M.ago(h.startedAt, nowMs))}">${start}</td>
                 <td class="whitespace-nowrap text-xs">${esc(h.triggerText)}</td>

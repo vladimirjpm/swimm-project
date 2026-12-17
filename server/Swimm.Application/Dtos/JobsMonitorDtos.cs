@@ -61,6 +61,12 @@ public static class JobRunOutcomes
     public const string Success = "success";
     public const string Failed = "failed";
     public const string Running = "running";
+
+    /// <summary>
+    /// Тревога: прогон прошёл, но принёс плохую весть (проба :2053 получила 429 или упёрлась в «закрыт до») —
+    /// жёлтая метка вместо зелёной (<see cref="Mapping.JobRunWarnings"/>, решение Влада 17.12.2026).
+    /// </summary>
+    public const string Warning = "warning";
 }
 
 /// <summary>Вид позиции в панели «Требует внимания».</summary>
@@ -159,7 +165,8 @@ public sealed record JobHistoryEntry(
     bool Success,
     string? Summary,
     string? Error,
-    bool HasDetails);
+    bool HasDetails,
+    bool Warning = false);
 
 /// <summary>
 /// Структурные поля карточки, которые служба знает при сборке (<c>JobCard.Monitor</c>). Из них и
