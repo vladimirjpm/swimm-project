@@ -178,11 +178,20 @@ if (backgroundJobsEnabled)
     // (Suggested) и проверяются этим джобом, когда запущена локальная админка (ProdAdmin).
     builder.Services.AddHostedService<Swimm.API.BackgroundServices.LogligSuggestionVerificationBackgroundService>();
     builder.Services.AddHostedService<Swimm.API.BackgroundServices.LogligBatchBackgroundService>();
-    // Проверка источников рекордов (records-freshness-plan §4): только дифф и журнал, Apply — руками.
-    builder.Services.AddHostedService<Swimm.API.BackgroundServices.RecordsCheckBackgroundService>();
     // Сверка смены клуба пловца с loglig (Р98): суточно + сразу после импорта (по сигналу).
     builder.Services.AddHostedService<Swimm.API.BackgroundServices.SwimmerClubCheckBackgroundService>();
 }
+
+// Проверка источников рекордов (records-freshness-plan §4): только дифф и журнал, Apply — руками.
+// Расписание — прод-расписание под RecordsCheckOnProd:Enabled (17.12.2026), иначе ProdAdmin; та же
+// одна точка запуска, что у забора. Автопрогон всех стран по пробе — только там, где есть очередь
+// прогона и расписания (ProdAdmin).
+var recordsCheckHosting = new Swimm.API.BackgroundServices.RecordsCheckHosting(
+    RunsSchedule: HostingMode.RecordsCheckScheduleEnabled(builder.Configuration, builder.Environment),
+    RunsCountryRuns: adminEnabled && backgroundJobsEnabled);
+builder.Services.AddSingleton(recordsCheckHosting);
+if (recordsCheckHosting.Any)
+    builder.Services.AddHostedService<Swimm.API.BackgroundServices.RecordsCheckBackgroundService>();
 
 // Прогрев после старта (решение Влада 19.11.2026) — разовый шаг старта, не расписание: только прод
 // (Warmup:Enabled в appsettings.Production.json). Подробности — StartupWarmupService.
@@ -835,6 +844,10 @@ app.MapGet("/api/client-config",
         "Забор «Входящих» и стартовых протоколов по расписанию (discovery + start-list): {Here}; AutoPull:Enabled {AutoPull}.",
         discoveryScheduleEnabled ? "ВКЛ в этом процессе" : "выкл в этом процессе",
         autoPullEnabled ? "ВКЛ (прод-расписание)" : "выкл");
+    modeLog.LogInformation(
+        "Проверка источников рекордов по расписанию (records-check + проба ожидающих): {Here}; автопрогон всех стран по пробе: {AutoRun}.",
+        recordsCheckHosting.RunsSchedule ? "ВКЛ в этом процессе" : "выкл в этом процессе",
+        recordsCheckHosting.RunsCountryRuns ? "ВКЛ" : "выкл");
     if (app.Environment.IsProdAdmin() && backgroundJobsEnabled && !discoveryScheduleEnabled)
         modeLog.LogInformation(
             "ProdAdmin: discovery и start-list по расписанию идут с ПРОДА (AutoPull:Enabled в appsettings.Production.json, Р-6) — здесь только кнопки и CLI.");

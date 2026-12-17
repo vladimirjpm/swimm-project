@@ -76,7 +76,7 @@ LogligBatchEnabled/LogligBatchPerRun/LogligBatchIntervalHours (дефолт ВЫ
 RecordsCheckEnabled/RecordsCheckIntervalHours (проверка источников рекордов, дефолт вкл/24ч — 16.11.2026),
 RecordsWaitingProbeEnabled (проба ожидающих национальных рекордов хвостом records-check, дефолт вкл — 11.12.2026;
 ничего не применяет, кормит строку «Ждём национальные / можно брать» дашборда, см. [import.md](import.md)),
-RecordsWaitingAutoRunEnabled (проба нашла новую обновлённую строку — records-check сам ставит прогон всех стран,
+RecordsWaitingAutoRunEnabled (проба нашла новую обновлённую строку — ProdAdmin сам ставит прогон всех стран,
 дефолт вкл — 17.12.2026; Apply остаётся руками),
 SwimmerClubCheckEnabled/SwimmerClubCheckIntervalHours (сверка смены клуба пловца с loglig, дефолт вкл/24ч — 18.11.2026, Р98),
 **RecordAgeAxis** (дефолт `calendar`, значения `calendar`/`season`),
