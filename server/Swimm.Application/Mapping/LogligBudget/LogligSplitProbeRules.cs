@@ -158,4 +158,18 @@ public static class LogligSplitProbeRules
             : $"; проба промежуточных: есть {yes}, нет {no}"
               + (unanswered > 0 ? $", без ответа {unanswered}" : "")
               + (notReached > 0 ? $", не дошли {notReached}" : "");
+
+    /// <summary>Хвост итога results-auto, когда проход пробы упал целиком (слот не роняет).</summary>
+    public const string FailedTail = "; проба промежуточных: не удалась";
+
+    /// <summary>
+    /// В итоге есть сбой пробы — тревога для /Admin/Jobs (<see cref="JobRunWarnings"/>): проход упал или кто-то остался
+    /// «без ответа» (сеть, 429). «Не дошли» — не сбой: до них не дошла очередь, повтор в следующий заход.
+    /// </summary>
+    public static bool IsWarningTail(string? summary) =>
+        summary is not null
+        && (summary.Contains(FailedTail, StringComparison.Ordinal) || UnansweredRx.IsMatch(summary));
+
+    private static readonly System.Text.RegularExpressions.Regex UnansweredRx =
+        new(@"проба промежуточных: есть \d+, нет \d+, без ответа [1-9]", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 }

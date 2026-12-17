@@ -63,7 +63,7 @@ public static class JobRunOutcomes
     public const string Running = "running";
 
     /// <summary>
-    /// Тревога: прогон прошёл, но принёс плохую весть (проба :2053 получила 429 или упёрлась в «закрыт до») —
+    /// Тревога: прогон прошёл, но принёс плохую весть (проба :2053 получила 429 или упёрлась в «закрыт до»; у results-auto строка упала — «сбой разбора») —
     /// жёлтая метка вместо зелёной (<see cref="Mapping.JobRunWarnings"/>, решение Влада 17.12.2026).
     /// </summary>
     public const string Warning = "warning";

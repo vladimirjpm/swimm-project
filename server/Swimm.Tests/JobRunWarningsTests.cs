@@ -59,6 +59,38 @@ public class JobRunWarningsTests
         Assert.False(JobRunWarnings.Is(Row(JobNames.Loglig2053Probe, null)));
     }
 
+    // ── results-auto ───────────────────────────────────────────────────────────
+
+    private static JobRunLogRow Auto(string summary) => Row(JobNames.ResultsAuto, summary);
+
+    [Fact]
+    public void ResultsAuto_failed_row_is_warning()
+    {
+        // Строки прода 08.12 и 11.12.2026: сбой разбора при 429 и при выключенном :2053 — были зелёными.
+        Assert.True(JobRunWarnings.Is(Auto(
+            "import: в окне 3, пора 1 — «ליגה דולפין נתניה» #16914: сбой разбора — loglig: запросы остановлены до 2026-12-08 18:33:32Z после ответа 429 (loglig.com)")));
+        Assert.True(JobRunWarnings.Is(Auto(
+            "import: в окне 6, пора 6 — «ליגה א» #16935: затянула сама → #1948, 170 строк, 25m (regulation) | import: в окне 4, пора 2 — «ליגה ב» #16921: сбой разбора — регламент не проверить")));
+        Assert.True(JobRunWarnings.Is(Auto("import: в окне 1, пора 1 — «ליגה» #1: импорт не удался — Дубль")));
+    }
+
+    [Fact]
+    public void ResultsAuto_split_probe_failure_or_unanswered_is_warning()
+    {
+        Assert.True(JobRunWarnings.Is(Auto("import: в окне 0, пора 0 — прошедших стартов без результатов нет" + LogligSplitProbeRules.FailedTail)));
+        Assert.True(JobRunWarnings.Is(Auto("import: в окне 0, пора 0 — …" + LogligSplitProbeRules.Tail(1, 0, 2, 0))));
+        Assert.False(JobRunWarnings.Is(Auto("import: в окне 0, пора 0 — …" + LogligSplitProbeRules.Tail(1, 2, 0, 3))));
+    }
+
+    [Fact]
+    public void ResultsAuto_waiting_not_finished_and_imported_stay_green()
+    {
+        Assert.False(JobRunWarnings.Is(Auto("import: в окне 6, пора 6 — «ליגה» #16912: ждёт тебя — предупреждение парсера: сбой разбора строки 925")));
+        Assert.False(JobRunWarnings.Is(Auto("report: в окне 2, пора 1 — «ליגה» #5: ещё идёт — 3 события не проплыты")));
+        Assert.False(JobRunWarnings.Is(Auto("import: в окне 1, пора 1 — «ליגה» #5: затянула сама → #1950, 120 строк, 25m (venue)")));
+        Assert.False(JobRunWarnings.Is(Auto("import: в окне 4, пора 0 — все проверены недавно")));
+    }
+
     [Fact]
     public void Monitor_builder_marks_warning_in_outcomes_and_history()
     {

@@ -15,6 +15,7 @@ public static class JobRunWarnings
     public static bool Is(JobRunLogRow r) => r.Success && r.Name switch
     {
         JobNames.Loglig2053Probe => Loglig2053ProbeRules.IsWarningSummary(r.Summary),
+        JobNames.ResultsAuto => ResultsAutoWarnings.IsWarningSummary(r.Summary),
         _ => false,
     };
 

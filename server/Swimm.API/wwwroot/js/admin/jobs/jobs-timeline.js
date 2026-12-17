@@ -176,7 +176,7 @@
         const item = (sw, text) => `<span class="inline-flex items-center gap-1.5">${sw}${text}</span>`;
         return `<span class="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px] text-admin-text-muted" aria-label="Легенда меток">
             ${item('<span class="h-3 w-1 bg-admin-success"></span>', 'успех')}
-            ${item('<span class="h-3 w-1 bg-admin-warning"></span>', 'тревога (429)')}
+            ${item('<span class="h-3 w-1 bg-admin-warning"></span>', 'тревога')}
             ${item('<span class="h-3 w-1 bg-admin-danger"></span>', 'ошибка')}
             ${item('<span class="size-3 bg-admin-accent"></span>', 'идёт')}
             ${item('<span class="size-3 bg-admin-warning/45"></span>', 'просрочка')}
