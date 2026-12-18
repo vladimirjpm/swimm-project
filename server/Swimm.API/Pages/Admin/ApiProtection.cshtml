@@ -24,7 +24,10 @@
     </div>
 </div>
 
-<div id="ap-body" aria-live="polite">
+@* data-* — действующие числа З3д из /Admin/Settings для текста «Как это работает сейчас» (скрипт читает dataset). *@
+<div id="ap-body" aria-live="polite"
+     data-bots="@(Model.Live.Bots ? 1 : 0)" data-bot1="@Model.Live.BotStage1" data-bot2="@Model.Live.BotStage2" data-bot3="@Model.Live.BotStage3"
+     data-bot-diversity="@Model.Live.BotDiversity" data-pace="@(Model.Live.Pace ? 1 : 0)" data-pace-per-minute="@Model.Live.PacePerMinute">
     <div class="admin-card p-6 text-admin-text-muted text-sm">Загрузка…</div>
 </div>
 
