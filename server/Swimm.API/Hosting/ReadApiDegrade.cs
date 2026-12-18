@@ -1,4 +1,5 @@
 using System.Net;
+using Swimm.API.Telemetry;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Mapping;
 
@@ -76,6 +77,12 @@ public sealed record ReadApiDegradeOptions(
 /// <see cref="ReasonDiversity"/>. Выключатель и пороги — параметры /Admin/Settings (<see cref="ReadApiRules.DiversityStage2Key"/>,
 /// <see cref="ReadApiRules.DiversitySwimmersKey"/>, <see cref="ReadApiRules.DiversityCompetitionsKey"/>): читаются на каждый
 /// запрос из памяти процесса, правка из ProdAdmin доходит мостом кэша без перезапуска сайта.</para>
+/// <para><b>Боты и темп (З3д, 18.12.2026).</b> Клиент, сам назвавшийся роботом (класс User-Agent <c>bot</c>), считается по
+/// своему потолку — <see cref="ReadApiRules.BotStage1PerHour"/> / <see cref="ReadApiRules.BotStage2PerHour"/> /
+/// <see cref="ReadApiRules.BotStage3PerHour"/> запросов в час и <see cref="ReadApiRules.BotDiversityPerHour"/> разных пловцов
+/// или соревнований (причины <see cref="ReasonBotThreshold"/>, <see cref="ReasonBotDiversity"/>). Любой клиент, открывший за
+/// минуту <see cref="ReadApiRules.PagePacePerMinute"/> страниц (HTML), — ступень 2 до конца часа (<see cref="ReasonPace"/>):
+/// человеку такой темп не под силу, как бы клиент ни назвался. Выключатели и пороги — /Admin/Settings.</para>
 /// Вошедшему пороги × <see cref="ReadApiDegradeOptions.SignedInMultiplier"/>. Ручные списки: <c>AlwaysAllow</c>
 /// снимает ступени (лимит З1 — нет), <c>ForceStage2</c>/<c>ForceStage3</c> поднимают ступень не ниже своей.
 /// Проверенные поисковые роботы (<see cref="SearchBotVerifier"/>) порогами не деградируются.
@@ -103,6 +110,9 @@ public sealed class ReadApiDegrade
     /// <summary>Причины записи <c>read-api-degrade</c>.</summary>
     public const string ReasonThreshold = "threshold";
     public const string ReasonDiversity = "diversity";
+    public const string ReasonBotThreshold = "bot-threshold";
+    public const string ReasonBotDiversity = "bot-diversity";
+    public const string ReasonPace = "pace";
     public const string ReasonForceStage2 = "force-stage2";
     public const string ReasonForceStage3 = "force-stage3";
 
@@ -178,13 +188,28 @@ public sealed class ReadApiDegrade
         var (allowed, forced, forcedReason) = Manual(key, ip);
         if (allowed) return ValueTask.FromResult(true);
 
-        var stage = ReadApiRules.DegradeStage(requests, signedIn, _options.Stage1PerHour, _options.Stage2PerHour,
-            _options.Stage3PerHour, _options.SignedInMultiplier);
-        var reason = ReasonThreshold;
-        if (stage < ReadApiRules.Stage.NoDerived && tally is { } t && DiversityReached(t, signedIn))
+        // З3д: назвавшийся роботом считается по своему потолку (не мягче общего).
+        var bot = tally is { UserAgentClass: RequestSource.Bot } && Flag(ReadApiRules.BotLimitsKey);
+        var (s1, s2, s3) = (_options.Stage1PerHour, _options.Stage2PerHour, _options.Stage3PerHour);
+        if (bot)
         {
-            stage = ReadApiRules.Stage.NoDerived;
-            reason = ReasonDiversity;
+            s1 = ReadApiRules.BotThreshold(Number(ReadApiRules.BotStage1Key, ReadApiRules.BotStage1PerHour), s1);
+            s2 = ReadApiRules.BotThreshold(Number(ReadApiRules.BotStage2Key, ReadApiRules.BotStage2PerHour), s2);
+            s3 = ReadApiRules.BotThreshold(Number(ReadApiRules.BotStage3Key, ReadApiRules.BotStage3PerHour), s3);
+        }
+        var stage = ReadApiRules.DegradeStage(requests, signedIn, s1, s2, s3, _options.SignedInMultiplier);
+        var reason = bot ? ReasonBotThreshold : ReasonThreshold;
+        if (stage < ReadApiRules.Stage.NoDerived && tally is { } t)
+        {
+            var special = DiversityReached(t, signedIn) ? ReasonDiversity
+                : bot && BotDiversityReached(t, signedIn) ? ReasonBotDiversity
+                : PaceReached(t, signedIn) ? ReasonPace
+                : null;
+            if (special is not null)
+            {
+                stage = ReadApiRules.Stage.NoDerived;
+                reason = special;
+            }
         }
         if (forced >= stage && forced > ReadApiRules.Stage.Normal)
         {
@@ -195,8 +220,8 @@ public sealed class ReadApiDegrade
         {
             // Порог — у проверенного робота его нет. Ручной список робота не спасает: его ставил человек.
             // DNS дёргаем только здесь: клиент назвался роботом И дошёл до ступени ≥ 1.
-            var bot = _bots.Check(ip, http.Request.Headers.UserAgent.ToString());
-            if (bot is SearchBotStatus.Verified or SearchBotStatus.Pending)
+            var verified = _bots.Check(ip, http.Request.Headers.UserAgent.ToString());
+            if (verified is SearchBotStatus.Verified or SearchBotStatus.Pending)
                 stage = forced; // forced здесь Normal или ниже порога; ниже порога — ручная ступень остаётся
             if (stage == ReadApiRules.Stage.Normal) return ValueTask.FromResult(true);
             if (stage == forced) reason = forcedReason!;
@@ -225,6 +250,24 @@ public sealed class ReadApiDegrade
     }
 
     private static int Positive(int value, int fallback) => value > 0 ? value : fallback;
+
+    /// <summary>Выключатель /Admin/Settings; без службы настроек (тесты) — включено.</summary>
+    private bool Flag(string key) => _settings?.GetValue(key, true) ?? true;
+
+    /// <summary>Число /Admin/Settings; ≤ 0 или без службы настроек — умолчание кода.</summary>
+    private int Number(string key, int fallback) => Positive(_settings?.GetValue(key, 0) ?? 0, fallback);
+
+    /// <summary>Ступень 2 бота по разнообразию (З3д): один порог на пловцов и соревнования.</summary>
+    private bool BotDiversityReached(ReadApiTally t, bool signedIn) =>
+        (t.HourSwimmers > 0 || t.HourCompetitions > 0)
+        && ReadApiRules.BotDiversityStage2(t.HourSwimmers, t.HourCompetitions, signedIn,
+            Number(ReadApiRules.BotDiversityKey, ReadApiRules.BotDiversityPerHour), _options.SignedInMultiplier);
+
+    /// <summary>Ступень 2 по темпу страниц (З3д): пик страниц за минуту в этом часу — для любого клиента.</summary>
+    private bool PaceReached(ReadApiTally t, bool signedIn) =>
+        t.PeakMinutePages > 0 && Flag(ReadApiRules.PagePaceStage2Key)
+        && ReadApiRules.PagePaceReached(t.PeakMinutePages, signedIn,
+            Number(ReadApiRules.PagePacePerMinuteKey, ReadApiRules.PagePacePerMinute), _options.SignedInMultiplier);
 
     /// <summary>
     /// Ручные списки. Запись о пользователе точнее записи об адресе, поэтому проверяется первой: вошедший

@@ -70,6 +70,11 @@ ProdAdmin (`Sys_Loglig2053Counts`). Обязательные (SL, регламе
 разных пловцов или соревнований (вошедшему вдвое больше), сразу получает ступень 2 (задержка + ответы без наших выводов)
 до конца часа. Сайт читает их на каждый запрос — правка из ProdAdmin действует без перезапуска. Остальные параметры
 защиты — в App Service; полный список — блок «Параметры защиты» на [/Admin/ApiProtection](apiprotection.md).
+`ReadApiBotLimits` (с 18.12.2026, дефолт **true**) / `ReadApiBotStage1PerHour` (**60**) / `ReadApiBotStage2PerHour`
+(**120**) / `ReadApiBotStage3PerHour` (**300**) / `ReadApiBotDiversityPerHour` (**30**), scope livesite — свой потолок
+для клиентов, назвавшихся роботом (curl, ClaudeBot, GPTBot…; проверенных Googlebot и Bingbot не касается).
+`ReadApiPagePaceStage2` (**true**) / `ReadApiPagePacePerMinute` (**20**) — «робот под видом браузера»: столько
+страниц (HTML) за минуту с одного клиента — ступень 2 до конца часа. Действуют без перезапуска (план защиты, §З3д).
 Ключевые ключи: DiscoveryEnabled/DiscoveryIntervalHours (дефолт ВЫКЛ/**24ч** — с 19.10.2026, было 12),
 LogligVerifyEnabled/LogligVerifyIntervalHours (дефолт вкл/24ч),
 LogligBatchEnabled/LogligBatchPerRun/LogligBatchIntervalHours (дефолт ВЫКЛ/50/24ч),

@@ -39,8 +39,9 @@ public sealed record ReadApiWatchOptions(
 /// <param name="SignedIn">Ключ вошедшего.</param>
 /// <param name="HourSwimmers">Разных пловцов за текущий час, включая этот запрос (ступень по разнообразию, З3в).</param>
 /// <param name="HourCompetitions">Разных соревнований за текущий час, включая этот запрос.</param>
+/// <param name="PeakMinutePages">Пик страниц (HTML) за скользящую минуту в текущем часу — ступень по темпу (З3д).</param>
 public readonly record struct ReadApiTally(string Key, string Hash, int HourRequests, string UserAgentClass, bool SignedIn,
-    int HourSwimmers = 0, int HourCompetitions = 0);
+    int HourSwimmers = 0, int HourCompetitions = 0, int PeakMinutePages = 0);
 
 /// <summary>
 /// Учёт читающих клиентов за час и две записи в лог — этап З2а защиты от выкачки
@@ -116,6 +117,10 @@ public sealed class ReadApiWatch
         public bool Flagged;
         // Наивысшая ступень, о которой в этом часу уже есть запись read-api-degrade (З3а).
         public int LoggedStage;
+
+        // Темп страниц (З3д): две минутные корзины и пик скользящей минуты за час.
+        public long PageMinute = -1;
+        public int PagesThisMinute, PagesPrevMinute, PeakMinutePages;
 
         // За интервал сводки.
         public int IntervalId = -1;
@@ -285,6 +290,7 @@ public sealed class ReadApiWatch
                 state.Paths.Clear();
                 state.Flagged = false;
                 state.LoggedStage = 0;
+                state.PeakMinutePages = 0; // корзины минут не трогаем: серия поперёк границы часа — всё ещё серия
                 var ua = request.Headers.UserAgent.ToString();
                 state.UserAgentClass = string.IsNullOrEmpty(ua) ? "empty" : RequestSource.Classify(ua, false, null);
             }
@@ -307,6 +313,21 @@ public sealed class ReadApiWatch
             if (isApi) state.Api++; else state.Pages++;
             if (rejected) { state.Rejected++; state.IntervalRejected++; }
 
+            if (!isApi)
+            {
+                var minute = now.UtcTicks / TimeSpan.TicksPerMinute;
+                if (state.PageMinute != minute)
+                {
+                    state.PagesPrevMinute = state.PageMinute == minute - 1 ? state.PagesThisMinute : 0;
+                    state.PagesThisMinute = 0;
+                    state.PageMinute = minute;
+                }
+                state.PagesThisMinute++;
+                var pace = ReadApiRules.SlidingMinute(state.PagesThisMinute, state.PagesPrevMinute,
+                    now.UtcTicks % TimeSpan.TicksPerMinute / (double)TimeSpan.TicksPerMinute);
+                if (pace > state.PeakMinutePages) state.PeakMinutePages = pace;
+            }
+
             foreach (var id in swimmers)
                 if (state.Swimmers.Count < ReadApiRules.MaxIdsPerKey) state.Swimmers.Add(id);
             foreach (var id in competitions)
@@ -316,7 +337,7 @@ public sealed class ReadApiWatch
             else if (state.Paths.Count < ReadApiRules.MaxPathTemplatesPerKey) state.Paths[template] = 1;
 
             tally = new ReadApiTally(state.RawKey, state.Hash, state.Requests, state.UserAgentClass, state.SignedIn,
-                state.Swimmers.Count, state.Competitions.Count);
+                state.Swimmers.Count, state.Competitions.Count, state.PeakMinutePages);
 
             if (state.Flagged) return null;
             var reason =
@@ -352,6 +373,8 @@ public sealed class ReadApiWatch
         [property: JsonPropertyName("st")] int Stripped,
         [property: JsonPropertyName("t0")] DateTimeOffset First,
         [property: JsonPropertyName("t1")] DateTimeOffset Last,
+        // Пик страниц за минуту в текущем часу (З3д, с 18.12.2026).
+        [property: JsonPropertyName("pm")] int PeakMinutePages,
         // Id вошедшего (ключ «u:<id>»); у не вошедшего поля в JSON нет.
         [property: JsonPropertyName("u"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UserId);
 
@@ -366,7 +389,7 @@ public sealed class ReadApiWatch
                 items.Add(new TopItem(state.Hash, state.IntervalRequests, state.IntervalRejected, state.Requests,
                     state.UserAgentClass, state.SignedIn, state.Flagged, state.Swimmers.Count, state.Competitions.Count,
                     state.IntervalStripped, ToSecond(state.IntervalFirst), ToSecond(state.IntervalLast),
-                    state.SignedIn ? state.RawKey[2..] : null));
+                    state.PeakMinutePages, state.SignedIn ? state.RawKey[2..] : null));
             }
         }
 

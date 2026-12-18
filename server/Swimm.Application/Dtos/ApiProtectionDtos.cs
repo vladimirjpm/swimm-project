@@ -76,7 +76,9 @@ public sealed record ApiProtectionClient(
     string Key, long Requests, long Rejected, long PeakHour, string UserAgentClass, bool SignedIn, bool Flagged,
     long Swimmers, long Competitions, long Stripped, DateTime FirstSeen, DateTime LastSeen,
     // Id вошедшего пользователя (сайт пишет с 11.12.2026); у не вошедшего и у старых сводок пусто.
-    string UserId = "");
+    string UserId = "",
+    // Пик страниц (HTML) за минуту (З3д; сайт пишет с 18.12.2026, у старых сводок 0).
+    long PagesPerMinute = 0);
 
 /// <summary>Запись «подозрительный клиент».</summary>
 /// <param name="Reason">requests | swimmers | competitions — какой порог пробит.</param>
@@ -91,7 +93,7 @@ public sealed record ApiProtectionSuspect(
 
 /// <summary>Запись «ступень поднялась» (З3а): одна на клиента на ступень в час.</summary>
 /// <param name="Stage">1 — задержка, 2 — задержка и урезание наших выводов (З3б), 3 — 429.</param>
-/// <param name="Reason">threshold (порог за час) | force-stage2 | force-stage3 (ручной список).</param>
+/// <param name="Reason">threshold (порог за час) | diversity | bot-threshold | bot-diversity (потолок ботов, З3д) | pace (темп страниц) | force-stage2 | force-stage3 (ручной список).</param>
 /// <param name="Requests">Запросов клиента за час на момент записи (0 — учёт З2а выключен).</param>
 /// <param name="UserId">Id вошедшего; пусто у анонима.</param>
 /// <param name="Ip">Адрес запроса, поднявшего ступень (как у подозрительных — решение Влада 07.12.2026).</param>

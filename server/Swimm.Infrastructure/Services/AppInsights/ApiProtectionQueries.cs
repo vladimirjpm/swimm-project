@@ -78,9 +78,12 @@ internal static class ApiProtectionQueries
         + "Swimmers=max(tolong(T.sw)), Competitions=max(tolong(T.c)), Stripped=sum(tolong(T.st)), "
         // Id вошедшего (u в десятке, с 11.12.2026); у не вошедшего и у старых сводок пусто — max берёт непустое.
         + "UserId=max(tostring(T.u)), "
+        // Пик страниц за минуту (pm, З3д — с 18.12.2026); у старых сводок поля нет, max по пустому — null → 0.
+        + "PagesPerMinute=max(tolong(T.pm)), "
         + "FirstSeen=min(coalesce(todatetime(T.t0), TimeGenerated)), "
         + "LastSeen=max(coalesce(todatetime(T.t1), TimeGenerated)) "
-        + $"by Key=tostring(T.k) | top {TopClients} by Requests desc";
+        // Отбор — самые активные (top по запросам), показ — свежие сверху (решение Влада 18.12.2026).
+        + $"by Key=tostring(T.k) | top {TopClients} by Requests desc | order by LastSeen desc, Requests desc";
 
     /// <summary>График: запросы, отказы и число клиентов по интервалам <see cref="Bin"/>.</summary>
     public static string Timeline(TimeSpan range) =>

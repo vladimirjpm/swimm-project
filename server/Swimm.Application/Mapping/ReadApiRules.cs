@@ -171,6 +171,85 @@ public static class ReadApiRules
         return hourSwimmers >= swimmersPerHour * k || hourCompetitions >= competitionsPerHour * k;
     }
 
+    // ---- Этап З3д: свой потолок ботов и темп страниц (решение Влада 18.12.2026) ----
+    //
+    // Замер за 14 дней (04–18.12.2026): 99% клиентов, назвавшихся роботом, делают не больше 20 запросов в час;
+    // выбивались ClaudeBot (1 806 в час, 1 000 пловцов), GPTBot (1 148 в час) и ещё один (327 в час, 212 пловцов) —
+    // все ниже общих порогов 1 000–5 000 почти весь свой обход. Человек открывает не больше 3 страниц (HTML) в минуту
+    // в 93% минут; «роботы под видом браузера» — 43, 333 и 364 страницы в минуту.
+
+    /// <summary>Параметр /Admin/Settings: свой потолок ботов включён (умолчание true). Читается на каждый запрос бота.</summary>
+    public const string BotLimitsKey = "ReadApiBotLimits";
+
+    /// <summary>Параметр /Admin/Settings: ступень 1 бота — больше стольких запросов в час.</summary>
+    public const string BotStage1Key = "ReadApiBotStage1PerHour";
+
+    /// <summary>Параметр /Admin/Settings: ступень 2 бота — больше стольких запросов в час.</summary>
+    public const string BotStage2Key = "ReadApiBotStage2PerHour";
+
+    /// <summary>Параметр /Admin/Settings: ступень 3 (429) бота — больше стольких запросов в час.</summary>
+    public const string BotStage3Key = "ReadApiBotStage3PerHour";
+
+    /// <summary>Параметр /Admin/Settings: ступень 2 бота по разнообразию — разных пловцов ИЛИ соревнований за час.</summary>
+    public const string BotDiversityKey = "ReadApiBotDiversityPerHour";
+
+    /// <summary>Параметр /Admin/Settings: ступень 2 по темпу страниц включена (умолчание true).</summary>
+    public const string PagePaceStage2Key = "ReadApiPagePaceStage2";
+
+    /// <summary>Параметр /Admin/Settings: порог темпа — страниц (HTML) за минуту с одного клиента.</summary>
+    public const string PagePacePerMinuteKey = "ReadApiPagePacePerMinute";
+
+    /// <summary>Ступень 1 бота: втрое выше обычного бота (p99 — 20 в час).</summary>
+    public const int BotStage1PerHour = 60;
+
+    /// <summary>Ступень 2 бота.</summary>
+    public const int BotStage2PerHour = 120;
+
+    /// <summary>Ступень 3 (429) бота.</summary>
+    public const int BotStage3PerHour = 300;
+
+    /// <summary>Разных пловцов или соревнований за час, после которых бот сразу на ступени 2.</summary>
+    public const int BotDiversityPerHour = 30;
+
+    /// <summary>
+    /// Страниц (HTML) за минуту, после которых клиент — робот, как бы он ни назвался. Считаются только страницы:
+    /// одна страница сама шлёт до <see cref="HeaviestPagePerMinute"/> запросов API, а переходы внутри сайта HTML не
+    /// запрашивают. 20 — запас на общий Wi-Fi бассейна, где сайт разом открывают много людей.
+    /// </summary>
+    public const int PagePacePerMinute = 20;
+
+    /// <summary>
+    /// Потолок бота не бывает мягче общего: берётся меньшее из «своего» и общего порога (общий могли опустить
+    /// настройкой App Service ниже ботового).
+    /// </summary>
+    public static int BotThreshold(int botPerHour, int generalPerHour) => Math.Min(botPerHour, generalPerHour);
+
+    /// <summary>Разнообразие бота: один порог на пловцов и на соревнования, нестрогий, вошедшему × множитель.</summary>
+    public static bool BotDiversityStage2(int hourSwimmers, int hourCompetitions, bool signedIn, int perHour, int signedInMultiplier)
+    {
+        long k = signedIn && signedInMultiplier > 1 ? signedInMultiplier : 1;
+        return hourSwimmers >= perHour * k || hourCompetitions >= perHour * k;
+    }
+
+    /// <summary>
+    /// Страниц за последнюю минуту — скользящая оценка по двум минутным корзинам: текущая целиком и та доля прошлой,
+    /// что ещё попадает в окно. <paramref name="elapsed"/> — какая часть текущей минуты прошла (0..1). Простая корзина
+    /// «с нуля каждую минуту» пропускала бы серию, легшую поперёк границы минут (19 + 19). Доля прошлой корзины
+    /// округляется вверх: 3 страницы в 58-ю секунду и 3 в 1-ю следующей минуты — это 6, а не 5.
+    /// </summary>
+    public static int SlidingMinute(int current, int previous, double elapsed) =>
+        current + (int)Math.Ceiling(previous * (1 - Math.Clamp(elapsed, 0, 1)));
+
+    /// <summary>
+    /// Темп страниц достигнут: пик скользящей минуты за час не ниже порога (нестрого: 20-я страница — уже).
+    /// Вошедшему порог × <paramref name="signedInMultiplier"/>.
+    /// </summary>
+    public static bool PagePaceReached(int peakMinutePages, bool signedIn, int perMinute, int signedInMultiplier)
+    {
+        long k = signedIn && signedInMultiplier > 1 ? signedInMultiplier : 1;
+        return peakMinutePages >= perMinute * k;
+    }
+
     /// <summary>Поисковик, которым клиент представился в User-Agent.</summary>
     public enum SearchEngine
     {

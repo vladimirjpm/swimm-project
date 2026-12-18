@@ -151,6 +151,29 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             new(ReadApiRules.DiversityCompetitionsKey, ReadApiRules.SuspectCompetitionsPerHour.ToString(), "int", "livesite",
                 "Порог ступени 2 по разнообразию: разных соревнований за час с одного клиента, 1..100000 (вошедшему " +
                 "вдвое больше). Выкачка 07.12.2026 — 140 соревнований за 6 минут"),
+            // Свой потолок ботов и темп страниц (З3д, ReadApiRules; решение Влада 18.12.2026). Читаются на запрос.
+            new(ReadApiRules.BotLimitsKey, "true", "bool", "livesite",
+                "Защита API: клиент, сам назвавшийся роботом (curl, ClaudeBot, GPTBot…; проверенных Googlebot и " +
+                "Bingbot не касается), считается по своему потолку — пороги ниже. false — боты идут по общим " +
+                "порогам, как люди. Подробности — /Admin/ApiProtection"),
+            new(ReadApiRules.BotStage1Key, ReadApiRules.BotStage1PerHour.ToString(), "int", "livesite",
+                "Потолок бота, ступень 1 (задержка 1–3 с): больше стольких запросов в час, 1..100000. " +
+                "Обычный бот делает до 20 в час"),
+            new(ReadApiRules.BotStage2Key, ReadApiRules.BotStage2PerHour.ToString(), "int", "livesite",
+                "Потолок бота, ступень 2 (задержка + ответы без наших выводов): больше стольких запросов в час, 1..100000"),
+            new(ReadApiRules.BotStage3Key, ReadApiRules.BotStage3PerHour.ToString(), "int", "livesite",
+                "Потолок бота, ступень 3 (отказ 429 до конца часа): больше стольких запросов в час, 1..100000"),
+            new(ReadApiRules.BotDiversityKey, ReadApiRules.BotDiversityPerHour.ToString(), "int", "livesite",
+                "Потолок бота по разнообразию: столько разных пловцов ИЛИ соревнований за час — сразу ступень 2 " +
+                "до конца часа, 1..100000"),
+            new(ReadApiRules.PagePaceStage2Key, "true", "bool", "livesite",
+                "Защита API, «робот под видом браузера»: клиент, открывший за минуту столько страниц (порог ниже), " +
+                "получает ступень 2 — задержку и ответы без наших выводов — до конца часа, как бы он ни назвался. " +
+                "false — темп не проверяется"),
+            new(ReadApiRules.PagePacePerMinuteKey, ReadApiRules.PagePacePerMinute.ToString(), "int", "livesite",
+                "Порог темпа: страниц (HTML, не запросов API) за минуту с одного клиента, 1..100000 (вошедшему " +
+                "вдвое больше). Человек открывает до 3 в минуту; общий Wi-Fi бассейна мешает — поднять или внести " +
+                "адрес в ReadApi__Degrade__AlwaysAllow"),
             // Свой суточный лимит на адрес (З3г, ReadApiIpQuotaRules; 08.12.2026). Читается на каждый запрос.
             new(ReadApiIpQuotaRules.SettingKey, "", "string", "livesite",
                 "Защита API: свой лимит запросов в СУТКИ (по Израилю) на адрес или подсеть. Формат: " +
@@ -575,6 +598,8 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
         if (key == ReadApiIpQuotaRules.SettingKey && !ReadApiIpQuotaRules.IsValidSetting(newValue))
             return false;
         if (key is ReadApiRules.DiversitySwimmersKey or ReadApiRules.DiversityCompetitionsKey
+                or ReadApiRules.BotStage1Key or ReadApiRules.BotStage2Key or ReadApiRules.BotStage3Key
+                or ReadApiRules.BotDiversityKey or ReadApiRules.PagePacePerMinuteKey
             && int.Parse(newValue) is < 1 or > 100_000)
             return false;
         if (key == OutboundPaceRules.BlockPauseKey && !OutboundPaceRules.IsValidBlockPause(int.Parse(newValue)))

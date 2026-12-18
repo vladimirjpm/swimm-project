@@ -117,6 +117,9 @@
                 проверенных Googlebot и Bingbot пороги не касаются.</p>
             <p class="m-0 mt-1 text-sm text-admin-text">Разнообразие: ${fmtN(th.suspectSwimmersPerHour)} разных пловцов или ${fmtN(th.suspectCompetitionsPerHour)} разных соревнований за час —
                 сразу ступень 2 этому клиенту до конца часа, сколько бы запросов он ни сделал (вошедшему вдвое больше).</p>
+            <p class="m-0 mt-1 text-sm text-admin-text">Боты (клиент сам назвался роботом: curl, ClaudeBot, GPTBot…) идут по своему, более низкому потолку — те же три ступени и разнообразие.
+                Темп: открыл за минуту слишком много страниц (HTML, не запросов API) — ступень 2 до конца часа, как бы клиент ни назвался.
+                Числа и выключатели — в блоке «Параметры защиты» внизу (<code>ReadApiBot…</code>, <code>ReadApiPagePace…</code>).</p>
             <p class="m-0 mt-0.5 text-[11px] text-admin-text-muted">Пороги — умолчания кода; на проде могут быть переопределены настройками <code>ReadApi__Watch__*</code> и <code>ReadApi__Degrade__*</code>
                 (ступень по разнообразию и её пороги — на <a href="/Admin/Settings">/Admin/Settings</a>, все ключи — в блоке «Параметры защиты» внизу). Подозрение по числу запросов — только запись; замедляют и блокируют ступени.</p>
         </div>`;
@@ -178,13 +181,14 @@
             <td class="text-right font-semibold">${fmtN(c.requests)}</td>
             <td class="text-right ${c.rejected > 0 ? 'text-admin-warning font-semibold' : 'text-admin-text-muted'}">${fmtN(c.rejected)}</td>
             <td class="text-right">${fmtN(c.peakHour)}</td>
+            <td class="text-right">${fmtN(c.pagesPerMinute || 0)}</td>
             <td class="text-right">${fmtN(c.swimmers)}</td>
             <td class="text-right">${fmtN(c.competitions)}</td>
             <td class="text-right ${c.stripped > 0 ? 'text-admin-warning font-semibold' : 'text-admin-text-muted'}">${fmtN(c.stripped)}</td>
             ${when(c.firstSeen)}${when(c.lastSeen)}</tr>`);
         return section('Top API clients',
             'Клиент — суточный хэш адреса (у вошедшего — пользователя): соль меняется каждые сутки по Израилю и при каждом перезапуске сайта, поэтому один и тот же клиент бывает разными строками. У вошедшего в колонке «Вошёл» — кто это (имя — только в ProdAdmin, локально номер). Здесь только те, кто попадал в десятку сводки.',
-            ['Клиент', 'User-Agent', 'Вошёл', 'Запросов', '429', 'Пик за час', 'Пловцов', 'Соревнований', 'Урезано', 'Первый раз', 'Последний раз'],
+            ['Клиент', 'User-Agent', 'Вошёл', 'Запросов', '429', 'Пик за час', 'Стр./мин', 'Пловцов', 'Соревнований', 'Урезано', 'Первый раз', 'Последний раз'],
             rows, 'Клиентов в сводках за период нет.', 'apiprotection.tip-clients');
     }
 
@@ -208,7 +212,7 @@
     }
 
     const STAGES = { 1: '1 · задержка', 2: '2 · задержка + урезание', 3: '3 · 429' };
-    const DEGRADE_REASONS = { threshold: 'порог за час', diversity: 'разнообразие за час', 'force-stage2': 'ручной список → 2', 'force-stage3': 'ручной список → 3' };
+    const DEGRADE_REASONS = { threshold: 'порог за час', diversity: 'разнообразие за час', 'bot-threshold': 'потолок ботов за час', 'bot-diversity': 'разнообразие (бот)', pace: 'темп страниц в минуту', 'force-stage2': 'ручной список → 2', 'force-stage3': 'ручной список → 3' };
 
     function degrades(d) {
         const rows = (d.degrades || []).map(g => `<tr>

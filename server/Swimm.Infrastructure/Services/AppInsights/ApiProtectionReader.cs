@@ -96,7 +96,7 @@ internal sealed class ApiProtectionReader(
         AppInsightsRowMapper.Long(r, "Swimmers"), AppInsightsRowMapper.Long(r, "Competitions"),
         AppInsightsRowMapper.Long(r, "Stripped"),
         AppInsightsRowMapper.Date(r, "FirstSeen") ?? default, AppInsightsRowMapper.Date(r, "LastSeen") ?? default,
-        AppInsightsRowMapper.Text(r, "UserId"));
+        AppInsightsRowMapper.Text(r, "UserId"), AppInsightsRowMapper.Long(r, "PagesPerMinute"));
 
     /// <summary><c>SignedIn</c> у записи — строка «True»/«False» (все свойства лога — строки), регистр не важен.</summary>
     private static ApiProtectionSuspect Suspect(IReadOnlyDictionary<string, object?> r) => new(

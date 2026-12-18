@@ -37,6 +37,21 @@ public static class ApiProtectionParams
                 "Порог: разных пловцов за час с одного клиента (вошедшему вдвое больше)"),
             new(ReadApiRules.DiversityCompetitionsKey, true, N(ReadApiRules.SuspectCompetitionsPerHour), Cur(ReadApiRules.DiversityCompetitionsKey),
                 "Порог: разных соревнований за час с одного клиента (вошедшему вдвое больше)"),
+            // З3д (18.12.2026): свой потолок ботов и темп страниц.
+            new(ReadApiRules.BotLimitsKey, true, "true", Cur(ReadApiRules.BotLimitsKey),
+                "Свой потолок для назвавшихся роботом (curl, ClaudeBot, GPTBot…; проверенных Googlebot и Bingbot не касается). false — боты идут по общим порогам"),
+            new(ReadApiRules.BotStage1Key, true, N(ReadApiRules.BotStage1PerHour), Cur(ReadApiRules.BotStage1Key),
+                "Бот, ступень 1 (задержка 1–3 с) — больше стольких запросов в час"),
+            new(ReadApiRules.BotStage2Key, true, N(ReadApiRules.BotStage2PerHour), Cur(ReadApiRules.BotStage2Key),
+                "Бот, ступень 2 (задержка + без наших выводов) — больше стольких запросов в час"),
+            new(ReadApiRules.BotStage3Key, true, N(ReadApiRules.BotStage3PerHour), Cur(ReadApiRules.BotStage3Key),
+                "Бот, ступень 3 (429) — больше стольких запросов в час"),
+            new(ReadApiRules.BotDiversityKey, true, N(ReadApiRules.BotDiversityPerHour), Cur(ReadApiRules.BotDiversityKey),
+                "Бот: столько разных пловцов ИЛИ соревнований за час — сразу ступень 2"),
+            new(ReadApiRules.PagePaceStage2Key, true, "true", Cur(ReadApiRules.PagePaceStage2Key),
+                "Ступень 2 по темпу: открыл за минуту много страниц — робот, как бы ни назвался. false — темп не проверяется"),
+            new(ReadApiRules.PagePacePerMinuteKey, true, N(ReadApiRules.PagePacePerMinute), Cur(ReadApiRules.PagePacePerMinuteKey),
+                "Порог темпа: страниц (HTML, не запросов API) за минуту с одного клиента (вошедшему вдвое больше)"),
 
             // App Service — правка перезапускает сайт, счётчики часа обнуляются.
             new("ReadApi__Degrade__ForceStage2__0", false, "пусто", null,
