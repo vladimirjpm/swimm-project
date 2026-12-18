@@ -1,6 +1,6 @@
 # Как читать «Кого замедляли и блокировали»
 
-Проверено: 08.12.2026
+Проверено: 18.12.2026
 
 Запись появляется, когда клиент поднялся на ступень (не чаще раза на ступень в час).
 
@@ -8,6 +8,9 @@
 |---|---|---|
 | порог за час | больше 1 000 / 2 000 / 5 000 запросов за час | своего — в `ReadApi__Degrade__AlwaysAllow__N` (App Service); пороги — `ReadApi__Degrade__Stage1/2/3PerHour` |
 | разнообразие за час | 100 разных соревнований или 200 разных пловцов за час → сразу ступень 2 | поднять пороги `ReadApiDiversityCompetitionsPerHour` / `ReadApiDiversitySwimmersPerHour` или выключить `ReadApiDiversityStage2` на /Admin/Settings |
+| потолок ботов за час | клиент назвался роботом (curl, ClaudeBot…) и сделал больше 60 / 120 / 300 запросов за час | это наша же проверка — её адрес в `ReadApi__Degrade__AlwaysAllow__N`; пороги — `ReadApiBotStage1/2/3PerHour`, выключатель `ReadApiBotLimits` на /Admin/Settings |
+| разнообразие (бот) | бот открыл 30 разных пловцов или соревнований за час → сразу ступень 2 | поднять `ReadApiBotDiversityPerHour` на /Admin/Settings |
+| темп страниц в минуту | 20 страниц (HTML) за минуту → ступень 2 до конца часа, как бы клиент ни назвался | общий Wi-Fi бассейна — адрес в `AlwaysAllow`; иначе поднять `ReadApiPagePacePerMinute` или выключить `ReadApiPagePaceStage2` на /Admin/Settings |
 | ручной список → 2 / 3 | адрес или пользователь стоит в `ForceStage2` / `ForceStage3` | убрать его из списка в App Service |
 
 **Ступени:** 1 — задержка 1–3 с; 2 — задержка и ответы без наших выводов (PB/SB, рекорды, уровни,

@@ -570,6 +570,206 @@ public class ReadApiDegradeTests
         Assert.False(settings.Update(ReadApiRules.DiversityStage2Key, "yes"));
     }
 
+    // ---- З3д: свой потолок ботов и темп страниц ----
+
+    private const string Curl = "curl/8.14.1";
+
+    /// <summary>Общие пороги высоко; ботам — 3 / 5 / 8 в час и 4 разных, темп — 6 страниц в минуту.</summary>
+    private static AdminSettingsService BotSettings(bool bots = true, bool pace = true)
+    {
+        var settings = new AdminSettingsService(new MemoryCache(new MemoryCacheOptions()));
+        Assert.True(settings.Update(ReadApiRules.DiversityStage2Key, "false"));
+        Assert.True(settings.Update(ReadApiRules.BotLimitsKey, bots ? "true" : "false"));
+        Assert.True(settings.Update(ReadApiRules.BotStage1Key, "3"));
+        Assert.True(settings.Update(ReadApiRules.BotStage2Key, "5"));
+        Assert.True(settings.Update(ReadApiRules.BotStage3Key, "8"));
+        Assert.True(settings.Update(ReadApiRules.BotDiversityKey, "4"));
+        Assert.True(settings.Update(ReadApiRules.PagePaceStage2Key, pace ? "true" : "false"));
+        Assert.True(settings.Update(ReadApiRules.PagePacePerMinuteKey, "6"));
+        return settings;
+    }
+
+    private static async Task HitPages(Rig rig, int count, string ip = Thief, string? userId = null, string ua = Browser)
+    {
+        for (var i = 0; i < count; i++) await rig.Hit(ip, userId, ua, path: "/records");
+    }
+
+    [Fact]
+    public async Task Bot_has_its_own_lower_ladder_and_a_browser_does_not()
+    {
+        var rig = new Rig(HighThresholds, settings: BotSettings());
+        await rig.HitMany(9, ua: Curl); // 4-й — ступень 1, 6-й — 2, 9-й — 3
+        Assert.Equal([1, 2, 3], rig.Records.Select(r => r.Get<int>("Stage")));
+        Assert.All(rig.Records, r => Assert.Equal(ReadApiDegrade.ReasonBotThreshold, r.Get<string>("Reason")));
+        Assert.Equal("bot", rig.Records[0].Get<string>("UserAgentClass"));
+        var (passed, http) = await rig.Hit(ua: Curl);
+        Assert.False(passed);
+        Assert.Equal(429, http.Response.StatusCode);
+
+        await rig.HitMany(20, ip: "198.51.100.1"); // браузер с тем же счётом — общие пороги
+        Assert.Equal(3, rig.Records.Count);
+    }
+
+    [Fact]
+    public async Task Bot_diversity_gives_stage2_on_few_distinct_competitions()
+    {
+        var rig = new Rig(HighThresholds, settings: BotSettings());
+        await rig.Hit(ua: Curl, path: "/competitions/1");
+        await rig.Hit(ua: Curl, path: "/competitions/2");
+        await rig.Hit(ua: Curl, path: "/competitions/3");
+        Assert.Empty(rig.Records);
+
+        var (_, http) = await rig.Hit(ua: Curl, path: "/competitions/4"); // 4-й запрос ещё ступень 1, но 4 разных — ступень 2
+        Assert.Equal(Stage.NoDerived, ReadApiDegrade.StageOf(http));
+        Assert.True(ReadApiDegrade.StripsDerived(http));
+        Assert.Equal(ReadApiDegrade.ReasonBotDiversity, Assert.Single(rig.Records).Get<string>("Reason"));
+    }
+
+    [Fact]
+    public async Task Bot_switch_off_returns_bots_to_general_thresholds()
+    {
+        var rig = new Rig(HighThresholds, settings: BotSettings(bots: false, pace: false));
+        for (var i = 1; i <= 20; i++) await rig.Hit(ua: Curl, path: $"/competitions/{i}");
+        Assert.Empty(rig.Records);
+        Assert.Empty(rig.Delays);
+    }
+
+    [Fact]
+    public async Task Bot_ceiling_is_never_softer_than_the_general_one()
+    {
+        // Общие пороги 10 / 20 / 30 ниже ботовых умолчаний 60 / 120 / 300 — действуют общие.
+        var rig = new Rig();
+        await rig.HitMany(11, ua: Curl);
+        Assert.Equal(1, Assert.Single(rig.Records).Get<int>("Stage"));
+    }
+
+    [Fact]
+    public async Task Bot_defaults_without_settings_are_code_thresholds()
+    {
+        var rig = new Rig(HighThresholds);
+        await rig.HitMany(ReadApiRules.BotStage1PerHour, ua: Curl);
+        Assert.Empty(rig.Records);
+        await rig.Hit(ua: Curl);
+        Assert.Equal(ReadApiDegrade.ReasonBotThreshold, Assert.Single(rig.Records).Get<string>("Reason"));
+    }
+
+    [Fact]
+    public async Task Verified_search_bot_is_not_touched_by_the_bot_ceiling()
+    {
+        var rig = new Rig(HighThresholds, settings: BotSettings());
+        rig.Dns.Google("66.249.66.1");
+        for (var i = 1; i <= 12; i++)
+            await rig.Hit(ip: "66.249.66.1", ua: SearchBotVerifierTests.GoogleUa, path: $"/competitions/{i}");
+        Assert.Empty(rig.Records);
+        Assert.Empty(rig.Delays);
+    }
+
+    [Fact]
+    public async Task Page_pace_gives_stage2_to_a_browser_until_the_end_of_the_hour()
+    {
+        var rig = new Rig(HighThresholds, settings: BotSettings());
+        await HitPages(rig, 5);
+        Assert.Empty(rig.Records);
+
+        var (passed, http) = await rig.Hit(path: "/records"); // шестая страница за минуту
+        Assert.True(passed);
+        Assert.Equal(Stage.NoDerived, ReadApiDegrade.StageOf(http));
+        Assert.True(ReadApiDegrade.StripsDerived(http));
+        var record = Assert.Single(rig.Records);
+        Assert.Equal(ReadApiDegrade.ReasonPace, record.Get<string>("Reason"));
+        Assert.Equal("visitor", record.Get<string>("UserAgentClass"));
+
+        // Через 20 минут того же часа темп давно упал, но ступень держится — и на запросе API тоже.
+        rig.Clock.Advance(TimeSpan.FromMinutes(20));
+        var (_, later) = await rig.Hit();
+        Assert.Equal(Stage.NoDerived, ReadApiDegrade.StageOf(later));
+
+        rig.Clock.Advance(TimeSpan.FromHours(1));
+        var (_, next) = await rig.Hit(path: "/records");
+        Assert.Equal(Stage.Normal, ReadApiDegrade.StageOf(next));
+    }
+
+    [Fact]
+    public async Task Page_pace_counts_pages_only_and_not_api_requests()
+    {
+        var rig = new Rig(HighThresholds, settings: BotSettings());
+        await rig.HitMany(70); // одна тяжёлая страница — 70 запросов API за минуту
+        await HitPages(rig, 5);
+        Assert.Empty(rig.Records);
+    }
+
+    [Fact]
+    public async Task Page_pace_slow_reader_is_not_a_robot()
+    {
+        var rig = new Rig(HighThresholds, settings: BotSettings());
+        for (var i = 0; i < 30; i++)
+        {
+            await rig.Hit(path: "/records");
+            rig.Clock.Advance(TimeSpan.FromSeconds(15)); // 4 страницы в минуту — полчаса подряд
+        }
+        Assert.Empty(rig.Records);
+    }
+
+    [Fact]
+    public async Task Page_pace_sees_a_burst_across_the_minute_boundary()
+    {
+        var rig = new Rig(HighThresholds, settings: BotSettings());
+        rig.Clock.Advance(TimeSpan.FromSeconds(58));
+        await HitPages(rig, 3);                       // 12:00:58
+        rig.Clock.Advance(TimeSpan.FromSeconds(3));
+        await HitPages(rig, 3);                       // 12:01:01 — 6 страниц за 3 секунды
+        Assert.Equal(ReadApiDegrade.ReasonPace, Assert.Single(rig.Records).Get<string>("Reason"));
+    }
+
+    [Fact]
+    public async Task Page_pace_is_doubled_for_signed_in_and_can_be_switched_off()
+    {
+        var rig = new Rig(HighThresholds, settings: BotSettings());
+        await HitPages(rig, 11, userId: "42");
+        Assert.Empty(rig.Records);
+        await HitPages(rig, 1, userId: "42"); // 12 = 6×2
+        Assert.Single(rig.Records);
+
+        var off = new Rig(HighThresholds, settings: BotSettings(pace: false));
+        await HitPages(off, 50);
+        Assert.Empty(off.Records);
+    }
+
+    [Fact]
+    public async Task Page_pace_peak_goes_to_the_summary()
+    {
+        var rig = new Rig(HighThresholds, settings: BotSettings());
+        await HitPages(rig, 4);
+        rig.Clock.Advance(TimeSpan.FromMinutes(6));
+        await rig.Hit(ip: "198.51.100.1");
+        Assert.Contains("\"pm\":4", Assert.Single(rig.Summaries).Get<string>("Top"));
+    }
+
+    [Fact]
+    public void Bot_and_pace_settings_are_registered_and_validated()
+    {
+        var settings = new AdminSettingsService(new MemoryCache(new MemoryCacheOptions()));
+        Assert.True(settings.GetValue(ReadApiRules.BotLimitsKey, false));
+        Assert.True(settings.GetValue(ReadApiRules.PagePaceStage2Key, false));
+        Assert.Equal(ReadApiRules.BotStage1PerHour, settings.GetValue(ReadApiRules.BotStage1Key, 0));
+        Assert.Equal(ReadApiRules.BotStage2PerHour, settings.GetValue(ReadApiRules.BotStage2Key, 0));
+        Assert.Equal(ReadApiRules.BotStage3PerHour, settings.GetValue(ReadApiRules.BotStage3Key, 0));
+        Assert.Equal(ReadApiRules.BotDiversityPerHour, settings.GetValue(ReadApiRules.BotDiversityKey, 0));
+        Assert.Equal(ReadApiRules.PagePacePerMinute, settings.GetValue(ReadApiRules.PagePacePerMinuteKey, 0));
+        Assert.Equal("livesite", settings.Get(ReadApiRules.PagePacePerMinuteKey)!.Scope);
+        Assert.False(settings.Update(ReadApiRules.BotStage1Key, "0"));
+        Assert.False(settings.Update(ReadApiRules.PagePacePerMinuteKey, "100001"));
+        Assert.False(settings.Update(ReadApiRules.BotLimitsKey, "yes"));
+    }
+
+    [Theory]
+    [InlineData(5, 0, 0.5, 5)]
+    [InlineData(3, 3, 0.0, 6)]   // начало минуты: прошлая в окне целиком
+    [InlineData(3, 10, 0.5, 8)]  // половина прошлой
+    [InlineData(3, 10, 1.0, 3)]
+    public void SlidingMinute_weighs_the_previous_bucket(int current, int previous, double elapsed, int expected) =>
+        Assert.Equal(expected, ReadApiRules.SlidingMinute(current, previous, elapsed));
+
     [Fact]
     public void FromConfiguration_defaults_values_and_flat_lists()
     {

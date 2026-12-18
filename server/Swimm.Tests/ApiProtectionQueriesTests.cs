@@ -45,7 +45,8 @@ public class ApiProtectionQueriesTests
     public void Tables_are_capped()
     {
         var day = TimeSpan.FromHours(24);
-        Assert.Contains("top 30 by Requests desc", ApiProtectionQueries.Clients(day));
+        // Отбор — 30 самых активных, порядок показа — по «последний раз», свежие сверху.
+        Assert.EndsWith("top 30 by Requests desc | order by LastSeen desc, Requests desc", ApiProtectionQueries.Clients(day));
         Assert.Contains("top 50 by TimeGenerated desc", ApiProtectionQueries.Suspects(day));
         Assert.Contains("top 50 by TimeGenerated desc", ApiProtectionQueries.Degrades(day));
     }
