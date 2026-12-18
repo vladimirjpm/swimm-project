@@ -167,7 +167,11 @@ public class InboxServiceTests
             Fail ? throw new InvalidOperationException("нет доступа")
                 : Task.FromResult<IReadOnlyList<Swimm.Application.Abstractions.InboxBlob>>(
                     paths.Select(x => new Swimm.Application.Abstractions.InboxBlob(x, "e", 10, Now)).ToList());
-        public Task<Stream> OpenReadAsync(string path, CancellationToken ct) => throw new NotSupportedException();
+        public Dictionary<string, string> Content { get; init; } = [];
+        public Task<Stream> OpenReadAsync(string path, CancellationToken ct) =>
+            Content.TryGetValue(path, out var text)
+                ? Task.FromResult<Stream>(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text)))
+                : throw new NotSupportedException();
     }
 
     [Fact]
@@ -199,5 +203,35 @@ public class InboxServiceTests
         // Папка не ответила — статусы по базе, запрос не падает.
         var fallback = await new InboxService(db, new FolderStore { Fail = true }).GetStatusAsync(Today, Now);
         Assert.Equal("downloaded", fallback.Competitions.Single(c => c.OrgCompId == 200).Files["REGULATION"].Status);
+    }
+
+    [Fact]
+    public async Task Status_TakesLogligId_FromLinksJson_OnlyWhenDatabaseHasNone()
+    {
+        await using var db = Db();
+        DateTime D(int offset) => DateTime.SpecifyKind(Today.AddDays(offset).ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+        db.DiscoveredCompetitions.AddRange(
+            // id в базе нет, в файле есть — записываем
+            new DiscoveredCompetition { OrgCompId = 300, Name = "A", DateStart = D(2), DateEnd = D(2), LastError = Swimm.Application.Dtos.DiscoveryErrors.NoLogligIframe },
+            // id в базе уже есть — файл его не правит
+            new DiscoveredCompetition { OrgCompId = 301, Name = "B", DateStart = D(2), DateEnd = D(2), LogligId = 111 },
+            // в файле id нет — остаётся пусто
+            new DiscoveredCompetition { OrgCompId = 302, Name = "C", DateStart = D(2), DateEnd = D(2) });
+        await db.SaveChangesAsync();
+
+        const string a = "ISR/20261211_comp300_A/links.json", b = "ISR/20261211_comp301_B/links.json", c = "ISR/20261211_comp302_C/links.json";
+        var store = new FolderStore(a, b, c)
+        {
+            Content = { [a] = "{\"logligId\": 16175, \"takanon\": null}", [b] = "{\"logligId\": 999}", [c] = "{}" },
+        };
+        var status = await new InboxService(db, store).GetStatusAsync(Today, Now);
+
+        var rows = await db.DiscoveredCompetitions.AsNoTracking().ToDictionaryAsync(d => d.OrgCompId);
+        Assert.Equal(16175, rows[300].LogligId);
+        Assert.Null(rows[300].LastError);
+        Assert.Equal(111, rows[301].LogligId);
+        Assert.Null(rows[302].LogligId);
+        // Тот же запрос уже отдаёт ссылки по новому id.
+        Assert.Contains("competitionId=16175", status.Competitions.Single(x => x.OrgCompId == 300).Files["SL_ALL"].Url);
     }
 }

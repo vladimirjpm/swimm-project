@@ -66,6 +66,9 @@ public sealed class InboxService : IInboxService
         var fromUtc = DateTime.SpecifyKind(from.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
         var toUtc = DateTime.SpecifyKind(to.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
 
+        var blobs = await ListFolderAsync(ct);
+        await FillLogligIdsAsync(blobs, ct);
+
         var discovered = await _db.DiscoveredCompetitions.AsNoTracking()
             .Where(d => d.Discipline == Disciplines.Swimming
                         && d.Status != DiscoveredCompetitionStatus.Ignored
@@ -135,7 +138,7 @@ public sealed class InboxService : IInboxService
             .Select(m => new { m.OrgCompId, m.RegulationUrl })
             .ToDictionaryAsync(m => m.OrgCompId, m => m.RegulationUrl, ct);
 
-        var folders = await FolderFilesAsync(ct);
+        var folders = FolderFiles(blobs);
         var window = (_settings is null ? Swimm.Application.Mapping.StartListSweepOptions.Default
             : Swimm.Application.Mapping.StartListSweepOptions.From(_settings)).L1WindowDays;
 
@@ -182,26 +185,88 @@ public sealed class InboxService : IInboxService
     /// хранилище, а не журнал <c>Sys_InboxFiles</c>: журнал отстаёт на шаг обхода, а другу статус нужен
     /// сразу после загрузки. null — хранилище не настроено или не ответило (статусы тогда по базе).
     /// </summary>
-    private async Task<Dictionary<int, HashSet<string>>?> FolderFilesAsync(CancellationToken ct)
+    private static Dictionary<int, HashSet<string>>? FolderFiles(IReadOnlyList<InboxBlob>? blobs)
+    {
+        if (blobs is null) return null;
+        var result = new Dictionary<int, HashSet<string>>();
+        foreach (var blob in blobs)
+        {
+            if (blob.Size <= 0) continue;
+            if (InboxPathRules.Parse(blob.Path) is not { OrgCompId: int compId } info) continue;
+            if (InboxDownloadRules.KeyOf(info.FileName) is not { } key) continue;
+            if (!result.TryGetValue(compId, out var set)) result[compId] = set = [];
+            set.Add(key);
+        }
+        return result;
+    }
+
+    /// <summary>Список файлов папки; null — хранилище не настроено или не ответило.</summary>
+    private async Task<IReadOnlyList<InboxBlob>?> ListFolderAsync(CancellationToken ct)
     {
         if (_store is not { IsConfigured: true }) return null;
         try
         {
-            var result = new Dictionary<int, HashSet<string>>();
-            foreach (var blob in await _store.ListAsync(InboxPathRules.ScanPrefix, ct))
-            {
-                if (blob.Size <= 0) continue;
-                if (InboxPathRules.Parse(blob.Path) is not { OrgCompId: int compId } info) continue;
-                if (InboxDownloadRules.KeyOf(info.FileName) is not { } key) continue;
-                if (!result.TryGetValue(compId, out var set)) result[compId] = set = [];
-                set.Add(key);
-            }
-            return result;
+            return await _store.ListAsync(InboxPathRules.ScanPrefix, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _log?.LogWarning(ex, "«Что качать»: папку Azure прочитать не удалось — статусы файлов по базе");
             return null;
+        }
+    }
+
+    /// <summary>Версии <c>links.json</c> (путь + ETag), которые уже прочитаны и id не дали: второй раз не читаем.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> LinksSeen = new();
+
+    /// <summary>
+    /// loglig-id из <c>links.json</c> папки (Влад, 19.12.2026): в файле он появился, а в базе его нет — записываем
+    /// во «Входящие». Заполненный id не трогаем никогда: файл дополняет базу, а не правит её.
+    /// Сбой чтения запрос не роняет.
+    /// </summary>
+    private async Task FillLogligIdsAsync(IReadOnlyList<InboxBlob>? blobs, CancellationToken ct)
+    {
+        if (blobs is null || _store is null) return;
+        var files = new Dictionary<int, InboxBlob>();
+        foreach (var blob in blobs)
+        {
+            if (blob.Size is <= 0 or > InboxLinksFileRules.MaxSizeBytes) continue;
+            if (InboxPathRules.LinksFileCompId(blob.Path) is not int compId) continue;
+            if (LinksSeen.TryGetValue(blob.Path, out var etag) && etag == blob.ETag) continue;
+            files[compId] = blob;
+        }
+        if (files.Count == 0) return;
+
+        try
+        {
+            var ids = files.Keys.ToList();
+            var rows = await _db.DiscoveredCompetitions
+                .Where(d => ids.Contains(d.OrgCompId) && d.LogligId == null)
+                .ToListAsync(ct);
+            var written = 0;
+            foreach (var row in rows)
+            {
+                var blob = files[row.OrgCompId];
+                string json;
+                await using (var stream = await _store.OpenReadAsync(blob.Path, ct))
+                using (var reader = new StreamReader(stream))
+                    json = await reader.ReadToEndAsync(ct);
+
+                if (InboxLinksFileRules.LogligId(json) is not int logligId)
+                {
+                    LinksSeen[blob.Path] = blob.ETag;
+                    continue;
+                }
+                row.LogligId = logligId;
+                if (row.LastError == DiscoveryErrors.NoLogligIframe) row.LastError = null;
+                written++;
+                _log?.LogInformation("«Что качать»: loglig-id {LogligId} для compID {OrgCompId} взят из {Path}",
+                    logligId, row.OrgCompId, blob.Path);
+            }
+            if (written > 0) await _db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log?.LogWarning(ex, "«Что качать»: links.json прочитать не удалось — loglig-id не обновлён");
         }
     }
 
