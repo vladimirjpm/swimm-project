@@ -11,6 +11,11 @@ namespace Swimm.Application.Inbox;
 ///
 /// В словаре только файлы, с которыми есть что делать или которые уже есть: ненужного
 /// (старт прошёл, отменено) и соревнования без loglig-id в нём нет.
+///
+/// Статус — по папке соревнования в хранилище (Влад, 18.12.2026): файл лежит в папке — <c>downloaded</c>,
+/// не лежит — <c>to_download</c>, даже если в базе он уже есть. Папку прочитать не удалось
+/// (<see cref="InboxStatusFacts.FolderFiles"/> = null: хранилище не настроено или не ответило) —
+/// считаем по базе, как раньше.
 /// </summary>
 public static class InboxDownloadRules
 {
@@ -24,11 +29,25 @@ public static class InboxDownloadRules
         /// <summary>Рано: файла на loglig ещё нет (результаты — до старта).</summary>
         public const string Waiting = "waiting";
         public const string ToDownload = "to_download";
-        /// <summary>Уже есть в базе — качать не нужно.</summary>
+        /// <summary>Лежит в папке соревнования (папка не прочитана — есть в базе): качать не нужно.</summary>
         public const string Downloaded = "downloaded";
         /// <summary>Есть, но неполный — нужен свежий файл.</summary>
         public const string Redownload = "redownload";
     }
+
+    public const string StartListFile = "start-list.pdf";
+    /// <summary>Регламент кладут как <c>takanon.pdf</c>; старое имя <c>regulation.pdf</c> тоже узнаём.</summary>
+    public const string RegulationFile = "takanon.pdf";
+    public const string ResultsFile = "results.pdf";
+
+    /// <summary>Ключ файла по имени в папке; null — имя не из наших (служебное, чужое).</summary>
+    public static string? KeyOf(string? fileName) => fileName?.Trim().ToLowerInvariant() switch
+    {
+        StartListFile => StartListAll,
+        RegulationFile or "regulation.pdf" => Regulation,
+        ResultsFile => Results,
+        _ => null,
+    };
 
     public static IReadOnlyDictionary<string, InboxFileDto> Build(
         InboxStatusFacts f, string startListState, string regulationState, string protocolState)
@@ -50,7 +69,7 @@ public static class InboxDownloadRules
                 ? FormattableString.Invariant($"{reg}/{part}")
                 : null;
             if (f.LogligParticipants == 0 && startList != Statuses.Downloaded) startList = Statuses.Waiting;
-            files[StartListAll] = new InboxFileDto(LogligUrls.StartListAll(l), "start-list.pdf", startList, counts);
+            files[StartListAll] = new InboxFileDto(LogligUrls.StartListAll(l), StartListFile, ByFolder(f, StartListAll, startList), counts);
         }
 
         var regulation = regulationState switch
@@ -60,7 +79,7 @@ public static class InboxDownloadRules
             _ => null,
         };
         if (regulation is not null)
-            files[Regulation] = new InboxFileDto(f.RegulationUrl is { Length: > 0 } url ? url : null, "regulation.pdf", regulation);
+            files[Regulation] = new InboxFileDto(f.RegulationUrl is { Length: > 0 } url ? url : null, RegulationFile, ByFolder(f, Regulation, regulation));
 
         var results = protocolState switch
         {
@@ -71,8 +90,19 @@ public static class InboxDownloadRules
             _ => null,
         };
         if (results is not null)
-            files[Results] = new InboxFileDto(LogligUrls.ResultsPdf(l), "results.pdf", results);
+            files[Results] = new InboxFileDto(LogligUrls.ResultsPdf(l), ResultsFile, ByFolder(f, Results, results));
 
         return files;
+    }
+
+    /// <summary>
+    /// Статус с поправкой на папку. «Ждём» и «нужен свежий» папка не меняет: первого файла ещё нет на loglig,
+    /// второй лежит, но неполный. Остальное: лежит в папке — <c>downloaded</c>, не лежит — <c>to_download</c>.
+    /// </summary>
+    private static string ByFolder(InboxStatusFacts f, string key, string byDatabase)
+    {
+        if (f.FolderFiles is not { } folder) return byDatabase;
+        if (byDatabase is Statuses.Waiting or Statuses.Redownload) return byDatabase;
+        return folder.Contains(key) ? Statuses.Downloaded : Statuses.ToDownload;
     }
 }

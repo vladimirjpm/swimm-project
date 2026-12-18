@@ -61,6 +61,13 @@ public sealed record InboxStatusFacts
 
     /// <summary>Наш день с результатами (первый по id) — ссылка «на сайте». null — не затянуто.</summary>
     public int? SiteCompetitionId { get; init; }
+
+    /// <summary>
+    /// Какие файлы лежат в папке соревнования в хранилище — ключи <c>InboxDownloadRules</c>
+    /// (<c>SL_ALL</c> / <c>REGULATION</c> / <c>RESULTS</c>). null — папку не читали (хранилище не настроено
+    /// или не ответило): статусы <c>files</c> тогда по базе.
+    /// </summary>
+    public IReadOnlySet<string>? FolderFiles { get; init; }
 }
 
 /// <summary>

@@ -158,4 +158,46 @@ public class InboxServiceTests
         Assert.DoesNotContain("<script>", html);
         Assert.Contains("&lt;script&gt;", html);
     }
+
+    private sealed class FolderStore(params string[] paths) : Swimm.Application.Abstractions.IInboxBlobStore
+    {
+        public bool Fail { get; init; }
+        public bool IsConfigured => true;
+        public Task<IReadOnlyList<Swimm.Application.Abstractions.InboxBlob>> ListAsync(string prefix, CancellationToken ct) =>
+            Fail ? throw new InvalidOperationException("нет доступа")
+                : Task.FromResult<IReadOnlyList<Swimm.Application.Abstractions.InboxBlob>>(
+                    paths.Select(x => new Swimm.Application.Abstractions.InboxBlob(x, "e", 10, Now)).ToList());
+        public Task<Stream> OpenReadAsync(string path, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task Status_FileStatuses_FollowTheFolder()
+    {
+        await using var db = Db();
+        DateTime D(int offset) => DateTime.SpecifyKind(Today.AddDays(offset).ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+        db.DiscoveredCompetitions.AddRange(
+            new DiscoveredCompetition { OrgCompId = 200, Name = "A", DateStart = D(2), DateEnd = D(2), LogligId = 16174 },
+            new DiscoveredCompetition { OrgCompId = 201, Name = "B", DateStart = D(3), DateEnd = D(3), LogligId = 16175 });
+        // У 200 регламент в базе уже есть — но в папке его нет.
+        db.CompetitionMeetInfos.Add(new CompetitionMeetInfo { OrgCompId = 200, RegulationAnalysisJson = "{}", UpdatedAt = Now });
+        await db.SaveChangesAsync();
+
+        var store = new FolderStore(
+            "ISR/20261211_comp200_loglig16174_A/links.json",
+            "ISR/20261212_comp201_loglig16175_B/takanon.pdf",
+            "ISR/20261212_comp201_loglig16175_B/start-list.pdf");
+        var status = await new InboxService(db, store).GetStatusAsync(Today, Now);
+
+        var a = status.Competitions.Single(c => c.OrgCompId == 200).Files;
+        Assert.Equal("to_download", a["REGULATION"].Status);
+        Assert.Equal("to_download", a["SL_ALL"].Status);
+        var b = status.Competitions.Single(c => c.OrgCompId == 201).Files;
+        Assert.Equal("downloaded", b["REGULATION"].Status);
+        Assert.Equal("downloaded", b["SL_ALL"].Status);
+        Assert.Equal("waiting", b["RESULTS"].Status);
+
+        // Папка не ответила — статусы по базе, запрос не падает.
+        var fallback = await new InboxService(db, new FolderStore { Fail = true }).GetStatusAsync(Today, Now);
+        Assert.Equal("downloaded", fallback.Competitions.Single(c => c.OrgCompId == 200).Files["REGULATION"].Status);
+    }
 }

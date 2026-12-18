@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Constants;
 using Swimm.Application.Dtos;
@@ -20,7 +21,15 @@ public sealed class InboxService : IInboxService
 {
     private readonly SwimmDbContext _db;
 
-    public InboxService(SwimmDbContext db) => _db = db;
+    private readonly IInboxBlobStore? _store;
+    private readonly ILogger<InboxService>? _log;
+
+    public InboxService(SwimmDbContext db, IInboxBlobStore? store = null, ILogger<InboxService>? log = null)
+    {
+        _db = db;
+        _store = store;
+        _log = log;
+    }
 
     public async Task<int?> AuthenticateAsync(string? rawKey, DateTime nowUtc, CancellationToken ct = default)
     {
@@ -122,6 +131,8 @@ public sealed class InboxService : IInboxService
             .Select(m => new { m.OrgCompId, m.RegulationUrl })
             .ToDictionaryAsync(m => m.OrgCompId, m => m.RegulationUrl, ct);
 
+        var folders = await FolderFilesAsync(ct);
+
         var facts = discovered.Select(d =>
         {
             pulls.TryGetValue(d.OrgCompId, out var pull);
@@ -149,10 +160,42 @@ public sealed class InboxService : IInboxService
                 RegulationCheckedAt = regulation?.RegulationCheckedAt,
                 RegulationUrl = regulationUrls.GetValueOrDefault(d.OrgCompId),
                 SiteCompetitionId = siteDay.TryGetValue(d.OrgCompId, out var siteId) ? siteId : null,
+                FolderFiles = folders is null ? null
+                    : folders.TryGetValue(d.OrgCompId, out var inFolder) ? inFolder : EmptyFolder,
             };
         });
 
         return InboxStatusRules.BuildAll(facts, today, nowUtc);
+    }
+
+    private static readonly HashSet<string> EmptyFolder = [];
+
+    /// <summary>
+    /// Что лежит в папках соревнований прямо сейчас: compID из имени папки → ключи файлов. Читаем само
+    /// хранилище, а не журнал <c>Sys_InboxFiles</c>: журнал отстаёт на шаг обхода, а другу статус нужен
+    /// сразу после загрузки. null — хранилище не настроено или не ответило (статусы тогда по базе).
+    /// </summary>
+    private async Task<Dictionary<int, HashSet<string>>?> FolderFilesAsync(CancellationToken ct)
+    {
+        if (_store is not { IsConfigured: true }) return null;
+        try
+        {
+            var result = new Dictionary<int, HashSet<string>>();
+            foreach (var blob in await _store.ListAsync(InboxPathRules.ScanPrefix, ct))
+            {
+                if (blob.Size <= 0) continue;
+                if (InboxPathRules.Parse(blob.Path) is not { OrgCompId: int compId } info) continue;
+                if (InboxDownloadRules.KeyOf(info.FileName) is not { } key) continue;
+                if (!result.TryGetValue(compId, out var set)) result[compId] = set = [];
+                set.Add(key);
+            }
+            return result;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log?.LogWarning(ex, "«Что качать»: папку Azure прочитать не удалось — статусы файлов по базе");
+            return null;
+        }
     }
 
     public async Task<InboxKeyCreatedDto> CreateKeyAsync(string name, DateTime expiresAt, CancellationToken ct = default)
