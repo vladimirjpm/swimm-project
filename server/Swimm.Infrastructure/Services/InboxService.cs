@@ -24,8 +24,12 @@ public sealed class InboxService : IInboxService
     private readonly IInboxBlobStore? _store;
     private readonly ILogger<InboxService>? _log;
 
-    public InboxService(SwimmDbContext db, IInboxBlobStore? store = null, ILogger<InboxService>? log = null)
+    private readonly ISettingsService? _settings;
+
+    public InboxService(SwimmDbContext db, IInboxBlobStore? store = null, ILogger<InboxService>? log = null,
+        ISettingsService? settings = null)
     {
+        _settings = settings;
         _db = db;
         _store = store;
         _log = log;
@@ -132,6 +136,8 @@ public sealed class InboxService : IInboxService
             .ToDictionaryAsync(m => m.OrgCompId, m => m.RegulationUrl, ct);
 
         var folders = await FolderFilesAsync(ct);
+        var window = (_settings is null ? Swimm.Application.Mapping.StartListSweepOptions.Default
+            : Swimm.Application.Mapping.StartListSweepOptions.From(_settings)).L1WindowDays;
 
         var facts = discovered.Select(d =>
         {
@@ -160,6 +166,7 @@ public sealed class InboxService : IInboxService
                 RegulationCheckedAt = regulation?.RegulationCheckedAt,
                 RegulationUrl = regulationUrls.GetValueOrDefault(d.OrgCompId),
                 SiteCompetitionId = siteDay.TryGetValue(d.OrgCompId, out var siteId) ? siteId : null,
+                DownloadWindowDays = window,
                 FolderFiles = folders is null ? null
                     : folders.TryGetValue(d.OrgCompId, out var inFolder) ? inFolder : EmptyFolder,
             };
