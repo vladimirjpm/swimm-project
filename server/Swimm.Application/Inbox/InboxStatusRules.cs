@@ -124,10 +124,10 @@ public static class InboxStatusRules
 
     /// <summary>
     /// «Всё уже есть»: результаты затянуты целиком и ничего не просим. Такое соревнование в ответе
-    /// лишнее — качать по нему нечего (решение Влада, 18.12.2026).
+    /// лишнее — качать по нему нечего (решение Влада, 18.12.2026). Отменённое — тоже: файлов не будет.
     /// </summary>
     public static bool IsComplete(InboxCompetitionStatusDto c) =>
-        c.ProtocolState == ProtocolStates.Have && c.Needs.Count == 0;
+        c.Cancelled || (c.ProtocolState == ProtocolStates.Have && c.Needs.Count == 0);
 
     /// <summary>
     /// Вся таблица: соревнования окна, по дате начала, затем по compID. Те, где всё уже есть

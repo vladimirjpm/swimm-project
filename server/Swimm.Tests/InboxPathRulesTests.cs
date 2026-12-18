@@ -43,6 +43,8 @@ public class InboxPathRulesTests
     [InlineData("ISR/20261210_comp16929/_readme.txt")]
     [InlineData("ISR/20261210_comp16929/_anything.pdf")]
     [InlineData("ISR/_readme.txt")]
+    [InlineData("ISR/20261210_comp16929/links.json")]
+    [InlineData("ISR/20261210_comp16929/Links.JSON")]
     public void Parse_ServiceFiles_AreSkipped(string path) => Assert.Null(InboxPathRules.Parse(path));
 
     [Theory]
