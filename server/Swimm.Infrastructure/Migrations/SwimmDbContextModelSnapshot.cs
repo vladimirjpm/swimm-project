@@ -1383,7 +1383,16 @@ namespace Swimm.Infrastructure.Migrations
                     b.Property<DateTime>("LastSeenAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("LogligCountsAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int?>("LogligId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("LogligParticipants")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("LogligRegistered")
                         .HasColumnType("integer");
 
                     b.Property<DateTime?>("MissingSince")
