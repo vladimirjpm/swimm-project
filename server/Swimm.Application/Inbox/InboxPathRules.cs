@@ -48,6 +48,18 @@ public static class InboxPathRules
             fileName);
     }
 
+    /// <summary>
+    /// compID папки, если путь — её <see cref="LinksFile"/> (<c>ISR/…comp16922…/links.json</c>); иначе null.
+    /// </summary>
+    public static int? LinksFileCompId(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 3 || !CountryRx.IsMatch(parts[0])) return null;
+        if (!string.Equals(parts[2], LinksFile, StringComparison.OrdinalIgnoreCase)) return null;
+        return FirstInt(CompRx, parts[1]);
+    }
+
     private static int? FirstInt(Regex rx, string text)
     {
         var m = rx.Match(text);
