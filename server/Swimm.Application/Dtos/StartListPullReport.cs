@@ -121,7 +121,7 @@ public sealed record StartListSweepReport(
 /// </summary>
 /// <param name="Verdict">Решение правила сейчас: due / tooEarly / started / waitingLogligId / outOfLevelWindow.</param>
 /// <param name="NextDueAt">Когда посмотрят в следующий раз (UTC); null — не посмотрят.</param>
-/// <param name="RequestsPerCheck">Запросов к :2053 за одну проверку: SL за каждую дату федерации.</param>
+/// <param name="RequestsPerCheck">Запросов к :2053 за одну проверку: один — общий лист SL за все дни («הכל»).</param>
 /// <param name="SheetEmptyOnStartDay">Уровень 1: сегодня день старта, слот прошёл, а SL пуст — у loglig может быть другая дата.</param>
 public sealed record StartListSweepPlanRow(
     int OrgCompId,

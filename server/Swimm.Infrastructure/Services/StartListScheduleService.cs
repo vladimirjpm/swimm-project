@@ -167,7 +167,8 @@ public sealed class StartListScheduleService : IStartListScheduleService
                 var verdict = StartListSweepRules.Decide(c, now, window, options);
                 var last = c.Pulls.MaxBy(p => p.PulledAt);
                 var days = StartListSweepRules.DaysToStart(c.DateStart, now);
-                var federationDays = StartListSheetRules.FederationDays(c.DateStart, r.DateEnd).Count;
+                // Проверка — один запрос: общий лист SL за все дни («הכל», 18.12.2026), сколько бы дней ни шёл старт.
+                const int federationDays = 1;
                 var slotPassed = days == 0
                     && LocalHourSlots.LastTodayAt(now, StartListSweepRules.SlotsFor(0, options)) is { } slot
                     && last is not null && last.PulledAt >= slot;

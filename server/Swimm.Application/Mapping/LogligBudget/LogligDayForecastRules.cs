@@ -8,7 +8,7 @@ namespace Swimm.Application.Mapping;
 /// время приходит параметром. Прогноз на 24 часа для /Admin/Jobs (<see cref="LogligForecastRules"/>) — отдельно.
 /// <list type="bullet">
 /// <item><b>SL</b>: каждый старт окна проверяется в слоты своей полосы (<see cref="StartListSweepRules.SlotsFor"/>, окно
-/// <see cref="StartListSweepOptions.Window"/>), проверка — SL за каждую дату федерации. Сегодня — слоты после «сейчас»
+/// <see cref="StartListSweepOptions.Window"/>), проверка — общий SL за все дни одним запросом (до 18.12.2026 — за каждую дату федерации). Сегодня — слоты после «сейчас»
 /// и пропущенный слот, после которого забора не было (служба возьмёт его в ближайший тик, как <c>Decide</c>).</item>
 /// <item><b>Регламент, зачёт, программа</b>: заходы results-auto разыгрываются настоящим <see cref="ResultsAutoRules.Pick"/>
 /// по слотам <see cref="ResultsAutoLevelRules"/>; заход стоит <see cref="ResultsAutoRowCost"/>, у чемпионата и

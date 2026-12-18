@@ -14,9 +14,9 @@ namespace Swimm.Parsing.Parsers.Loglig;
 ///
 /// Как устроен файл (проверено на «גביע חנוכה רמת השרון», 09.12.2026, 17 страниц):
 /// <code>
-/// Start list: 09/12/2026
+/// Start list: 09/12/2026                   ← дата скачивания файла, НЕ день старта
 /// איגוד השחייה בישראל
-/// גביע חנוכה רמת השרון - 09/12/2026
+/// גביע חנוכה רמת השרון - 09/12/2026        ← перед каждым событием: название и ДЕНЬ этого события
 /// משחה 1 - 50 חופשי - בנות 8-13          ← событие
 /// מקצה: 1 16:30 גמר ישיר                  ← заплыв, время, раунд
 /// מסלול | שם פרטי | שם משפחה | קוד אגודה | מועדון | שנת לידה | זמן כניסה   ← шапка таблицы
@@ -63,6 +63,8 @@ public sealed partial class LogligStartListPdfParser : IStartListPdfParser
         using var doc = PdfDocument.Open(pdf);
 
         DateOnly? day = null;
+        DateOnly? headerDay = null;
+        DateOnly? eventDay = null;
         var competitionName = string.Empty;
         var events = new List<EventBuilder>();
         EventBuilder? current = null;
@@ -79,16 +81,30 @@ public sealed partial class LogligStartListPdfParser : IStartListPdfParser
 
                 // «Start list: 09/12/2026» — латиница: при чтении справа налево порядок слов
                 // переворачивается, поэтому ищем дату и слово, а не всю фразу.
-                if (day is null && text.Contains("Start", StringComparison.Ordinal)
+                // ⚠ Это дата СКАЧИВАНИЯ файла, а не день соревнования (18.12.2026: лист февральского старта,
+                // скачанный 18.12, несёт «Start list: 18/12/2026»). День берём из строки «название - дата»
+                // ниже; эта дата — только запасной вариант, если такой строки в файле нет.
+                if (text.Contains("Start", StringComparison.Ordinal)
                     && DateRx().Match(text) is { Success: true } dm)
                 {
-                    day = ParseDay(dm.Value);
+                    headerDay ??= ParseDay(dm.Value);
+                    continue;
+                }
+
+                // «название - dd/MM/yyyy» стоит перед КАЖДЫМ событием и несёт его день: в общем листе
+                // многодневки («הכל») дни идут подряд в одном файле, и другого признака дня в нём нет.
+                if (CompetitionLineRx().Match(text) is { Success: true } cm
+                    && !EventRx().IsMatch(text) && ParseDay(cm.Groups[2].Value) is DateOnly lineDay)
+                {
+                    eventDay = lineDay;
+                    day ??= lineDay;
+                    if (competitionName.Length == 0) competitionName = cm.Groups[1].Value.Trim();
                     continue;
                 }
 
                 if (EventRx().Match(text) is { Success: true } em)
                 {
-                    current = StartEvent(int.Parse(em.Groups[1].Value, CultureInfo.InvariantCulture), text);
+                    current = StartEvent(int.Parse(em.Groups[1].Value, CultureInfo.InvariantCulture), text, eventDay);
                     events.Add(current);
                     heat = 0;
                     heatTime = null;
@@ -111,13 +127,6 @@ public sealed partial class LogligStartListPdfParser : IStartListPdfParser
                     continue;
                 }
 
-                if (current is null && competitionName.Length == 0
-                    && CompetitionLineRx().Match(text) is { Success: true } cm)
-                {
-                    competitionName = cm.Groups[1].Value.Trim();
-                    continue;
-                }
-
                 if (current is null || heat == 0 || columns is null) continue;
                 var row = ReadRow(line, columns, heat, round, heatTime);
                 if (row is not null) current.Rows.Add(row);
@@ -128,7 +137,7 @@ public sealed partial class LogligStartListPdfParser : IStartListPdfParser
             throw new InvalidOperationException(
                 "В файле нет ни одного события «משחה N - …» — это не стартовый лист loglig («SL»)?");
 
-        return new LogligStartListPdfDto(day, competitionName, events.Select(e => e.Build()).ToList());
+        return new LogligStartListPdfDto(day ?? headerDay, competitionName, events.Select(e => e.Build()).ToList());
     }
 
     // ── Строки и слова ───────────────────────────────────────────────────────
@@ -233,7 +242,7 @@ public sealed partial class LogligStartListPdfParser : IStartListPdfParser
 
     // ── Событие ──────────────────────────────────────────────────────────────
 
-    private sealed class EventBuilder(int number, string disciplineRaw, string category)
+    private sealed class EventBuilder(int number, string disciplineRaw, string category, DateOnly? day)
     {
         public List<LogligStartListRowDto> Rows { get; } = [];
 
@@ -242,7 +251,7 @@ public sealed partial class LogligStartListPdfParser : IStartListPdfParser
             var (style, distance, isRelay) = LogligStartListParser.ParseDiscipline(disciplineRaw);
             var (gender, ageBand) = LogligStartListParser.ParseCategory(category);
             return new LogligStartListPdfEventDto(
-                number, disciplineRaw, category, style, distance, gender, ageBand, isRelay, Rows);
+                number, disciplineRaw, category, style, distance, gender, ageBand, isRelay, Rows, day);
         }
     }
 
@@ -250,12 +259,12 @@ public sealed partial class LogligStartListPdfParser : IStartListPdfParser
     /// «משחה 1 - 50 חופשי - בנות 8-13» → №1, «50 חופשי», «בנות 8-13». Режем по тире С ПРОБЕЛАМИ:
     /// внутри возрастной полосы тире без пробелов («8-13»).
     /// </summary>
-    private static EventBuilder StartEvent(int number, string text)
+    private static EventBuilder StartEvent(int number, string text, DateOnly? day)
     {
         var parts = DashRx().Split(text).Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
         var discipline = parts.Count > 1 ? parts[1] : string.Empty;
         var category = parts.Count > 2 ? string.Join(" - ", parts.Skip(2)) : string.Empty;
-        return new EventBuilder(number, discipline, category);
+        return new EventBuilder(number, discipline, category, day);
     }
 
     private static DateOnly? ParseDay(string ddMMyyyy) =>
@@ -271,7 +280,7 @@ public sealed partial class LogligStartListPdfParser : IStartListPdfParser
     [GeneratedRegex("""^מקצה:\s*(\d+)""")]
     private static partial Regex HeatRx();
 
-    [GeneratedRegex("""^(.+?)\s+-\s+\d{2}/\d{2}/\d{4}$""")]
+    [GeneratedRegex("""^(.+?)\s+-\s+(\d{2}/\d{2}/\d{4})$""")]
     private static partial Regex CompetitionLineRx();
 
     [GeneratedRegex("""\s+-\s+""")]

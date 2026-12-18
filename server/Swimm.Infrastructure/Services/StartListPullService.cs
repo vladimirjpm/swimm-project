@@ -297,8 +297,8 @@ public sealed partial class StartListPullService : IStartListPullService
     }
 
     /// <summary>
-    /// SL каждого дня программы (<see cref="StartListSheetRules.Days"/>) → итог. null — хоть один день не
-    /// прочитался: сравнивать половину посева нельзя, вызывающий идёт обходом как без SL.
+    /// Общий лист «SL» за все дни программы (<see cref="StartListSheetRules.Days"/>) одним запросом → итог.
+    /// null — лист не прочитался: вызывающий идёт обходом как без SL.
     /// </summary>
     private async Task<(StartListSheetSummary? Summary, IReadOnlyList<LogligStartListSheetDto> Sheets)> ReadSheetAsync(
         int orgCompId, int logligId, IReadOnlyList<LogligDisciplineGridRowDto> grid,
@@ -307,7 +307,8 @@ public sealed partial class StartListPullService : IStartListPullService
             StartListSheetRules.Days(grid, s => TrustedEventStart(s, discovered), discovered.DateStart), ct);
 
     /// <summary>
-    /// Уровень 1 (docs/plans/loglig-request-levels-plan.md §2.7): только SL за даты федерации — ни программы, ни
+    /// Уровень 1 (docs/plans/loglig-request-levels-plan.md §2.7): только общий SL за все дни («הכל», один запрос; до
+    /// 18.12.2026 — по запросу на каждую дату федерации) — ни программы, ни
     /// регламента, ни страниц заплывов. Пусто → empty; тот же отпечаток → ok с прошлыми числами; изменился → заявки из
     /// листа (номер заплыва — из прошлого забора по номеру события, иначе временный); не прочитался → error.
     /// </summary>
@@ -326,14 +327,14 @@ public sealed partial class StartListPullService : IStartListPullService
         var (sheet, daySheets) = await ReadSheetDaysAsync(orgCompId, logligId, days, ct);
         if (sheet is null)
             return await FinishAsync(Fail(orgCompId, logligId,
-                    $"Общий лист «SL» за {string.Join(", ", days.Select(d => d.ToString("dd.MM")))} не прочитался. " +
+                    "Общий лист «SL» (все дни одним файлом) не прочитался. " +
                     "Уровень 1 обходом заплывов не подменяет — следующая проверка в следующий слот.")
                 with { Events = events, Sheet = StartListSheetOutcome.Failed }, ct);
 
         if (sheet.AllEmpty)
             return await FinishAsync(
                 Empty(orgCompId, logligId,
-                    $"Посева нет: общий лист «SL» пуст за {string.Join(", ", days.Select(d => d.ToString("dd.MM")))} " +
+                    "Посева нет: общий лист «SL» за все дни пуст " +
                     "(даты федерации; уровень 1 программу не читает — если у loglig другая дата, затяните кнопкой «Обновить»).")
                     with { Events = events, Sheet = StartListSheetOutcome.Empty }, ct);
 
@@ -346,23 +347,23 @@ public sealed partial class StartListPullService : IStartListPullService
         return await ImportFetchedSheetsAsync(discovered, logligId, events, daySheets, sheet.Hash, ct);
     }
 
-    /// <summary>SL за перечисленные дни → итог. null — хоть один день не прочитался.</summary>
+    /// <summary>
+    /// Общий лист «SL» за все дни ОДНИМ запросом («הכל», 18.12.2026; до того — запрос на каждый день) → итог.
+    /// <paramref name="days"/> — дни старта для подписи и сообщений; первый — подпись листа в отпечатке.
+    /// null — лист не прочитался.
+    /// </summary>
     private async Task<(StartListSheetSummary? Summary, IReadOnlyList<LogligStartListSheetDto> Sheets)> ReadSheetDaysAsync(
         int orgCompId, int logligId, IReadOnlyList<DateOnly> days, CancellationToken ct)
     {
-        var sheets = new List<LogligStartListSheetDto>(days.Count);
-        foreach (var day in days)
+        var sheets = new List<LogligStartListSheetDto>(1);
+        try
         {
-            try
-            {
-                sheets.Add(await _provider.FetchStartListSheetAsync(logligId, day, ct));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogWarning(ex, "Стартовый протокол {OrgCompId}: общий лист «SL» за {Day} не прочитался",
-                    orgCompId, day);
-                return (null, []);
-            }
+            sheets.Add(await _provider.FetchStartListSheetAllAsync(logligId, days[0], ct));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Стартовый протокол {OrgCompId}: общий лист «SL» (все дни) не прочитался", orgCompId);
+            return (null, []);
         }
         return (StartListSheetRules.Combine(sheets), sheets);
     }

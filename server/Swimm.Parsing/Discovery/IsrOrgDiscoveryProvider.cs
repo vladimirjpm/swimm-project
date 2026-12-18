@@ -222,6 +222,12 @@ public partial class IsrOrgDiscoveryProvider : ICompetitionDiscoveryProvider
         return Parsers.Loglig.LogligStartListSheet.Read(day, bytes);
     }
 
+    public async Task<LogligStartListSheetDto> FetchStartListSheetAllAsync(int logligId, DateOnly firstDay, CancellationToken ct = default)
+    {
+        var bytes = await GetBytesAsync(LogligUrls.StartListAll(logligId), $"loglig-sl-{logligId}-all.pdf", ct);
+        return Parsers.Loglig.LogligStartListSheet.Read(firstDay, bytes);
+    }
+
     public async Task<LogligStartListDto> FetchStartListAsync(int disciplineId, CancellationToken ct = default)
     {
         var html = await GetStringAsync(

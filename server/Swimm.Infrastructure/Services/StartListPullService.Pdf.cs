@@ -47,7 +47,10 @@ public sealed partial class StartListPullService
         var lastDay = DateOnly.FromDateTime(discovered.DateEnd).AddDays(ExtraDaysAfterEnd);
         var sheetDay = sheet.Day ?? firstDay;
         string? dayNote = null;
-        if (sheet.Day is DateOnly day && (day < firstDay || day > lastDay))
+        // Общий лист многодневки: у первого события бывает дата-опечатка (16718: март вместо февраля у трёх
+        // событий) — файл свой, если хоть одно событие лежит в днях соревнования.
+        var anyEventInRange = sheet.Events.Any(e => e.Day is DateOnly d && d >= firstDay && d <= lastDay);
+        if (sheet.Day is DateOnly day && (day < firstDay || day > lastDay) && !anyEventInRange)
         {
             // Дата программы у loglig бывает не та, что у федерации: compID 16929 «גביע קרן טנדלר - 10/12/2026»
             // у loglig стоит на 09.12 (09.12.2026). Название в листе то же, старт однодневный — верим федерации:
@@ -74,7 +77,8 @@ public sealed partial class StartListPullService
 
         var raw = new List<(LogligDisciplineGridRowDto Event, LogligStartListRowDto Row)>();
         var scope = new List<int>();
-        var relays = SheetRows(orgCompId, sheet, sheetDay, known, raw, scope);
+        if (sheetDay < firstDay || sheetDay > lastDay) sheetDay = firstDay;
+        var relays = SheetRows(orgCompId, sheet, sheetDay, firstDay, lastDay, known, raw, scope);
 
         if (raw.Count == 0)
             return await FinishAsync(Empty(orgCompId, discovered.LogligId,
@@ -102,15 +106,22 @@ public sealed partial class StartListPullService
     /// <summary>
     /// Личные заявки листа → сырые строки фаз B и C. Номер заплыва — из прошлого забора по номеру события,
     /// иначе временный; время события — первый заплыв (программы дня с временем события в PDF нет).
+    /// День события — из самого листа (<c>LogligStartListPdfEventDto.Day</c>): общий лист многодневки несёт все
+    /// дни. Дня нет или он вне дней соревнования (опечатка loglig) — день предыдущего события: файл идёт по
+    /// порядку программы; у первого — <paramref name="sheetDay"/>.
     /// Возвращает, сколько эстафет пропущено.
     /// </summary>
     private static int SheetRows(
-        int orgCompId, LogligStartListPdfDto sheet, DateOnly sheetDay, IReadOnlyDictionary<int, int> known,
+        int orgCompId, LogligStartListPdfDto sheet, DateOnly sheetDay, DateOnly firstDay, DateOnly lastDay,
+        IReadOnlyDictionary<int, int> known,
         List<(LogligDisciplineGridRowDto Event, LogligStartListRowDto Row)> raw, List<int> scope)
     {
         var relays = 0;
+        var day = sheetDay;
         foreach (var ev in sheet.Events)
         {
+            // До пропуска эстафет: день эстафеты наследуют следующие за ней события с опечаткой.
+            if (ev.Day is DateOnly d && d >= firstDay && d <= lastDay) day = d;
             if (ev.IsRelay) { relays++; continue; }
 
             var disciplineId = known.GetValueOrDefault(ev.EventNumber, ProvisionalDisciplineId(orgCompId, ev.EventNumber));
@@ -120,7 +131,7 @@ public sealed partial class StartListPullService
                 .Select(r => ParseHeatTime(r.HeatStartAt))
                 .Where(t => t is not null)
                 .Min();
-            DateTime? startAt = firstHeat is TimeOnly t ? sheetDay.ToDateTime(t) : null;
+            DateTime? startAt = firstHeat is TimeOnly t ? day.ToDateTime(t) : null;
 
             var grid = new LogligDisciplineGridRowDto(
                 disciplineId, ev.EventNumber, ev.DisciplineRaw, ev.Category, ev.StyleName, ev.Distance,
@@ -134,13 +145,15 @@ public sealed partial class StartListPullService
     /// Забор фонового обхода из самого листа (решение Влада 09.12.2026): посев
     /// изменился — заявки из уже скачанных листов дней, страницы заплывов не спрашиваются. Тот же путь, что
     /// ручная загрузка PDF: пловец по имени и году, заплыв по номеру события, эстафеты не грузим. День —
-    /// тот, за который лист запрошен. Лист не разобрался — забор ошибкой, повтор по расписанию.
+    /// из самого листа, у каждого события свой (<see cref="SheetRows"/>). Лист не разобрался — забор ошибкой, повтор по расписанию.
     /// </summary>
     private async Task<StartListPullReport> ImportFetchedSheetsAsync(
         DiscoveredCompetition discovered, int logligId, int gridEvents,
         IReadOnlyList<LogligStartListSheetDto> sheets, string hash, CancellationToken ct)
     {
         var orgCompId = discovered.OrgCompId;
+        var firstDay = DateOnly.FromDateTime(discovered.DateStart);
+        var lastDay = DateOnly.FromDateTime(discovered.DateEnd).AddDays(ExtraDaysAfterEnd);
         var known = await KnownDisciplinesAsync(orgCompId, ct);
         var raw = new List<(LogligDisciplineGridRowDto Event, LogligStartListRowDto Row)>();
         var scope = new List<int>();
@@ -163,7 +176,7 @@ public sealed partial class StartListPullService
                 return await FinishAsync(Fail(orgCompId, logligId,
                     $"Лист «SL» за {day.Day:dd.MM.yyyy}: номер события {tooBig.EventNumber} вне 1–{MaxEventNumber - 1} — файл разобрался неверно.")
                     with { Events = gridEvents, Sheet = StartListSheetOutcome.Changed }, ct);
-            relays += SheetRows(orgCompId, parsed, day.Day, known, raw, scope);
+            relays += SheetRows(orgCompId, parsed, day.Day, firstDay, lastDay, known, raw, scope);
         }
 
         if (raw.Count == 0)

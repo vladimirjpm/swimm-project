@@ -56,7 +56,7 @@ public static class LogligLevelParams
             new(JobNames.StartList, sl, "День старта (до первого заплыва)",
                 Set(StartListSweepOptions.L1StartDaySlotsKey, Slot(StartListSweepOptions.L1StartDaySlotsKey))),
             new(JobNames.StartList, sl, "После ошибки забора", Txt("следующий слот, без повтора")),
-            new(JobNames.StartList, sl, "Что запрашивается", Txt("только SL за даты федерации: без программы и регламента")),
+            new(JobNames.StartList, sl, "Что запрашивается", Txt("только общий SL за все дни, одним запросом: без программы и регламента")),
             new(JobNames.ResultsAuto, ra, "Когда",
                 Set(ResultsAutoLevelRules.SlotsKey, ResultsAutoLevelRules.DefaultSlots)),
             new(JobNames.ResultsAuto, ra, "Строк за слот",
