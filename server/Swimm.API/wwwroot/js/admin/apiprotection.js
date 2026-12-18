@@ -106,6 +106,16 @@
         const limit = l
             ? `Лимит: ${fmtN(l.perMinute)} в минуту · ${fmtN(l.perDay)} в сутки на адрес; вошедшему вдвое больше.`
             : 'Лимит неизвестен: сводок за период нет.';
+        // Числа З3д — действующие значения /Admin/Settings, сервер кладёт их в data-атрибуты #ap-body.
+        const live = els.body.dataset, num = v => fmtN(Number(v) || 0);
+        const bots = live.bots === '1'
+            ? `Боты (клиент сам назвался роботом: curl, ClaudeBot, GPTBot…) — свой потолок за час: больше ${num(live.bot1)} запросов — задержка 1–3 с,
+                больше ${num(live.bot2)} — задержка и ответы без наших выводов, больше ${num(live.bot3)} — 429;
+                ${num(live.botDiversity)} разных пловцов или соревнований — сразу ступень 2 до конца часа.`
+            : 'Боты: свой потолок выключен — назвавшиеся роботом идут по общим порогам.';
+        const pace = live.pace === '1'
+            ? `Темп: ${num(live.pacePerMinute)} страниц за минуту (HTML, не запросы API; вошедшему вдвое больше) — ступень 2 до конца часа, как бы клиент ни назвался.`
+            : 'Темп: проверка выключена.';
         const last = d.totals.lastSummaryAt ? `Последняя сводка пришла ${stamp(d.totals.lastSummaryAt)}.` : '';
         return `<div class="admin-card mb-4 px-4 py-3">
             <h2 class="m-0 flex items-center gap-1.5 text-base font-semibold text-admin-accent">Как это работает сейчас <span data-note="apiprotection.tip-rules"></span></h2>
@@ -117,9 +127,9 @@
                 проверенных Googlebot и Bingbot пороги не касаются.</p>
             <p class="m-0 mt-1 text-sm text-admin-text">Разнообразие: ${fmtN(th.suspectSwimmersPerHour)} разных пловцов или ${fmtN(th.suspectCompetitionsPerHour)} разных соревнований за час —
                 сразу ступень 2 этому клиенту до конца часа, сколько бы запросов он ни сделал (вошедшему вдвое больше).</p>
-            <p class="m-0 mt-1 text-sm text-admin-text">Боты (клиент сам назвался роботом: curl, ClaudeBot, GPTBot…) идут по своему, более низкому потолку — те же три ступени и разнообразие.
-                Темп: открыл за минуту слишком много страниц (HTML, не запросов API) — ступень 2 до конца часа, как бы клиент ни назвался.
-                Числа и выключатели — в блоке «Параметры защиты» внизу (<code>ReadApiBot…</code>, <code>ReadApiPagePace…</code>).</p>
+            <p class="m-0 mt-1 text-sm text-admin-text">${bots}</p>
+            <p class="m-0 mt-1 text-sm text-admin-text">${pace}
+                <span class="text-admin-text-muted">Числа ботов и темпа — действующие, из <a href="/Admin/Settings">/Admin/Settings</a> (<code>ReadApiBot…</code>, <code>ReadApiPagePace…</code>).</span></p>
             <p class="m-0 mt-0.5 text-[11px] text-admin-text-muted">Пороги — умолчания кода; на проде могут быть переопределены настройками <code>ReadApi__Watch__*</code> и <code>ReadApi__Degrade__*</code>
                 (ступень по разнообразию и её пороги — на <a href="/Admin/Settings">/Admin/Settings</a>, все ключи — в блоке «Параметры защиты» внизу). Подозрение по числу запросов — только запись; замедляют и блокируют ступени.</p>
         </div>`;
