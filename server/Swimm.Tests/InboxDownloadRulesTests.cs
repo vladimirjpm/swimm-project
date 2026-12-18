@@ -23,12 +23,14 @@ public class InboxDownloadRulesTests
     };
 
     [Fact]
-    public void Folder_decides_downloaded_even_when_database_has_the_file()
+    public void Downloaded_when_in_database_or_in_folder()
     {
-        // Регламент и заявки в базе есть, но папка пуста — всё на закачку.
+        // Регламент и заявки в базе есть, папка пуста — качать повторно незачем.
         var empty = Files(Comp(3, entries: 300, regulation: true, regulationUrl: "https://x/3551", folder: []));
-        Assert.Equal(Statuses.ToDownload, empty[Regulation].Status);
-        Assert.Equal(Statuses.ToDownload, empty[StartListAll].Status);
+        Assert.Equal(Statuses.Downloaded, empty[Regulation].Status);
+        Assert.Equal(Statuses.Downloaded, empty[StartListAll].Status);
+        // Ни в базе, ни в папке — на закачку.
+        Assert.Equal(Statuses.ToDownload, Files(Comp(3, folder: []))[Regulation].Status);
 
         // В базе ничего, но файлы уже в папке — скачано.
         var full = Files(Comp(3, folder: [Regulation, StartListAll]));

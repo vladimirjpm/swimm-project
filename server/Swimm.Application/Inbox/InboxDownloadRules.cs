@@ -12,10 +12,11 @@ namespace Swimm.Application.Inbox;
 /// В словаре только файлы, с которыми есть что делать или которые уже есть: ненужного
 /// (старт прошёл, отменено) и соревнования без loglig-id в нём нет.
 ///
-/// Статус — по папке соревнования в хранилище (Влад, 18.12.2026): файл лежит в папке — <c>downloaded</c>,
-/// не лежит — <c>to_download</c>, даже если в базе он уже есть. Папку прочитать не удалось
+/// Папка соревнования в хранилище тоже считается (Влад, 18–19.12.2026): файл уже есть у нас в базе ИЛИ лежит
+/// в папке — <c>downloaded</c>; нет ни там, ни там — <c>to_download</c>. Качать повторно то, что уже разобрано,
+/// незачем. Папку прочитать не удалось
 /// (<see cref="InboxStatusFacts.FolderFiles"/> = null: хранилище не настроено или не ответило) —
-/// считаем по базе, как раньше.
+/// считаем только по базе.
 ///
 /// Стартовый лист и таканон просим не раньше, чем за них берётся служба (Влад, 19.12.2026): до первого слота
 /// уровня 1 — <see cref="InboxStatusFacts.DownloadWindowDays"/> дней до старта — статус <c>waiting</c>,
@@ -105,13 +106,12 @@ public static class InboxDownloadRules
         early && status == Statuses.ToDownload ? Statuses.Waiting : status;
 
     /// <summary>
-    /// Статус с поправкой на папку. «Ждём» и «нужен свежий» папка не меняет: первого файла ещё нет на loglig,
-    /// второй лежит, но неполный. Остальное: лежит в папке — <c>downloaded</c>, не лежит — <c>to_download</c>.
+    /// Статус с поправкой на папку: «нужен» становится «скачан», если файл уже лежит в папке. Остальное папка
+    /// не меняет: что есть в базе — и так скачано, «ждём» — файла ещё нет на loglig, «нужен свежий» — лежит неполный.
     /// </summary>
     private static string ByFolder(InboxStatusFacts f, string key, string byDatabase)
     {
         if (f.FolderFiles is not { } folder) return byDatabase;
-        if (byDatabase is Statuses.Waiting or Statuses.Redownload) return byDatabase;
-        return folder.Contains(key) ? Statuses.Downloaded : Statuses.ToDownload;
+        return byDatabase == Statuses.ToDownload && folder.Contains(key) ? Statuses.Downloaded : byDatabase;
     }
 }
