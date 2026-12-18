@@ -13,13 +13,19 @@ public static class InboxPathRules
     /// <summary>В И1 обходим только эту страну (префикс <c>ISR/</c>).</summary>
     public const string ScanPrefix = "ISR/";
 
+    /// <summary>
+    /// Служебный файл папки соревнования: ссылки «что качать» (Влад, 18.12.2026). Лежит в каждой
+    /// папке, создаётся пустым (<c>{}</c>); в журнал не идёт — это не файл друга.
+    /// </summary>
+    public const string LinksFile = "links.json";
+
     private static readonly Regex CountryRx = new("^[A-Za-z]{3}$", RegexOptions.Compiled);
     private static readonly Regex CompRx = new(@"comp(\d+)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex LogligRx = new(@"loglig(\d+)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     /// <summary>
     /// Разбор пути. null — файл в журнал не идёт: путь не <c>страна/папка/файл</c>, страна не из трёх
-    /// латинских букв, имя файла служебное (с «_»: <c>_итог.txt</c>, <c>_readme.txt</c>).
+    /// латинских букв, имя файла служебное (с «_»: <c>_итог.txt</c>, <c>_readme.txt</c>; <see cref="LinksFile"/>).
     /// </summary>
     public static InboxPathInfo? Parse(string? path)
     {
@@ -31,6 +37,7 @@ public static class InboxPathRules
 
         var fileName = parts[^1];
         if (fileName.StartsWith('_')) return null;
+        if (string.Equals(fileName, LinksFile, StringComparison.OrdinalIgnoreCase)) return null;
 
         var folder = parts[1];
         return new InboxPathInfo(

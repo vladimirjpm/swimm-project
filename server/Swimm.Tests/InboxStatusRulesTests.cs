@@ -217,6 +217,7 @@ public class InboxStatusRulesTests
             Comp(-2, entries: 10, pulled: true, partial: true) with { OrgCompId = 3 },  // результаты неполные — остаётся
             Comp(-2, entries: 10) with { OrgCompId = 4 },                               // результатов нет — остаётся
             Comp(3, entries: 10) with { OrgCompId = 5 },                                // будущий: результаты впереди — остаётся
+            Comp(4, cancelled: true) with { OrgCompId = 6 },                            // отменён — убираем
         };
         var all = BuildAll(facts, Today, DateTime.UtcNow);
         Assert.Equal([3, 4, 5], all.Competitions.Select(c => c.OrgCompId));
