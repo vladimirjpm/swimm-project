@@ -68,6 +68,12 @@ public sealed record InboxStatusFacts
     /// или не ответило): статусы <c>files</c> тогда по базе.
     /// </summary>
     public IReadOnlySet<string>? FolderFiles { get; init; }
+
+    /// <summary>
+    /// За сколько дней до старта служба start-list уровня 1 берётся за соревнование (настройка
+    /// <c>StartListL1WindowDays</c>, умолчание 3). Раньше стартовый лист и таканон в <c>files</c> — <c>waiting</c>.
+    /// </summary>
+    public int DownloadWindowDays { get; init; } = Mapping.StartListSweepOptions.Default.L1WindowDays;
 }
 
 /// <summary>

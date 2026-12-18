@@ -16,6 +16,10 @@ namespace Swimm.Application.Inbox;
 /// не лежит — <c>to_download</c>, даже если в базе он уже есть. Папку прочитать не удалось
 /// (<see cref="InboxStatusFacts.FolderFiles"/> = null: хранилище не настроено или не ответило) —
 /// считаем по базе, как раньше.
+///
+/// Стартовый лист и таканон просим не раньше, чем за них берётся служба (Влад, 19.12.2026): до первого слота
+/// уровня 1 — <see cref="InboxStatusFacts.DownloadWindowDays"/> дней до старта — статус <c>waiting</c>,
+/// с этого дня <c>to_download</c>. Старт 01.01 → <c>to_download</c> с 29.12.
 /// </summary>
 public static class InboxDownloadRules
 {
@@ -26,7 +30,7 @@ public static class InboxDownloadRules
 
     public static class Statuses
     {
-        /// <summary>Рано: файла на loglig ещё нет (результаты — до старта).</summary>
+        /// <summary>Рано: файла на loglig ещё нет (результаты — до старта) или до старта больше окна службы.</summary>
         public const string Waiting = "waiting";
         public const string ToDownload = "to_download";
         /// <summary>Лежит в папке соревнования (папка не прочитана — есть в базе): качать не нужно.</summary>
@@ -50,8 +54,9 @@ public static class InboxDownloadRules
     };
 
     public static IReadOnlyDictionary<string, InboxFileDto> Build(
-        InboxStatusFacts f, string startListState, string regulationState, string protocolState)
+        InboxStatusFacts f, string startListState, string regulationState, string protocolState, DateOnly today)
     {
+        var early = f.Start.DayNumber - today.DayNumber > f.DownloadWindowDays;
         var files = new Dictionary<string, InboxFileDto>(3);
         if (f.LogligId is not int l) return files;
 
@@ -69,7 +74,7 @@ public static class InboxDownloadRules
                 ? FormattableString.Invariant($"{reg}/{part}")
                 : null;
             if (f.LogligParticipants == 0 && startList != Statuses.Downloaded) startList = Statuses.Waiting;
-            files[StartListAll] = new InboxFileDto(LogligUrls.StartListAll(l), StartListFile, ByFolder(f, StartListAll, startList), counts);
+            files[StartListAll] = new InboxFileDto(LogligUrls.StartListAll(l), StartListFile, NotBeforeWindow(ByFolder(f, StartListAll, startList), early), counts);
         }
 
         var regulation = regulationState switch
@@ -79,7 +84,7 @@ public static class InboxDownloadRules
             _ => null,
         };
         if (regulation is not null)
-            files[Regulation] = new InboxFileDto(f.RegulationUrl is { Length: > 0 } url ? url : null, RegulationFile, ByFolder(f, Regulation, regulation));
+            files[Regulation] = new InboxFileDto(f.RegulationUrl is { Length: > 0 } url ? url : null, RegulationFile, NotBeforeWindow(ByFolder(f, Regulation, regulation), early));
 
         var results = protocolState switch
         {
@@ -94,6 +99,10 @@ public static class InboxDownloadRules
 
         return files;
     }
+
+    /// <summary>Рано просить: до окна службы «нужен» превращается в «ждём». Что уже лежит — не трогаем.</summary>
+    private static string NotBeforeWindow(string status, bool early) =>
+        early && status == Statuses.ToDownload ? Statuses.Waiting : status;
 
     /// <summary>
     /// Статус с поправкой на папку. «Ждём» и «нужен свежий» папка не меняет: первого файла ещё нет на loglig,

@@ -54,6 +54,20 @@ public class InboxDownloadRulesTests
     [InlineData("other.pdf", null)]
     public void KeyOf_recognises_folder_file_names(string name, string? key) => Assert.Equal(key, KeyOf(name));
 
+    [Fact]
+    public void SL_and_takanon_wait_until_level1_window_then_to_download()
+    {
+        // Окно уровня 1 — 3 дня: за 4 дня ждём, за 3 — качать (старт 01.01 → с 29.12).
+        var early = Files(Comp(4));
+        Assert.Equal(Statuses.Waiting, early[StartListAll].Status);
+        Assert.Equal(Statuses.Waiting, early[Regulation].Status);
+        var due = Files(Comp(3));
+        Assert.Equal(Statuses.ToDownload, due[StartListAll].Status);
+        Assert.Equal(Statuses.ToDownload, due[Regulation].Status);
+        // Что уже лежит в папке, остаётся «скачано» и заранее.
+        Assert.Equal(Statuses.Downloaded, Files(Comp(10, folder: [Regulation]))[Regulation].Status);
+    }
+
     private static IReadOnlyDictionary<string, InboxFileDto> Files(InboxStatusFacts f) =>
         InboxStatusRules.Build(f, Today).Files;
 

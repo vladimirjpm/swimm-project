@@ -17,11 +17,11 @@ public class InboxLinkRulesTests
     };
 
     [Fact]
-    public void Multiday_gets_one_SL_per_day_with_loglig_date_format()
+    public void Multiday_gets_one_SL_for_all_days()
     {
         var sl = InboxLinkRules.Build(Comp()).Where(l => l.Kind == InboxLinkRules.StartList).ToList();
-        Assert.Equal(["SL 22.12", "SL 23.12", "SL 24.12", "SL 25.12", "SL 26.12"], sl.Select(l => l.Text));
-        Assert.Equal("https://loglig.com:2053/LeagueTable/GenerateSwimmingAllStartList?competitionId=16174&SelectedDate=22%2F12%2F2026",
+        Assert.Equal(["SL — стартовый лист"], sl.Select(l => l.Text));
+        Assert.Equal("https://loglig.com:2053/LeagueTable/GenerateSwimmingAllStartList?competitionId=16174&SelectedDate=%D7%94%D7%9B%D7%9C",
             sl[0].Url);
     }
 
@@ -48,11 +48,9 @@ public class InboxLinkRulesTests
     }
 
     [Fact]
-    public void Without_loglig_id_only_our_page_and_SL_is_capped()
+    public void Without_loglig_id_only_our_page()
     {
         Assert.Empty(InboxLinkRules.Build(Comp(loglig: null)));
         Assert.Equal([InboxLinkRules.Site], InboxLinkRules.Build(Comp(loglig: null, site: 7)).Select(l => l.Kind));
-        Assert.Equal(InboxLinkRules.MaxStartListDays,
-            InboxLinkRules.Build(Comp(days: 30)).Count(l => l.Kind == InboxLinkRules.StartList));
     }
 }

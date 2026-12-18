@@ -118,7 +118,7 @@ public static class InboxStatusRules
             RegulationCheckedAt = f.RegulationSaved ? f.RegulationCheckedAt : null,
             Needs = needs,
             Links = InboxLinkRules.Build(f),
-            Files = InboxDownloadRules.Build(f, startList, regulation, protocol),
+            Files = InboxDownloadRules.Build(f, startList, regulation, protocol, today),
         };
     }
 
