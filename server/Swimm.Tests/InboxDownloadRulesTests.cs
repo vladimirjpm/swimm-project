@@ -13,13 +13,46 @@ public class InboxDownloadRulesTests
 
     private static InboxStatusFacts Comp(int startOffset, int entries = 0, bool pulled = false, bool partial = false,
         bool cancelled = false, int? loglig = 16134, bool regulation = false, string? regulationUrl = null,
-        string? pullStatus = null, int? registered = null, int? participants = null) => new()
+        string? pullStatus = null, int? registered = null, int? participants = null, string[]? folder = null) => new()
     {
         OrgCompId = 16923, Name = "אליפות ישראל", Start = Today.AddDays(startOffset), End = Today.AddDays(startOffset),
         LogligId = loglig, Entries = entries, ProtocolPulled = pulled, ProtocolPartial = partial, Cancelled = cancelled,
         RegulationSaved = regulation, RegulationUrl = regulationUrl, LastPullStatus = pullStatus,
         LogligRegistered = registered, LogligParticipants = participants,
+        FolderFiles = folder?.ToHashSet(),
     };
+
+    [Fact]
+    public void Folder_decides_downloaded_even_when_database_has_the_file()
+    {
+        // Регламент и заявки в базе есть, но папка пуста — всё на закачку.
+        var empty = Files(Comp(3, entries: 300, regulation: true, regulationUrl: "https://x/3551", folder: []));
+        Assert.Equal(Statuses.ToDownload, empty[Regulation].Status);
+        Assert.Equal(Statuses.ToDownload, empty[StartListAll].Status);
+
+        // В базе ничего, но файлы уже в папке — скачано.
+        var full = Files(Comp(3, folder: [Regulation, StartListAll]));
+        Assert.Equal(Statuses.Downloaded, full[Regulation].Status);
+        Assert.Equal(Statuses.Downloaded, full[StartListAll].Status);
+        Assert.Equal(Statuses.Waiting, full[Results].Status);
+    }
+
+    [Fact]
+    public void Folder_does_not_override_waiting_and_redownload()
+    {
+        Assert.Equal(Statuses.Waiting, Files(Comp(3, participants: 0, registered: 5, folder: [StartListAll]))[StartListAll].Status);
+        Assert.Equal(Statuses.Redownload, Files(Comp(-1, pulled: true, partial: true, folder: [Results]))[Results].Status);
+        Assert.Equal(Statuses.Downloaded, Files(Comp(0, folder: [Results]))[Results].Status);
+    }
+
+    [Theory]
+    [InlineData("start-list.pdf", StartListAll)]
+    [InlineData("Takanon.PDF", Regulation)]
+    [InlineData("regulation.pdf", Regulation)]
+    [InlineData("results.pdf", Results)]
+    [InlineData("links.json", null)]
+    [InlineData("other.pdf", null)]
+    public void KeyOf_recognises_folder_file_names(string name, string? key) => Assert.Equal(key, KeyOf(name));
 
     private static IReadOnlyDictionary<string, InboxFileDto> Files(InboxStatusFacts f) =>
         InboxStatusRules.Build(f, Today).Files;
@@ -31,7 +64,7 @@ public class InboxDownloadRulesTests
         Assert.Equal(new InboxFileDto(
             "https://loglig.com:2053/LeagueTable/GenerateSwimmingAllStartList?competitionId=16134&SelectedDate=%D7%94%D7%9B%D7%9C",
             "start-list.pdf", Statuses.ToDownload), files[StartListAll]);
-        Assert.Equal(new InboxFileDto(null, "regulation.pdf", Statuses.ToDownload), files[Regulation]);
+        Assert.Equal(new InboxFileDto(null, "takanon.pdf", Statuses.ToDownload), files[Regulation]);
         Assert.Equal(Statuses.Waiting, files[Results].Status);
         Assert.Equal("results.pdf", files[Results].Filename);
     }

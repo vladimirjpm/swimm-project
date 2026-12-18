@@ -131,7 +131,7 @@
 ```json
 "files": {
   "SL_ALL":     { "url": "https://loglig.com:2053/LeagueTable/GenerateSwimmingAllStartList?competitionId=16134&SelectedDate=%D7%94%D7%9B%D7%9C", "filename": "start-list.pdf", "status": "to_download" },
-  "REGULATION": { "url": null, "filename": "regulation.pdf", "status": "to_download" },
+  "REGULATION": { "url": null, "filename": "takanon.pdf", "status": "to_download" },
   "RESULTS":    { "url": "https://loglig.com/Leagues/ExportSwimmingCompetitionResults?competitionId=16134&culture=he-IL&isSplitResults=false&isByHeat=false", "filename": "results.pdf", "status": "waiting" }
 }
 ```
@@ -139,6 +139,10 @@
 - `SL_ALL` — общий стартовый лист всех дней одним PDF, `REGULATION` — регламент (תקנון), `RESULTS` — общий PDF результатов.
 - `status`: `waiting` — рано, файла ещё нет (результаты до старта); `to_download` — нужен; `downloaded` — уже есть,
   качать не надо; `redownload` — есть, но неполный, нужен свежий.
+- `downloaded` / `to_download` — **по папке соревнования** (с 18.12.2026): файл с именем `filename` лежит в
+  `folder` — `downloaded`, не лежит — `to_download`, даже если у нас в базе он уже есть. Сайт читает папку при
+  каждом запросе, так что статус меняется сразу после загрузки. Регламент узнаём и под старым именем
+  `regulation.pdf`. `waiting` и `redownload` от папки не зависят. Папку прочитать не удалось — статусы по базе.
 - `status_details` — у `SL_ALL` числа программы loglig «записалось/участвует» (`391/380`, графы «סה"כ נרשמים» и
   «סה"כ משתתפים», сумма по всем заплывам). Участвует 0 — посева ещё нет, `status` = `waiting`. `null` — программу
   loglig мы ещё не читали (числа пишет забор стартового листа, когда открыт :2053); у остальных файлов всегда `null`.
