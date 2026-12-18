@@ -28,7 +28,7 @@ public class LogligLevelCostTests(ITestOutputHelper output)
             t.Rows.Select(r => r.Label));
         Assert.Equal(new[] { 1, 2, 2, 1, 1 }, t.Rows.Select(r => r.Checks.Max));
         Assert.Equal(new CostRange(8, 9), t.TotalOneDay);          // 6 SL + 2–3 results-auto (регламент сохранён — 2)
-        Assert.Equal(new CostRange(18, 18), t.TotalMultiDay);      // 6 × 3 SL; многодневку results-auto не качает
+        Assert.Equal(new CostRange(6, 6), t.TotalMultiDay);        // 6 SL — общий лист один на все дни; многодневку results-auto не качает
         Assert.DoesNotContain(t.Rows, r => r.Label == "регламент");
     }
 
@@ -45,7 +45,8 @@ public class LogligLevelCostTests(ITestOutputHelper output)
     [Fact]
     public void Five_day_meet()
     {
-        Assert.Equal(new CostRange(30, 30), LogligLevelCost.PerCompetition(Defaults, 14, 5).TotalMultiDay);
+        // Общий лист SL («הכל») — один запрос на проверку, а не по одному на день: 6, а не 30.
+        Assert.Equal(new CostRange(6, 6), LogligLevelCost.PerCompetition(Defaults, 14, 5).TotalMultiDay);
     }
 
     [Fact]

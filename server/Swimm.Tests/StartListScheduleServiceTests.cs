@@ -314,7 +314,7 @@ public class StartListScheduleServiceTests
         Assert.True(plan.AnyDue);
         Assert.Equal([1, 2, 3], plan.Rows.Select(r => r.OrgCompId).Order());       // прошедший — не в таблице
         Assert.Equal("outOfLevelWindow", plan.Rows.Single(r => r.OrgCompId == 3).Verdict);
-        Assert.Equal(3, plan.Rows.Single(r => r.OrgCompId == 2).RequestsPerCheck); // SL за 3 даты федерации
+        Assert.Equal(1, plan.Rows.Single(r => r.OrgCompId == 2).RequestsPerCheck); // SL за 3 даты федерации
         Assert.Equal(1, plan.Rows.Single(r => r.OrgCompId == 1).RequestsPerCheck);
         Assert.All(plan.Rows.Where(r => r.Verdict == "due"), r => Assert.NotNull(r.NextDueAt));
     }

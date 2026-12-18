@@ -21,6 +21,38 @@ public class LogligStartListPdfParserTests
         Assert.Equal("גביע חנוכה רמת השרון", Sheet.Value.CompetitionName);
     }
 
+    /// <summary>
+    /// Общий лист ВСЕХ дней одним файлом («הכל») — compID 16718 «אליפות ישראל arena לצעירים», 24–26.02.2026,
+    /// скачан Владом 18.12.2026: 121 страница, 92 события.
+    /// </summary>
+    private static readonly Lazy<Swimm.Application.Dtos.LogligStartListPdfDto> AllDays = new(() =>
+        new LogligStartListPdfParser().Parse(File.ReadAllBytes(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Loglig", "loglig-startlist-sl-all-16718-3days.pdf"))));
+
+    [Fact]
+    public void AllDaysSheet_DayIsCompetitionDay_NotDownloadDate()
+    {
+        // В шапке «Start list: 18/12/2026» — это день скачивания; день старта — в строке «название - 24/02/2026».
+        Assert.Equal(new DateOnly(2026, 2, 24), AllDays.Value.Day);
+        Assert.Equal("אליפות ישראל arena לצעירים בריכות קצרות 2026", AllDays.Value.CompetitionName);
+    }
+
+    [Fact]
+    public void AllDaysSheet_EveryEventCarriesItsDay()
+    {
+        var events = AllDays.Value.Events;
+        Assert.Equal(92, events.Count);
+        Assert.All(events, e => Assert.NotNull(e.Day));
+        var byDay = events.GroupBy(e => e.Day!.Value).ToDictionary(g => g.Key, g => g.Count());
+        Assert.Equal(32, byDay[new DateOnly(2026, 2, 24)]);
+        Assert.Equal(37, byDay[new DateOnly(2026, 2, 25)]);
+        Assert.Equal(20, byDay[new DateOnly(2026, 2, 26)]);
+        // Опечатка loglig: у трёх событий первого дня стоит март. Разбор отдаёт как напечатано, сверяет забор.
+        Assert.Equal([4, 5, 8], events.Where(e => e.Day == new DateOnly(2026, 3, 24)).Select(e => e.EventNumber));
+        Assert.Equal(47, events.First(e => e.Day == new DateOnly(2026, 2, 25)).EventNumber);
+        Assert.Equal(97, events.First(e => e.Day == new DateOnly(2026, 2, 26)).EventNumber);
+    }
+
     [Fact]
     public void AllEventsAndRows_SameCountsAsPagePull()
     {

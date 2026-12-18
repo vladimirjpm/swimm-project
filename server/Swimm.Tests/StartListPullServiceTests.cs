@@ -65,6 +65,15 @@ public partial class StartListPullServiceTests
                 : Task.FromResult(Sheet(day));
         }
 
+        /// <summary>Общий лист всех дней одним запросом («הכל»): в <see cref="SheetCalls"/> — подпись (первый день).</summary>
+        public Task<LogligStartListSheetDto> FetchStartListSheetAllAsync(int logligId, DateOnly firstDay, CancellationToken ct = default)
+        {
+            SheetCalls.Add(firstDay);
+            return Sheet is null
+                ? throw new NotSupportedException("SL не умеем")
+                : Task.FromResult(Sheet(firstDay));
+        }
+
         public Task<IReadOnlyList<DiscoveredListItem>> FetchListAsync(bool finished, int? year = null, CancellationToken ct = default)
             => throw new NotSupportedException();
         public Task<DiscoveredDetails> FetchDetailsAsync(int orgCompId, CancellationToken ct = default)
@@ -345,10 +354,10 @@ public partial class StartListPullServiceTests
     }
 
     [Fact]
-    public async Task Pull_SheetFirst_AsksEveryProgrammeDay()
+    public async Task Pull_SheetFirst_TwoDayProgramme_AsksOneSheetForAllDays()
     {
-        // Программа на два дня (второй — на день позже «Входящих», Р86): SL спрашиваем за оба.
-        await using var db = await SeedAsync(nameof(Pull_SheetFirst_AsksEveryProgrammeDay));
+        // Программа на два дня: общий лист «הכל» — один запрос на все дни (18.12.2026; раньше — по запросу на день).
+        await using var db = await SeedAsync(nameof(Pull_SheetFirst_TwoDayProgramme_AsksOneSheetForAllDays));
         LogligDisciplineGridRowDto[] grid =
         [
             Event(1, startAt: new DateTime(2026, 2, 19, 10, 0, 0)),
@@ -358,7 +367,7 @@ public partial class StartListPullServiceTests
 
         await Service(db, provider).PullAsync(OrgCompId, SheetFirstFar, default);
 
-        Assert.Equal([new DateOnly(2026, 2, 19), new DateOnly(2026, 2, 20)], provider.SheetCalls);
+        Assert.Equal([new DateOnly(2026, 2, 19)], provider.SheetCalls);
     }
 
     [Fact]

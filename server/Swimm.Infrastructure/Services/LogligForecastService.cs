@@ -86,7 +86,7 @@ internal sealed class LogligForecastService(
             $"строк возьмёт: {withData} / {noData}; шаги после импорта не идут");
     }
 
-    /// <summary>start-list: по стартам окна и слотам их полос, проверка — SL за даты федерации (§6.3).</summary>
+    /// <summary>start-list: по стартам окна и слотам их полос, проверка — общий SL за все дни (один запрос; до 18.12.2026 — за даты федерации (§6.3).</summary>
     private async Task<LogligForecastRow> NightRowAsync(bool enabled, LogligPaceJobCost? cost, bool port2053, CancellationToken ct)
     {
         if (!enabled) return LogligForecastRules.Row(JobNames.LogligRowsNight, false, 0, 0, cost, port2053);
@@ -116,7 +116,7 @@ internal sealed class LogligForecastService(
         var req = port2053 ? new LogligForecastRequests(requests, requests) : new LogligForecastRequests(0, 0);
         var where = cost?.Role switch { "prod" => "прод", "prodadmin" => "ProdAdmin", null => "", var r => r };
         return new LogligForecastRow(JobNames.StartList, where, true, runs, runs, req, req,
-            $"только SL за даты федерации, слоты по стартам окна {options.Window(daysAhead)} дн. — расчёт, не замер" +
+            $"только общий SL за все дни (один запрос), слоты по стартам окна {options.Window(daysAhead)} дн. — расчёт, не замер" +
             (port2053 ? "" : "; к :2053 не ходит — выключено (Loglig2053JobsEnabled)"));
     }
 }

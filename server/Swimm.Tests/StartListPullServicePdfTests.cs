@@ -47,6 +47,31 @@ public partial class StartListPullServiceTests
     }
 
     [Fact]
+    public async Task Pdf_AllDaysSheet_EachEventGetsItsOwnDay_TypoDayTakesPreviousEvent()
+    {
+        // Общий лист многодневки («הכל», 18.12.2026): день события — из файла. Опечатка loglig (март вместо февраля,
+        // как у трёх событий 16718) и событие без дня — день предыдущего события.
+        await using var db = await SeedAsync(nameof(Pdf_AllDaysSheet_EachEventGetsItsOwnDay_TypoDayTakesPreviousEvent));
+        var provider = new FakeProvider([], new());
+        LogligStartListPdfEventDto Ev(int number, string name, DateOnly? day) =>
+            PdfEvent(number, Row(1, 4, null, name)) with { Day = day };
+
+        var report = await Service(db, provider).ImportSheetPdfAsync(OrgCompId, Pdf(CompDay,
+            Ev(1, "Дана Леви", CompDay),
+            Ev(2, "Мая Коэн", new DateOnly(2026, 3, 19)),
+            Ev(3, "Ноа Бар", CompDay.AddDays(1)),
+            Ev(4, "Шира Гил", null)));
+
+        Assert.Equal(StartListPullStatus.Ok, report.Status);
+        var days = (await db.CompetitionEntries.ToListAsync())
+            .ToDictionary(e => -e.OrgDisciplineId % 1000, e => DateOnly.FromDateTime(e.CompDate));
+        Assert.Equal(CompDay, days[1]);
+        Assert.Equal(CompDay, days[2]);
+        Assert.Equal(CompDay.AddDays(1), days[3]);
+        Assert.Equal(CompDay.AddDays(1), days[4]);
+    }
+
+    [Fact]
     public async Task Pdf_NoPagePull_ProvisionalId_ThenPagePullReplacesIt()
     {
         await using var db = await SeedAsync(nameof(Pdf_NoPagePull_ProvisionalId_ThenPagePullReplacesIt));

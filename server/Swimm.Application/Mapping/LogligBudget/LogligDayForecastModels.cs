@@ -2,7 +2,7 @@ namespace Swimm.Application.Mapping;
 
 /// <summary>Старт окна start-list глазами прогноза по дням: первый день, запросов за проверку, начался ли, последний забор.</summary>
 /// <param name="DateStart">Первый день старта (календарная дата, полночь).</param>
-/// <param name="RequestsPerCheck">Запросов за проверку — SL за каждую дату федерации.</param>
+/// <param name="RequestsPerCheck">Запросов за проверку — общий SL за все дни одним запросом (до 18.12.2026 — за каждую дату федерации).</param>
 /// <param name="Started">Сегодня день старта и первый заплыв уже начался — больше не трогаем.</param>
 /// <param name="LastPullAt">Последний забор (UTC); null — не тянули.</param>
 public sealed record LogligDayForecastStart(DateTime DateStart, int RequestsPerCheck, bool Started, DateTime? LastPullAt);

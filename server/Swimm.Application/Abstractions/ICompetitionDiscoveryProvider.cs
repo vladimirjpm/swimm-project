@@ -82,4 +82,12 @@ public interface ICompetitionDiscoveryProvider
     /// </summary>
     Task<LogligStartListSheetDto> FetchStartListSheetAsync(int logligId, DateOnly day, CancellationToken ct = default) =>
         throw new NotSupportedException("Общий стартовый лист loglig этим провайдером не поддерживается.");
+
+    /// <summary>
+    /// Общий стартовый лист ВСЕХ дней одним файлом — та же кнопка «SL» с датой «הכל» (решение Влада 18.12.2026:
+    /// у многодневки отдельного листа на день нет — либо по заплывам, либо общий). ОДИН запрос на соревнование.
+    /// <paramref name="firstDay"/> — только подпись листа (первый день старта): день каждого события — в самом PDF.
+    /// </summary>
+    Task<LogligStartListSheetDto> FetchStartListSheetAllAsync(int logligId, DateOnly firstDay, CancellationToken ct = default) =>
+        throw new NotSupportedException("Общий стартовый лист loglig этим провайдером не поддерживается.");
 }

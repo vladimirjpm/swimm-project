@@ -29,7 +29,7 @@ public sealed record LogligLevelCostTable(
 /// (docs/plans/loglig-week-budget-plan.md §8: заборы на уровнях 1–3 одинаковы, уровни отличает потолок дня и то, на что
 /// идёт остаток). Числа не пишутся текстом, а считаются: вымышленный старт прогоняется по 5-минутным шагам от края окна
 /// до дня старта ТЕМИ ЖЕ <see cref="StartListSweepRules.Decide"/> и тихими часами, что ведут обход, поэтому правка
-/// любой настройки слотов сразу меняет таблицу. Проверка — SL за каждую дату федерации. results-auto — заход
+/// любой настройки слотов сразу меняет таблицу. Проверка — общий SL за все дни одним запросом (до 18.12.2026 — за каждую дату федерации). results-auto — заход
 /// <see cref="ResultsAutoRowCost"/>; многодневку и чемпионат он не качает (<see cref="ResultsAutoRules.PreGate"/>).
 /// </summary>
 public static class LogligLevelCost
@@ -96,7 +96,8 @@ public static class LogligLevelCost
         return new(days, rows, total1, totalN, notes);
 
         LogligLevelCostRow Row(string label, int n, string when) =>
-            new(label, new(n, n), new(n, n), new(n * days, n * days), when);
+            // Общий лист SL — один запрос на проверку при любом числе дней («הכל», 18.12.2026).
+            new(label, new(n, n), new(n, n), new(n, n), when);
 
         string When(int d) => LocalHourSlots.Human(StartListSweepRules.SlotsFor(d, o));
     }
