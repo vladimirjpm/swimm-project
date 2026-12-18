@@ -178,7 +178,7 @@ public class InboxServiceTests
         db.DiscoveredCompetitions.AddRange(
             new DiscoveredCompetition { OrgCompId = 200, Name = "A", DateStart = D(2), DateEnd = D(2), LogligId = 16174 },
             new DiscoveredCompetition { OrgCompId = 201, Name = "B", DateStart = D(3), DateEnd = D(3), LogligId = 16175 });
-        // У 200 регламент в базе уже есть — но в папке его нет.
+        // У 200 регламент в базе уже есть, в папке его нет — качать повторно незачем.
         db.CompetitionMeetInfos.Add(new CompetitionMeetInfo { OrgCompId = 200, RegulationAnalysisJson = "{}", UpdatedAt = Now });
         await db.SaveChangesAsync();
 
@@ -189,7 +189,7 @@ public class InboxServiceTests
         var status = await new InboxService(db, store).GetStatusAsync(Today, Now);
 
         var a = status.Competitions.Single(c => c.OrgCompId == 200).Files;
-        Assert.Equal("to_download", a["REGULATION"].Status);
+        Assert.Equal("downloaded", a["REGULATION"].Status);
         Assert.Equal("to_download", a["SL_ALL"].Status);
         var b = status.Competitions.Single(c => c.OrgCompId == 201).Files;
         Assert.Equal("downloaded", b["REGULATION"].Status);
