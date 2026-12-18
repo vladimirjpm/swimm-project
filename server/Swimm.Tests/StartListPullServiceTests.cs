@@ -820,6 +820,22 @@ public partial class StartListPullServiceTests
     }
 
     [Fact]
+    public async Task Pull_SavesProgrammeTotals_RegisteredAndParticipants()
+    {
+        await using var db = await SeedAsync(nameof(Pull_SavesProgrammeTotals_RegisteredAndParticipants));
+        var provider = new FakeProvider(
+            [Event(76321) with { Registered = 5, Participants = 0 }, Event(76322, number: 2) with { Registered = 7, Participants = 0 }],
+            new() { [76321] = StartList(), [76322] = StartList() });
+
+        await Service(db, provider).PullAsync(OrgCompId);
+
+        // Суммы граф «סה"כ נרשמים» / «סה"כ משתתפים» — для status_details страницы «что качать».
+        var discovered = await db.DiscoveredCompetitions.AsNoTracking().SingleAsync(d => d.OrgCompId == OrgCompId);
+        Assert.Equal((12, 0), (discovered.LogligRegistered, discovered.LogligParticipants));
+        Assert.NotNull(discovered.LogligCountsAt);
+    }
+
+    [Fact]
     public async Task Pull_UnknownCompetition_IsError()
     {
         await using var db = CreateDb(nameof(Pull_UnknownCompetition_IsError));

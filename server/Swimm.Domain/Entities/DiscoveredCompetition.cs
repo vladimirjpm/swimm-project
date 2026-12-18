@@ -109,6 +109,19 @@ public class DiscoveredCompetition
     public DateTime? MissingSince { get; set; }
 
     /// <summary>
+    /// Сумма графы «סה"כ נרשמים» по всем заплывам программы loglig — сколько записалось. Пишет забор
+    /// стартового протокола, когда читает программу (<c>StartListPullService</c>); null — программу ещё не читали.
+    /// Нужна «что качать» (<c>InboxDownloadRules</c>, поле <c>status_details</c>).
+    /// </summary>
+    public int? LogligRegistered { get; set; }
+
+    /// <summary>Сумма графы «סה"כ משתתפים» — сколько участвует. 0 при непустой программе = посева ещё нет.</summary>
+    public int? LogligParticipants { get; set; }
+
+    /// <summary>Когда эти два числа прочитаны с loglig.</summary>
+    public DateTime? LogligCountsAt { get; set; }
+
+    /// <summary>
     /// Вердикт фоновой задачи results-auto (П5, docs/plans/prod-auto-pull-plan.md §4.5) при
     /// последней проверке: would-take | blocked | not-finished | failed | empty
     /// (<c>ResultsAutoVerdicts</c> в Application, CHECK в базе). null — задача строку не смотрела.

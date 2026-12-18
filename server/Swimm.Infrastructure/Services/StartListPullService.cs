@@ -129,6 +129,15 @@ public sealed partial class StartListPullService : IStartListPullService
             return await FinishAsync(Fail(orgCompId, logligId, ex.Message), ct);
         }
 
+        // Итоги программы «записалось / участвует» — для «что качать» (status_details). Сохранит любой
+        // следующий SaveChanges (журнал заборов пишется на каждом выходе ниже).
+        if (grid.Count > 0)
+        {
+            discovered.LogligRegistered = grid.Sum(e => e.Registered);
+            discovered.LogligParticipants = grid.Sum(e => e.Participants);
+            discovered.LogligCountsAt = DateTime.UtcNow;
+        }
+
         // ── «Сначала SL» (фоновый обход, 08.12.2026): лист дня одним запросом ──
         string? sheetHash = null;
         var sheetOutcome = StartListSheetOutcome.NotAsked;

@@ -61,6 +61,7 @@ public sealed class InboxService : IInboxService
             {
                 d.OrgCompId, d.Name, d.Venue, d.DateStart, d.DateEnd, d.LogligId, d.Status,
                 Missing = d.MissingSince != null, Empty = d.EmptySourceAt != null,
+                d.LogligRegistered, d.LogligParticipants,
             })
             .ToListAsync(ct);
         if (discovered.Count == 0) return InboxStatusRules.BuildAll([], today, nowUtc);
@@ -137,6 +138,8 @@ public sealed class InboxService : IInboxService
                 Entries = entries.GetValueOrDefault(d.OrgCompId),
                 LastPullAt = pull?.PulledAt,
                 LastPullStatus = pull?.Status,
+                LogligRegistered = d.LogligRegistered,
+                LogligParticipants = d.LogligParticipants,
                 // «Импортировано» во «Входящих» — тоже затянут (день мог уйти под другим штампом).
                 ProtocolPulled = pulled.Contains(d.OrgCompId) || d.Status == DiscoveredCompetitionStatus.Imported,
                 ProtocolPartial = partial.Contains(d.OrgCompId),

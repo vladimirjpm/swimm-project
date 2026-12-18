@@ -26,6 +26,12 @@ public sealed record InboxStatusFacts
     /// <summary>ok | partial | empty | error — у последнего забора старт-листа.</summary>
     public string? LastPullStatus { get; init; }
 
+    /// <summary>Сумма «סה"כ נרשמים» программы loglig (записалось). null — программу ещё не читали.</summary>
+    public int? LogligRegistered { get; init; }
+
+    /// <summary>Сумма «סה"כ משתתפים» программы loglig (участвует). 0 — посева ещё нет.</summary>
+    public int? LogligParticipants { get; init; }
+
     /// <summary>Есть затянутые результаты хотя бы за один день.</summary>
     public bool ProtocolPulled { get; init; }
 
@@ -63,6 +69,16 @@ public sealed record InboxStatusFacts
 /// <c>site</c> (наша страница, путь от корня сайта).
 /// </summary>
 public sealed record InboxLinkDto(string Kind, string Text, string Url);
+
+/// <summary>
+/// Файл соревнования в поле <c>files</c> (<c>InboxDownloadRules</c>). <paramref name="Url"/> — откуда качать
+/// (null у регламента, пока номер документа loglig не знаем); <paramref name="Filename"/> — под каким именем
+/// положить в папку; <paramref name="Status"/>: <c>waiting</c> | <c>to_download</c> | <c>downloaded</c> | <c>redownload</c>;
+/// <paramref name="StatusDetails"/> — у <c>SL_ALL</c> «записалось/участвует» с loglig (<c>391/0</c>), иначе null.
+/// </summary>
+public sealed record InboxFileDto(
+    string? Url, string Filename, string Status,
+    [property: System.Text.Json.Serialization.JsonPropertyName("status_details")] string? StatusDetails = null);
 
 /// <summary>Ответ <c>GET /api/inbox/status</c> (JSON) — он же модель HTML-таблицы.</summary>
 public sealed record InboxStatusDto
@@ -123,6 +139,9 @@ public sealed record InboxCompetitionStatusDto
 
     /// <summary>Готовые ссылки: регламент, SL по дням, PDF результатов, наша страница (<c>InboxLinkRules</c>).</summary>
     public IReadOnlyList<InboxLinkDto> Links { get; init; } = [];
+
+    /// <summary>Файлы по ключам <c>SL_ALL</c> / <c>REGULATION</c> / <c>RESULTS</c>: адрес, имя, статус (<c>InboxDownloadRules</c>).</summary>
+    public IReadOnlyDictionary<string, InboxFileDto> Files { get; init; } = new Dictionary<string, InboxFileDto>();
 }
 
 /// <summary>Строка списка ключей для CLI. Отпечаток наружу не отдаём.</summary>

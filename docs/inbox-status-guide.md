@@ -123,3 +123,24 @@
 `regulationSource` (`loglig` / `pdf`, у `have`), `regulationCheckedAt` (у `have`), `needs` (`start-list`, `regulation`, `protocol`).
 `links` — готовые ссылки `{kind, text, url}`: `kind` = `regulation` / `regulation-page` (страница loglig с кнопкой
 «תקנון») / `start-list` (SL одного дня) / `results-pdf` / `site` (наша страница, путь от корня сайта).
+
+`files` — то же, но готовым ответом «что делать с каждым файлом»; программе достаточно этого поля:
+
+```json
+"files": {
+  "SL_ALL":     { "url": "https://loglig.com:2053/LeagueTable/GenerateSwimmingAllStartList?competitionId=16134&SelectedDate=%D7%94%D7%9B%D7%9C", "filename": "start-list.pdf", "status": "to_download" },
+  "REGULATION": { "url": null, "filename": "regulation.pdf", "status": "to_download" },
+  "RESULTS":    { "url": "https://loglig.com/Leagues/ExportSwimmingCompetitionResults?competitionId=16134&culture=he-IL&isSplitResults=false&isByHeat=false", "filename": "results.pdf", "status": "waiting" }
+}
+```
+
+- `SL_ALL` — общий стартовый лист всех дней одним PDF, `REGULATION` — регламент (תקנון), `RESULTS` — общий PDF результатов.
+- `status`: `waiting` — рано, файла ещё нет (результаты до старта); `to_download` — нужен; `downloaded` — уже есть,
+  качать не надо; `redownload` — есть, но неполный, нужен свежий.
+- `status_details` — у `SL_ALL` числа программы loglig «записалось/участвует» (`391/380`, графы «סה"כ נרשמים» и
+  «סה"כ משתתפים», сумма по всем заплывам). Участвует 0 — посева ещё нет, `status` = `waiting`. `null` — программу
+  loglig мы ещё не читали (числа пишет забор стартового листа, когда открыт :2053); у остальных файлов всегда `null`.
+- `filename` — под каким именем положить файл в папку соревнования (`folder`).
+- `url` у `REGULATION` — `null`, пока номер документа loglig не знаем: тогда файл берётся кнопкой «תקנון» на `logligUrl`.
+- Ключа нет — с файлом делать нечего (старт прошёл и стартовый лист уже не нужен, соревнование отменено).
+  У соревнования без `logligId` поле `files` пустое.

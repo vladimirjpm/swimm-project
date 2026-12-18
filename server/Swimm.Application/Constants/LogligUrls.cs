@@ -23,6 +23,14 @@ public static class LogligUrls
         + "&SelectedDate=" + Uri.EscapeDataString(day.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
 
     /// <summary>
+    /// Общий стартовый лист ВСЕХ дней одним PDF — та же кнопка «SL» с датой «הכל» («все»).
+    /// </summary>
+    public static string StartListAll(int logligId) =>
+        "https://loglig.com:2053/LeagueTable/GenerateSwimmingAllStartList?competitionId="
+        + logligId.ToString(CultureInfo.InvariantCulture)
+        + "&SelectedDate=" + Uri.EscapeDataString("הכל");
+
+    /// <summary>
     /// PDF результатов всего соревнования — кнопка «Res». Обычный порт loglig.com, НЕ :2053: блок :2053 его не
     /// закрывает. Язык loglig берёт из куки <c>_culture</c>, параметр <paramref name="culture"/> он игнорирует.
     /// </summary>
