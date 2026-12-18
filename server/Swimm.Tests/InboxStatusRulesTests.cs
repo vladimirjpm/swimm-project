@@ -206,4 +206,19 @@ public class InboxStatusRulesTests
         Assert.Equal(Today.AddDays(14), all.To);
         Assert.Equal([6, 2, 3], all.Competitions.Select(c => c.OrgCompId));
     }
+
+    [Fact]
+    public void BuildAll_HidesCompetitionsWhereEverythingIsThere()
+    {
+        var facts = new[]
+        {
+            Comp(-2, entries: 10, pulled: true) with { OrgCompId = 1 },                 // всё есть — убираем
+            Comp(-2, pulled: true) with { OrgCompId = 2 },                              // SL уже не нужен, результаты есть — убираем
+            Comp(-2, entries: 10, pulled: true, partial: true) with { OrgCompId = 3 },  // результаты неполные — остаётся
+            Comp(-2, entries: 10) with { OrgCompId = 4 },                               // результатов нет — остаётся
+            Comp(3, entries: 10) with { OrgCompId = 5 },                                // будущий: результаты впереди — остаётся
+        };
+        var all = BuildAll(facts, Today, DateTime.UtcNow);
+        Assert.Equal([3, 4, 5], all.Competitions.Select(c => c.OrgCompId));
+    }
 }

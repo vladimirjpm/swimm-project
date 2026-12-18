@@ -57,7 +57,7 @@ public static class InboxStatusHtml
 
         if (status.Competitions.Count == 0)
         {
-            sb.Append("<p>В эти дни соревнований нет.</p></body></html>");
+            sb.Append("<p>В эти дни качать нечего.</p></body></html>");
             return sb.ToString();
         }
 

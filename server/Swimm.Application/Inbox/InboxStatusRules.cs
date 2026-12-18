@@ -122,7 +122,17 @@ public static class InboxStatusRules
         };
     }
 
-    /// <summary>Вся таблица: соревнования окна, по дате начала, затем по compID.</summary>
+    /// <summary>
+    /// «Всё уже есть»: результаты затянуты целиком и ничего не просим. Такое соревнование в ответе
+    /// лишнее — качать по нему нечего (решение Влада, 18.12.2026).
+    /// </summary>
+    public static bool IsComplete(InboxCompetitionStatusDto c) =>
+        c.ProtocolState == ProtocolStates.Have && c.Needs.Count == 0;
+
+    /// <summary>
+    /// Вся таблица: соревнования окна, по дате начала, затем по compID. Те, где всё уже есть
+    /// (<see cref="IsComplete"/>), не показываем.
+    /// </summary>
     public static InboxStatusDto BuildAll(IEnumerable<InboxStatusFacts> facts, DateOnly today, DateTime nowUtc)
     {
         var (from, to) = Window(today);
@@ -136,6 +146,7 @@ public static class InboxStatusRules
                 .Where(f => f.End >= from && f.Start <= to)
                 .OrderBy(f => f.Start).ThenBy(f => f.OrgCompId)
                 .Select(f => Build(f, today))
+                .Where(c => !IsComplete(c))
                 .ToList(),
         };
     }
