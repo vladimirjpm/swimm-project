@@ -20,6 +20,7 @@ public class InboxCardServiceTests
 {
     private const int Dolphin = 438, Raanana = 449;
     private static readonly DateTime Now = new(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc);
+    private static readonly DateOnly Day = new(2026, 12, 19);
 
     private static SwimmDbContext Db() =>
         new(new DbContextOptionsBuilder<SwimmDbContext>()
@@ -83,7 +84,7 @@ public class InboxCardServiceTests
         await using var db = Db();
         await SeedAsync(db, Raanana, Dolphin, SwimmerClubLogligVerdicts.Unavailable);
 
-        var cards = await Service(db, new Store([])).GetCardsAsync([]);
+        var cards = await Service(db, new Store([])).GetCardsAsync([], Day, Now);
 
         var card = Assert.Single(cards);
         Assert.Equal(304199, card.LogligId);
@@ -105,7 +106,7 @@ public class InboxCardServiceTests
         await SeedAsync(db, Raanana, Dolphin);
         var store = new Store(new() { ["ISR/_cards/player-304199.html"] = CardHtml() });
 
-        var cards = await Service(db, store).GetCardsAsync(store.Blobs);
+        var cards = await Service(db, store).GetCardsAsync(store.Blobs, Day, Now);
 
         Assert.Empty(cards);
         Assert.Equal(Dolphin, (await db.Swimmers.AsNoTracking().SingleAsync(s => s.Id == 1)).ClubId);
@@ -121,7 +122,7 @@ public class InboxCardServiceTests
         await SeedAsync(db, Dolphin, Raanana);
         var store = new Store(new() { ["ISR/_cards/player-304199.html"] = CardHtml() });
 
-        var cards = await Service(db, store).GetCardsAsync(store.Blobs);
+        var cards = await Service(db, store).GetCardsAsync(store.Blobs, Day, Now);
 
         Assert.Empty(cards);
         Assert.Equal(Dolphin, (await db.Swimmers.AsNoTracking().SingleAsync(s => s.Id == 1)).ClubId);
@@ -148,7 +149,7 @@ public class InboxCardServiceTests
             ["ISR/_cards/player-888.html"] = "<html>это не карточка</html>",
         });
 
-        var cards = await Service(db, store).GetCardsAsync(store.Blobs);
+        var cards = await Service(db, store).GetCardsAsync(store.Blobs, Day, Now);
 
         Assert.Equal([777, 888], cards.Select(c => c.LogligId));
         Assert.All(cards, c => Assert.Equal("redownload", c.Status));
@@ -170,4 +171,27 @@ public class InboxCardServiceTests
     [Fact]
     public void Cards_folder_is_not_a_competition_folder() =>
         Assert.Null(InboxPathRules.Parse("ISR/_cards/player-304199.html"));
+
+    [Fact]
+    public async Task Card_is_asked_once_a_day()
+    {
+        await using var db = Db();
+        await SeedAsync(db, Raanana, Dolphin, SwimmerClubLogligVerdicts.Unavailable);
+        // Друг сегодня уже пробовал (страница не открылась) — до завтра не просим.
+        var store = new Store(new()
+        {
+            ["ISR/_cards/links.json"] = "{\"304199\": {\"checkedAt\": \"2026-12-19T09:00:00+02:00\", \"attemptDate\": \"2026-12-19\", \"attemptsToday\": 1}}",
+        });
+
+        var card = Assert.Single(await Service(db, store).GetCardsAsync(store.Blobs, Day, Now));
+        Assert.Equal("waiting", card.Status);
+        Assert.Equal(1, card.Check!.ChecksPerDay);
+        Assert.Equal(1, card.Check.AttemptsToday);
+        Assert.Equal(new DateTimeOffset(2026, 12, 20, 6, 0, 0, TimeSpan.FromHours(2)), card.Check.NextCheckAt);
+
+        // Назавтра счётчик обнулился — снова просим.
+        var next = Assert.Single(await Service(db, store).GetCardsAsync(store.Blobs, Day.AddDays(1), Now.AddDays(1)));
+        Assert.Equal("to_download", next.Status);
+        Assert.Equal(0, next.Check!.AttemptsToday);
+    }
 }

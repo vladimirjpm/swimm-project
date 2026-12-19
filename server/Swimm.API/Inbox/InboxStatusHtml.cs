@@ -111,13 +111,19 @@ public static class InboxStatusHtml
         foreach (var c in status.Cards)
         {
             var again = c.Status == InboxDownloadRules.Statuses.Redownload;
-            sb.Append("<tr class=\"need\"><td><div class=\"name\" dir=\"auto\">").Append(E(c.Name)).Append("</div>");
+            sb.Append(c.Status == InboxDownloadRules.Statuses.Waiting ? "<tr>" : "<tr class=\"need\">")
+              .Append("<td><div class=\"name\" dir=\"auto\">").Append(E(c.Name)).Append("</div>");
             if (c.BirthYear is int year)
                 sb.Append("<div class=\"muted\">").Append(year.ToString(CultureInfo.InvariantCulture)).Append("</div>");
             sb.Append("</td><td dir=\"auto\">").Append(E(c.Question)).Append("</td>");
             sb.Append("<td>").Append(Link(c.Url, c.LogligId.ToString(CultureInfo.InvariantCulture))).Append("</td>");
             sb.Append("<td><span dir=\"ltr\">").Append(E(c.Filename)).Append("</span></td>");
-            sb.Append("<td>").Append(again ? "<span class=\"bad\">файл не подошёл — нужен заново</span>" : "<span class=\"bad\">нужна</span>").Append("</td></tr>");
+            var waiting = c.Status == InboxDownloadRules.Statuses.Waiting;
+            sb.Append("<td>").Append(again ? "<span class=\"bad\">файл не подошёл — нужен заново</span>"
+                : waiting ? "<span class=\"muted\">ждём</span>" : "<span class=\"bad\">нужна</span>");
+            if (c.Check is { } check)
+                sb.Append("<div class=\"muted\">").Append(Check(check)).Append("</div>");
+            sb.Append("</td></tr>");
         }
         sb.Append("</tbody></table>");
     }
@@ -210,8 +216,24 @@ public static class InboxStatusHtml
             if (!string.IsNullOrEmpty(f.StatusDetails))
                 sb.Append(" <span class=\"muted\">").Append(E(f.StatusDetails)).Append("</span>");
             sb.Append("</div>");
+            if (f.Check is { } check)
+                sb.Append("<div class=\"muted\">").Append(Check(check)).Append("</div>");
         }
         return sb.ToString();
+    }
+
+    /// <summary>Строка попыток друга: «попыток сегодня 1 из 2 · последняя 19.12 11:17 · следующая 19.12 17:17».</summary>
+    private static string Check(InboxCheckDto c)
+    {
+        var parts = new List<string>
+        {
+            c.ChecksPerDay > 0
+                ? FormattableString.Invariant($"попыток сегодня {c.AttemptsToday} из {c.ChecksPerDay}")
+                : "попыток пока не нужно",
+        };
+        if (c.LastCheckedAt is { } last) parts.Add("последняя " + Local(last.UtcDateTime));
+        if (c.NextCheckAt is { } next) parts.Add("следующая " + Local(next.UtcDateTime));
+        return string.Join(" · ", parts);
     }
 
     /// <summary>

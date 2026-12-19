@@ -84,7 +84,7 @@ public static class InboxStatusRules
     }
 
     /// <summary>Одно соревнование: состояния старт-листа, протокола и список «чего не хватает».</summary>
-    public static InboxCompetitionStatusDto Build(InboxStatusFacts f, DateOnly today)
+    public static InboxCompetitionStatusDto Build(InboxStatusFacts f, DateOnly today, DateTime? nowUtc = null)
     {
         var protocol = ProtocolState(f, today);
         var startList = StartListState(f, today);
@@ -118,7 +118,7 @@ public static class InboxStatusRules
             RegulationCheckedAt = f.RegulationSaved ? f.RegulationCheckedAt : null,
             Needs = needs,
             Links = InboxLinkRules.Build(f),
-            Files = InboxDownloadRules.Build(f, startList, regulation, protocol, today),
+            Files = InboxDownloadRules.Build(f, startList, regulation, protocol, today, nowUtc),
         };
     }
 
@@ -145,7 +145,7 @@ public static class InboxStatusRules
             Competitions = facts
                 .Where(f => f.End >= from && f.Start <= to)
                 .OrderBy(f => f.Start).ThenBy(f => f.OrgCompId)
-                .Select(f => Build(f, today))
+                .Select(f => Build(f, today, nowUtc))
                 .Where(c => !IsComplete(c))
                 .ToList(),
         };

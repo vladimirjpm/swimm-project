@@ -74,6 +74,12 @@ public sealed record InboxStatusFacts
     /// <c>StartListL1WindowDays</c>, умолчание 3). Раньше стартовый лист и таканон в <c>files</c> — <c>waiting</c>.
     /// </summary>
     public int DownloadWindowDays { get; init; } = Mapping.StartListSweepOptions.Default.L1WindowDays;
+
+    /// <summary>Правила слотов уровня 1 — из них число попыток в день (<c>InboxAttemptRules</c>).</summary>
+    public Mapping.StartListSweepOptions Sweep { get; init; } = Mapping.StartListSweepOptions.Default;
+
+    /// <summary>Попытки скачать стартовый лист из <c>links.json</c> папки; null — файла или полей нет.</summary>
+    public InboxAttempts? StartListAttempts { get; init; }
 }
 
 /// <summary>
@@ -91,7 +97,21 @@ public sealed record InboxLinkDto(string Kind, string Text, string Url);
 /// </summary>
 public sealed record InboxFileDto(
     string? Url, string Filename, string Status,
-    [property: System.Text.Json.Serialization.JsonPropertyName("status_details")] string? StatusDetails = null);
+    [property: System.Text.Json.Serialization.JsonPropertyName("status_details")] string? StatusDetails = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    InboxCheckDto? Check = null);
+
+/// <summary>
+/// Попытки друга из <c>links.json</c> (<c>InboxAttemptRules</c>): когда пробовал последний раз, за какой день
+/// счётчик и сколько раз пробовал в тот день.
+/// </summary>
+public sealed record InboxAttempts(DateTimeOffset? CheckedAt, DateOnly? AttemptDate, int AttemptsToday);
+
+/// <summary>
+/// Блок <c>check</c> у файла, который ещё не скачан: сколько попыток в день положено, сколько сделано сегодня,
+/// когда была последняя и когда следующая (время — по Израилю; null — можно сейчас).
+/// </summary>
+public sealed record InboxCheckDto(int ChecksPerDay, int AttemptsToday, DateTimeOffset? LastCheckedAt, DateTimeOffset? NextCheckAt);
 
 /// <summary>Ответ <c>GET /api/inbox/status</c> (JSON) — он же модель HTML-таблицы.</summary>
 public sealed record InboxStatusDto
@@ -117,7 +137,9 @@ public sealed record InboxStatusDto
 /// </summary>
 public sealed record InboxCardDto(
     int LogligId, string Name, int? BirthYear, string Reason, string Question,
-    string Url, string Filename, string Folder, string Status);
+    string Url, string Filename, string Folder, string Status,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    InboxCheckDto? Check = null);
 
 public sealed record InboxCompetitionStatusDto
 {

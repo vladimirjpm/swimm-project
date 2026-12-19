@@ -55,8 +55,10 @@ public static class InboxDownloadRules
     };
 
     public static IReadOnlyDictionary<string, InboxFileDto> Build(
-        InboxStatusFacts f, string startListState, string regulationState, string protocolState, DateOnly today)
+        InboxStatusFacts f, string startListState, string regulationState, string protocolState, DateOnly today,
+        DateTime? nowUtc = null)
     {
+        var now = nowUtc ?? DateTime.SpecifyKind(today.ToDateTime(new TimeOnly(12, 0)), DateTimeKind.Utc);
         var early = f.Start.DayNumber - today.DayNumber > f.DownloadWindowDays;
         var files = new Dictionary<string, InboxFileDto>(3);
         if (f.LogligId is not int l) return files;
@@ -75,7 +77,20 @@ public static class InboxDownloadRules
                 ? FormattableString.Invariant($"{reg}/{part}")
                 : null;
             if (f.LogligParticipants == 0 && startList != Statuses.Downloaded) startList = Statuses.Waiting;
-            files[StartListAll] = new InboxFileDto(LogligUrls.StartListAll(l), StartListFile, NotBeforeWindow(ByFolder(f, StartListAll, startList), early), counts);
+            var status = NotBeforeWindow(ByFolder(f, StartListAll, startList), early);
+            // Попытки друга (links.json): листа ещё нет — просим не чаще, чем положено уровнем 1.
+            InboxCheckDto? check = null;
+            if (status is Statuses.ToDownload or Statuses.Waiting)
+            {
+                var morning = f.Sweep.QuietToLocalHour;
+                check = early
+                    ? InboxAttemptRules.BeforeWindow(f.StartListAttempts, today, f.Start.AddDays(-f.DownloadWindowDays), morning)
+                    : InboxAttemptRules.Build(
+                        Mapping.StartListSweepRules.SlotsFor(f.Start.DayNumber - today.DayNumber, f.Sweep).Count,
+                        f.StartListAttempts, today, morning);
+                if (status == Statuses.ToDownload && !InboxAttemptRules.Due(check, now)) status = Statuses.Waiting;
+            }
+            files[StartListAll] = new InboxFileDto(LogligUrls.StartListAll(l), StartListFile, status, counts, check);
         }
 
         var regulation = regulationState switch

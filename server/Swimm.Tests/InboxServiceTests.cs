@@ -209,32 +209,49 @@ public class InboxServiceTests
     }
 
     [Fact]
-    public async Task Status_TakesLogligId_FromLinksJson_OnlyWhenDatabaseHasNone()
+    public async Task Status_TakesLogligId_And_Attempts_FromLinksJson()
     {
         await using var db = Db();
         DateTime D(int offset) => DateTime.SpecifyKind(Today.AddDays(offset).ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
         db.DiscoveredCompetitions.AddRange(
             // id в базе нет, в файле есть — записываем
             new DiscoveredCompetition { OrgCompId = 300, Name = "A", DateStart = D(2), DateEnd = D(2), LastError = Swimm.Application.Dtos.DiscoveryErrors.NoLogligIframe },
-            // id в базе уже есть — файл его не правит
+            // id в базе есть, в файле другой — у предстоящего обновляем
             new DiscoveredCompetition { OrgCompId = 301, Name = "B", DateStart = D(2), DateEnd = D(2), LogligId = 111 },
+            // прошедшее — id не трогаем
+            new DiscoveredCompetition { OrgCompId = 303, Name = "D", DateStart = D(-2), DateEnd = D(-2), LogligId = 222 },
             // в файле id нет — остаётся пусто
             new DiscoveredCompetition { OrgCompId = 302, Name = "C", DateStart = D(2), DateEnd = D(2) });
         await db.SaveChangesAsync();
 
-        const string a = "ISR/20261211_comp300_A/links.json", b = "ISR/20261211_comp301_B/links.json", c = "ISR/20261211_comp302_C/links.json";
-        var store = new FolderStore(a, b, c)
+        const string a = "ISR/20261211_comp300_A/links.json", b = "ISR/20261211_comp301_B/links.json", c = "ISR/20261211_comp302_C/links.json",
+            e = "ISR/20261207_comp303_D/links.json";
+        var store = new FolderStore(a, b, c, e)
         {
-            Content = { [a] = "{\"logligId\": 16175, \"takanon\": null}", [b] = "{\"logligId\": 999}", [c] = "{}" },
+            Content =
+            {
+                // Попытка в 11:17 по Израилю; сейчас 12:00 — до 17:17 ждём (за 2 дня до старта — 2 попытки в день).
+                [a] = "{\"logligId\": 16175, \"takanon\": null, \"SL_ALL_checkedAt\": \"2026-12-09T11:17:00+02:00\", \"SL_ALL_attemptDate\": \"2026-12-09\", \"SL_ALL_attemptsToday\": 1}",
+                [b] = "{\"logligId\": 999}", [c] = "{}", [e] = "{\"logligId\": 888}",
+            },
         };
         var status = await new InboxService(db, store).GetStatusAsync(Today, Now);
 
         var rows = await db.DiscoveredCompetitions.AsNoTracking().ToDictionaryAsync(d => d.OrgCompId);
         Assert.Equal(16175, rows[300].LogligId);
         Assert.Null(rows[300].LastError);
-        Assert.Equal(111, rows[301].LogligId);
+        Assert.Equal(999, rows[301].LogligId);
+        Assert.Equal(222, rows[303].LogligId);
         Assert.Null(rows[302].LogligId);
         // Тот же запрос уже отдаёт ссылки по новому id.
-        Assert.Contains("competitionId=16175", status.Competitions.Single(x => x.OrgCompId == 300).Files["SL_ALL"].Url);
+        var sl = status.Competitions.Single(x => x.OrgCompId == 300).Files["SL_ALL"];
+        Assert.Contains("competitionId=16175", sl.Url);
+        Assert.Equal("waiting", sl.Status);
+        Assert.Equal(2, sl.Check!.ChecksPerDay);
+        Assert.Equal(1, sl.Check.AttemptsToday);
+        Assert.Equal(new DateTimeOffset(2026, 12, 9, 17, 17, 0, TimeSpan.FromHours(2)), sl.Check.NextCheckAt);
+        // Без попыток — качать сразу.
+        Assert.Equal("to_download", status.Competitions.Single(x => x.OrgCompId == 301).Files["SL_ALL"].Status);
+        Assert.Contains("попыток сегодня 1 из 2", InboxStatusHtml.Render(status));
     }
 }

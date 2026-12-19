@@ -29,7 +29,7 @@ public sealed class InboxCardService(
 
     private sealed record Row(int SwimmerId, int LogligId, string Name, int BirthYear, int? FromClubId, int ToClubId, DateOnly LastSwimDate);
 
-    public async Task<IReadOnlyList<InboxCardDto>> GetCardsAsync(IReadOnlyList<InboxBlob>? blobs, CancellationToken ct = default)
+    public async Task<IReadOnlyList<InboxCardDto>> GetCardsAsync(IReadOnlyList<InboxBlob>? blobs, DateOnly today, DateTime nowUtc, CancellationToken ct = default)
     {
         var rows = await LoadAsync(ct);
         if (rows.Count == 0) return [];
@@ -56,18 +56,45 @@ public sealed class InboxCardService(
         var clubs = await db.Clubs.AsNoTracking().Where(c => clubIds.Contains(c.Id))
             .ToDictionaryAsync(c => c.Id, c => c.Name, ct);
 
+        var attempts = await AttemptsAsync(blobs, ct);
+
         return rows.Where(r => !answered.Contains(r.SwimmerId))
             .Take(InboxCardRules.MaxCards)
-            .Select(r => new InboxCardDto(
+            .Select(r =>
+            {
+                // Попытки друга (ISR/_cards/links.json): карточку одного пловца просим не чаще раза в день.
+                var check = InboxAttemptRules.Build(InboxAttemptRules.CardChecksPerDay, attempts.GetValueOrDefault(r.LogligId), today);
+                // Файл лежит, но не подошёл (не карточка, чужая, без клуба) — нужен заново.
+                var status = files.ContainsKey(r.LogligId) ? InboxDownloadRules.Statuses.Redownload
+                    : InboxAttemptRules.Due(check, nowUtc) ? InboxDownloadRules.Statuses.ToDownload
+                    : InboxDownloadRules.Statuses.Waiting;
+                return new InboxCardDto(
                 r.LogligId, r.Name, r.BirthYear > 0 ? r.BirthYear : null, InboxCardRules.ReasonClub,
                 InboxCardRules.ClubQuestion(r.FromClubId is int f ? clubs.GetValueOrDefault(f) : null,
                     clubs.GetValueOrDefault(r.ToClubId) ?? "?"),
                 loglig.BuildPublicProfileUrl(r.LogligId),
                 InboxCardRules.FileName(r.LogligId),
                 InboxStatusRules.Container + "/" + InboxCardRules.Folder,
-                // Файл лежит, но не подошёл (не карточка, чужая, без клуба) — нужен заново.
-                files.ContainsKey(r.LogligId) ? InboxDownloadRules.Statuses.Redownload : InboxDownloadRules.Statuses.ToDownload))
+                status, check);
+            })
             .ToList();
+    }
+
+    /// <summary>Счётчики попыток по карточкам из <c>ISR/_cards/links.json</c>; файла нет или не читается — пусто.</summary>
+    private async Task<IReadOnlyDictionary<int, InboxAttempts>> AttemptsAsync(IReadOnlyList<InboxBlob>? blobs, CancellationToken ct)
+    {
+        var path = InboxCardRules.Folder + InboxPathRules.LinksFile;
+        var blob = blobs?.FirstOrDefault(b => string.Equals(b.Path, path, StringComparison.OrdinalIgnoreCase));
+        if (blob is null || blob.Size is <= 0 or > InboxCardRules.MaxSizeBytes) return new Dictionary<int, InboxAttempts>();
+        try
+        {
+            return InboxLinksFileRules.CardAttempts(await InboxLinksReader.ReadAsync(store, blob, ct));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning(ex, "«Что качать»: {Path} прочитать не удалось — попытки по карточкам не учтены", path);
+            return new Dictionary<int, InboxAttempts>();
+        }
     }
 
     /// <summary>Кандидаты, которым нужен ответ loglig, свежий заплыв первым; только с подтверждённым loglig-id.</summary>
