@@ -87,6 +87,23 @@ public sealed class InboxCardService(
             .ToList();
     }
 
+    public async Task<string?> ApplyReportAsync(int logligId, string club, string? gender, CancellationToken ct = default)
+    {
+        var row = (await LoadAsync(ct)).FirstOrDefault(r => r.LogligId == logligId);
+        if (row is null) return null;
+        // Имени и года друг не присылает: карточку он открыл по нашей ссылке с loglig-id, сверять не с чем.
+        var code = gender?.Trim().ToLowerInvariant() switch
+        {
+            "נקבה" or "f" or "female" => "F",
+            "זכר" or "m" or "male" => "M",
+            _ => null,
+        };
+        var verdict = await clubCheck.ApplyCardAsync(row.SwimmerId, new LogligPlayerCard("", null, code, club.Trim(), []), ct);
+        log.LogInformation("«Что качать»: отчёт по карточке {LogligId} (клуб «{Club}») → вердикт {Verdict}",
+            logligId, club, verdict?.Verdict ?? "кандидата уже нет");
+        return verdict?.Verdict;
+    }
+
     /// <summary>Счётчики попыток по карточкам из <c>ISR/_cards/links.json</c>; файла нет или не читается — пусто.</summary>
     private async Task<IReadOnlyDictionary<int, InboxAttempts>> AttemptsAsync(IReadOnlyList<InboxBlob>? blobs, CancellationToken ct)
     {

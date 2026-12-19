@@ -238,6 +238,16 @@ public sealed class InboxService : IInboxService
                 ApplyLogligId(row, logligId, today, "отчёта друга");
         }
 
+        // Карточка пловца: клуб прислан прямо в отчёте — сверяем сразу, файл в папке не нужен.
+        string? verdict = null;
+        if (id.CardLogligId is int cardId && result == InboxTaskRules.Results.Found
+            && !string.IsNullOrWhiteSpace(report.Club) && _cards is not null)
+        {
+            if (report.Club.Length > 200) return new InboxReportResultDto(false, "club is too long", id.Id);
+            verdict = await _cards.ApplyReportAsync(cardId, report.Club, report.Gender, ct);
+            if (verdict is null) return new InboxReportResultDto(false, "card is not expected", id.Id);
+        }
+
         _db.InboxAttempts.Add(new InboxAttempt
         {
             TaskId = id.Id,
@@ -248,7 +258,7 @@ public sealed class InboxService : IInboxService
             InboxKeyId = keyId,
         });
         await _db.SaveChangesAsync(ct);
-        return new InboxReportResultDto(true, null, id.Id);
+        return new InboxReportResultDto(true, null, id.Id, verdict);
     }
 
     /// <summary>
