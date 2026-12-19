@@ -49,7 +49,17 @@ public interface ILogligRowPlayerService
     /// </summary>
     Task<LogligRowPlayerPagesReport> StampPagesAsync(Swimm.Application.Mapping.LogligRowsNightTarget target,
         IReadOnlyList<int> pages, int maxRequests, string trigger, CancellationToken ct = default);
+
+    /// <summary>
+    /// Страницы дисциплин уже прочитаны кем-то другим (папка «Входящих», <c>InboxPageRules</c>): сопоставить и записать
+    /// ровно как <see cref="StampPagesAsync"/>, без единого запроса к loglig. Не бросает (кроме отмены).
+    /// </summary>
+    Task<LogligRowPlayerPagesReport> StampSuppliedPagesAsync(Swimm.Application.Mapping.LogligRowsNightTarget target,
+        IReadOnlyList<LogligSuppliedPage> pages, string trigger, CancellationToken ct = default);
 }
+
+/// <summary>Разобранная страница результатов дисциплины loglig, принесённая извне.</summary>
+public sealed record LogligSuppliedPage(int EventId, Swimm.Application.Dtos.LogligEventResultsDto Page);
 
 /// <summary>План ночного шага страниц.</summary>
 /// <param name="Ok">false — план не составлен (нет loglig-id, сетка не прочиталась); элемент ждёт следующей ночи.</param>

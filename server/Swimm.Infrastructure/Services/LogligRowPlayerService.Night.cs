@@ -71,6 +71,25 @@ public sealed partial class LogligRowPlayerService
             report.Written, report.LinkedCards, report.MergedTwins, Stopped: read?.Stop is not null);
     }
 
+    public async Task<LogligRowPlayerPagesReport> StampSuppliedPagesAsync(LogligRowsNightTarget target,
+        IReadOnlyList<LogligSuppliedPage> pages, string trigger, CancellationToken ct = default)
+    {
+        if (pages.Count == 0) return new(true, "страниц нет", 0, 0, []);
+        var scope = await NightScopeAsync(target, ct);
+        if (scope.Problem is not null) return new(false, scope.Problem, 0, 0, []);
+
+        var read = LogligRowPlayerPages.FromSupplied(pages, scope.SingleDayDate);
+        var report = await GuardedAsync(target.OrgCompId, scope.DayIds.Min(), async () =>
+        {
+            // Страницы не все по построению (только нужные дисциплины) — строки без времени не сводим.
+            var applied = await ApplyAsync(read, scope.DayIds, allowUntimed: false,
+                "страницы из папки «Входящих»", ct);
+            return (applied, (int?)scope.DayIds.Min());
+        }, trigger, ct);
+        return new LogligRowPlayerPagesReport(report.Ok, report.Message, read.ReadIds.Count, 0, [],
+            report.Written, report.LinkedCards, report.MergedTwins);
+    }
+
     /// <summary>loglig-id и дни цели: день-сосед (Р124) — он сам и номер соседа; иначе дни compID, как у <see cref="StampAsync"/>.</summary>
     private async Task<NightScope> NightScopeAsync(LogligRowsNightTarget target, CancellationToken ct)
     {

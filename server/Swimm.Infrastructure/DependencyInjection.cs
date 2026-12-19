@@ -213,6 +213,7 @@ public static class DependencyInjection
         // API «что качать» для друга с ключом (docs/plans/azure-inbox-plan.md §7-бис).
         services.AddScoped<IInboxService, InboxService>();
         services.AddScoped<IInboxCardService, Swimm.Infrastructure.Services.Inbox.InboxCardService>();
+        services.AddScoped<IInboxPagesService, Swimm.Infrastructure.Services.Inbox.InboxPagesService>();
         // Журнал папки Azure (И1): порт хранилища (только чтение) и обход. Адрес Inbox:BlobAccountUrl пуст — не настроено.
         services.AddSingleton<IInboxBlobStore, Swimm.Infrastructure.Services.Inbox.AzureInboxBlobStore>();
         services.AddScoped<IInboxScanService, Swimm.Infrastructure.Services.Inbox.InboxScanService>();

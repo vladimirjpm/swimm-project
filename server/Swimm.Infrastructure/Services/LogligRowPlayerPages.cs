@@ -97,21 +97,44 @@ internal sealed class LogligRowPlayerPages(ICompetitionDiscoveryProvider provide
             if (ev.IsRelay) continue;
 
             events++;
-            var date = ev.Date.Length > 0 ? ev.Date : singleDayDate;
-            foreach (var r in ev.Rows)
-            {
-                sourceRows++;
-                if (r.PlayerId is not int playerId) { noLink++; continue; }
-                players[playerId] = (r.FullName, r.BirthYear);
-                // «00:00.00» страница печатает, когда времени нет.
-                int? timeMs = SwimTime.ParseToMs(r.Time) is int ms and > 0 ? ms : null;
-                source.Add(new RowPlayerFromSource(
-                    date, ev.StyleName, ev.Distance, LogligPlaceMatcher.SectionGender(r.Category, ev.Gender),
-                    r.Heat, r.Lane, timeMs, playerId));
-            }
+            Collect(ev, singleDayDate, source, players, ref sourceRows, ref noLink);
         }
 
         return new LogligRowPlayerPagesRead(source, players, events, requests, sourceRows, noLink, unreadable,
             notReachedIds.Count, clock.Elapsed, readIds, notReachedIds, stop);
+    }
+
+    /// <summary>Строки одной личной дисциплины → сырьё сопоставления.</summary>
+    private static void Collect(LogligEventResultsDto ev, string singleDayDate, List<RowPlayerFromSource> source,
+        Dictionary<int, (string Name, int? Year)> players, ref int sourceRows, ref int noLink)
+    {
+        var date = ev.Date.Length > 0 ? ev.Date : singleDayDate;
+        foreach (var r in ev.Rows)
+        {
+            sourceRows++;
+            if (r.PlayerId is not int playerId) { noLink++; continue; }
+            players[playerId] = (r.FullName, r.BirthYear);
+            // «00:00.00» страница печатает, когда времени нет.
+            int? timeMs = SwimTime.ParseToMs(r.Time) is int ms and > 0 ? ms : null;
+            source.Add(new RowPlayerFromSource(
+                date, ev.StyleName, ev.Distance, LogligPlaceMatcher.SectionGender(r.Category, ev.Gender),
+                r.Heat, r.Lane, timeMs, playerId));
+        }
+    }
+
+    /// <summary>Страницы, прочитанные не нами (папка «Входящих»): то же сырьё, ноль запросов.</summary>
+    public static LogligRowPlayerPagesRead FromSupplied(IReadOnlyList<LogligSuppliedPage> pages, string singleDayDate)
+    {
+        var source = new List<RowPlayerFromSource>();
+        var players = new Dictionary<int, (string Name, int? Year)>();
+        int events = 0, sourceRows = 0, noLink = 0;
+        foreach (var p in pages)
+        {
+            if (p.Page.IsRelay) continue;
+            events++;
+            Collect(p.Page, singleDayDate, source, players, ref sourceRows, ref noLink);
+        }
+        return new LogligRowPlayerPagesRead(source, players, events, 0, sourceRows, noLink, [], 0, TimeSpan.Zero,
+            pages.Select(p => p.EventId).ToList(), [], null);
     }
 }
