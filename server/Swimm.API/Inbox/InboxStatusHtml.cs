@@ -30,6 +30,7 @@ public static class InboxStatusHtml
             <style>
             body{font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;margin:16px;color:#1a1a1a;background:#fafafa}
             h1{font-size:20px;margin:0 0 4px}
+            h2{font-size:17px;margin:28px 0 4px}
             .sub{color:#666;margin:0 0 14px}
             table{border-collapse:collapse;background:#fff;width:100%;max-width:1200px}
             th,td{border:1px solid #ddd;padding:6px 8px;vertical-align:top;text-align:left}
@@ -45,6 +46,8 @@ public static class InboxStatusHtml
             a{color:#1565c0}
             td.links{font-size:13px;white-space:nowrap}
             td.links a{display:inline-block;margin:0 6px 2px 0}
+            td.files{font-size:13px;white-space:nowrap}
+            td.files code{font-family:ui-monospace,Consolas,monospace}
             </style></head><body>
             """);
 
@@ -57,12 +60,14 @@ public static class InboxStatusHtml
 
         if (status.Competitions.Count == 0)
         {
-            sb.Append("<p>В эти дни качать нечего.</p></body></html>");
+            sb.Append("<p>В эти дни качать нечего.</p>");
+            Cards(sb, status);
+            sb.Append("</body></html>");
             return sb.ToString();
         }
 
         sb.Append("<table><thead><tr><th>Даты</th><th>Соревнование</th><th>loglig</th>")
-          .Append("<th>Старт-лист</th><th>Регламент</th><th>Протокол</th><th>Чего не хватает</th><th>Ссылки</th></tr></thead><tbody>");
+          .Append("<th>Старт-лист</th><th>Регламент</th><th>Протокол</th><th>Чего не хватает</th><th>Файлы и статусы</th><th>Ссылки</th></tr></thead><tbody>");
 
         foreach (var c in status.Competitions)
         {
@@ -83,14 +88,38 @@ public static class InboxStatusHtml
             sb.Append("<td>").Append(Regulation(c)).Append("</td>");
             sb.Append("<td>").Append(Protocol(c)).Append("</td>");
             sb.Append("<td>").Append(Needs(c)).Append("</td>");
+            sb.Append("<td class=\"files\">").Append(Files(c)).Append("</td>");
             sb.Append("<td class=\"links\">").Append(Links(c)).Append("</td>");
             sb.Append("</tr>");
         }
 
         sb.Append("</tbody></table>");
+        Cards(sb, status);
         sb.Append("<p class=\"muted\">То же в JSON — добавь к адресу <code>&amp;format=json</code>.</p>");
         sb.Append("</body></html>");
         return sb.ToString();
+    }
+
+    /// <summary>Вторая таблица: карточки пловцов loglig (<c>InboxCardRules</c>). Пусто — таблицы нет.</summary>
+    private static void Cards(StringBuilder sb, InboxStatusDto status)
+    {
+        if (status.Cards.Count == 0) return;
+        sb.Append("<h2>Карточки пловцов</h2>");
+        sb.Append("<p class=\"sub\">Открой карточку, сохрани страницу как есть (HTML) и положи в папку <span dir=\"ltr\">")
+          .Append(E(status.Cards[0].Folder)).Append("</span> под именем из колонки «Файл».</p>");
+        sb.Append("<table><thead><tr><th>Пловец</th><th>Что выяснить</th><th>Карточка</th><th>Файл</th><th>Статус</th></tr></thead><tbody>");
+        foreach (var c in status.Cards)
+        {
+            var again = c.Status == InboxDownloadRules.Statuses.Redownload;
+            sb.Append("<tr class=\"need\"><td><div class=\"name\" dir=\"auto\">").Append(E(c.Name)).Append("</div>");
+            if (c.BirthYear is int year)
+                sb.Append("<div class=\"muted\">").Append(year.ToString(CultureInfo.InvariantCulture)).Append("</div>");
+            sb.Append("</td><td dir=\"auto\">").Append(E(c.Question)).Append("</td>");
+            sb.Append("<td>").Append(Link(c.Url, c.LogligId.ToString(CultureInfo.InvariantCulture))).Append("</td>");
+            sb.Append("<td><span dir=\"ltr\">").Append(E(c.Filename)).Append("</span></td>");
+            sb.Append("<td>").Append(again ? "<span class=\"bad\">файл не подошёл — нужен заново</span>" : "<span class=\"bad\">нужна</span>").Append("</td></tr>");
+        }
+        sb.Append("</tbody></table>");
     }
 
     private static string StartList(InboxCompetitionStatusDto c) => c.StartListState switch
@@ -156,6 +185,33 @@ public static class InboxStatusHtml
             InboxStatusRules.NeedProtocol => c.ProtocolState == InboxStatusRules.ProtocolStates.Partial ? "полный протокол" : "протокол",
             _ => E(n),
         })) + "</b>";
+    }
+
+    /// <summary>
+    /// Колонка «Файлы и статусы» (19.12.2026): то же, что поле <c>files</c> в JSON, — по строке на файл:
+    /// ссылка откуда качать (имя — под каким положить в папку) и статус теми же словами, что в JSON.
+    /// </summary>
+    private static string Files(InboxCompetitionStatusDto c)
+    {
+        if (c.Files.Count == 0)
+            return "<span class=\"muted\">—</span>";
+        var sb = new StringBuilder();
+        foreach (var (key, f) in c.Files)
+        {
+            var cls = f.Status switch
+            {
+                InboxDownloadRules.Statuses.Downloaded => "ok",
+                InboxDownloadRules.Statuses.ToDownload or InboxDownloadRules.Statuses.Redownload => "bad",
+                _ => "muted",
+            };
+            sb.Append("<div>").Append(E(key)).Append(" · ")
+              .Append(f.Url is null ? E(f.Filename) : Link(f.Url, f.Filename))
+              .Append(" · <code class=\"").Append(cls).Append("\">").Append(E(f.Status)).Append("</code>");
+            if (!string.IsNullOrEmpty(f.StatusDetails))
+                sb.Append(" <span class=\"muted\">").Append(E(f.StatusDetails)).Append("</span>");
+            sb.Append("</div>");
+        }
+        return sb.ToString();
     }
 
     /// <summary>

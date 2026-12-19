@@ -73,6 +73,16 @@ public sealed class SwimmerClubLogligCheckService(
         return report.Verdicts.Single();
     }
 
+    public async Task<SwimmerClubVerdictDto?> ApplyCardAsync(int swimmerId, LogligPlayerCard card, CancellationToken ct = default)
+    {
+        var c = await db.SwimmerClubCandidates.FirstOrDefaultAsync(x => x.SwimmerId == swimmerId, ct);
+        if (c is null) return null;
+        var report = await RunAsync([new Item(c.SwimmerId, c.FromClubId, c.ToClubId, c.LastSwimDate, c)],
+            apply: true, ignoreCache: true, progress: null, ct,
+            supplied: new Dictionary<int, LogligPlayerCard> { [swimmerId] = card });
+        return report.Verdicts.Single();
+    }
+
     public async Task<SwimmerClubCheckReport> PreviewAsync(
         IReadOnlyList<SwimmerClubChangePlan> plans, Action<int, int>? progress = null, CancellationToken ct = default)
     {
@@ -88,7 +98,7 @@ public sealed class SwimmerClubLogligCheckService(
 
     private async Task<SwimmerClubCheckReport> RunAsync(
         List<Item> items, bool apply, bool ignoreCache, Action<int, int>? progress, CancellationToken ct,
-        int? maxRequests = null)
+        int? maxRequests = null, IReadOnlyDictionary<int, LogligPlayerCard>? supplied = null)
     {
         if (items.Count == 0)
             return new SwimmerClubCheckReport(0, 0, 0, 0, new Dictionary<string, int>(), []);
@@ -126,7 +136,14 @@ public sealed class SwimmerClubLogligCheckService(
             {
                 var s = item.Stored;
                 var common = shared.GetValueOrDefault(item.SwimmerId);
-                if (!ignoreCache && s is not null
+                if (supplied is not null && supplied.TryGetValue(item.SwimmerId, out var given))
+                {
+                    // Карточку уже принесли (папка «что качать») — в сеть не идём, ответ запоминаем как свой.
+                    answer = new LogligClubAnswer(true, given.ClubName?.Trim());
+                    if (apply)
+                        await SwimmerLogligClubStore.UpsertAsync(db, item.SwimmerId, lid, Clip(answer.ClubName), DateTime.UtcNow, ct, given);
+                }
+                else if (!ignoreCache && s is not null
                     && SwimmerClubLogligRule.CacheValid(DateTime.UtcNow, s.CheckedAt, s.LogligId, lid, s.LogligClubName))
                 {
                     answer = new LogligClubAnswer(true, s.LogligClubName);

@@ -137,6 +137,9 @@ public class InboxServiceTests
         Assert.Contains("✓ есть", html);
         Assert.Contains("регламент, протокол", html);
         Assert.Contains("Папка: <span dir=\"ltr\">inbox/ISR/", html);
+        // Колонка «Файлы и статусы» (19.12.2026): статусы файлов теми же словами, что в JSON.
+        Assert.Contains("<th>Файлы и статусы</th>", html);
+        Assert.Contains(InboxDownloadRules.StartListAll + " · ", html);
 
         // Колонка «Ссылки» (17.12.2026): регламент по сохранённой ссылке, SL дня, PDF результатов; затянутому — наша страница.
         Assert.Equal("https://loglig.com:2053/LeagueTable/ShowLeagueDoc/3311", a.Links.Single(l => l.Kind == InboxLinkRules.Regulation).Url);

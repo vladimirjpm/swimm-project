@@ -29,6 +29,13 @@ public interface ISwimmerClubLogligCheckService
     Task<SwimmerClubVerdictDto?> CheckSwimmerAsync(int swimmerId, CancellationToken ct = default);
 
     /// <summary>
+    /// Сверить кандидата одного пловца по уже полученной карточке loglig — без запроса в сеть (карточку
+    /// скачал человек и положил в папку, <c>InboxCardRules</c>). Дальше как при ответе самого loglig: ответ
+    /// запоминается, подтверждённая смена применяется. null — у пловца нет ждущего кандидата.
+    /// </summary>
+    Task<SwimmerClubVerdictDto?> ApplyCardAsync(int swimmerId, LogligPlayerCard card, CancellationToken ct = default);
+
+    /// <summary>
     /// Dry-run: вердикт loglig по плану догона, НИЧЕГО не пишет. В loglig ходит (ответ моложе суток
     /// из уже записанных кандидатов берётся без сети). Порядок ответа — порядок плана.
     /// </summary>
