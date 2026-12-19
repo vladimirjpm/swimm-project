@@ -79,7 +79,7 @@ public class InboxDownloadRulesTests
         var files = Files(Comp(3));
         Assert.Equal(new InboxFileDto(
             "https://loglig.com:2053/LeagueTable/GenerateSwimmingAllStartList?competitionId=16134&SelectedDate=%D7%94%D7%9B%D7%9C",
-            "start-list.pdf", Statuses.ToDownload), files[StartListAll]);
+            "start-list.pdf", Statuses.ToDownload, Check: new InboxCheckDto(1, 0, null, null)), files[StartListAll]);
         Assert.Equal(new InboxFileDto(null, "takanon.pdf", Statuses.ToDownload), files[Regulation]);
         Assert.Equal(Statuses.Waiting, files[Results].Status);
         Assert.Equal("results.pdf", files[Results].Filename);
@@ -141,5 +141,60 @@ public class InboxDownloadRulesTests
         var json = JsonSerializer.Serialize(Files(Comp(3)), new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.Contains("\"SL_ALL\":{\"url\":\"https://loglig.com:2053/", json);
         Assert.Contains("\"filename\":\"start-list.pdf\",\"status\":\"to_download\",\"status_details\":null", json);
+    }
+
+    // ── попытки друга из links.json (19.12.2026) ───────────────────────────────────
+
+    private static readonly TimeSpan Il = TimeSpan.FromHours(2);
+    private static DateTime Utc(int hour, int minute = 0) => new(2026, 12, 18, hour, minute, 0, DateTimeKind.Utc);
+    private static InboxFileDto Sl(InboxStatusFacts f, DateTime nowUtc) => InboxStatusRules.Build(f, Today, nowUtc).Files[StartListAll];
+
+    [Fact]
+    public void SL_check_counts_friend_attempts_by_level1()
+    {
+        // За 2 дня до старта — 2 попытки в день. Попыток ещё не было — качать сразу.
+        var fresh = Sl(Comp(2), Utc(10));
+        Assert.Equal(Statuses.ToDownload, fresh.Status);
+        Assert.Equal(new InboxCheckDto(2, 0, null, null), fresh.Check);
+
+        // Попытка в 11:17 по Израилю: следующая через 6 часов, до неё ждём.
+        var at = new DateTimeOffset(2026, 12, 18, 11, 17, 0, Il);
+        var once = Comp(2) with { StartListAttempts = new InboxAttempts(at, Today, 1) };
+        var early = Sl(once, Utc(10));
+        Assert.Equal(Statuses.Waiting, early.Status);
+        Assert.Equal(new InboxCheckDto(2, 1, at, at.AddHours(6)), early.Check);
+        Assert.Equal(Statuses.ToDownload, Sl(once, Utc(15, 30)).Status);
+
+        // Обе попытки дня сделаны — до завтрашних 06:00.
+        var twice = Sl(Comp(2) with { StartListAttempts = new InboxAttempts(at.AddHours(6), Today, 2) }, Utc(20));
+        Assert.Equal(Statuses.Waiting, twice.Status);
+        Assert.Equal(new DateTimeOffset(2026, 12, 19, 6, 0, 0, Il), twice.Check!.NextCheckAt);
+
+        // За 3 дня — одна попытка в день.
+        var far = Sl(Comp(3) with { StartListAttempts = new InboxAttempts(at, Today, 1) }, Utc(20));
+        Assert.Equal(1, far.Check!.ChecksPerDay);
+        Assert.Equal(Statuses.Waiting, far.Status);
+
+        // Вчерашний счётчик сегодня — ноль.
+        var yesterday = Sl(Comp(2) with { StartListAttempts = new InboxAttempts(at.AddDays(-1), Today.AddDays(-1), 2) }, Utc(5));
+        Assert.Equal(0, yesterday.Check!.AttemptsToday);
+        Assert.Equal(Statuses.ToDownload, yesterday.Status);
+    }
+
+    [Fact]
+    public void SL_check_before_window_and_when_downloaded()
+    {
+        // До окна попыток не просим; следующая — утром дня, когда окно откроется (старт через 5 дней → через 2 дня).
+        var before = Sl(Comp(5), Utc(10));
+        Assert.Equal(Statuses.Waiting, before.Status);
+        Assert.Equal(new InboxCheckDto(0, 0, null, new DateTimeOffset(2026, 12, 20, 6, 0, 0, Il)), before.Check);
+
+        // Лист уже есть — блока check нет.
+        Assert.Null(Sl(Comp(2, entries: 300), Utc(10)).Check);
+        Assert.Null(Sl(Comp(2, folder: [StartListAll]), Utc(10)).Check);
+
+        var json = JsonSerializer.Serialize(Sl(Comp(2), Utc(10)), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Contains("\"check\":{\"checksPerDay\":2,\"attemptsToday\":0,\"lastCheckedAt\":null,\"nextCheckAt\":null}", json);
+        Assert.DoesNotContain("\"check\"", JsonSerializer.Serialize(Sl(Comp(2, entries: 300), Utc(10)), new JsonSerializerOptions(JsonSerializerDefaults.Web)));
     }
 }

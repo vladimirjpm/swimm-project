@@ -12,5 +12,5 @@ public interface IInboxCardService
     /// Список нужных карточек. Попутно разбирает карточки, уже лежащие в папке (<paramref name="blobs"/> —
     /// список файлов хранилища; null — папку не читали, тогда только список).
     /// </summary>
-    Task<IReadOnlyList<InboxCardDto>> GetCardsAsync(IReadOnlyList<InboxBlob>? blobs, CancellationToken ct = default);
+    Task<IReadOnlyList<InboxCardDto>> GetCardsAsync(IReadOnlyList<InboxBlob>? blobs, DateOnly today, DateTime nowUtc, CancellationToken ct = default);
 }

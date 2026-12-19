@@ -69,7 +69,7 @@ public sealed class InboxService : IInboxService
         var toUtc = DateTime.SpecifyKind(to.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
 
         var blobs = await ListFolderAsync(ct);
-        await FillLogligIdsAsync(blobs, ct);
+        var links = await ReadLinksAsync(blobs, fromUtc, toUtc, today, ct);
 
         var discovered = await _db.DiscoveredCompetitions.AsNoTracking()
             .Where(d => d.Discipline == Disciplines.Swimming
@@ -82,7 +82,7 @@ public sealed class InboxService : IInboxService
                 d.LogligRegistered, d.LogligParticipants,
             })
             .ToListAsync(ct);
-        var cards = _cards is null ? [] : await _cards.GetCardsAsync(blobs, ct);
+        var cards = _cards is null ? [] : await _cards.GetCardsAsync(blobs, today, nowUtc, ct);
         if (discovered.Count == 0) return InboxStatusRules.BuildAll([], today, nowUtc) with { Cards = cards };
 
         var ids = discovered.Select(d => d.OrgCompId).ToList();
@@ -142,8 +142,9 @@ public sealed class InboxService : IInboxService
             .ToDictionaryAsync(m => m.OrgCompId, m => m.RegulationUrl, ct);
 
         var folders = FolderFiles(blobs);
-        var window = (_settings is null ? Swimm.Application.Mapping.StartListSweepOptions.Default
-            : Swimm.Application.Mapping.StartListSweepOptions.From(_settings)).L1WindowDays;
+        var sweep = _settings is null ? Swimm.Application.Mapping.StartListSweepOptions.Default
+            : Swimm.Application.Mapping.StartListSweepOptions.From(_settings);
+        var window = sweep.L1WindowDays;
 
         var facts = discovered.Select(d =>
         {
@@ -173,6 +174,9 @@ public sealed class InboxService : IInboxService
                 RegulationUrl = regulationUrls.GetValueOrDefault(d.OrgCompId),
                 SiteCompetitionId = siteDay.TryGetValue(d.OrgCompId, out var siteId) ? siteId : null,
                 DownloadWindowDays = window,
+                Sweep = sweep,
+                StartListAttempts = links.TryGetValue(d.OrgCompId, out var linksJson)
+                    ? InboxLinksFileRules.Attempts(linksJson, InboxDownloadRules.StartListAll) : null,
                 FolderFiles = folders is null ? null
                     : folders.TryGetValue(d.OrgCompId, out var inFolder) ? inFolder : EmptyFolder,
             };
@@ -218,59 +222,65 @@ public sealed class InboxService : IInboxService
         }
     }
 
-    /// <summary>Версии <c>links.json</c> (путь + ETag), которые уже прочитаны и id не дали: второй раз не читаем.</summary>
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> LinksSeen = new();
-
     /// <summary>
-    /// loglig-id из <c>links.json</c> папки (Влад, 19.12.2026): в файле он появился, а в базе его нет — записываем
-    /// во «Входящие». Заполненный id не трогаем никогда: файл дополняет базу, а не правит её.
-    /// Сбой чтения запрос не роняет.
+    /// <c>links.json</c> папок соревнований: compID → содержимое. Заодно сверяет loglig-id (Влад, 19.12.2026):
+    /// в базе его нет, а в файле есть — записываем во «Входящие»; в базе есть — отдаём свой; в файле другой —
+    /// обновляем, но только у предстоящего и ещё не затянутого соревнования (на прошедшем id уже отработал).
+    /// Читаем файлы соревнований окна статуса и тех, у кого id пуст. Сбой чтения запрос не роняет.
     /// </summary>
-    private async Task FillLogligIdsAsync(IReadOnlyList<InboxBlob>? blobs, CancellationToken ct)
+    private async Task<Dictionary<int, string>> ReadLinksAsync(
+        IReadOnlyList<InboxBlob>? blobs, DateTime fromUtc, DateTime toUtc, DateOnly today, CancellationToken ct)
     {
-        if (blobs is null || _store is null) return;
+        var result = new Dictionary<int, string>();
+        if (blobs is null || _store is null) return result;
         var files = new Dictionary<int, InboxBlob>();
         foreach (var blob in blobs)
         {
             if (blob.Size is <= 0 or > InboxLinksFileRules.MaxSizeBytes) continue;
             if (InboxPathRules.LinksFileCompId(blob.Path) is not int compId) continue;
-            if (LinksSeen.TryGetValue(blob.Path, out var etag) && etag == blob.ETag) continue;
             files[compId] = blob;
         }
-        if (files.Count == 0) return;
+        if (files.Count == 0) return result;
 
         try
         {
             var ids = files.Keys.ToList();
             var rows = await _db.DiscoveredCompetitions
-                .Where(d => ids.Contains(d.OrgCompId) && d.LogligId == null)
+                .Where(d => ids.Contains(d.OrgCompId)
+                            && (d.LogligId == null || (d.DateEnd >= fromUtc && d.DateStart <= toUtc)))
                 .ToListAsync(ct);
             var written = 0;
             foreach (var row in rows)
             {
                 var blob = files[row.OrgCompId];
-                string json;
-                await using (var stream = await _store.OpenReadAsync(blob.Path, ct))
-                using (var reader = new StreamReader(stream))
-                    json = await reader.ReadToEndAsync(ct);
+                var json = await Inbox.InboxLinksReader.ReadAsync(_store, blob, ct);
+                result[row.OrgCompId] = json;
 
-                if (InboxLinksFileRules.LogligId(json) is not int logligId)
+                if (InboxLinksFileRules.LogligId(json) is not int logligId || logligId == row.LogligId) continue;
+                if (row.LogligId is int old)
                 {
-                    LinksSeen[blob.Path] = blob.ETag;
-                    continue;
+                    var upcoming = DateOnly.FromDateTime(row.DateEnd) >= today
+                                   && row.Status != DiscoveredCompetitionStatus.Imported;
+                    if (!upcoming) continue;
+                    _log?.LogWarning("«Что качать»: loglig-id compID {OrgCompId} сменился {Old} → {LogligId} по {Path}",
+                        row.OrgCompId, old, logligId, blob.Path);
+                }
+                else
+                {
+                    _log?.LogInformation("«Что качать»: loglig-id {LogligId} для compID {OrgCompId} взят из {Path}",
+                        logligId, row.OrgCompId, blob.Path);
                 }
                 row.LogligId = logligId;
                 if (row.LastError == DiscoveryErrors.NoLogligIframe) row.LastError = null;
                 written++;
-                _log?.LogInformation("«Что качать»: loglig-id {LogligId} для compID {OrgCompId} взят из {Path}",
-                    logligId, row.OrgCompId, blob.Path);
             }
             if (written > 0) await _db.SaveChangesAsync(ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _log?.LogWarning(ex, "«Что качать»: links.json прочитать не удалось — loglig-id не обновлён");
+            _log?.LogWarning(ex, "«Что качать»: links.json прочитать не удалось — loglig-id и попытки не учтены");
         }
+        return result;
     }
 
     public async Task<InboxKeyCreatedDto> CreateKeyAsync(string name, DateTime expiresAt, CancellationToken ct = default)
