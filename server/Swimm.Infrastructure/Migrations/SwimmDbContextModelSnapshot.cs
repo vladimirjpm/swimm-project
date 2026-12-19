@@ -2254,6 +2254,47 @@ namespace Swimm.Infrastructure.Migrations
                     b.ToTable("Sys_ImportReconciliation", (string)null);
                 });
 
+            modelBuilder.Entity("Swimm.Domain.Entities.InboxAttempt", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("AttemptedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("InboxKeyId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("LogligId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("TaskId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Url")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskId", "AttemptedAt");
+
+                    b.ToTable("Sys_InboxAttempts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Sys_InboxAttempts_Result", "\"Result\" IN ('found', 'not_found')");
+                        });
+                });
+
             modelBuilder.Entity("Swimm.Domain.Entities.InboxFile", b =>
                 {
                     b.Property<int>("Id")

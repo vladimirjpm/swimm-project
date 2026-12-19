@@ -18,6 +18,12 @@ public interface IInboxService
     /// <summary>Соревнования ISR в окне [сегодня − 7; сегодня + 14] с состояниями.</summary>
     Task<InboxStatusDto> GetStatusAsync(DateOnly today, DateTime nowUtc, CancellationToken ct = default);
 
+    /// <summary>
+    /// Принять отчёт о попытке по заданию из <c>tasks</c>: записать в журнал, а сообщённый loglig-id — во «Входящие».
+    /// <paramref name="keyId"/> — ключ, которым прислан отчёт.
+    /// </summary>
+    Task<InboxReportResultDto> ReportAsync(int keyId, InboxReportRequest report, DateOnly today, DateTime nowUtc, CancellationToken ct = default);
+
     /// <summary>Выдать ключ: в базу — только отпечаток, сам ключ — в ответ, один раз.</summary>
     Task<InboxKeyCreatedDto> CreateKeyAsync(string name, DateTime expiresAt, CancellationToken ct = default);
 

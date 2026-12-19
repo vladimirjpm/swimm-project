@@ -254,4 +254,70 @@ public class InboxServiceTests
         Assert.Equal("to_download", status.Competitions.Single(x => x.OrgCompId == 301).Files["SL_ALL"].Status);
         Assert.Contains("попыток сегодня 1 из 2", InboxStatusHtml.Render(status));
     }
+
+    [Fact]
+    public async Task Tasks_AreOrdered_And_ReportsMoveThem()
+    {
+        await using var db = Db();
+        DateTime D(int offset) => DateTime.SpecifyKind(Today.AddDays(offset).ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+        db.DiscoveredCompetitions.AddRange(
+            // через 2 дня: таканона и листа нет
+            new DiscoveredCompetition { OrgCompId = 400, Name = "A", DateStart = D(2), DateEnd = D(2), LogligId = 1 },
+            // вчера прошло: таканон разобран до старта, результатов нет
+            new DiscoveredCompetition { OrgCompId = 401, Name = "B", DateStart = D(-1), DateEnd = D(-1), LogligId = 2 },
+            // завтра, на loglig ещё не нашли
+            new DiscoveredCompetition { OrgCompId = 402, Name = "C", DateStart = D(1), DateEnd = D(1) },
+            // через 10 дней — рано, заданий нет
+            new DiscoveredCompetition { OrgCompId = 403, Name = "D", DateStart = D(10), DateEnd = D(10), LogligId = 3 });
+        db.CompetitionMeetInfos.Add(new CompetitionMeetInfo
+            { OrgCompId = 401, RegulationAnalysisJson = "{}", RegulationCheckedAt = D(-5), UpdatedAt = Now });
+        await db.SaveChangesAsync();
+        var svc = new InboxService(db);
+        var key = (await svc.CreateKeyAsync("друг", Now.AddDays(1))).Id;
+
+        var status = await svc.GetStatusAsync(Today, Now);
+        // Таканон первым (и поиск loglig-id — без него качать нечего), лист, таканон перед результатами, результаты.
+        Assert.Equal(
+            ["comp402.LOGLIG_ID", "comp400.REGULATION", "comp400.SL_ALL", "comp401.REGULATION", "comp401.RESULTS"],
+            status.Tasks.Select(t => t.Id));
+        Assert.Equal([1, 2, 3, 4, 5], status.Tasks.Select(t => t.Priority));
+        var sl = status.Tasks[2];
+        Assert.Equal("start_list", sl.Kind);
+        Assert.Contains("competitionId=1&", sl.Url);
+        Assert.Equal("start-list.pdf", sl.Filename);
+        Assert.StartsWith("inbox/ISR/", sl.Folder);
+        Assert.Equal("redownload", status.Tasks[3].Status);
+        Assert.Contains("Задания сейчас", InboxStatusHtml.Render(status));
+        Assert.Contains("comp400.SL_ALL", InboxStatusHtml.Render(status));
+
+        // Отказы: чужой id, не то слово, loglig-id не сообщён.
+        Assert.False((await svc.ReportAsync(key, new("comp999.SL_ALL", "found"), Today, Now)).Accepted);
+        Assert.False((await svc.ReportAsync(key, new("nonsense", "found"), Today, Now)).Accepted);
+        Assert.False((await svc.ReportAsync(key, new("comp400.SL_ALL", "maybe"), Today, Now)).Accepted);
+        Assert.False((await svc.ReportAsync(key, new("comp402.LOGLIG_ID", "found"), Today, Now)).Accepted);
+        Assert.False((await svc.ReportAsync(key, new("comp400.REGULATION", "found", "javascript:alert(1)"), Today, Now)).Accepted);
+        Assert.Empty(db.InboxAttempts);
+
+        Assert.True((await svc.ReportAsync(key, new("comp400.sl_all", "not_found"), Today, Now)).Accepted);
+        Assert.True((await svc.ReportAsync(key, new("comp401.REGULATION", "found", "https://loglig.com:2053/LeagueTable/ShowLeagueDoc/5"), Today, Now)).Accepted);
+        Assert.True((await svc.ReportAsync(key, new("comp401.RESULTS", "not_found"), Today, Now)).Accepted);
+        Assert.True((await svc.ReportAsync(key, new("comp402.LOGLIG_ID", "found", null, 777), Today, Now)).Accepted);
+
+        var later = await svc.GetStatusAsync(Today, Now.AddMinutes(5));
+        // Лист и результаты ждут 6 часов, таканон 401 перепроверен, у 402 появился id — пошли его таканон и лист.
+        Assert.Equal(["comp402.REGULATION", "comp400.REGULATION", "comp402.SL_ALL"], later.Tasks.Select(t => t.Id));
+        Assert.Equal(777, (await db.DiscoveredCompetitions.AsNoTracking().SingleAsync(d => d.OrgCompId == 402)).LogligId);
+        var files400 = later.Competitions.Single(c => c.OrgCompId == 400).Files;
+        Assert.Equal("waiting", files400["SL_ALL"].Status);
+        Assert.Equal(1, files400["SL_ALL"].Check!.AttemptsToday);
+        Assert.Equal(new DateTimeOffset(2026, 12, 9, 18, 0, 0, TimeSpan.FromHours(2)), files400["SL_ALL"].Check!.NextCheckAt);
+        var files401 = later.Competitions.Single(c => c.OrgCompId == 401).Files;
+        Assert.Equal("downloaded", files401["REGULATION"].Status);
+        Assert.Equal("waiting", files401["RESULTS"].Status);
+
+        // Через 6 часов лист и результаты просим снова.
+        var evening = await svc.GetStatusAsync(Today, Now.AddHours(6).AddMinutes(1));
+        Assert.Contains("comp400.SL_ALL", evening.Tasks.Select(t => t.Id));
+        Assert.Contains("comp401.RESULTS", evening.Tasks.Select(t => t.Id));
+    }
 }

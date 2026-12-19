@@ -58,6 +58,8 @@ public static class InboxStatusHtml
           .Append(" · обновлено ").Append(Local(status.GeneratedAt))
           .Append(" · ссылка личная, не пересылай</p>");
 
+        Tasks(sb, status);
+
         if (status.Competitions.Count == 0)
         {
             sb.Append("<p>В эти дни качать нечего.</p>");
@@ -66,6 +68,7 @@ public static class InboxStatusHtml
             return sb.ToString();
         }
 
+        sb.Append("<h2>Соревнования</h2>");
         sb.Append("<table><thead><tr><th>Даты</th><th>Соревнование</th><th>loglig</th>")
           .Append("<th>Старт-лист</th><th>Регламент</th><th>Протокол</th><th>Чего не хватает</th><th>Файлы и статусы</th><th>Ссылки</th></tr></thead><tbody>");
 
@@ -98,6 +101,35 @@ public static class InboxStatusHtml
         sb.Append("<p class=\"muted\">То же в JSON — добавь к адресу <code>&amp;format=json</code>.</p>");
         sb.Append("</body></html>");
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Первая таблица: задания «делать сейчас» в порядке выполнения (<c>InboxTaskRules</c>) — то же, что
+    /// <c>tasks</c> в JSON. После каждого программа шлёт отчёт с id задания.
+    /// </summary>
+    private static void Tasks(StringBuilder sb, InboxStatusDto status)
+    {
+        sb.Append("<h2>Задания сейчас</h2>");
+        if (status.Tasks.Count == 0)
+        {
+            sb.Append("<p class=\"sub\">Сейчас заданий нет.</p>");
+            return;
+        }
+        sb.Append("<p class=\"sub\">Сверху вниз. После каждого — отчёт <code>POST /api/inbox/report</code> с id задания: <code>found</code> или <code>not_found</code>.</p>");
+        sb.Append("<table><thead><tr><th>№</th><th>Что сделать</th><th>Для чего</th><th>Откуда</th><th>Куда положить</th><th>id задания</th></tr></thead><tbody>");
+        foreach (var t in status.Tasks)
+        {
+            sb.Append("<tr class=\"need\"><td>").Append(t.Priority.ToString(CultureInfo.InvariantCulture)).Append("</td>");
+            sb.Append("<td dir=\"auto\">").Append(E(t.What));
+            if (t.Check is { } check)
+                sb.Append("<div class=\"muted\">").Append(Check(check)).Append("</div>");
+            sb.Append("</td><td><div class=\"name\" dir=\"auto\">").Append(E(t.Title)).Append("</div></td>");
+            sb.Append("<td>").Append(t.Url is null ? "<span class=\"muted\">—</span>" : Link(t.Url, "открыть")).Append("</td>");
+            sb.Append("<td class=\"folder\">").Append(t.Filename is null ? "—"
+                : "<span dir=\"ltr\">" + E(t.Folder) + E(t.Filename) + "</span>").Append("</td>");
+            sb.Append("<td><code>").Append(E(t.Id)).Append("</code></td></tr>");
+        }
+        sb.Append("</tbody></table>");
     }
 
     /// <summary>Вторая таблица: карточки пловцов loglig (<c>InboxCardRules</c>). Пусто — таблицы нет.</summary>

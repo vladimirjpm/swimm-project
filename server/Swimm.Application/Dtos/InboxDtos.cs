@@ -80,6 +80,17 @@ public sealed record InboxStatusFacts
 
     /// <summary>Попытки скачать стартовый лист из <c>links.json</c> папки; null — файла или полей нет.</summary>
     public InboxAttempts? StartListAttempts { get; init; }
+
+    /// <summary>Попытки по таканону, результатам и поиску loglig-id — из журнала отчётов (<c>Sys_InboxAttempts</c>).</summary>
+    public InboxAttempts? RegulationAttempts { get; init; }
+    public InboxAttempts? ResultsAttempts { get; init; }
+    public InboxAttempts? LogligIdAttempts { get; init; }
+
+    /// <summary>Когда друг последний раз сообщил «таканон найден» (UTC); null — не сообщал.</summary>
+    public DateTime? RegulationFoundAt { get; init; }
+
+    /// <summary>Ссылка на таканон из отчёта друга — когда своей (<see cref="RegulationUrl"/>) нет.</summary>
+    public string? ReportedRegulationUrl { get; init; }
 }
 
 /// <summary>
@@ -127,7 +138,42 @@ public sealed record InboxStatusDto
 
     /// <summary>Карточки пловцов loglig, которые нужны, чтобы что-то выяснить (<c>InboxCardRules</c>).</summary>
     public IReadOnlyList<InboxCardDto> Cards { get; init; } = [];
+
+    /// <summary>Что делать сейчас, в порядке выполнения (<c>InboxTaskRules</c>). Пусто — заданий нет.</summary>
+    public IReadOnlyList<InboxTaskDto> Tasks { get; init; } = [];
 }
+
+/// <summary>
+/// Задание из списка <c>tasks</c>: <paramref name="Id"/> — его шлют в отчёте; <paramref name="Kind"/> —
+/// <c>regulation</c> | <c>start_list</c> | <c>results</c> | <c>card</c> | <c>loglig_id</c>; <paramref name="Priority"/> —
+/// номер по порядку с 1; <paramref name="Title"/> — соревнование или пловец; <paramref name="What"/> — что сделать, словами;
+/// <paramref name="Url"/> — откуда качать; <paramref name="Folder"/> + <paramref name="Filename"/> — куда положить
+/// (у <c>loglig_id</c> файла нет); <paramref name="Status"/> — <c>to_download</c> | <c>redownload</c>.
+/// </summary>
+public sealed record InboxTaskDto(
+    string Id, string Kind, int Priority, string Title, string What,
+    string? Url, string? Folder, string? Filename, string Status,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? OrgCompId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? LogligId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    InboxCheckDto? Check = null);
+
+/// <summary>
+/// Отчёт о попытке — тело <c>POST /api/inbox/report</c>: <paramref name="Id"/> задания из <c>tasks</c>,
+/// <paramref name="Result"/> — <c>found</c> | <c>not_found</c>; по желанию <paramref name="Url"/> (где нашёлся файл)
+/// и <paramref name="LogligId"/> (id соревнования на loglig — обязателен у найденного задания <c>loglig_id</c>).
+/// </summary>
+public sealed record InboxReportRequest(string? Id, string? Result, string? Url = null, int? LogligId = null);
+
+/// <summary>Ответ на отчёт: принят или почему нет (<paramref name="Error"/>).</summary>
+public sealed record InboxReportResultDto(
+    bool Accepted,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Error = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Id = null);
 
 /// <summary>
 /// Карточка пловца loglig в секции <c>cards</c>: кого открыть (<paramref name="Url"/>), зачем

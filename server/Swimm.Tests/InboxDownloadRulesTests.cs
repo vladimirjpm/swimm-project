@@ -80,7 +80,7 @@ public class InboxDownloadRulesTests
         Assert.Equal(new InboxFileDto(
             "https://loglig.com:2053/LeagueTable/GenerateSwimmingAllStartList?competitionId=16134&SelectedDate=%D7%94%D7%9B%D7%9C",
             "start-list.pdf", Statuses.ToDownload, Check: new InboxCheckDto(1, 0, null, null)), files[StartListAll]);
-        Assert.Equal(new InboxFileDto(null, "takanon.pdf", Statuses.ToDownload), files[Regulation]);
+        Assert.Equal(new InboxFileDto(null, "takanon.pdf", Statuses.ToDownload, Check: new InboxCheckDto(1, 0, null, null)), files[Regulation]);
         Assert.Equal(Statuses.Waiting, files[Results].Status);
         Assert.Equal("results.pdf", files[Results].Filename);
     }

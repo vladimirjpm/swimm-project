@@ -133,21 +133,26 @@ public static class InboxStatusRules
     /// Вся таблица: соревнования окна, по дате начала, затем по compID. Те, где всё уже есть
     /// (<see cref="IsComplete"/>), не показываем.
     /// </summary>
-    public static InboxStatusDto BuildAll(IEnumerable<InboxStatusFacts> facts, DateOnly today, DateTime nowUtc)
+    public static InboxStatusDto BuildAll(IEnumerable<InboxStatusFacts> facts, DateOnly today, DateTime nowUtc,
+        IReadOnlyList<InboxCardDto>? cards = null)
     {
         var (from, to) = Window(today);
+        cards ??= [];
+        var built = facts
+            .Where(f => f.End >= from && f.Start <= to)
+            .OrderBy(f => f.Start).ThenBy(f => f.OrgCompId)
+            .Select(f => (Facts: f, Status: Build(f, today, nowUtc)))
+            .Where(x => !IsComplete(x.Status))
+            .ToList();
         return new InboxStatusDto
         {
             GeneratedAt = nowUtc,
             Today = today,
             From = from,
             To = to,
-            Competitions = facts
-                .Where(f => f.End >= from && f.Start <= to)
-                .OrderBy(f => f.Start).ThenBy(f => f.OrgCompId)
-                .Select(f => Build(f, today, nowUtc))
-                .Where(c => !IsComplete(c))
-                .ToList(),
+            Competitions = built.Select(x => x.Status).ToList(),
+            Cards = cards,
+            Tasks = InboxTaskRules.Build(built, cards, today, nowUtc),
         };
     }
 

@@ -330,6 +330,15 @@ builder.Services.AddRateLimiter(options =>
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
+    options.AddPolicy(Swimm.API.Controllers.InboxController.ReportRateLimitPolicy, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = Swimm.API.Controllers.InboxController.ReportRateLimitPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
     // Тело отказа — { error }: так его читают клиентские обработчики (saveResultFrom, RSVP);
     // вход (login-modal) смотрит только на статус 429, тело ему не мешает.
     options.OnRejected = async (context, ct) =>

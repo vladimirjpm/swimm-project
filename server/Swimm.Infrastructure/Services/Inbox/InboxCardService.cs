@@ -57,13 +57,20 @@ public sealed class InboxCardService(
             .ToDictionaryAsync(c => c.Id, c => c.Name, ct);
 
         var attempts = await AttemptsAsync(blobs, ct);
+        // Журнал отчётов друга главнее счётчиков из links.json (прежний способ).
+        var journalFrom = nowUtc.AddDays(-2);
+        var journal = (await db.InboxAttempts.AsNoTracking()
+                .Where(a => a.AttemptedAt >= journalFrom && a.TaskId.StartsWith("card"))
+                .Select(a => new { a.TaskId, a.AttemptedAt })
+                .ToListAsync(ct))
+            .ToLookup(a => a.TaskId, a => a.AttemptedAt);
 
         return rows.Where(r => !answered.Contains(r.SwimmerId))
             .Take(InboxCardRules.MaxCards)
             .Select(r =>
             {
                 // Попытки друга (ISR/_cards/links.json): карточку одного пловца просим не чаще раза в день.
-                var check = InboxAttemptRules.Build(InboxAttemptRules.CardChecksPerDay, attempts.GetValueOrDefault(r.LogligId), today);
+                var check = InboxAttemptRules.Build(InboxAttemptRules.CardChecksPerDay, InboxTaskRules.Attempts(journal[InboxTaskRules.CardId(r.LogligId)]) ?? attempts.GetValueOrDefault(r.LogligId), today);
                 // Файл лежит, но не подошёл (не карточка, чужая, без клуба) — нужен заново.
                 var status = files.ContainsKey(r.LogligId) ? InboxDownloadRules.Statuses.Redownload
                     : InboxAttemptRules.Due(check, nowUtc) ? InboxDownloadRules.Statuses.ToDownload

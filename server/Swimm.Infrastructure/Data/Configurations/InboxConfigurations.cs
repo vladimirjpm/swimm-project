@@ -30,3 +30,15 @@ internal sealed class InboxFileConfiguration : IEntityTypeConfiguration<InboxFil
         entity.HasIndex(e => e.OrgCompId);
     }
 }
+
+// Sys_-таблица: журнал попыток друга по заданиям «что качать» (POST /api/inbox/report).
+internal sealed class InboxAttemptConfiguration : IEntityTypeConfiguration<InboxAttempt>
+{
+    internal static string ResultCheckSql =>
+        @"""Result"" IN (" + string.Join(", ", InboxTaskRules.Results.All.Select(s => $"'{s}'")) + ")";
+
+    public void Configure(EntityTypeBuilder<InboxAttempt> entity)
+    {
+        entity.ToTable("Sys_InboxAttempts", t => t.HasCheckConstraint("CK_Sys_InboxAttempts_Result", ResultCheckSql));
+    }
+}
