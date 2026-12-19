@@ -13,4 +13,10 @@ public interface IInboxCardService
     /// список файлов хранилища; null — папку не читали, тогда только список).
     /// </summary>
     Task<IReadOnlyList<InboxCardDto>> GetCardsAsync(IReadOnlyList<InboxBlob>? blobs, DateOnly today, DateTime nowUtc, CancellationToken ct = default);
+
+    /// <summary>
+    /// Ответ с карточки, присланный в отчёте вместо файла: клуб (и пол) игрока <paramref name="logligId"/>.
+    /// Отдаёт его штатной сверке клуба. Возвращает вердикт; null — такой карточки мы не ждём.
+    /// </summary>
+    Task<string?> ApplyReportAsync(int logligId, string club, string? gender, CancellationToken ct = default);
 }

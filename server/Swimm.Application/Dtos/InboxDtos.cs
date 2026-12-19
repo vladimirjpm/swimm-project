@@ -164,8 +164,11 @@ public sealed record InboxTaskDto(
 /// Отчёт о попытке — тело <c>POST /api/inbox/report</c>: <paramref name="Id"/> задания из <c>tasks</c>,
 /// <paramref name="Result"/> — <c>found</c> | <c>not_found</c>; по желанию <paramref name="Url"/> (где нашёлся файл)
 /// и <paramref name="LogligId"/> (id соревнования на loglig — обязателен у найденного задания <c>loglig_id</c>).
+/// У карточки пловца вместо файла можно прислать сам ответ (Влад, 19.12.2026): <paramref name="Club"/> — клуб
+/// с карточки, <paramref name="Gender"/> — пол как на loglig (<c>נקבה</c> / <c>זכר</c>); сверка клуба идёт сразу.
 /// </summary>
-public sealed record InboxReportRequest(string? Id, string? Result, string? Url = null, int? LogligId = null);
+public sealed record InboxReportRequest(
+    string? Id, string? Result, string? Url = null, int? LogligId = null, string? Club = null, string? Gender = null);
 
 /// <summary>Ответ на отчёт: принят или почему нет (<paramref name="Error"/>).</summary>
 public sealed record InboxReportResultDto(
@@ -173,7 +176,9 @@ public sealed record InboxReportResultDto(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     string? Error = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? Id = null);
+    string? Id = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Verdict = null);
 
 /// <summary>
 /// Карточка пловца loglig в секции <c>cards</c>: кого открыть (<paramref name="Url"/>), зачем

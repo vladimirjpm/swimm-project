@@ -177,6 +177,7 @@
 { "id": "comp16923.SL_ALL", "result": "not_found" }
 { "id": "comp16923.REGULATION", "result": "found", "url": "https://loglig.com:2053/LeagueTable/ShowLeagueDoc/123" }
 { "id": "comp16922.LOGLIG_ID", "result": "found", "logligId": 16180 }
+{ "id": "card313120", "result": "found", "club": "הפועל עמק חפר", "gender": "נקבה" }
 ```
 
 - `id` — из задания. Виды: `comp<compID>.SL_ALL` / `.REGULATION` / `.RESULTS` / `.LOGLIG_ID`, `card<loglig-id пловца>`.
@@ -184,6 +185,11 @@
 - `url` — по желанию: где нашёлся файл. Ссылку таканона сайт потом отдаёт в `files.REGULATION.url`.
 - `logligId` — id соревнования на loglig; у найденного `loglig_id` обязателен. Правило записи то же, что было
   у `links.json`: в базе нет — пишем; есть другой — меняем только у предстоящего и ещё не затянутого.
+- `club`, `gender` — **карточка пловца без файла** (Влад, 19.12.2026): друг шлёт клуб и пол с карточки loglig
+  прямо в отчёте, класть HTML в папку не нужно. Сайт сразу отдаёт клуб штатной сверке
+  (`InboxCardService.ApplyReportAsync` → `ApplyCardAsync`), в ответе — `verdict`; пол пишется в общий ответ
+  loglig по пловцу (`Sys_SwimmerLogligClubs`), самому пловцу пол не меняется. Файл в папке по-прежнему годится.
+  Карточку, которой сайт не ждёт, — `400 "card is not expected"`.
 - Ответ: `200 {"accepted":true,"id":"…"}`; ошибка в отчёте — `400 {"accepted":false,"error":"…"}`;
   нет ключа — `404`, как у статуса. Лимит — 120 отчётов в минуту с адреса.
 

@@ -157,6 +157,30 @@ public class InboxCardServiceTests
         Assert.Equal(2, await db.SwimmerClubCandidates.CountAsync(c => c.Verdict == null));
     }
 
+    [Fact]
+    public async Task Club_sent_in_report_is_checked_at_once_without_a_file()
+    {
+        await using var db = Db();
+        await SeedAsync(db, Raanana, Dolphin);
+        var cards = Service(db, new Store([]));
+        var inbox = new InboxService(db, cards: cards);
+
+        // Чужой loglig-id — карточку не ждём; без клуба — просто попытка в журнале.
+        Assert.False((await inbox.ReportAsync(1, new("card999", "found", Club: "הפועל דולפין נתניה"), Day, Now)).Accepted);
+        Assert.True((await inbox.ReportAsync(1, new("card304199", "not_found"), Day, Now)).Accepted);
+        Assert.Equal(Raanana, (await db.Swimmers.AsNoTracking().SingleAsync(s => s.Id == 1)).ClubId);
+
+        var outcome = await inbox.ReportAsync(1, new("card304199", "found", Club: "הפועל דולפין נתניה", Gender: "נקבה"), Day, Now);
+
+        Assert.True(outcome.Accepted);
+        Assert.NotNull(outcome.Verdict);
+        Assert.Equal(Dolphin, (await db.Swimmers.AsNoTracking().SingleAsync(s => s.Id == 1)).ClubId);
+        Assert.False(await db.SwimmerClubCandidates.AnyAsync(c => c.SwimmerId == 1));
+        Assert.Equal("female", (await db.SwimmerLogligClubs.AsNoTracking().SingleAsync(c => c.SwimmerId == 1)).Gender);
+        Assert.Empty(await cards.GetCardsAsync([], Day, Now));
+        Assert.Equal(2, await db.InboxAttempts.CountAsync());
+    }
+
     [Theory]
     [InlineData("ISR/_cards/player-304199.html", 304199)]
     [InlineData("isr/_cards/Player-304199.HTM", 304199)]
