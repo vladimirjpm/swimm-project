@@ -49,6 +49,17 @@ public interface ICompetitionDiscoveryProvider
         FetchEventResultsAsync(eventId, ct);
 
     /// <summary>
+    /// Разбор уже скачанной страницы результатов события — тот же, что у <see cref="FetchEventResultsAsync(int, CancellationToken)"/>,
+    /// без сети: страницу принёс кто-то другой (папка «Входящих», <c>InboxPageRules</c>).
+    /// </summary>
+    LogligEventResultsDto ParseEventResults(string html) =>
+        throw new NotSupportedException("Разбор страницы результатов этим провайдером не поддерживается.");
+
+    /// <summary>Разбор уже скачанной страницы программы — тот же, что у <see cref="FetchDisciplineGridAsync"/>, без сети. Пусто — не она.</summary>
+    IReadOnlyList<LogligDisciplineGridRowDto> ParseDisciplineGrid(string html) =>
+        throw new NotSupportedException("Разбор программы соревнования этим провайдером не поддерживается.");
+
+    /// <summary>
     /// Сетка заплывов дня (та же страница AthleticsDisciplines, что у <see cref="FetchEventIdsAsync"/>,
     /// но разобранная целиком): программа, категории, ВРЕМЯ СТАРТА каждого заплыва и счётчики
     /// «записалось / участвует».

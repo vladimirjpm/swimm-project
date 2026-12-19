@@ -115,7 +115,7 @@ public static class InboxStatusHtml
             sb.Append("<p class=\"sub\">Сейчас заданий нет.</p>");
             return;
         }
-        sb.Append("<p class=\"sub\">Сверху вниз. После каждого — отчёт <code>POST /api/inbox/report</code> с id задания: <code>found</code> или <code>not_found</code>.</p>");
+        sb.Append("<p class=\"sub\">Сверху вниз. После каждого — отчёт <code>POST /api/inbox/report</code> с id задания: <code>found</code> или <code>not_found</code>. Страницы loglig (программа, результаты дисциплины) сохраняй как есть (HTML): по ним сайт узнаёт id пловцов.</p>");
         sb.Append("<table><thead><tr><th>№</th><th>Что сделать</th><th>Для чего</th><th>Откуда</th><th>Что вернуть</th><th>id задания</th></tr></thead><tbody>");
         foreach (var t in status.Tasks)
         {

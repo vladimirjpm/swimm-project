@@ -15,7 +15,8 @@ namespace Swimm.Application.Inbox;
 /// <c>cards</c>, поэтому отмена или перенос соревнования учитываются сами.
 ///
 /// Порядок (Влад, 19.12.2026): таканон — первым (он есть всегда), затем стартовый лист, перед результатами
-/// таканон ещё раз, результаты, карточки пловцов. Внутри группы — ближайший старт первым.
+/// таканон ещё раз, результаты, карточки пловцов, в конце — страницы loglig для id пловцов
+/// (<see cref="InboxPageRules"/>). Внутри группы — ближайший старт первым.
 /// Чистые функции, без I/O.
 /// </summary>
 public static class InboxTaskRules
@@ -28,6 +29,10 @@ public static class InboxTaskRules
         public const string StartList = "start_list";
         public const string Results = "results";
         public const string Card = "card";
+        /// <summary>Программа соревнования loglig (список дисциплин) — по ней сайт выбирает страницы результатов.</summary>
+        public const string HeatGrid = "heat_grid";
+        /// <summary>Страница результатов одной дисциплины loglig — из неё берутся id игроков (<see cref="InboxPageRules"/>).</summary>
+        public const string HeatPage = "heat_page";
     }
 
     public static class Results
@@ -50,11 +55,18 @@ public static class InboxTaskRules
 
     private static readonly Regex CompRx = new(@"^comp(\d{1,9})\.([A-Z_]{2,20})$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex CardRx = new(@"^card(\d{1,9})$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex PageRx = new(@"^(grid|page)(\d{1,9})$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     public static string FileId(int orgCompId, string key) =>
         "comp" + orgCompId.ToString(CultureInfo.InvariantCulture) + "." + key;
 
     public static string CardId(int logligId) => "card" + logligId.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Программа соревнования: <c>grid&lt;loglig-id соревнования&gt;</c>.</summary>
+    public static string GridId(int logligId) => "grid" + logligId.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Страница результатов дисциплины: <c>page&lt;номер дисциплины loglig&gt;</c>.</summary>
+    public static string PageId(int eventId) => "page" + eventId.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Разобранный id задания: либо соревнование и ключ файла, либо loglig-id пловца.</summary>
     public sealed record ParsedId(string Id, int? OrgCompId, string? Key, int? CardLogligId);
@@ -73,6 +85,10 @@ public static class InboxTaskRules
         if (CardRx.Match(id) is { Success: true } c
             && int.TryParse(c.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var logligId) && logligId > 0)
             return new ParsedId(CardId(logligId), null, null, logligId);
+        // Страницы loglig: в журнал идёт только попытка, поэтому хватает самого id.
+        if (PageRx.Match(id) is { Success: true } p
+            && int.TryParse(p.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var pageId) && pageId > 0)
+            return new ParsedId(p.Groups[1].Value.ToLowerInvariant() + pageId.ToString(CultureInfo.InvariantCulture), null, null, null);
         return null;
     }
 
@@ -115,7 +131,7 @@ public static class InboxTaskRules
     /// <summary>Список «делать сейчас» в порядке выполнения.</summary>
     public static IReadOnlyList<InboxTaskDto> Build(
         IEnumerable<(InboxStatusFacts Facts, InboxCompetitionStatusDto Status)> competitions,
-        IReadOnlyList<InboxCardDto> cards, DateOnly today, DateTime nowUtc)
+        IReadOnlyList<InboxCardDto> cards, DateOnly today, DateTime nowUtc, IReadOnlyList<InboxTaskDto>? pages = null)
     {
         var found = new List<(int Group, DateOnly Start, int CompId, InboxTaskDto Task)>();
         foreach (var (f, c) in competitions)
@@ -152,6 +168,9 @@ public static class InboxTaskRules
             .Select(c => new InboxTaskDto(
                 CardId(c.LogligId), Kinds.Card, 0, c.Name, "Карточка пловца. " + c.Question,
                 c.Url, c.Folder, c.Filename, c.Status, null, c.LogligId, c.Check)));
+
+        // Страницы loglig для id пловцов — последними: это догон, на сегодняшние старты он не влияет.
+        if (pages is not null) tasks.AddRange(pages);
 
         for (var i = 0; i < tasks.Count; i++) tasks[i] = tasks[i] with { Priority = i + 1 };
         return tasks;

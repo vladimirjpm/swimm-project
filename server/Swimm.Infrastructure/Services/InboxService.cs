@@ -26,10 +26,12 @@ public sealed class InboxService : IInboxService
 
     private readonly ISettingsService? _settings;
     private readonly IInboxCardService? _cards;
+    private readonly IInboxPagesService? _pages;
 
     public InboxService(SwimmDbContext db, IInboxBlobStore? store = null, ILogger<InboxService>? log = null,
-        ISettingsService? settings = null, IInboxCardService? cards = null)
+        ISettingsService? settings = null, IInboxCardService? cards = null, IInboxPagesService? pages = null)
     {
+        _pages = pages;
         _settings = settings;
         _cards = cards;
         _db = db;
@@ -83,7 +85,8 @@ public sealed class InboxService : IInboxService
             })
             .ToListAsync(ct);
         var cards = _cards is null ? [] : await _cards.GetCardsAsync(blobs, today, nowUtc, ct);
-        if (discovered.Count == 0) return InboxStatusRules.BuildAll([], today, nowUtc, cards);
+        var pages = await PageTasksAsync(blobs, today, nowUtc, ct);
+        if (discovered.Count == 0) return InboxStatusRules.BuildAll([], today, nowUtc, cards, pages);
 
         var ids = discovered.Select(d => d.OrgCompId).ToList();
 
@@ -203,7 +206,24 @@ public sealed class InboxService : IInboxService
             };
         });
 
-        return InboxStatusRules.BuildAll(facts, today, nowUtc, cards);
+        return InboxStatusRules.BuildAll(facts, today, nowUtc, cards, pages);
+    }
+
+    /// <summary>Задания «страницы loglig»; их сбой статус не роняет — остальное важнее.</summary>
+    private async Task<IReadOnlyList<InboxTaskDto>> PageTasksAsync(
+        IReadOnlyList<InboxBlob>? blobs, DateOnly today, DateTime nowUtc, CancellationToken ct)
+    {
+        if (_pages is null) return [];
+        try
+        {
+            return await _pages.GetTasksAsync(blobs, today, nowUtc, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _db.ChangeTracker.Clear();
+            _log?.LogWarning(ex, "«Что качать»: задания страниц loglig не посчитаны");
+            return [];
+        }
     }
 
     public async Task<InboxReportResultDto> ReportAsync(

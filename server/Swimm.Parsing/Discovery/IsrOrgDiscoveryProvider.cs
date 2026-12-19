@@ -166,6 +166,12 @@ public partial class IsrOrgDiscoveryProvider : ICompetitionDiscoveryProvider
         var html = await GetStringAsync(
             string.Format(CultureInfo.InvariantCulture, urlTemplate, eventId), snapshotName, ct);
 
+        return ParseEventResults(html);
+    }
+
+    /// <inheritdoc />
+    public LogligEventResultsDto ParseEventResults(string html)
+    {
         var ev = Parsers.Loglig.LogligEventResultsParser.Parse(html);
         return new LogligEventResultsDto(
             ev.CompetitionName, ev.Date, ev.StyleName, ev.Distance, ev.Gender, ev.AgeBand, ev.IsRelay,
@@ -183,13 +189,18 @@ public partial class IsrOrgDiscoveryProvider : ICompetitionDiscoveryProvider
             string.Format(CultureInfo.InvariantCulture, EventListUrlTemplate, logligId),
             $"loglig-grid-{logligId}", ct);
 
-        var rows = Parsers.Loglig.LogligStartListParser.ParseDisciplineGrid(html);
+        var rows = ParseDisciplineGrid(html);
         if (rows.Count == 0)
             throw new InvalidOperationException(
                 $"loglig: в сетке заплывов соревнования {logligId} не распознано ни одной строки — " +
                 "вёрстка страницы AthleticsDisciplines изменилась или программа ещё не опубликована.");
+        return rows;
+    }
 
-        return rows.Select(r => new LogligDisciplineGridRowDto(
+    /// <inheritdoc />
+    public IReadOnlyList<LogligDisciplineGridRowDto> ParseDisciplineGrid(string html)
+    {
+        return Parsers.Loglig.LogligStartListParser.ParseDisciplineGrid(html).Select(r => new LogligDisciplineGridRowDto(
             r.DisciplineId, r.EventNumber, r.DisciplineRaw, r.Category, r.StyleName, r.Distance,
             r.Gender, r.AgeBand, r.IsRelay, r.MinTime, r.StartAtLocal, r.Registered, r.Participants))
             .ToList();
