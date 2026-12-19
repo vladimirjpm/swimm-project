@@ -116,7 +116,7 @@ public static class InboxStatusHtml
             return;
         }
         sb.Append("<p class=\"sub\">Сверху вниз. После каждого — отчёт <code>POST /api/inbox/report</code> с id задания: <code>found</code> или <code>not_found</code>.</p>");
-        sb.Append("<table><thead><tr><th>№</th><th>Что сделать</th><th>Для чего</th><th>Откуда</th><th>Куда положить</th><th>id задания</th></tr></thead><tbody>");
+        sb.Append("<table><thead><tr><th>№</th><th>Что сделать</th><th>Для чего</th><th>Откуда</th><th>Что вернуть</th><th>id задания</th></tr></thead><tbody>");
         foreach (var t in status.Tasks)
         {
             sb.Append("<tr class=\"need\"><td>").Append(t.Priority.ToString(CultureInfo.InvariantCulture)).Append("</td>");
@@ -125,8 +125,12 @@ public static class InboxStatusHtml
                 sb.Append("<div class=\"muted\">").Append(Check(check)).Append("</div>");
             sb.Append("</td><td><div class=\"name\" dir=\"auto\">").Append(E(t.Title)).Append("</div></td>");
             sb.Append("<td>").Append(t.Url is null ? "<span class=\"muted\">—</span>" : Link(t.Url, "открыть")).Append("</td>");
-            sb.Append("<td class=\"folder\">").Append(t.Filename is null ? "—"
-                : "<span dir=\"ltr\">" + E(t.Folder) + E(t.Filename) + "</span>").Append("</td>");
+            // Карточка пловца: файл не нужен — клуб и пол приходят прямо в отчёте (файл в папке — запасной путь).
+            sb.Append("<td class=\"folder\">").Append(
+                t.Kind == InboxTaskRules.Kinds.Card ? "в отчёте: <code>club</code> и <code>gender</code>"
+                : t.Kind == InboxTaskRules.Kinds.LogligId ? "в отчёте: <code>logligId</code>"
+                : t.Filename is null ? "—"
+                : "файл: <span dir=\"ltr\">" + E(t.Folder) + E(t.Filename) + "</span>").Append("</td>");
             sb.Append("<td><code>").Append(E(t.Id)).Append("</code></td></tr>");
         }
         sb.Append("</tbody></table>");
@@ -137,9 +141,10 @@ public static class InboxStatusHtml
     {
         if (status.Cards.Count == 0) return;
         sb.Append("<h2>Карточки пловцов</h2>");
-        sb.Append("<p class=\"sub\">Открой карточку, сохрани страницу как есть (HTML) и положи в папку <span dir=\"ltr\">")
-          .Append(E(status.Cards[0].Folder)).Append("</span> под именем из колонки «Файл».</p>");
-        sb.Append("<table><thead><tr><th>Пловец</th><th>Что выяснить</th><th>Карточка</th><th>Файл</th><th>Статус</th></tr></thead><tbody>");
+        sb.Append("<p class=\"sub\">Открой карточку и пришли в отчёте клуб и пол: <code>{\"id\":\"card…\",\"result\":\"found\",\"club\":\"…\",\"gender\":\"…\"}</code>. ")
+          .Append("Запасной способ — сохранить страницу (HTML) в папку <span dir=\"ltr\">")
+          .Append(E(status.Cards[0].Folder)).Append("</span> под именем из колонки «Файл (запасной)».</p>");
+        sb.Append("<table><thead><tr><th>Пловец</th><th>Что выяснить</th><th>Карточка</th><th>Файл (запасной)</th><th>Статус</th></tr></thead><tbody>");
         foreach (var c in status.Cards)
         {
             var again = c.Status == InboxDownloadRules.Statuses.Redownload;
