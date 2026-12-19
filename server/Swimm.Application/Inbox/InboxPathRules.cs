@@ -40,6 +40,8 @@ public static class InboxPathRules
         if (string.Equals(fileName, LinksFile, StringComparison.OrdinalIgnoreCase)) return null;
 
         var folder = parts[1];
+        // Служебная папка (<c>ISR/_cards/</c> — карточки пловцов, InboxCardRules): не файлы соревнования.
+        if (folder.StartsWith('_')) return null;
         return new InboxPathInfo(
             parts[0].ToUpperInvariant(),
             folder,

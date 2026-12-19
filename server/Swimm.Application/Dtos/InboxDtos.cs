@@ -104,7 +104,20 @@ public sealed record InboxStatusDto
     public DateOnly From { get; init; }
     public DateOnly To { get; init; }
     public IReadOnlyList<InboxCompetitionStatusDto> Competitions { get; init; } = [];
+
+    /// <summary>Карточки пловцов loglig, которые нужны, чтобы что-то выяснить (<c>InboxCardRules</c>).</summary>
+    public IReadOnlyList<InboxCardDto> Cards { get; init; } = [];
 }
+
+/// <summary>
+/// Карточка пловца loglig в секции <c>cards</c>: кого открыть (<paramref name="Url"/>), зачем
+/// (<paramref name="Reason"/> — <c>club</c>, <paramref name="Question"/> — словами) и куда положить сохранённую
+/// страницу (<paramref name="Folder"/> + <paramref name="Filename"/>). <paramref name="Status"/> — как у файлов
+/// соревнования: <c>to_download</c>; <c>redownload</c> — файл лежит, но не подошёл.
+/// </summary>
+public sealed record InboxCardDto(
+    int LogligId, string Name, int? BirthYear, string Reason, string Question,
+    string Url, string Filename, string Folder, string Status);
 
 public sealed record InboxCompetitionStatusDto
 {

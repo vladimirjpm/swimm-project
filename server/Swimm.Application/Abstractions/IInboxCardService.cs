@@ -1,0 +1,16 @@
+using Swimm.Application.Dtos;
+
+namespace Swimm.Application.Abstractions;
+
+/// <summary>
+/// Секция <c>cards</c> ответа «что качать» (<c>InboxCardRules</c>): какие карточки пловцов loglig нужны,
+/// и разбор тех, что уже лежат в папке.
+/// </summary>
+public interface IInboxCardService
+{
+    /// <summary>
+    /// Список нужных карточек. Попутно разбирает карточки, уже лежащие в папке (<paramref name="blobs"/> —
+    /// список файлов хранилища; null — папку не читали, тогда только список).
+    /// </summary>
+    Task<IReadOnlyList<InboxCardDto>> GetCardsAsync(IReadOnlyList<InboxBlob>? blobs, CancellationToken ct = default);
+}

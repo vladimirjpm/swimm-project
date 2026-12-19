@@ -25,11 +25,13 @@ public sealed class InboxService : IInboxService
     private readonly ILogger<InboxService>? _log;
 
     private readonly ISettingsService? _settings;
+    private readonly IInboxCardService? _cards;
 
     public InboxService(SwimmDbContext db, IInboxBlobStore? store = null, ILogger<InboxService>? log = null,
-        ISettingsService? settings = null)
+        ISettingsService? settings = null, IInboxCardService? cards = null)
     {
         _settings = settings;
+        _cards = cards;
         _db = db;
         _store = store;
         _log = log;
@@ -80,7 +82,8 @@ public sealed class InboxService : IInboxService
                 d.LogligRegistered, d.LogligParticipants,
             })
             .ToListAsync(ct);
-        if (discovered.Count == 0) return InboxStatusRules.BuildAll([], today, nowUtc);
+        var cards = _cards is null ? [] : await _cards.GetCardsAsync(blobs, ct);
+        if (discovered.Count == 0) return InboxStatusRules.BuildAll([], today, nowUtc) with { Cards = cards };
 
         var ids = discovered.Select(d => d.OrgCompId).ToList();
 
@@ -175,7 +178,7 @@ public sealed class InboxService : IInboxService
             };
         });
 
-        return InboxStatusRules.BuildAll(facts, today, nowUtc);
+        return InboxStatusRules.BuildAll(facts, today, nowUtc) with { Cards = cards };
     }
 
     private static readonly HashSet<string> EmptyFolder = [];
