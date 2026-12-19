@@ -100,7 +100,17 @@ public static class InboxDownloadRules
             _ => null,
         };
         if (regulation is not null)
-            files[Regulation] = new InboxFileDto(f.RegulationUrl is { Length: > 0 } url ? url : null, RegulationFile, NotBeforeWindow(ByFolder(f, Regulation, regulation), early));
+        {
+            var status = NotBeforeWindow(ByFolder(f, Regulation, regulation), early);
+            // Перед результатами таканон берём ещё раз (Влад, 19.12.2026): к старту его могли поменять.
+            if (status == Statuses.Downloaded && InboxTaskRules.RegulationRecheckDue(f, protocolState, today))
+                status = Statuses.Redownload;
+            var check = Gate(ref status, InboxTaskRules.RegulationChecksPerDay, f.RegulationAttempts, f, today, now,
+                early ? f.Start.AddDays(-f.DownloadWindowDays) : null);
+            var url = f.RegulationUrl is { Length: > 0 } own ? own
+                : f.ReportedRegulationUrl is { Length: > 0 } reported ? reported : null;
+            files[Regulation] = new InboxFileDto(url, RegulationFile, status, null, check);
+        }
 
         var results = protocolState switch
         {
@@ -111,9 +121,32 @@ public static class InboxDownloadRules
             _ => null,
         };
         if (results is not null)
-            files[Results] = new InboxFileDto(LogligUrls.ResultsPdf(l), ResultsFile, ByFolder(f, Results, results));
+        {
+            var status = ByFolder(f, Results, results);
+            InboxCheckDto? check = null;
+            if (status is Statuses.ToDownload or Statuses.Redownload)
+                check = Gate(ref status, InboxTaskRules.ResultsChecksPerDay, f.ResultsAttempts, f, today, now, null);
+            files[Results] = new InboxFileDto(LogligUrls.ResultsPdf(l), ResultsFile, status, null, check);
+        }
 
         return files;
+    }
+
+    /// <summary>
+    /// Блок попыток файла, который ещё нужен, и поправка статуса: попытки на сегодня выбраны или пауза после
+    /// последней не прошла — «нужен» становится «ждём». <paramref name="opens"/> — день открытия окна службы,
+    /// когда до него ещё рано. Файлу, который уже есть, блок не нужен — null.
+    /// </summary>
+    private static InboxCheckDto? Gate(ref string status, int checksPerDay, InboxAttempts? attempts,
+        InboxStatusFacts f, DateOnly today, DateTime nowUtc, DateOnly? opens)
+    {
+        if (status is not (Statuses.ToDownload or Statuses.Redownload or Statuses.Waiting)) return null;
+        var morning = f.Sweep.QuietToLocalHour;
+        var check = opens is { } day
+            ? InboxAttemptRules.BeforeWindow(attempts, today, day, morning)
+            : InboxAttemptRules.Build(checksPerDay, attempts, today, morning);
+        if (status != Statuses.Waiting && !InboxAttemptRules.Due(check, nowUtc)) status = Statuses.Waiting;
+        return check;
     }
 
     /// <summary>Рано просить: до окна службы «нужен» превращается в «ждём». Что уже лежит — не трогаем.</summary>

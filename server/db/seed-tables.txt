@@ -69,6 +69,9 @@ Sys_VenuePoolAliases         # написания мест для справоч
 # Журнал папки Azure (что лежит в inbox, статусы, хэши) — на проде свой, из локальной не переносится:
 #   Sys_InboxFiles
 #
+# Журнал попыток друга по заданиям «что качать» (отчёты POST /api/inbox/report) — на проде свой:
+#   Sys_InboxAttempts
+#
 # Журнал действий администраторов (ActorName / ActorUserId / IpAddress):
 #   Sys_AdminAudit
 #

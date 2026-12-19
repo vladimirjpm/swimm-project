@@ -83,7 +83,7 @@ public sealed class InboxService : IInboxService
             })
             .ToListAsync(ct);
         var cards = _cards is null ? [] : await _cards.GetCardsAsync(blobs, today, nowUtc, ct);
-        if (discovered.Count == 0) return InboxStatusRules.BuildAll([], today, nowUtc) with { Cards = cards };
+        if (discovered.Count == 0) return InboxStatusRules.BuildAll([], today, nowUtc, cards);
 
         var ids = discovered.Select(d => d.OrgCompId).ToList();
 
@@ -141,6 +141,16 @@ public sealed class InboxService : IInboxService
             .Select(m => new { m.OrgCompId, m.RegulationUrl })
             .ToDictionaryAsync(m => m.OrgCompId, m => m.RegulationUrl, ct);
 
+        // Журнал отчётов друга: попытки по заданиям и последний «таканон найден». Старше окна не нужны.
+        var journalFrom = fromUtc.AddDays(-1);
+        var journal = (await _db.InboxAttempts.AsNoTracking()
+                .Where(a => a.AttemptedAt >= journalFrom && a.TaskId.StartsWith("comp"))
+                .Select(a => new { a.TaskId, a.AttemptedAt, a.Result, a.Url })
+                .ToListAsync(ct))
+            .ToLookup(a => a.TaskId);
+        InboxAttempts? Journal(int compId, string key) =>
+            InboxTaskRules.Attempts(journal[InboxTaskRules.FileId(compId, key)].Select(a => a.AttemptedAt));
+
         var folders = FolderFiles(blobs);
         var sweep = _settings is null ? Swimm.Application.Mapping.StartListSweepOptions.Default
             : Swimm.Application.Mapping.StartListSweepOptions.From(_settings);
@@ -175,14 +185,96 @@ public sealed class InboxService : IInboxService
                 SiteCompetitionId = siteDay.TryGetValue(d.OrgCompId, out var siteId) ? siteId : null,
                 DownloadWindowDays = window,
                 Sweep = sweep,
-                StartListAttempts = links.TryGetValue(d.OrgCompId, out var linksJson)
-                    ? InboxLinksFileRules.Attempts(linksJson, InboxDownloadRules.StartListAll) : null,
+                // Журнал отчётов главнее; счётчики из links.json — прежний способ, пока друг не перешёл на отчёты.
+                StartListAttempts = Journal(d.OrgCompId, InboxDownloadRules.StartListAll)
+                    ?? (links.TryGetValue(d.OrgCompId, out var linksJson)
+                        ? InboxLinksFileRules.Attempts(linksJson, InboxDownloadRules.StartListAll) : null),
+                RegulationAttempts = Journal(d.OrgCompId, InboxDownloadRules.Regulation),
+                ResultsAttempts = Journal(d.OrgCompId, InboxDownloadRules.Results),
+                LogligIdAttempts = Journal(d.OrgCompId, InboxTaskRules.LogligIdKey),
+                RegulationFoundAt = journal[InboxTaskRules.FileId(d.OrgCompId, InboxDownloadRules.Regulation)]
+                    .Where(a => a.Result == InboxTaskRules.Results.Found)
+                    .Select(a => (DateTime?)a.AttemptedAt).Max(),
+                ReportedRegulationUrl = journal[InboxTaskRules.FileId(d.OrgCompId, InboxDownloadRules.Regulation)]
+                    .Where(a => a.Result == InboxTaskRules.Results.Found && a.Url != null)
+                    .OrderByDescending(a => a.AttemptedAt).FirstOrDefault()?.Url,
                 FolderFiles = folders is null ? null
                     : folders.TryGetValue(d.OrgCompId, out var inFolder) ? inFolder : EmptyFolder,
             };
         });
 
-        return InboxStatusRules.BuildAll(facts, today, nowUtc) with { Cards = cards };
+        return InboxStatusRules.BuildAll(facts, today, nowUtc, cards);
+    }
+
+    public async Task<InboxReportResultDto> ReportAsync(
+        int keyId, InboxReportRequest report, DateOnly today, DateTime nowUtc, CancellationToken ct = default)
+    {
+        if (InboxTaskRules.Parse(report.Id) is not { } id)
+            return new InboxReportResultDto(false, "unknown id");
+        var result = report.Result?.Trim().ToLowerInvariant();
+        if (result is null || !InboxTaskRules.Results.All.Contains(result))
+            return new InboxReportResultDto(false, "result must be found or not_found", id.Id);
+
+        string? url = null;
+        if (!string.IsNullOrWhiteSpace(report.Url))
+        {
+            // Ссылка потом показывается на странице и отдаётся в задании — берём только обычный веб-адрес.
+            if (report.Url.Length > 1000 || !Uri.TryCreate(report.Url.Trim(), UriKind.Absolute, out var uri)
+                || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+                return new InboxReportResultDto(false, "url must be http(s)", id.Id);
+            url = uri.AbsoluteUri;
+        }
+        if (report.LogligId is int reported && reported is <= 0 or >= 10_000_000)
+            return new InboxReportResultDto(false, "logligId out of range", id.Id);
+
+        if (id.OrgCompId is int compId)
+        {
+            var row = await _db.DiscoveredCompetitions
+                .FirstOrDefaultAsync(d => d.OrgCompId == compId && d.Discipline == Disciplines.Swimming, ct);
+            if (row is null) return new InboxReportResultDto(false, "unknown id");
+            if (id.Key == InboxTaskRules.LogligIdKey && result == InboxTaskRules.Results.Found && report.LogligId is null)
+                return new InboxReportResultDto(false, "logligId is required", id.Id);
+            if (report.LogligId is int logligId)
+                ApplyLogligId(row, logligId, today, "отчёта друга");
+        }
+
+        _db.InboxAttempts.Add(new InboxAttempt
+        {
+            TaskId = id.Id,
+            Result = result,
+            Url = url,
+            LogligId = report.LogligId,
+            AttemptedAt = nowUtc,
+            InboxKeyId = keyId,
+        });
+        await _db.SaveChangesAsync(ct);
+        return new InboxReportResultDto(true, null, id.Id);
+    }
+
+    /// <summary>
+    /// loglig-id, который сообщил друг (отчёт или <c>links.json</c>): в базе его нет — записываем; есть другой —
+    /// обновляем только у предстоящего и ещё не затянутого соревнования (на прошедшем id уже отработал).
+    /// true — строка изменена, сохранить — дело вызывающего.
+    /// </summary>
+    private bool ApplyLogligId(DiscoveredCompetition row, int logligId, DateOnly today, string source)
+    {
+        if (logligId == row.LogligId) return false;
+        if (row.LogligId is int old)
+        {
+            var upcoming = DateOnly.FromDateTime(row.DateEnd) >= today
+                           && row.Status != DiscoveredCompetitionStatus.Imported;
+            if (!upcoming) return false;
+            _log?.LogWarning("«Что качать»: loglig-id compID {OrgCompId} сменился {Old} → {LogligId} по данным {Source}",
+                row.OrgCompId, old, logligId, source);
+        }
+        else
+        {
+            _log?.LogInformation("«Что качать»: loglig-id {LogligId} для compID {OrgCompId} взят из {Source}",
+                logligId, row.OrgCompId, source);
+        }
+        row.LogligId = logligId;
+        if (row.LastError == DiscoveryErrors.NoLogligIframe) row.LastError = null;
+        return true;
     }
 
     private static readonly HashSet<string> EmptyFolder = [];
@@ -256,23 +348,8 @@ public sealed class InboxService : IInboxService
                 var json = await Inbox.InboxLinksReader.ReadAsync(_store, blob, ct);
                 result[row.OrgCompId] = json;
 
-                if (InboxLinksFileRules.LogligId(json) is not int logligId || logligId == row.LogligId) continue;
-                if (row.LogligId is int old)
-                {
-                    var upcoming = DateOnly.FromDateTime(row.DateEnd) >= today
-                                   && row.Status != DiscoveredCompetitionStatus.Imported;
-                    if (!upcoming) continue;
-                    _log?.LogWarning("«Что качать»: loglig-id compID {OrgCompId} сменился {Old} → {LogligId} по {Path}",
-                        row.OrgCompId, old, logligId, blob.Path);
-                }
-                else
-                {
-                    _log?.LogInformation("«Что качать»: loglig-id {LogligId} для compID {OrgCompId} взят из {Path}",
-                        logligId, row.OrgCompId, blob.Path);
-                }
-                row.LogligId = logligId;
-                if (row.LastError == DiscoveryErrors.NoLogligIframe) row.LastError = null;
-                written++;
+                if (InboxLinksFileRules.LogligId(json) is int logligId && ApplyLogligId(row, logligId, today, blob.Path))
+                    written++;
             }
             if (written > 0) await _db.SaveChangesAsync(ct);
         }

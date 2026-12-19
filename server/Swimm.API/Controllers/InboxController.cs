@@ -33,6 +33,12 @@ public class InboxController : ControllerBase
 
     public const string KeyHeader = "X-Inbox-Key";
 
+    /// <summary>Отчёты о попытках: за один проход программа шлёт по отчёту на задание — лимит свой, шире.</summary>
+    public const string ReportRateLimitPolicy = "inbox-report";
+    public const int ReportRateLimitPerMinute = 120;
+
+    private static readonly System.Text.Json.JsonSerializerOptions ReportJson = new(System.Text.Json.JsonSerializerDefaults.Web);
+
     private readonly IInboxService _inbox;
     private readonly TimeProvider _time;
 
@@ -63,6 +69,41 @@ public class InboxController : ControllerBase
         if (WantsJson(format))
             return new JsonResult(status);
         return Content(InboxStatusHtml.Render(status), "text/html; charset=utf-8");
+    }
+
+    /// <summary>
+    /// Отчёт о попытке по заданию из <c>tasks</c> (Влад, 19.12.2026): <c>{"id":"comp16923.SL_ALL","result":"not_found"}</c>
+    /// или <c>"found"</c> (+ <c>url</c>, <c>logligId</c>). Тело читаем сами и только после ключа: у отказа по ключу
+    /// не должно быть отличий от «адреса нет» (привязка модели ответила бы 415/400 раньше проверки ключа).
+    /// </summary>
+    [HttpPost("/api/inbox/report")]
+    [EnableRateLimiting(ReportRateLimitPolicy)]
+    [RequestSizeLimit(16 * 1024)]
+    public async Task<IActionResult> Report([FromQuery] string? user, CancellationToken ct)
+    {
+        var now = _time.GetUtcNow().UtcDateTime;
+        var rawKey = !string.IsNullOrEmpty(user) ? user : Request.Headers[KeyHeader].ToString();
+        if (await _inbox.AuthenticateAsync(rawKey, now, ct) is not int keyId)
+            return NotFound();
+
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+
+        Swimm.Application.Dtos.InboxReportRequest? report;
+        try
+        {
+            report = await System.Text.Json.JsonSerializer.DeserializeAsync<Swimm.Application.Dtos.InboxReportRequest>(Request.Body, ReportJson, ct);
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or BadHttpRequestException)
+        {
+            report = null;
+        }
+        if (report is null)
+            return new JsonResult(new Swimm.Application.Dtos.InboxReportResultDto(false, "body must be JSON: {id, result}")) { StatusCode = 400 };
+
+        var today = DateOnly.FromDateTime(IsraelTime.ToLocal(now));
+        var outcome = await _inbox.ReportAsync(keyId, report, today, now, ct);
+        return new JsonResult(outcome) { StatusCode = outcome.Accepted ? 200 : 400 };
     }
 
     /// <summary>JSON — по <c>?format=json</c> или когда клиент просит только JSON (не браузер).</summary>

@@ -180,6 +180,7 @@ public class SwimmDbContext : DbContext
     public DbSet<UserSecurityToken> UserSecurityTokens => Set<UserSecurityToken>();
     public DbSet<InboxKey> InboxKeys => Set<InboxKey>();
     public DbSet<InboxFile> InboxFiles => Set<InboxFile>();
+    public DbSet<InboxAttempt> InboxAttempts => Set<InboxAttempt>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
