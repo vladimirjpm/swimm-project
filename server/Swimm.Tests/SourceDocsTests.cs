@@ -429,6 +429,29 @@ public class SourceDocsTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => w.RunAsync());
     }
 
+    // ── Склад: свой ключ адреса ────────────────────────────────────────────────
+
+    private static SourceDocumentStore Store(params (string Key, string Value)[] config) =>
+        new(Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder(),
+            config.Select(c => new KeyValuePair<string, string?>(c.Key, c.Value))).Build());
+
+    [Fact]
+    public void Store_OwnKey_Configured_InboxKeyAlone_Not()
+    {
+        // Адрес входящих задачу НЕ включает: иначе её не развести с обходом входящих в ProdAdmin.
+        var inboxOnly = Store(("Inbox:BlobAccountUrl", "https://x.blob.core.windows.net"));
+        Assert.False(inboxOnly.IsConfigured);
+        Assert.Equal("не задан (SourceDocs:LocalFolder и SourceDocs:BlobAccountUrl пусты)", inboxOnly.Describe);
+
+        var own = Store((SourceDocumentStore.BlobAccountUrlKey, "https://x.blob.core.windows.net/"));
+        Assert.True(own.IsConfigured);
+        Assert.Equal("https://x.blob.core.windows.net/inbox", own.Describe);
+
+        var ownContainer = Store((SourceDocumentStore.BlobAccountUrlKey, "https://x.blob.core.windows.net"), (SourceDocumentStore.ContainerKey, "docs"));
+        Assert.Equal("https://x.blob.core.windows.net/docs", ownContainer.Describe);
+    }
+
     // ── Карточка дашборда ──────────────────────────────────────────────────────
 
     private static async Task<SourceDocsCard> CardAsync(World w)

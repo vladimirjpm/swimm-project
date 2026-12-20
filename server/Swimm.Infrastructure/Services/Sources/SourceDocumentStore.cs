@@ -11,7 +11,8 @@ namespace Swimm.Infrastructure.Services.Sources;
 /// <list type="bullet">
 /// <item><c>SourceDocs:LocalFolder</c> задан — пишем в папку на диске (разработка и пробные прогоны,
 ///   Azure не нужен);</item>
-/// <item>иначе <c>Inbox:BlobAccountUrl</c> — тот же контейнер <c>inbox</c>, что у входящих
+/// <item>иначе <c>SourceDocs:BlobAccountUrl</c> (свой ключ задачи: общий с входящими <c>Inbox:BlobAccountUrl</c>
+///   включил бы в ProdAdmin и их обход) — тот же контейнер <c>inbox</c>, что у входящих
 ///   (docs/plans/azure-inbox-plan.md §1), доступ — вход Влада <c>az login</c> (<see cref="AzureCliCredential"/>):
 ///   задача идёт только в ProdAdmin, на его машине. <see cref="DefaultAzureCredential"/> здесь не годится —
 ///   вне Azure он падает на поиске управляемой идентичности и до <c>az login</c> не доходит (первый прогон
@@ -23,6 +24,12 @@ namespace Swimm.Infrastructure.Services.Sources;
 public sealed class SourceDocumentStore : ISourceDocumentStore
 {
     public const string LocalFolderKey = "SourceDocs:LocalFolder";
+
+    /// <summary>Адрес хранилища для задачи — СВОЙ ключ, не <c>Inbox:BlobAccountUrl</c> (решение Влада 20.12.2026).</summary>
+    public const string BlobAccountUrlKey = "SourceDocs:BlobAccountUrl";
+
+    /// <summary>Контейнер; пусто — <c>inbox</c>.</summary>
+    public const string ContainerKey = "SourceDocs:Container";
 
     private readonly string? _localFolder;
     private readonly Lazy<BlobContainerClient>? _container;
@@ -37,12 +44,12 @@ public sealed class SourceDocumentStore : ISourceDocumentStore
             return;
         }
 
-        var accountUrl = (configuration["Inbox:BlobAccountUrl"] ?? "").Trim().TrimEnd('/');
-        var containerName = configuration["Inbox:Container"];
+        var accountUrl = (configuration[BlobAccountUrlKey] ?? "").Trim().TrimEnd('/');
+        var containerName = configuration[ContainerKey];
         if (string.IsNullOrWhiteSpace(containerName)) containerName = "inbox";
         if (accountUrl.Length == 0)
         {
-            Describe = $"не задан ({LocalFolderKey} и Inbox:BlobAccountUrl пусты)";
+            Describe = $"не задан ({LocalFolderKey} и {BlobAccountUrlKey} пусты)";
             return;
         }
 

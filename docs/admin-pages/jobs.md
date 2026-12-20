@@ -985,9 +985,10 @@ null — нет), `discoveryChanges` (только discovery: готовый в�
   `AzureCliCredential` — не `DefaultAzureCredential`: тот вне Azure падает на поиске управляемой
   идентичности, первый прогон 20.12.2026 так потерял 10 файлов). ⚠ Нужна роль **Storage Blob Data
   Contributor** на `swimhubinbox` (выдана Владу 20.12.2026): Owner хранилища писать блобы не даёт, с
-  Reader каждый файл станет `failed` с 403. Склад не задан (`Inbox:BlobAccountUrl` пуст) — прогон в
-  сеть не ходит; ⚠ в профиле ProdAdmin он сейчас пуст (открытый вопрос —
-  [source-docs-handoff.md](../plans/source-docs-handoff.md) §3).
+  Reader каждый файл станет `failed` с 403. Адрес склада — СВОЙ ключ задачи
+  `SourceDocs:BlobAccountUrl` (+ `SourceDocs:Container`, пусто — `inbox`), задан в
+  `appsettings.ProdAdmin.json` (решение Влада 20.12.2026). Не `Inbox:BlobAccountUrl`: общий ключ включил бы
+  в ProdAdmin и обход входящих. Ключ пуст — «склад не задан», прогон в сеть не ходит.
 - **Руками.** `dotnet run --project server/Swimm.API -- --source-docs-run [--dry-run]`:
   `--dry-run` — один запрос списка, печать «скачала бы», в базу и в папку ничего не пишется.
   Без Azure — `SourceDocs__LocalFolder=<папка>`: файлы лягут на диск той же раскладкой.
