@@ -155,6 +155,7 @@ public static class InboxTaskRules
                 };
                 if (file.Status == InboxDownloadRules.Statuses.Redownload && key != InboxDownloadRules.Regulation)
                     what += " — прежний неполный, нужен свежий";
+                if (file.Rejected is { } rejected) what += " — файл в папке не подошёл: " + rejected;
                 // У таканона номера документа может не быть — тогда даём страницу соревнования с кнопкой «תקנון».
                 found.Add((group, f.Start, f.OrgCompId, new InboxTaskDto(
                     FileId(f.OrgCompId, key), kind, 0, c.Name, what,

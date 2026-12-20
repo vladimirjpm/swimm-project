@@ -27,10 +27,13 @@ public sealed class InboxService : IInboxService
     private readonly ISettingsService? _settings;
     private readonly IInboxCardService? _cards;
     private readonly IInboxPagesService? _pages;
+    private readonly IInboxImportSignal? _importSignal;
 
     public InboxService(SwimmDbContext db, IInboxBlobStore? store = null, ILogger<InboxService>? log = null,
-        ISettingsService? settings = null, IInboxCardService? cards = null, IInboxPagesService? pages = null)
+        ISettingsService? settings = null, IInboxCardService? cards = null, IInboxPagesService? pages = null,
+        IInboxImportSignal? importSignal = null)
     {
+        _importSignal = importSignal;
         _pages = pages;
         _settings = settings;
         _cards = cards;
@@ -155,6 +158,11 @@ public sealed class InboxService : IInboxService
             InboxTaskRules.Attempts(journal[InboxTaskRules.FileId(compId, key)].Select(a => a.AttemptedAt));
 
         var folders = FolderFiles(blobs);
+        var sheets = await StartListFilesAsync(blobs, ct);
+        // Страховка к отчёту друга: лист лежит, а эта версия ещё не занесена — будим занесение (И2).
+        if (sheets.Any(s => s.Value.Pending && discovered.Any(d => d.OrgCompId == s.Key
+                && DateOnly.FromDateTime(d.DateEnd) >= today && d.Status != DiscoveredCompetitionStatus.Imported)))
+            _importSignal?.Notify();
         var sweep = _settings is null ? Swimm.Application.Mapping.StartListSweepOptions.Default
             : Swimm.Application.Mapping.StartListSweepOptions.From(_settings);
         var window = sweep.L1WindowDays;
@@ -203,6 +211,7 @@ public sealed class InboxService : IInboxService
                     .OrderByDescending(a => a.AttemptedAt).FirstOrDefault()?.Url,
                 FolderFiles = folders is null ? null
                     : folders.TryGetValue(d.OrgCompId, out var inFolder) ? inFolder : EmptyFolder,
+                StartListRejected = sheets.TryGetValue(d.OrgCompId, out var sheet) ? sheet.Rejected : null,
             };
         });
 
@@ -278,6 +287,9 @@ public sealed class InboxService : IInboxService
             InboxKeyId = keyId,
         });
         await _db.SaveChangesAsync(ct);
+        // Стартовый лист положен — заносит фоновая служба (И2); отчёт её не ждёт.
+        if (id.Key == InboxDownloadRules.StartListAll && result == InboxTaskRules.Results.Found)
+            _importSignal?.Notify();
         return new InboxReportResultDto(true, null, id.Id, verdict);
     }
 
@@ -325,6 +337,40 @@ public sealed class InboxService : IInboxService
             if (InboxDownloadRules.KeyOf(info.FileName) is not { } key) continue;
             if (!result.TryGetValue(compId, out var set)) result[compId] = set = [];
             set.Add(key);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Стартовые листы папок и что о них знает журнал занесения (И2): compID → версия ещё не разбиралась
+    /// (<c>Pending</c>) или не подошла (<c>Rejected</c> — причина). Сбой журнала статус не роняет.
+    /// </summary>
+    private async Task<Dictionary<int, (bool Pending, string? Rejected)>> StartListFilesAsync(
+        IReadOnlyList<InboxBlob>? blobs, CancellationToken ct)
+    {
+        var result = new Dictionary<int, (bool Pending, string? Rejected)>();
+        if (blobs is null) return result;
+        var files = blobs.Where(b => b.Size > 0)
+            .Select(b => (Blob: b, CompId: InboxStartListImportRules.CompIdOf(b)))
+            .Where(x => x.CompId is not null).ToList();
+        if (files.Count == 0) return result;
+        try
+        {
+            var paths = files.Select(f => f.Blob.Path).ToList();
+            var rows = await _db.InboxFiles.AsNoTracking()
+                .Where(r => paths.Contains(r.Path) && r.Kind == InboxStartListImportRules.Kind)
+                .Select(r => new { r.Path, r.ETag, r.Status, r.Note })
+                .ToListAsync(ct);
+            foreach (var (blob, compId) in files)
+            {
+                var row = rows.FirstOrDefault(r => r.Path == blob.Path && r.ETag == blob.ETag);
+                result[compId!.Value] = row is null ? (true, null)
+                    : row.Status == InboxFileStatuses.Failed ? (false, row.Note ?? "файл не принят") : (false, null);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log?.LogWarning(ex, "«Что качать»: журнал занесения стартовых листов прочитать не удалось");
         }
         return result;
     }

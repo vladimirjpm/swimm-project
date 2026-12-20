@@ -70,6 +70,12 @@ public sealed record InboxStatusFacts
     public IReadOnlySet<string>? FolderFiles { get; init; }
 
     /// <summary>
+    /// Стартовый лист, лежащий в папке, занесение не приняло (И2) — причина; null — отказа нет.
+    /// Такой файл за «лежит в папке» не считается: нужен новый.
+    /// </summary>
+    public string? StartListRejected { get; init; }
+
+    /// <summary>
     /// За сколько дней до старта служба start-list уровня 1 берётся за соревнование (настройка
     /// <c>StartListL1WindowDays</c>, умолчание 3). Раньше стартовый лист и таканон в <c>files</c> — <c>waiting</c>.
     /// </summary>
@@ -105,12 +111,15 @@ public sealed record InboxLinkDto(string Kind, string Text, string Url);
 /// (null у регламента, пока номер документа loglig не знаем); <paramref name="Filename"/> — под каким именем
 /// положить в папку; <paramref name="Status"/>: <c>waiting</c> | <c>to_download</c> | <c>downloaded</c> | <c>redownload</c>;
 /// <paramref name="StatusDetails"/> — у <c>SL_ALL</c> «записалось/участвует» с loglig (<c>391/0</c>), иначе null.
+/// <paramref name="Rejected"/> — файл, что лежит в папке, не подошёл: причина (И2); нужен новый.
 /// </summary>
 public sealed record InboxFileDto(
     string? Url, string Filename, string Status,
     [property: System.Text.Json.Serialization.JsonPropertyName("status_details")] string? StatusDetails = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    InboxCheckDto? Check = null);
+    InboxCheckDto? Check = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Rejected = null);
 
 /// <summary>
 /// Попытки друга из <c>links.json</c> (<c>InboxAttemptRules</c>): когда пробовал последний раз, за какой день

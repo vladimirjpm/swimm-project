@@ -217,6 +217,9 @@ public static class DependencyInjection
         // Журнал папки Azure (И1): порт хранилища (только чтение) и обход. Адрес Inbox:BlobAccountUrl пуст — не настроено.
         services.AddSingleton<IInboxBlobStore, Swimm.Infrastructure.Services.Inbox.AzureInboxBlobStore>();
         services.AddScoped<IInboxScanService, Swimm.Infrastructure.Services.Inbox.InboxScanService>();
+        // И2: стартовый лист из папки — сигнал (отчёт друга, запрос статуса) и занесение.
+        services.AddSingleton<IInboxImportSignal, Swimm.Infrastructure.Services.Inbox.InboxImportSignal>();
+        services.AddScoped<IInboxStartListImportService, Swimm.Infrastructure.Services.Inbox.InboxStartListImportService>();
         // Документы внешних источников (задача source-docs, data-sources-plan §5): клиент архива swim4you,
         // склад с записью (та же папка Azure или SourceDocs:LocalFolder) и сам прогон.
         services.AddHttpClient(Services.Sources.Swim4YouArchiveClient.HttpClientName, c =>
