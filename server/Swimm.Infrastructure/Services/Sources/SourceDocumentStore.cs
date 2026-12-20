@@ -12,8 +12,11 @@ namespace Swimm.Infrastructure.Services.Sources;
 /// <item><c>SourceDocs:LocalFolder</c> задан — пишем в папку на диске (разработка и пробные прогоны,
 ///   Azure не нужен);</item>
 /// <item>иначе <c>Inbox:BlobAccountUrl</c> — тот же контейнер <c>inbox</c>, что у входящих
-///   (docs/plans/azure-inbox-plan.md §1), доступ <see cref="DefaultAzureCredential"/>. ⚠ Нужна роль
-///   <b>Storage Blob Data Contributor</b>: входящим хватало Reader, и с ним запись ответит 403.</item>
+///   (docs/plans/azure-inbox-plan.md §1), доступ — вход Влада <c>az login</c> (<see cref="AzureCliCredential"/>):
+///   задача идёт только в ProdAdmin, на его машине. <see cref="DefaultAzureCredential"/> здесь не годится —
+///   вне Azure он падает на поиске управляемой идентичности и до <c>az login</c> не доходит (первый прогон
+///   20.12.2026: все файлы <c>failed</c>). ⚠ Нужна роль <b>Storage Blob Data Contributor</b>: Owner хранилища
+///   писать блобы не даёт, с Reader запись ответит 403.</item>
 /// </list>
 /// Ни того, ни другого — <see cref="IsConfigured"/> = false, задача не качает.
 /// </summary>
@@ -45,7 +48,8 @@ public sealed class SourceDocumentStore : ISourceDocumentStore
 
         Describe = $"{accountUrl}/{containerName}";
         _container = new Lazy<BlobContainerClient>(() =>
-            new BlobContainerClient(new Uri($"{accountUrl}/{containerName}"), new DefaultAzureCredential()));
+            new BlobContainerClient(new Uri($"{accountUrl}/{containerName}"),
+                new AzureCliCredential(new AzureCliCredentialOptions { ProcessTimeout = TimeSpan.FromSeconds(30) })));
     }
 
     public bool IsConfigured => _localFolder is not null || _container is not null;

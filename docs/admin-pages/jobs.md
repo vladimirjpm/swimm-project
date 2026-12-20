@@ -981,9 +981,13 @@ null — нет), `discoveryChanges` (только discovery: готовый в�
   (**24**, 1–8760), `SourceDocsPerRun` (**5**, 1–100), `SourceDocsRequestGapMs` (**3000**, 500–60000),
   `SourceDocsFilter` (**mad-wave-challenge**; части адреса события через запятую, `*` — все).
 - **Где идёт.** Служба `SourceDocsBackgroundService` под `BackgroundJobs:Enabled` — то есть в
-  ProdAdmin; на проде и в разработке нет. Запись в папку идёт под входом Влада (`az login`).
-  ⚠ Нужна роль **Storage Blob Data Contributor** на `swimhubinbox`: с Reader каждый файл станет
-  `failed` с 403. Склад не задан (`Inbox:BlobAccountUrl` пуст) — прогон в сеть не ходит.
+  ProdAdmin; на проде и в разработке нет. Запись в папку идёт под входом Влада (`az login`,
+  `AzureCliCredential` — не `DefaultAzureCredential`: тот вне Azure падает на поиске управляемой
+  идентичности, первый прогон 20.12.2026 так потерял 10 файлов). ⚠ Нужна роль **Storage Blob Data
+  Contributor** на `swimhubinbox` (выдана Владу 20.12.2026): Owner хранилища писать блобы не даёт, с
+  Reader каждый файл станет `failed` с 403. Склад не задан (`Inbox:BlobAccountUrl` пуст) — прогон в
+  сеть не ходит; ⚠ в профиле ProdAdmin он сейчас пуст (открытый вопрос —
+  [source-docs-handoff.md](../plans/source-docs-handoff.md) §3).
 - **Руками.** `dotnet run --project server/Swimm.API -- --source-docs-run [--dry-run]`:
   `--dry-run` — один запрос списка, печать «скачала бы», в базу и в папку ничего не пишется.
   Без Azure — `SourceDocs__LocalFolder=<папка>`: файлы лягут на диск той же раскладкой.
