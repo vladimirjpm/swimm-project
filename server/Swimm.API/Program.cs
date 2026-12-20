@@ -421,6 +421,10 @@ if (googleEnabled)
     });
 }
 
+// И2 (docs/plans/azure-inbox-plan.md §9): стартовый лист из папки Azure заносится в фоне по сигналу —
+// отчёт друга или запрос статуса. Таймера нет, наружу (loglig) не ходит; без сигнала служба спит.
+builder.Services.AddHostedService<Swimm.API.BackgroundServices.InboxStartListImportBackgroundService>();
+
 builder.Services.AddSingleton<DbStatusService>();
 builder.Services.AddHostedService<DbPingBackgroundService>();
 // Состояние всех фоновых служб — /Admin/Jobs и блок «Jobs» дашборда (docs/admin-pages/jobs.md).

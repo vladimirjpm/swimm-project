@@ -38,7 +38,8 @@ public sealed class BackgroundJobsStatusService(
     IResultsAutoWaitingQuery waitingQuery,
     ICompetitionDiscoveryService discovery,
     JobRunOrigin origin,
-    ILogligNightQueue nightQueue) : IBackgroundJobsStatus
+    ILogligNightQueue nightQueue,
+    Swimm.Application.Abstractions.IInboxStartListImportService inboxStartLists) : IBackgroundJobsStatus
 {
     /// <summary>Сколько строк истории показывать на задачу (в базе держится <see cref="JobRunLog.KeepPerJob"/>).</summary>
     public const int HistoryRows = 15;
@@ -72,7 +73,8 @@ public sealed class BackgroundJobsStatusService(
         var countriesCheck = (await recordChecks.GetFreshnessAsync(ct))
             .FirstOrDefault(f => f.Source == RecordSources.WorldRecordsCountries);
         IReadOnlyList<JobCard> queues = [BuildImportQueue(now), BuildCountryRunQueue(countriesCheck, now), BuildClubLogligQueue(now)];
-        var services = BuildServices(now);
+        IReadOnlyList<JobCard> services = [.. BuildServices(now),
+            BuildInboxStartList(await inboxStartLists.RecentAsync(5, ct), now)];
 
         var waiting = await waitingQuery.ListAsync(now, ct);
         var summary = JobsOverviewBuilder.Build([.. schedules, .. queues, .. services],
@@ -850,6 +852,48 @@ public sealed class BackgroundJobsStatusService(
                 LastSummary = ping is null ? null
                     : $"{(ping.Ok ? "база доступна" : "база НЕ отвечает")} · пингов {ping.Pings}, неудачных {ping.Failures}",
                 LastError = ping is { Ok: false } ? ping.LastError : null,
+            },
+        };
+    }
+
+    /// <summary>
+    /// Стартовый лист из папки Azure (И2, docs/plans/azure-inbox-plan.md §9): служба спит до сигнала — отчёта друга
+    /// или запроса статуса — и работает там, куда эти запросы приходят (прод). Состояние — журнал
+    /// <c>Sys_InboxFiles</c> прод-базы, поэтому из ProdAdmin видно, что занесено на проде.
+    /// </summary>
+    private static JobCard BuildInboxStartList(IReadOnlyList<Swimm.Application.Abstractions.InboxStartListImportRow> recent, DateTime now)
+    {
+        static string Line(Swimm.Application.Abstractions.InboxStartListImportRow r, DateTime now) =>
+            $"{JobTimeText.When(r.SeenAt, now)} — compID {r.OrgCompId}: " +
+            (r.Status == Swimm.Application.Inbox.InboxFileStatuses.Failed ? "отказ" : "занесён") + (r.Note is { } n ? $" ({n})" : "");
+
+        var last = recent.FirstOrDefault();
+        var lastFailed = last?.Status == Swimm.Application.Inbox.InboxFileStatuses.Failed;
+        var facts = new List<JobFact>
+        {
+            RegisteredFact(true, "всегда; работает в том процессе, куда пришёл запрос /api/inbox — на проде"),
+            new("Запуск", "по сигналу: отчёт друга found по comp…SL_ALL или запрос статуса, увидевший незанесённый файл; таймера нет"),
+            new("Последний файл", last is null ? "ещё не было" : Line(last, now), lastFailed ? "warning" : null),
+        };
+        foreach (var row in recent.Skip(1)) facts.Add(new("Раньше", Line(row, now)));
+
+        var badge = last is null ? new JobBadge("ждёт файла", "neutral")
+            : lastFailed ? new JobBadge("последний файл не подошёл", "warning")
+            : new JobBadge("последний файл занесён", "success");
+        return new JobCard("inbox-start-list", "Стартовый лист из папки Azure", JobKinds.Service, "InboxStartListImportBackgroundService",
+            "Друг кладёт start-list.pdf в папку соревнования и шлёт отчёт — служба читает файл и заносит заявки тем же путём, " +
+            "что кнопка «Из PDF» (сверка даты и названия). К loglig не ходит. Берёт только соревнования, которые ещё не " +
+            "закончились; версию файла (путь + ETag) разбирает один раз, новую версию — заново. Отказ (не PDF, чужой файл, " +
+            "пустой лист) возвращает задание другу с причиной. Итог — Sys_InboxFiles и заборы стартового листа.",
+            badge, facts, [], null)
+        {
+            Active = true,
+            Status = last is null ? "ждёт файла" : Line(last, now),
+            Monitor = new JobMonitorExtras
+            {
+                LastRunAt = last?.SeenAt,
+                LastSuccessAt = recent.FirstOrDefault(r => r.Status != Swimm.Application.Inbox.InboxFileStatuses.Failed)?.SeenAt,
+                LastSummary = last is null ? null : Line(last, now),
             },
         };
     }

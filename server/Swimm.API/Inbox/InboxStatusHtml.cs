@@ -253,6 +253,8 @@ public static class InboxStatusHtml
             if (!string.IsNullOrEmpty(f.StatusDetails))
                 sb.Append(" <span class=\"muted\">").Append(E(f.StatusDetails)).Append("</span>");
             sb.Append("</div>");
+            if (f.Rejected is { } rejected)
+                sb.Append("<div class=\"bad\">файл в папке не подошёл: ").Append(E(rejected)).Append("</div>");
             if (f.Check is { } check)
                 sb.Append("<div class=\"muted\">").Append(Check(check)).Append("</div>");
         }
