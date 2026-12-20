@@ -71,6 +71,19 @@ public static class JobNames
     /// </summary>
     public const string Loglig2053Probe = "loglig-2053-probe";
 
+    /// <summary>
+    /// Документы внешних источников (docs/plans/data-sources-plan.md §5, 20.12.2026): раз в интервал читает
+    /// архив источника (первый — swim4you.ru) в <c>Sys_SourceCompetitions</c> / <c>Sys_SourceDocuments</c> и
+    /// качает итоговые протоколы в папку Azure. Правила и параметры — <see cref="Sources.SourceDocRules"/>.
+    /// </summary>
+    public const string SourceDocs = "source-docs";
+
+    /// <summary>Включатель забора документов источников — ключ Admin/Settings.</summary>
+    public const string SourceDocsEnabledKey = "SourceDocsEnabled";
+
+    /// <summary>Шаг забора документов источников в часах — ключ Admin/Settings.</summary>
+    public const string SourceDocsIntervalKey = "SourceDocsIntervalHours";
+
     /// <summary>Включатель пробы темпа :2053 — ключ Admin/Settings.</summary>
     public const string Loglig2053ProbeEnabledKey = "Loglig2053ProbeEnabled";
 
@@ -112,6 +125,9 @@ public static class JobNames
         new(SwimmerClubCheck, "SwimmerClubCheckEnabled", true, "SwimmerClubCheckIntervalHours", 24),
         // Проба темпа :2053 (16.12.2026): выключена по умолчанию — включает Влад, когда пора мерить; шаг 3 ч для начала.
         new(Loglig2053Probe, Loglig2053ProbeEnabledKey, false, Loglig2053ProbeIntervalKey, 3),
+        // Документы источников (20.12.2026): выключена по умолчанию — включает Влад, когда у папки Azure
+        // есть право записи. Шаг 24 ч: архив источника меняется раз в недели.
+        new(SourceDocs, SourceDocsEnabledKey, false, SourceDocsIntervalKey, 24),
     ];
 
     public static JobDefinition Get(string name) => All.First(j => j.Name == name);
@@ -249,6 +265,9 @@ public static class JobRunSummaries
 
     /// <summary>Проба темпа :2053 одной строкой — <see cref="Loglig2053ProbeRules.Summary"/>.</summary>
     public static string Loglig2053Probe(Loglig2053ProbeOutcome o) => Loglig2053ProbeRules.Summary(o);
+
+    /// <summary>Документы источников одной строкой — <see cref="Sources.SourceDocRules.Summary"/>.</summary>
+    public static string SourceDocs(Sources.SourceDocsReport r) => Sources.SourceDocRules.Summary(r);
 
     public static string LogligBatch(LogligBatchReport r, int perRun) =>
         r.Skipped is { } skipped ? $"лимит {perRun}: {skipped}" :

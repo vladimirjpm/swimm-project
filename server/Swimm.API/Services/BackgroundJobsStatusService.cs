@@ -282,6 +282,14 @@ public sealed class BackgroundJobsStatusService(
             "только если loglig показывает новый; остальные ждут с причиной на дашборде («Club changes»). " +
             "Сразу после импорта сверяет новых кандидатов (в истории — «после импорта»), раз в сутки — всех ждущих.",
             "15 мин или сигнал импорта", null),
+        [JobNames.SourceDocs] = ("Документы внешних источников", "SourceDocsBackgroundService",
+            "Читает архив источника (первый — swim4you.ru/results, один запрос) в Sys_SourceCompetitions / " +
+            "Sys_SourceDocuments и качает итоговые протоколы (PDF) в папку Azure: inbox/RUS/<дата>_swim4you_<ключ>/" +
+            "final-protocol.pdf. Берёт только соревнования по SourceDocsFilter; одно соревнование — не чаще раза в " +
+            "SourceDocsCompetitionGapHours; за прогон не больше SourceDocsPerRun файлов с паузой SourceDocsRequestGapMs. " +
+            "Скачанное заново не качает, ничего не импортирует. Нужна роль Storage Blob Data Contributor. " +
+            "Руками: CLI --source-docs-run [--dry-run].",
+            "15 мин", Swimm.Application.Sources.SourceDocRules.PerRunKey),
         [JobNames.Loglig2053Probe] = ("Проба темпа loglig :2053", "Loglig2053ProbeBackgroundService",
             "Раз в интервал ОДИН запрос к корню loglig.com:2053 — узнать, когда loglig отвечает 429 и на сколько закрывает. " +
             "Идёт мимо выключателей :2053 (Loglig2053JobsEnabled / Loglig2053ManualEnabled) и дневного потолка — в счётчике " +

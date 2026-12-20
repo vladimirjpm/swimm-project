@@ -217,6 +217,17 @@ public static class DependencyInjection
         // Журнал папки Azure (И1): порт хранилища (только чтение) и обход. Адрес Inbox:BlobAccountUrl пуст — не настроено.
         services.AddSingleton<IInboxBlobStore, Swimm.Infrastructure.Services.Inbox.AzureInboxBlobStore>();
         services.AddScoped<IInboxScanService, Swimm.Infrastructure.Services.Inbox.InboxScanService>();
+        // Документы внешних источников (задача source-docs, data-sources-plan §5): клиент архива swim4you,
+        // склад с записью (та же папка Azure или SourceDocs:LocalFolder) и сам прогон.
+        services.AddHttpClient(Services.Sources.Swim4YouArchiveClient.HttpClientName, c =>
+        {
+            c.Timeout = TimeSpan.FromSeconds(120);
+            c.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; protocol-archiver)");
+        });
+        services.AddScoped<ISourceArchiveClient, Services.Sources.Swim4YouArchiveClient>();
+        services.AddSingleton<ISourceDocumentStore, Services.Sources.SourceDocumentStore>();
+        services.AddScoped<ISourceDocsService, Services.Sources.SourceDocsService>();
+        services.AddScoped<ISourceDocsCardService, Services.Sources.SourceDocsCardService>();
         services.AddScoped<IClubOverviewRepository, ClubOverviewRepository>();
         services.AddScoped<ISeasonBestRepository, SeasonBestRepository>();
         // Витринный сезон — ОДИН на продукт (docs/season-boundary-rule.md): его спрашивают

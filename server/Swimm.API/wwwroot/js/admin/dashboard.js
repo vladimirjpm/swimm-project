@@ -72,6 +72,7 @@
     let dashJobKey = null;  // служба, подсвеченная кликом по квадратику «карты служб»
     let dashAi;             // сводка App Insights: undefined — грузится, null — упала; отдельный запрос (buildAppInsightsBlock)
     let dashAp;             // защита читающего API за 24 ч: undefined — грузится, null — упала; отдельный запрос (buildApiProtectionBlock)
+    let dashSourceDocs = null; // документы внешних источников (source-docs) — GET /dashboard/source-docs, отдельным запросом (buildSourceDocsBlock)
     // Свежесть источников рекордов из журнала проверок (records-freshness-plan U4) — тоже
     // своим запросом: сбой журнала не роняет блок «Рекорды».
     let recFresh = null;
@@ -168,7 +169,81 @@
             window.AdminDashLoglig.build(dashLoglig),
             buildAppInsightsBlock(dashAi),
             buildApiProtectionBlock(dashAp),
+            buildSourceDocsBlock(dashSourceDocs),
         ];
+    }
+
+    // Блок «Документы источников» (docs/admin-pages/index.md п. 13): итоговые протоколы внешних источников,
+    // которые задача source-docs складывает в папку Azure. GET /api/admin/dashboard/source-docs — только база,
+    // счёт и цвет считает сервер (SourceDocsCardRules). Главная цифра — «скачано / всего».
+    const SD_HREF = '/Admin/Jobs#job-source-docs';
+    const SD_TRIGGER = { schedule: 'расписание', manual: 'кнопка', cli: 'CLI' };
+    function buildSourceDocsBlock(d) {
+        const base = { key: 'sourcedocs', title: 'Документы источников', href: SD_HREF, metrics: [] };
+        if (!d) return { ...base, heroValue: '—', heroSubs: 'сводка документов источников не загрузилась' };
+
+        const t = d.totals;
+        const heroCls = d.tone === 'warning' ? 'text-admin-warning' : d.tone === 'ok' ? 'text-admin-success' : 'text-admin-text-muted';
+        const run = d.lastRun;
+        const state = `задача ${d.enabled ? 'включена' : 'выключена'}`;
+        const subs = t.total === 0
+            ? `${state} · протоколов в журнале нет${run ? '' : ' — задача ещё не запускалась'}`
+            : `итоговых протоколов скачано · ${state} · соревнований ${fmtN(t.competitions)} · ${fmtBytes(t.downloadedBytes)}`;
+
+        const line = (label, html) => `<div class="flex items-baseline gap-2 py-0.5 px-2 text-[12px]">
+            <span class="w-24 flex-shrink-0 text-admin-text-muted">${label}</span><span class="flex-1 min-w-0 break-words text-admin-text">${html}</span></div>`;
+        const head = (text) => `<div class="mt-3 text-admin-text-muted/70 text-[11px] uppercase tracking-wide px-2">${text}</div>`;
+
+        let detail = head('Состояние')
+            + line('Задача', d.enabled ? '<span class="text-admin-success">включена</span>' : 'выключена (SourceDocsEnabled)')
+            + line('Склад', `<span class="${d.storeConfigured ? '' : 'text-admin-text-muted'}">${esc(d.store)}</span>`)
+            + line('Фильтр', `<code>${esc(d.filter)}</code>`)
+            + line('Последний прогон', run
+                ? `${esc(fmtDT(run.startedAt))} · ${esc(SD_TRIGGER[run.trigger] || run.trigger)}${run.runBy ? ` · ${esc(run.runBy)}` : ''}<br>
+                   <span class="${run.success ? 'text-admin-text-muted' : 'text-admin-danger'}">${esc(run.success ? (run.summary || 'итога нет') : (run.error || 'упал, причина не записана'))}</span>`
+                : '<span class="text-admin-text-muted">ещё не запускалась</span>');
+
+        if (d.reasons.length)
+            detail += `${head('Почему жёлтая')}<ul class="mt-1 mb-0 pl-6 text-[12px] text-admin-warning">${d.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`;
+
+        if (d.sources.length > 1)
+            detail += head('По источникам') + d.sources.map(s =>
+                line(esc(s.sourceKey), `${fmtN(s.counts.downloaded)} / ${fmtN(s.counts.total)} · ждут ${fmtN(s.counts.waiting)} · ошибок ${fmtN(s.counts.failed)}`)).join('');
+
+        if (d.recentFailed.length)
+            detail += head(`Не скачалось — последние ${d.recentFailed.length} из ${fmtN(t.failed)}`) + d.recentFailed.map(f => `
+                <div class="py-1 px-2 text-[12px]">
+                    <div class="flex items-baseline gap-2">
+                        <a href="${esc(f.url)}" target="_blank" rel="noopener" class="flex-1 min-w-0 truncate text-admin-text hover:underline">${esc(f.competition)}</a>
+                        <span class="text-admin-text-muted/70 text-[11px] whitespace-nowrap">попыток ${fmtN(f.attempts)} · ${esc(fmtDT(f.lastAttemptAt))}</span>
+                    </div>
+                    <div class="text-admin-warning break-words">${esc(f.error || 'причина не записана')}</div>
+                </div>`).join('');
+
+        if (d.recentDownloaded.length)
+            detail += head('Последние скачанные') + d.recentDownloaded.map(f => `
+                <div class="py-1 px-2 text-[12px]">
+                    <div class="flex items-baseline gap-2">
+                        <span class="flex-1 min-w-0 truncate text-admin-text">${esc(f.competition)}</span>
+                        <span class="text-admin-text-muted/70 text-[11px] whitespace-nowrap">${fmtBytes(f.size)} · ${esc(fmtDT(f.downloadedAt))}</span>
+                    </div>
+                    <div class="text-admin-text-muted/70 text-[11px] break-all">${esc(f.blobPath || '')}</div>
+                </div>`).join('');
+
+        return {
+            ...base,
+            heroValue: `<span class="whitespace-nowrap ${heroCls}">${fmtN(t.downloaded)} / ${fmtN(t.total)}</span>`,
+            heroSubs: subs,
+            rowNote: run
+                ? `прогон ${shortWhen(run.startedAt)}${run.success ? '' : ' — упал'}${d.enabled ? '' : ' · задача выключена'}`
+                : (d.enabled ? 'ещё не запускалась' : 'задача выключена'),
+            metrics: [
+                { v: t.failed, label: 'Ошибки', sub: 'файл не скачался; повтор — когда соревнованию снова пора', tone: 'warn', href: SD_HREF },
+                { v: t.waiting, label: 'Ждут', sub: 'ссылка есть, файл ещё не скачан', tone: 'info', href: SD_HREF },
+                { v: t.gone, label: 'Пропали', sub: 'ссылка исчезла со страницы источника', tone: 'gray', href: SD_HREF, detailOnly: true },
+            ],
+            extraDetailHtml: detail,
+        };
     }
 
     // Блок «API protection» (docs/admin-pages/index.md п. 11): кто читает сайт и API за 24 ч — тот же ответ,
@@ -953,13 +1028,14 @@
         loadAppInsights();
         loadApiProtection(); // тоже Log Analytics — так же отдельно
         // Сводка кэша — своим запросом: сбой её не роняет остальные блоки.
-        [dashStatus, dashCache, dashJobs, recFresh, dashLoglig, recWaiting] = await Promise.all([
+        [dashStatus, dashCache, dashJobs, recFresh, dashLoglig, recWaiting, dashSourceDocs] = await Promise.all([
             api(`${API}/dashboard/status`),
             api(`${API}/cache/summary`).catch(() => null),
             api(`${API}/jobs/monitor`).catch(() => null),
             api(`${API}/records/freshness`).catch(() => null),
             api(`${API}/dashboard/loglig`).catch(() => null),
             api(`${API}/records/countries/waiting-status`).catch(() => null),
+            api(`${API}/dashboard/source-docs`).catch(() => null),
         ]);
         renderRows();
     }

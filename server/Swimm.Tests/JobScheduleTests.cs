@@ -386,7 +386,7 @@ public class JobScheduleTests
     {
         Assert.Equal(
             [JobNames.Discovery, JobNames.StartList, JobNames.ResultsAuto, JobNames.ResultsAutoMail, JobNames.LogligRowsNight, JobNames.LogligVerify, JobNames.LogligBatch, JobNames.RecordsCheck,
-             JobNames.SwimmerClubCheck, JobNames.Loglig2053Probe],
+             JobNames.SwimmerClubCheck, JobNames.Loglig2053Probe, JobNames.SourceDocs],
             JobNames.All.Select(j => j.Name));
         // Проба темпа :2053 (16.12.2026): выключена, шаг 3 ч.
         Assert.Equal(("Loglig2053ProbeEnabled", false, "Loglig2053ProbeIntervalHours", 3),

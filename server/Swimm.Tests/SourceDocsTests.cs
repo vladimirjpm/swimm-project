@@ -1,0 +1,512 @@
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using Swimm.Application.Abstractions;
+using Swimm.Application.Dtos;
+using Swimm.Application.Mapping;
+using Swimm.Application.Sources;
+using Swimm.Infrastructure.Data;
+using Swimm.Infrastructure.Services.Sources;
+using Xunit;
+
+namespace Swimm.Tests;
+
+/// <summary>
+/// Документы внешних источников (задача source-docs, docs/plans/data-sources-plan.md §5): разбор архива
+/// swim4you, правила и прогон на InMemory с поддельным источником и складом.
+/// </summary>
+public class SourceDocsTests
+{
+    private static readonly DateTime T0 = new(2026, 12, 20, 9, 0, 0, DateTimeKind.Utc);
+    private static readonly byte[] Pdf = Encoding.ASCII.GetBytes("%PDF-1.7 protocol");
+
+    // ── Разбор архива ──────────────────────────────────────────────────────────
+
+    /// <summary>Карточка — как на swim4you.ru/results 20.12.2026 (классы кнопок сокращены).</summary>
+    private static string Card(string dateLabel, string key, string title, string city, params (string Href, string Label)[] links) =>
+        $"""
+        <div class="event_results_links content_box p-6 mb-3"><div class="grid lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-2 flex items-center"><p class="title_block text-sub mb-0">{dateLabel}</p></div>
+        <div class="lg:col-span-5 flex items-center"><a href="/events/{key}" class="me-2 flex-shrink-0"><img src="https://storage.yandexcloud.net/s4y-v3/1/logo.webp" class="championship__logo"></a>
+        <div class="font-bold"><p class="text-lg mb-1">{title}</p><p class="text-sub">{city}</p></div></div>
+        <div class="lg:col-span-5"><div class="flex flex-wrap gap-2">
+        {string.Join("", links.Select(l => $"""<a href="{l.Href}" rel="noopener" target="_blank" class="inline-flex [&amp;_svg]:size-4"><span class="iconify" aria-hidden="true"></span><span>{l.Label}</span></a>"""))}
+        </div></div></div></div>
+        """;
+
+    private const string SpbPdf = "https://storage.yandexcloud.net/s4y-v3/223489/01M43JAFVK4MD777PTVN19JXSQ.pdf";
+
+    private static string Archive() =>
+        "<html><body><a href=\"/events/?cat=6\">Все</a>" +
+        Card("3 - 4 окт. 2026", "mad-wave-challenge-2026-sankt-peterburg", "Mad Wave Challenge 2026 Санкт-Петербург", "Санкт-Петербург",
+            (SpbPdf, "Итоговый протокол"), ("https://swim4you.ru/mwch_2026_spb/index.html", "Результаты")) +
+        Card("13 дек. 2026", "mad-wave-moskva-2026-iv-etap", "Mad Wave Москва 2026, IV этап", "Москва",
+            ("https://storage.yandexcloud.net/s4y-v3/236414/A.pdf", "Итоговый протокол")) +
+        Card("6 - 8 мая 2016", "mad-wave-challenge-2016-kazan", "Mad Wave Challenge 2016 Казань", "Казань",
+            ("https://storage.yandexcloud.net/s4y-v3/145997/B.pdf", "Итоговый протокол"),
+            ("https://storage.yandexcloud.net/s4y-v3/145998/C.lxf", "Файл-Lenex")) +
+        "</body></html>";
+
+    [Fact]
+    public void Parse_ReadsCardsWithDocuments()
+    {
+        var entries = Swim4YouArchiveParser.Parse(Archive());
+
+        Assert.Equal(3, entries.Count);
+        var spb = entries[0];
+        Assert.Equal("mad-wave-challenge-2026-sankt-peterburg", spb.ExternalKey);
+        Assert.Equal("Mad Wave Challenge 2026 Санкт-Петербург", spb.Title);
+        Assert.Equal("Санкт-Петербург", spb.City);
+        Assert.Equal("3 - 4 окт. 2026", spb.DateLabel);
+        Assert.Equal(new DateOnly(2026, 10, 3), spb.DateStart);
+        Assert.Equal("https://swim4you.ru/events/mad-wave-challenge-2026-sankt-peterburg", spb.EventUrl);
+        Assert.Equal(
+            [(SpbPdf, SourceDocKinds.FinalProtocol), ("https://swim4you.ru/mwch_2026_spb/index.html", SourceDocKinds.OnlineResults)],
+            spb.Documents.Select(d => (d.Url, d.Kind)));
+        // Lenex-файл — «прочее»: помним, не качаем.
+        Assert.Equal([SourceDocKinds.FinalProtocol, SourceDocKinds.Other], entries[2].Documents.Select(d => d.Kind));
+    }
+
+    [Fact]
+    public void Parse_NoCards_ReturnsEmpty() =>
+        Assert.Empty(Swim4YouArchiveParser.Parse("<html><body><a href=\"/events/x\">x</a></body></html>"));
+
+    [Fact]
+    public void Parse_FinalProtocolLabelOnNonPdf_IsOther()
+    {
+        var html = Card("13 дек. 2026", "x-2026", "X", "Москва", ("https://swim4you.ru/x/index.html", "Итоговый протокол"));
+        Assert.Equal(SourceDocKinds.Other, Swim4YouArchiveParser.Parse(html).Single().Documents.Single().Kind);
+    }
+
+    [Theory]
+    [InlineData("3 - 4 окт. 2026", 2026, 10, 3)]
+    [InlineData("31 окт. - 1 нояб. 2026", 2026, 10, 31)]
+    [InlineData("13 дек. 2026", 2026, 12, 13)]
+    [InlineData("7 - 9 мая 2015", 2015, 5, 7)]
+    [InlineData("30 апр. - 2 мая 2022", 2022, 4, 30)]
+    [InlineData("30 дек. - 2 янв. 2026", 2025, 12, 30)]
+    [InlineData("5 - 6 ДЕК. 2026", 2026, 12, 5)]
+    public void ParseStartDate_ReadsFirstDay(string label, int y, int m, int d) =>
+        Assert.Equal(new DateOnly(y, m, d), Swim4YouArchiveParser.ParseStartDate(label));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("скоро")]
+    [InlineData("31 фев. 2026")]
+    public void ParseStartDate_Unreadable_Null(string? label) =>
+        Assert.Null(Swim4YouArchiveParser.ParseStartDate(label));
+
+    // ── Правила ────────────────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData("mad-wave-challenge-2026-ruza", "mad-wave-challenge", true)]
+    [InlineData("mad-wave-moskva-2026-iv-etap", "mad-wave-challenge", false)]
+    [InlineData("mad-wave-moskva-2026-iv-etap", "mad-wave-challenge, mad-wave-moskva", true)]
+    [InlineData("Mad-Wave-Challenge-2026", "mad-wave-challenge", true)]
+    [InlineData("kubok-vita-2013", "*", true)]
+    [InlineData("kubok-vita-2013", "", false)]
+    public void MatchesFilter(string key, string filter, bool expected) =>
+        Assert.Equal(expected, SourceDocRules.MatchesFilter(key, filter));
+
+    [Theory]
+    [InlineData("mad-wave-challenge", true)]
+    [InlineData("a, b", true)]
+    [InlineData("*", true)]
+    [InlineData("", false)]
+    [InlineData("a,,b", false)]
+    public void IsValidFilter(string filter, bool expected) =>
+        Assert.Equal(expected, SourceDocRules.IsValidFilter(filter));
+
+    [Fact]
+    public void NeedsDownload_OnlyFinalProtocolNotYetDownloaded()
+    {
+        Assert.True(SourceDocRules.NeedsDownload(SourceDocKinds.FinalProtocol, SourceDocStatuses.Seen));
+        Assert.True(SourceDocRules.NeedsDownload(SourceDocKinds.FinalProtocol, SourceDocStatuses.Failed));
+        Assert.False(SourceDocRules.NeedsDownload(SourceDocKinds.FinalProtocol, SourceDocStatuses.Downloaded));
+        Assert.False(SourceDocRules.NeedsDownload(SourceDocKinds.FinalProtocol, SourceDocStatuses.Gone));
+        Assert.False(SourceDocRules.NeedsDownload(SourceDocKinds.OnlineResults, SourceDocStatuses.Seen));
+        Assert.False(SourceDocRules.NeedsDownload(SourceDocKinds.Other, SourceDocStatuses.Failed));
+    }
+
+    [Fact]
+    public void IsCompetitionDue_RespectsGap()
+    {
+        Assert.True(SourceDocRules.IsCompetitionDue(null, T0, 24));
+        Assert.False(SourceDocRules.IsCompetitionDue(T0.AddHours(-23), T0, 24));
+        Assert.True(SourceDocRules.IsCompetitionDue(T0.AddHours(-24), T0, 24));
+    }
+
+    [Fact]
+    public void BlobPath_FollowsInboxLayout()
+    {
+        Assert.Equal("RUS/20261003_swim4you_mad-wave-challenge-2026-sankt-peterburg/final-protocol.pdf",
+            SourceDocRules.BlobPath("rus", new DateOnly(2026, 10, 3), SourceKeys.Swim4You,
+                "mad-wave-challenge-2026-sankt-peterburg", SourceDocKinds.FinalProtocol));
+        // Даты нет, а в ключе мусор — путь всё равно из трёх безопасных сегментов.
+        Assert.Equal("RUS/00000000_swim4you_a-b-..-c/final-protocol.pdf",
+            SourceDocRules.BlobPath("RUS", null, SourceKeys.Swim4You, "../a/b\\..\\c", SourceDocKinds.FinalProtocol));
+    }
+
+    [Fact]
+    public void LooksLikePdf_BySignature()
+    {
+        Assert.True(SourceDocRules.LooksLikePdf(Pdf));
+        Assert.False(SourceDocRules.LooksLikePdf("<html>404</html>"u8));
+    }
+
+    [Theory]
+    [InlineData("https://storage.yandexcloud.net/s4y-v3/1/a.pdf", true)]
+    [InlineData("https://swim4you.ru/files/a.pdf", true)]
+    [InlineData("http://storage.yandexcloud.net/s4y-v3/1/a.pdf", false)]
+    [InlineData("https://evil.example/a.pdf", false)]
+    [InlineData("https://storage.yandexcloud.net.evil.example/a.pdf", false)]
+    [InlineData("file:///c:/a.pdf", false)]
+    public void DownloadUrl_OnlySourceHostsOverHttps(string url, bool expected) =>
+        Assert.Equal(expected, Swim4YouArchiveClient.IsAllowedDownloadUrl(url));
+
+    [Fact]
+    public void Job_IsRegisteredOffByDefault()
+    {
+        var job = JobNames.Get(JobNames.SourceDocs);
+        Assert.Equal(("SourceDocsEnabled", false, "SourceDocsIntervalHours", 24),
+            (job.EnabledKey, job.EnabledDefault, job.IntervalKey, job.DefaultIntervalHours));
+    }
+
+    // ── Прогон ─────────────────────────────────────────────────────────────────
+
+    private sealed class FakeClient : ISourceArchiveClient
+    {
+        public List<SourceArchiveEntry> Entries = [];
+        public readonly Dictionary<string, byte[]> Files = new();
+        public readonly List<string> Downloads = [];
+        public int ListCalls;
+        public string SourceKey => SourceKeys.Swim4You;
+        public string Country => "RUS";
+
+        public Task<IReadOnlyList<SourceArchiveEntry>> ListAsync(CancellationToken ct)
+        {
+            ListCalls++;
+            return Task.FromResult<IReadOnlyList<SourceArchiveEntry>>(Entries);
+        }
+
+        public Task<SourceFile> DownloadAsync(string url, long maxBytes, CancellationToken ct)
+        {
+            Downloads.Add(url);
+            if (!Files.TryGetValue(url, out var content)) throw new HttpRequestException("HTTP 404");
+            return Task.FromResult(new SourceFile(content, T0.AddDays(-30)));
+        }
+    }
+
+    private sealed class FakeStore : ISourceDocumentStore
+    {
+        public bool Configured = true;
+        public string? FailWith;
+        public readonly Dictionary<string, byte[]> Saved = new();
+        public bool IsConfigured => Configured;
+        public string Describe => "тестовый склад";
+
+        public Task SaveAsync(string path, byte[] content, string contentType, CancellationToken ct)
+        {
+            if (FailWith is not null) throw new InvalidOperationException(FailWith);
+            Saved[path] = content;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class Settings : ISettingsService
+    {
+        public readonly Dictionary<string, object> Values = new()
+        {
+            // Пауза — минимальная: тесты не должны ждать по три секунды на файл.
+            [SourceDocRules.RequestGapKey] = SourceDocRules.MinRequestGapMs,
+        };
+        public IReadOnlyList<AdminSetting> GetAll() => [];
+        public AdminSetting? Get(string key) => null;
+        public T GetValue<T>(string key, T fallback) => Values.TryGetValue(key, out var v) ? (T)v : fallback;
+        public bool Update(string key, string newValue) => true;
+    }
+
+    private sealed class Clock(DateTime utc) : TimeProvider
+    {
+        public DateTime Now = utc;
+        public override DateTimeOffset GetUtcNow() => new(Now, TimeSpan.Zero);
+    }
+
+    private static SwimmDbContext Db(string name) =>
+        new(new DbContextOptionsBuilder<SwimmDbContext>().UseInMemoryDatabase(name).Options);
+
+    private static SourceArchiveEntry Entry(string key, DateOnly date, params (string Url, string Kind)[] docs) =>
+        new(key, key, "Город", "дата", date, $"https://swim4you.ru/events/{key}",
+            docs.Select(d => new SourceArchiveDocument(d.Url, "подпись", d.Kind)).ToList());
+
+    private const string UrlA = "https://storage.yandexcloud.net/s4y-v3/1/a.pdf";
+    private const string UrlB = "https://storage.yandexcloud.net/s4y-v3/2/b.pdf";
+
+    private sealed record World(string DbName, FakeClient Client, FakeStore Store, Settings Settings, Clock Clock)
+    {
+        public async Task<SourceDocsReport> RunAsync(bool dryRun = false)
+        {
+            await using var db = Db(DbName);
+            return await new SourceDocsService(db, Client, Store, Settings, Clock).RunAsync(dryRun, CancellationToken.None);
+        }
+    }
+
+    private static World NewWorld()
+    {
+        var client = new FakeClient
+        {
+            Entries =
+            [
+                Entry("mad-wave-challenge-2026-ruza", new DateOnly(2026, 12, 5),
+                    (UrlA, SourceDocKinds.FinalProtocol), ("https://swim4you.ru/r/index.html", SourceDocKinds.OnlineResults)),
+                Entry("mad-wave-challenge-2025-ruza", new DateOnly(2025, 12, 6), (UrlB, SourceDocKinds.FinalProtocol)),
+                Entry("mad-wave-moskva-2026-iv-etap", new DateOnly(2026, 12, 13),
+                    ("https://storage.yandexcloud.net/s4y-v3/3/c.pdf", SourceDocKinds.FinalProtocol)),
+            ],
+        };
+        client.Files[UrlA] = Pdf;
+        client.Files[UrlB] = Pdf;
+        return new World("source-docs-" + Guid.NewGuid(), client, new FakeStore(), new Settings(), new Clock(T0));
+    }
+
+    [Fact]
+    public async Task Run_ListsByFilter_DownloadsFinalProtocols()
+    {
+        var w = NewWorld();
+
+        var report = await w.RunAsync();
+
+        Assert.Equal((3, 2, 2, 2, 2, 0, 0),
+            (report.Listed, report.Matched, report.NewCompetitions, report.DueCompetitions, report.Downloaded, report.Failed, report.Waiting));
+        // От новых к старым; онлайн-результаты и соревнование вне фильтра не качаются.
+        Assert.Equal([UrlA, UrlB], w.Client.Downloads);
+        Assert.Equal(
+            ["RUS/20251206_swim4you_mad-wave-challenge-2025-ruza/final-protocol.pdf",
+             "RUS/20261205_swim4you_mad-wave-challenge-2026-ruza/final-protocol.pdf"],
+            w.Store.Saved.Keys.Order(StringComparer.Ordinal));
+
+        await using var db = Db(w.DbName);
+        Assert.Equal(2, await db.SourceCompetitions.CountAsync());
+        var doc = await db.SourceDocuments.SingleAsync(d => d.Url == UrlA);
+        Assert.Equal((SourceDocStatuses.Downloaded, (long?)Pdf.Length, 1), (doc.Status, doc.Size, doc.Attempts));
+        Assert.Equal(64, doc.ContentHash!.Length);
+        Assert.Equal(T0.AddDays(-30), doc.SourceLastModifiedAt);
+        Assert.Equal(SourceDocStatuses.Seen,
+            (await db.SourceDocuments.SingleAsync(d => d.Kind == SourceDocKinds.OnlineResults)).Status);
+        Assert.Equal("источник swim4you: в списке 3, по фильтру 2 (новых 2); пора 2, скачано 2, ошибок 0, ждут 0",
+            SourceDocRules.Summary(report));
+    }
+
+    [Fact]
+    public async Task Run_Again_DownloadsNothing()
+    {
+        var w = NewWorld();
+        await w.RunAsync();
+        w.Client.Downloads.Clear();
+        w.Clock.Now = T0.AddDays(2);
+
+        var report = await w.RunAsync();
+
+        Assert.Empty(w.Client.Downloads);
+        Assert.Equal((0, 0, 0, 0), (report.NewCompetitions, report.DueCompetitions, report.Downloaded, report.Waiting));
+    }
+
+    [Fact]
+    public async Task Run_PerRunLimit_LeavesRestWaiting()
+    {
+        var w = NewWorld();
+        w.Settings.Values[SourceDocRules.PerRunKey] = 1;
+
+        var first = await w.RunAsync();
+        Assert.Equal((1, 1), (first.Downloaded, first.Waiting));
+        Assert.Equal([UrlA], w.Client.Downloads);
+
+        // Второе соревнование ещё не трогали — ему пора сразу, срок ждать не надо.
+        var second = await w.RunAsync();
+        Assert.Equal((1, 0), (second.Downloaded, second.Waiting));
+        Assert.Equal([UrlA, UrlB], w.Client.Downloads);
+    }
+
+    [Fact]
+    public async Task Run_FailedDownload_RetriedOnlyAfterCompetitionGap()
+    {
+        var w = NewWorld();
+        w.Client.Files.Remove(UrlA);
+
+        var first = await w.RunAsync();
+        Assert.Equal((1, 1, 1), (first.Downloaded, first.Failed, first.Waiting));
+        await using (var db = Db(w.DbName))
+        {
+            var doc = await db.SourceDocuments.SingleAsync(d => d.Url == UrlA);
+            Assert.Equal((SourceDocStatuses.Failed, "HTTP 404", 1), (doc.Status, doc.Error, doc.Attempts));
+        }
+
+        // Через час — рано: соревнование трогали меньше SourceDocsCompetitionGapHours назад.
+        w.Client.Files[UrlA] = Pdf;
+        w.Client.Downloads.Clear();
+        w.Clock.Now = T0.AddHours(1);
+        var early = await w.RunAsync();
+        Assert.Empty(w.Client.Downloads);
+        Assert.Equal((0, 1), (early.DueCompetitions, early.Waiting));
+
+        w.Clock.Now = T0.AddHours(25);
+        var later = await w.RunAsync();
+        Assert.Equal((1, 0, 0), (later.Downloaded, later.Failed, later.Waiting));
+        await using (var db = Db(w.DbName))
+        {
+            var doc = await db.SourceDocuments.SingleAsync(d => d.Url == UrlA);
+            Assert.Equal((SourceDocStatuses.Downloaded, 2, null), (doc.Status, doc.Attempts, doc.Error));
+        }
+    }
+
+    [Fact]
+    public async Task Run_NotPdf_OrStoreRefuses_IsFailedRow()
+    {
+        var w = NewWorld();
+        w.Client.Files[UrlA] = Encoding.ASCII.GetBytes("<html>404</html>");
+        w.Store.FailWith = "403 нет права записи";
+
+        var report = await w.RunAsync();
+
+        Assert.Equal((0, 2), (report.Downloaded, report.Failed));
+        Assert.Empty(w.Store.Saved);
+        await using var db = Db(w.DbName);
+        Assert.Equal("не PDF по сигнатуре", (await db.SourceDocuments.SingleAsync(d => d.Url == UrlA)).Error);
+        Assert.Equal("403 нет права записи", (await db.SourceDocuments.SingleAsync(d => d.Url == UrlB)).Error);
+    }
+
+    [Fact]
+    public async Task Run_LinkReplaced_OldGoneNewDownloaded()
+    {
+        var w = NewWorld();
+        await w.RunAsync();
+
+        const string urlA2 = "https://storage.yandexcloud.net/s4y-v3/9/a2.pdf";
+        w.Client.Entries[0] = Entry("mad-wave-challenge-2026-ruza", new DateOnly(2026, 12, 5), (urlA2, SourceDocKinds.FinalProtocol));
+        w.Client.Files[urlA2] = Pdf;
+        w.Clock.Now = T0.AddDays(2);
+
+        var report = await w.RunAsync();
+
+        Assert.Equal(1, report.Downloaded);
+        await using var db = Db(w.DbName);
+        Assert.Equal(SourceDocStatuses.Gone, (await db.SourceDocuments.SingleAsync(d => d.Url == UrlA)).Status);
+        Assert.Equal(SourceDocStatuses.Downloaded, (await db.SourceDocuments.SingleAsync(d => d.Url == urlA2)).Status);
+    }
+
+    [Fact]
+    public async Task Run_DryRun_WritesNothing()
+    {
+        var w = NewWorld();
+
+        var report = await w.RunAsync(dryRun: true);
+
+        Assert.Equal((2, 2, 0), (report.Matched, report.Downloaded, report.Waiting));
+        Assert.Equal(2, report.Lines.Count(l => l.StartsWith("скачала бы: RUS/", StringComparison.Ordinal)));
+        Assert.Empty(w.Client.Downloads);
+        Assert.Empty(w.Store.Saved);
+        await using var db = Db(w.DbName);
+        Assert.Equal(0, await db.SourceCompetitions.CountAsync());
+    }
+
+    [Fact]
+    public async Task Run_StoreNotConfigured_SkipsWithoutNetwork()
+    {
+        var w = NewWorld();
+        w.Store.Configured = false;
+
+        var report = await w.RunAsync();
+
+        Assert.NotNull(report.Skipped);
+        Assert.Equal(0, w.Client.ListCalls);
+    }
+
+    [Fact]
+    public async Task Run_EmptyList_Throws()
+    {
+        var w = NewWorld();
+        w.Client.Entries = [];
+        await Assert.ThrowsAsync<InvalidOperationException>(() => w.RunAsync());
+    }
+
+    // ── Карточка дашборда ──────────────────────────────────────────────────────
+
+    private static async Task<SourceDocsCard> CardAsync(World w)
+    {
+        await using var db = Db(w.DbName);
+        return await new SourceDocsCardService(db, w.Store, w.Settings).GetAsync();
+    }
+
+    [Fact]
+    public async Task Card_NothingYet_NeutralWhenDisabled()
+    {
+        var w = NewWorld();
+
+        var card = await CardAsync(w);
+
+        Assert.Equal((false, true, "тестовый склад", SourceDocRules.DefaultFilter), (card.Enabled, card.StoreConfigured, card.Store, card.Filter));
+        Assert.Equal(new SourceDocsCardCounts(0, 0, 0, 0, 0, 0, 0), card.Totals);
+        Assert.Equal(SourceDocsCardRules.ToneNeutral, card.Tone);
+        Assert.Null(card.LastRun);
+        Assert.Empty(card.Sources);
+    }
+
+    [Fact]
+    public async Task Card_CountsFinalProtocolsByStatus()
+    {
+        var w = NewWorld();
+        w.Client.Files.Remove(UrlB);          // 2025 — не скачается
+        await w.RunAsync();
+        // Ссылку 2026 заменили: старая строка — gone, новая ждёт (соревнованию ещё не пора).
+        const string urlA2 = "https://storage.yandexcloud.net/s4y-v3/9/a2.pdf";
+        w.Client.Entries[0] = Entry("mad-wave-challenge-2026-ruza", new DateOnly(2026, 12, 5), (urlA2, SourceDocKinds.FinalProtocol));
+        w.Clock.Now = T0.AddHours(1);
+        await w.RunAsync();
+        await using (var db = Db(w.DbName))
+        {
+            db.JobRunLog.Add(new() { Name = JobNames.SourceDocs, Trigger = JobTriggers.Cli, StartedAt = T0, FinishedAt = T0, Success = true, Summary = "старый" });
+            db.JobRunLog.Add(new() { Name = JobNames.SourceDocs, Trigger = JobTriggers.Schedule, StartedAt = T0.AddHours(1), FinishedAt = T0.AddHours(1), Success = true, Summary = "свежий" });
+            db.JobRunLog.Add(new() { Name = JobNames.Discovery, Trigger = JobTriggers.Schedule, StartedAt = T0.AddHours(2), FinishedAt = T0.AddHours(2), Success = false, Error = "чужая задача" });
+            await db.SaveChangesAsync();
+        }
+
+        var card = await CardAsync(w);
+
+        // Онлайн-результаты в счёт не входят; gone — отдельно от «всего».
+        Assert.Equal(new SourceDocsCardCounts(Competitions: 2, Total: 2, Downloaded: 0, Waiting: 1, Failed: 1, Gone: 1, DownloadedBytes: 0), card.Totals);
+        Assert.Equal(card.Totals, Assert.Single(card.Sources).Counts);
+        var failed = Assert.Single(card.RecentFailed);
+        Assert.Equal((UrlB, "HTTP 404", 1), (failed.Url, failed.Error, failed.Attempts));
+        Assert.Empty(card.RecentDownloaded);
+        Assert.Equal("свежий", card.LastRun!.Summary);
+        Assert.Equal(SourceDocsCardRules.ToneWarning, card.Tone);
+        Assert.Equal(["Не скачалось файлов: 1"], card.Reasons);
+    }
+
+    [Fact]
+    public async Task Card_AllDownloaded_Ok_WithBytesAndRecent()
+    {
+        var w = NewWorld();
+        await w.RunAsync();
+
+        var card = await CardAsync(w);
+
+        Assert.Equal(new SourceDocsCardCounts(2, 2, 2, 0, 0, 0, Pdf.Length * 2), card.Totals);
+        Assert.Equal(SourceDocsCardRules.ToneOk, card.Tone);
+        Assert.Equal(2, card.RecentDownloaded.Count);
+        Assert.All(card.RecentDownloaded, d => Assert.StartsWith("RUS/", d.BlobPath));
+    }
+
+    [Fact]
+    public void CardRules_Reasons()
+    {
+        var clean = new SourceDocsCardCounts(1, 1, 1, 0, 0, 0, 10);
+        var failedRun = new SourceDocsCardRun(T0, T0, false, JobTriggers.Schedule, null, "HTTP 503", null);
+
+        // Выключенная задача без склада — не причина; включённая — причина.
+        Assert.Empty(SourceDocsCardRules.Reasons(false, false, "не задан", clean, null));
+        Assert.Equal(["Задача включена, а склад документов не задан"], SourceDocsCardRules.Reasons(true, false, "не задан", clean, null));
+        Assert.Equal(["Последний прогон упал: HTTP 503"], SourceDocsCardRules.Reasons(true, true, "x", clean, failedRun));
+        Assert.Equal(SourceDocsCardRules.ToneOk, SourceDocsCardRules.Tone(false, clean, []));
+    }
+}
