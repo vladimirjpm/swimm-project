@@ -45,11 +45,10 @@
 1. ~~Роль **Storage Blob Data Contributor** на `swimhubinbox`~~ — выдана входу Влада 20.12.2026.
    (Owner хранилища писать блобы не даёт — нужна именно эта роль.)
 2. ~~Миграция `AddSourceDocuments` на прод-базе~~ — применена 20.12.2026.
-3. **Адрес склада для ProdAdmin — не решено.** В профиле ProdAdmin `Inbox:BlobAccountUrl` пуст: карточка
-   пишет «склад не задан», задача в сеть не ходит. В прогоне 20.12 адрес давался переменной окружения
-   `Inbox__BlobAccountUrl=https://swimhubinbox.blob.core.windows.net` одному процессу. Прописать тот же
-   ключ в профиль — значит «настроить» в ProdAdmin и обход входящих (`AzureInboxBlobStore`, тот же ключ,
-   но `DefaultAzureCredential` — упадёт так же). Варианты: свой ключ задаче или `az login` и обходу. Ждёт Влада.
+3. ~~Адрес склада для ProdAdmin~~ — решено 20.12.2026 (Влад): у задачи свой ключ
+   `SourceDocs:BlobAccountUrl` (+ `SourceDocs:Container`), значение лежит в `appsettings.ProdAdmin.json`.
+   Общий с входящими `Inbox:BlobAccountUrl` задачу больше не включает — иначе в ProdAdmin «настроился» бы и
+   обход входящих (`AzureInboxBlobStore`, `DefaultAzureCredential` — вне Azure падает).
 4. `SourceDocsEnabled = true` в `/Admin/Settings`. Умолчания: список раз в 24 ч, одно соревнование
    не чаще раза в 24 ч, 5 файлов за прогон, пауза 3 с, фильтр `mad-wave-challenge`.
 
