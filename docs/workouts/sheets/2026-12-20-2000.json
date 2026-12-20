@@ -1,0 +1,452 @@
+{
+  "note": null,
+  "sets": [
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "חימום חופשי",
+          "intensity": null,
+          "per_level": null
+        },
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "שנורקל ופולי בקרסוליים – החזקת גוף ליבה",
+          "intensity": null,
+          "per_level": null
+        },
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "כפות – כמה שפחות תנועות לבריכה",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": "מרכזי · זומרס",
+      "repeat": 1,
+      "level_ids": null,
+      "main": true,
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "רגליים",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :15",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 100,
+          "text": "מלא (אפשר מעורב)",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :15",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 150,
+          "text": "רגליים",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :15",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "מלא אפשר סגנון",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :15",
+              "reps": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "מרכזי · בלי ציוד",
+      "repeat": 1,
+      "level_ids": null,
+      "main": true,
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 100,
+          "text": "50 2V + 50 3V",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :20",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 150,
+          "text": "100 2V + 50 3V",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :20",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "150 2V + 50 3V",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :20",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 250,
+          "text": "200 2V + 50 3V",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :20",
+              "reps": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "מרכזי · כפות",
+      "repeat": 1,
+      "level_ids": null,
+      "main": true,
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 25,
+          "text": "400 שבור",
+          "intensity": "2V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :10",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "",
+          "intensity": "2V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :10",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 75,
+          "text": "",
+          "intensity": "2V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :10",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 100,
+          "text": "",
+          "intensity": "2V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :10",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 75,
+          "text": "",
+          "intensity": "2V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :10",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "",
+          "intensity": "2V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :10",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 25,
+          "text": "",
+          "intensity": "2V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :10",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :10",
+              "reps": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "מדידות",
+      "repeat": 1,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 3,
+          "distance": 25,
+          "text": "ספרינט. רמה 5 + 4 וכל מי שרוצה",
+          "intensity": null,
+          "per_level": null
+        },
+        {
+          "reps": 1,
+          "distance": 25,
+          "text": "קל",
+          "intensity": null,
+          "per_level": null
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "קל",
+          "intensity": null,
+          "per_level": null
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "מדידה עם זינוק",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    }
+  ]
+}

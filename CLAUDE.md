@@ -25,6 +25,10 @@ Keep this file the single source of agent guidance; other agents are pointed her
 - [`docs/investigations/README.md`](docs/investigations/README.md) — **разборы багов и
   несоответствий данных**: большие расследования с цифрами, решениями и способом повторить проверку
   (места из loglig, «כללי», сверка всех соревнований — 07.11.2026). Загляни перед похожим багом.
+- [`docs/loglig-429.md`](docs/loglig-429.md) — **loglig отдаёт нам 429**: состояние, правила Влада, порядок
+  возврата. Читай ПЕРВЫМ при вопросе про loglig, темп, уровни и потолки.
+- [`docs/plans/api-scrape-protection-plan.md`](docs/plans/api-scrape-protection-plan.md) — **429 нашего сайта/API**:
+  защита только от нагрузки, данные не прячем (Влад, 19.12.2026).
 - [`docs/relays.md`](docs/relays.md) — **эстафеты**: модель `RelayMembers`, импорт/парсинг,
   журнал фиксов, чек-лист отладки. Читай ПЕРВЫМ при любом баге эстафет.
 - [`docs/media-page.md`](docs/media-page.md) — **подсистема медиа / My media**: модель

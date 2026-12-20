@@ -1,8 +1,12 @@
-# /Admin/ApiProtection — защита читающего API от выкачки
+# /Admin/ApiProtection — защита сайта и API от нагрузки
+
+Цель защиты — только снять нагрузку, данные не прячем (Влад, 19.12.2026):
+[api-scrape-protection-plan.md](../plans/api-scrape-protection-plan.md). Слова «подозрительный» и «урезали» ниже —
+названия блоков страницы, оставшиеся от прежней цели.
 
 Файлы: `Pages/Admin/ApiProtection.cshtml` (каркас) + `.cshtml.cs` (`ApiProtectionModel`: в `OnGet` — только параметры и крошечная таблица счёта З3г своей базы),
 скрипт `wwwroot/js/admin/apiprotection.js`. Пункт сайдбара «API protection» в разделе «System», сразу
-после «App Insights». Этап З2б плана [api-scrape-protection-plan.md](../plans/api-scrape-protection-plan.md);
+после «App Insights»;
 справка «ⓘ» у заголовка — `docs/admin-notes/page.apiprotection.md`.
 
 **Только просмотр:** кнопок управления и записи в базу нет (правила лимита по адресам — на /Admin/Settings); что и где крутить — блок «Параметры защиты» и «ⓘ». Страница читает то, что пишет сайт

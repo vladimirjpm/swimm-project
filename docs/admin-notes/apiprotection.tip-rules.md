@@ -8,7 +8,7 @@
 | Реже срабатывать на обход списков | поднять `ReadApiDiversityCompetitionsPerHour` (100), `ReadApiDiversitySwimmersPerHour` (200) | /Admin/Settings |
 | Мягче или жёстче к ботам (curl, ClaudeBot, GPTBot…) | `ReadApiBotStage1PerHour` (60) / `ReadApiBotStage2PerHour` (120) / `ReadApiBotStage3PerHour` (300), `ReadApiBotDiversityPerHour` (30); выключить — `ReadApiBotLimits` = false | /Admin/Settings |
 | Ловить «робота под видом браузера» реже или чаще | `ReadApiPagePacePerMinute` (20 страниц в минуту); выключить — `ReadApiPagePaceStage2` = false | /Admin/Settings |
-| Остановить конкретного вора | `ReadApi__Degrade__ForceStage3__0` = его адрес | App Service |
+| Остановить клиента, который грузит сайт | `ReadApi__Degrade__ForceStage3__0` = его адрес | App Service |
 | Пустить своих без ступеней | `ReadApi__Degrade__AlwaysAllow__0` = адрес / подсеть / `u:<id>` | App Service |
 | Мягче или жёстче по числу запросов | `ReadApi__Degrade__Stage1PerHour` / `Stage2PerHour` / `Stage3PerHour` | App Service |
 | Ступень 2 без урезания выводов | `ReadApi__Degrade__StripDerived` = false | App Service |

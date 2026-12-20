@@ -66,7 +66,7 @@ ProdAdmin (`Sys_Loglig2053Counts`). Обязательные (SL, регламе
 `LogligRowPlayersOnImport` / `LogligGenderOnImport` теперь включают эти шаги в results-auto; у ночной задачи
 свой выключатель, пол она берёт только при `LogligGenderOnImport = true`.
 `ReadApiDiversityStage2` (с 08.12.2026, дефолт **true**) / `ReadApiDiversitySwimmersPerHour` (**200**) /
-`ReadApiDiversityCompetitionsPerHour` (**100**), scope livesite — защита API от выкачки: клиент, открывший за час столько
+`ReadApiDiversityCompetitionsPerHour` (**100**), scope livesite — защита API (цель — только нагрузка, [решение 19.12.2026](../plans/api-scrape-protection-plan.md)): клиент, открывший за час столько
 разных пловцов или соревнований (вошедшему вдвое больше), сразу получает ступень 2 (задержка + ответы без наших выводов)
 до конца часа. Сайт читает их на каждый запрос — правка из ProdAdmin действует без перезапуска. Остальные параметры
 защиты — в App Service; полный список — блок «Параметры защиты» на [/Admin/ApiProtection](apiprotection.md).
