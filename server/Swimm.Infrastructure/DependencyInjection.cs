@@ -217,6 +217,9 @@ public static class DependencyInjection
         // Журнал папки Azure (И1): порт хранилища (только чтение) и обход. Адрес Inbox:BlobAccountUrl пуст — не настроено.
         services.AddSingleton<IInboxBlobStore, Swimm.Infrastructure.Services.Inbox.AzureInboxBlobStore>();
         services.AddScoped<IInboxScanService, Swimm.Infrastructure.Services.Inbox.InboxScanService>();
+        // И2: стартовый лист из папки — сигнал (отчёт друга, запрос статуса) и занесение.
+        services.AddSingleton<IInboxImportSignal, Swimm.Infrastructure.Services.Inbox.InboxImportSignal>();
+        services.AddScoped<IInboxStartListImportService, Swimm.Infrastructure.Services.Inbox.InboxStartListImportService>();
         services.AddScoped<IClubOverviewRepository, ClubOverviewRepository>();
         services.AddScoped<ISeasonBestRepository, SeasonBestRepository>();
         // Витринный сезон — ОДИН на продукт (docs/season-boundary-rule.md): его спрашивают

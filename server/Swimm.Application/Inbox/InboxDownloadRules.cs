@@ -90,7 +90,9 @@ public static class InboxDownloadRules
                         f.StartListAttempts, today, morning);
                 if (status == Statuses.ToDownload && !InboxAttemptRules.Due(check, now)) status = Statuses.Waiting;
             }
-            files[StartListAll] = new InboxFileDto(LogligUrls.StartListAll(l), StartListFile, status, counts, check);
+            // Причина отказа видна, пока лежащий файл не заменён и лист всё ещё нужен.
+            var rejected = status == Statuses.Downloaded ? null : f.StartListRejected;
+            files[StartListAll] = new InboxFileDto(LogligUrls.StartListAll(l), StartListFile, status, counts, check, rejected);
         }
 
         var regulation = regulationState switch
@@ -160,6 +162,8 @@ public static class InboxDownloadRules
     private static string ByFolder(InboxStatusFacts f, string key, string byDatabase)
     {
         if (f.FolderFiles is not { } folder) return byDatabase;
+        // Лист в папке занесение не приняло (И2) — он не «скачан», нужен новый.
+        if (key == StartListAll && f.StartListRejected is not null) return byDatabase;
         return byDatabase == Statuses.ToDownload && folder.Contains(key) ? Statuses.Downloaded : byDatabase;
     }
 }
