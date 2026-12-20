@@ -39,7 +39,8 @@ public sealed class BackgroundJobsStatusService(
     ICompetitionDiscoveryService discovery,
     JobRunOrigin origin,
     ILogligNightQueue nightQueue,
-    Swimm.Application.Abstractions.IInboxStartListImportService inboxStartLists) : IBackgroundJobsStatus
+    Swimm.Application.Abstractions.IInboxStartListImportService inboxStartLists,
+    Swimm.Application.Abstractions.ISourceDocumentStore sourceDocStore) : IBackgroundJobsStatus
 {
     /// <summary>Сколько строк истории показывать на задачу (в базе держится <see cref="JobRunLog.KeepPerJob"/>).</summary>
     public const int HistoryRows = 15;
@@ -503,6 +504,10 @@ public sealed class BackgroundJobsStatusService(
         };
         if (info.SettingsExtra is { } extraKey)
             facts.Add(new("Параметр", $"{extraKey} = {settings.Get(extraKey)?.Value ?? "по умолчанию"}"));
+        // source-docs: куда пишет склад (SourceDocs:BlobAccountUrl / LocalFolder). Включена без склада — жёлтым:
+        // прогон в сеть не пойдёт.
+        if (job.Name == JobNames.SourceDocs)
+            facts.Add(new("Склад", sourceDocStore.Describe, !sourceDocStore.IsConfigured && enabled ? "warning" : null));
         if (job.Name is JobNames.StartList or JobNames.ResultsAuto || LogligLevels.CardJobs.Contains(job.Name))
             facts.Add(new("Уровень :2053", $"{LogligLevels.Label(level)} ({LogligLevels.SettingKey}) — {LogligLevels.Hint(level)}",
                 skippedByLevel ? "warning" : null));

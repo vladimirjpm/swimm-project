@@ -989,6 +989,8 @@ null — нет), `discoveryChanges` (только discovery: готовый в�
   `SourceDocs:BlobAccountUrl` (+ `SourceDocs:Container`, пусто — `inbox`), задан в
   `appsettings.ProdAdmin.json` (решение Влада 20.12.2026). Не `Inbox:BlobAccountUrl`: общий ключ включил бы
   в ProdAdmin и обход входящих. Ключ пуст — «склад не задан», прогон в сеть не ходит.
+  Куда пишет склад, видно в «Фактах» карточки задачи на этой странице (строка «Склад»; жёлтая, если
+  задача включена, а склад не задан) и в блоке дашборда.
 - **Руками.** `dotnet run --project server/Swimm.API -- --source-docs-run [--dry-run]`:
   `--dry-run` — один запрос списка, печать «скачала бы», в базу и в папку ничего не пишется.
   Без Azure — `SourceDocs__LocalFolder=<папка>`: файлы лягут на диск той же раскладкой.
