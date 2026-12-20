@@ -1,0 +1,111 @@
+# ПЕРЕДАЧА: документы внешних источников (swim4you → папка Azure)
+
+**20.12.2026. Читать первым в новом чате.** План и разведка источника —
+[data-sources-plan.md](data-sources-plan.md) §5; как работает задача —
+[../admin-pages/jobs.md](../admin-pages/jobs.md), «Документы внешних источников».
+
+## 1. Решения Влада (20.12.2026) — не переоткрывать
+
+- Цель — **пока только скачивать PDF** в папку Azure. Импорта результатов и витрины нет (отложено).
+- Охват — **только Mad Wave Challenge** (47 итоговых протоколов, 2015–2026).
+- Сначала таблицы, джоб и параметры, скачивание — потом. **Руками ничего не качать**: только
+  `--dry-run`, пока Влад не включит задачу.
+- Задача идёт **в ProdAdmin, на прод пока не выкатывать**.
+- На дашборд (`/Admin`) нужна **карточка** этой задачи — сделана 20.12.2026, см. §4.
+
+## 2. Что сделано (код есть, тесты зелёные, закоммичено 20.12.2026)
+
+Ветка — `claude/source-docs` (коммит `22b1eb47`, не запушена). Полный прогон тестов: 7223 из 7223.
+
+| Что | Где |
+|---|---|
+| Таблицы `Sys_SourceCompetitions`, `Sys_SourceDocuments` | `Swimm.Domain/Entities/SourceCompetition.cs`, `SourceDocument.cs`; конфигурация — `Data/Configurations/SourceDocConfigurations.cs`; миграция `20261220112540_AddSourceDocuments` |
+| Правила, статусы, виды, ключи настроек, итог строкой | `Swimm.Application/Sources/SourceDocRules.cs` |
+| Разбор страницы архива swim4you | `Swimm.Application/Sources/Swim4YouArchiveParser.cs` |
+| Порты | `Swimm.Application/Abstractions/ISourceDocs.cs` (`ISourceArchiveClient`, `ISourceDocumentStore`, `ISourceDocsService`) |
+| Клиент источника, склад с записью, прогон | `Swimm.Infrastructure/Services/Sources/` (`Swim4YouArchiveClient`, `SourceDocumentStore`, `SourceDocsService`) |
+| Задача `source-docs` | `JobNames.SourceDocs` в `Mapping/JobSchedule.cs`; служба `Swimm.API/BackgroundServices/SourceDocsBackgroundService.cs`; регистрация в `Program.cs` под `backgroundJobsEnabled` (то есть ProdAdmin); карточка на `/Admin/Jobs` — запись в `BackgroundJobsStatusService.ScheduleInfo` |
+| Настройки `SourceDocs*` (6 штук) и их проверка | `AdminSettingsService.cs` |
+| CLI | `Swimm.API/Cli/SourceDocsCli.cs`: `--source-docs-run [--dry-run]` |
+| Тесты | `Swimm.Tests/SourceDocsTests.cs`; поправлены `JobScheduleTests` (список задач) и `AdminSettingsServiceTests` (89 → 95 настроек) |
+| Документы | `data-sources-plan.md` §5, `plans/README.md`, `admin-pages/jobs.md`, `admin-pages/settings.md`, `server/db/seed-tables.txt` |
+
+Состояние баз: миграция применена **только к локальной**. На проде её нет.
+
+Проверено вживую: `--source-docs-run --dry-run` на локальной базе — «в списке 178, по фильтру 47
+(новых 47); пора 47, скачано 5, ждут 42». **Не проверено:** настоящая запись в Azure (в тестах —
+подставной склад) и вид карточки задачи на `/Admin/Jobs` глазами.
+
+## 3. Чтобы задача заработала (за Владом)
+
+1. Роль **Storage Blob Data Contributor** на хранилище `swimhubinbox` тому входу `az login`, под
+   которым идёт ProdAdmin. Сейчас доступ только на чтение — без роли каждый файл станет `failed` (403).
+2. Миграция `AddSourceDocuments` на прод-базе (ProdAdmin пишет в неё).
+3. `SourceDocsEnabled = true` в `/Admin/Settings`. Умолчания: список раз в 24 ч, одно соревнование
+   не чаще раза в 24 ч, 5 файлов за прогон, пауза 3 с, фильтр `mad-wave-challenge`.
+
+## 4. Карточка на дашборде — сделана 20.12.2026
+
+Блок «Документы источников» на `/Admin`, описание — п. 13 в `docs/admin-pages/index.md`.
+
+| Что | Где |
+|---|---|
+| Ответ и правила (счёт по статусам, цвет, причины) | `Swimm.Application/Sources/SourceDocsCard.cs` (`SourceDocsCard`, `SourceDocsCardRules`) |
+| Порт | `ISourceDocsCardService` в `Abstractions/ISourceDocs.cs` |
+| Сводка из базы | `Swimm.Infrastructure/Services/Sources/SourceDocsCardService.cs`, регистрация в `DependencyInjection.cs` |
+| Ручка | `GET /api/admin/dashboard/source-docs` — `DashboardAdminController` |
+| Блок | `buildSourceDocsBlock` в `wwwroot/js/admin/dashboard.js`, запрос в `loadStatus()` |
+| Тесты | 4 теста `Card_*` / `CardRules_*` в `SourceDocsTests.cs` (всего в файле 49, зелёные) |
+
+Проверено глазами в локальной админке под `utest-admin`: пустое состояние (локальная база — задача
+не запускалась) и заполненное — на временных демо-строках в локальной базе, после проверки удалены.
+Новых классов Tailwind нет: `npm run css:build` бандл не изменил. Полный прогон тестов после
+карточки: 7227 из 7227. **Не проверено:** вид на настоящих данных ProdAdmin.
+
+Заметки разбора (как устроен дашборд) — оставлены для справки:
+
+- Блоки собирает `wwwroot/js/admin/dashboard.js`, функция со списком блоков (рядом с
+  `buildCacheBlock(dashCache)`, `window.AdminDashLoglig.build(dashLoglig)`, `buildApiProtectionBlock(dashAp)`).
+  Образец проще всего — `buildApiProtectionBlock`: объект
+  `{ key, title, href, heroValue, heroSubs, rowNote, metrics: [{ v, label, sub, tone, href }], extraDetailHtml }`.
+- Данные блока — своим запросом в `loadStatus()` (`Promise.all`, с `.catch(() => null)`), чтобы сбой
+  ронял только этот блок. Образец серверной части — `GET /api/admin/dashboard/loglig`
+  (`ILogligDayCardService`, регистрация в `DependencyInjection.cs`).
+- Задумано для карточки: новый `GET /api/admin/dashboard/source-docs` (порт в Application,
+  реализация в Infrastructure, контроллер — только интерфейс). В ответе: включена ли задача, задан
+  ли склад и куда пишет (`ISourceDocumentStore.Describe`), фильтр; по источнику — соревнований,
+  итоговых протоколов всего / скачано / ждут / ошибок / пропало; последний прогон (`IJobRunStore`:
+  когда, итог, ошибка); до 10 последних `failed` с причиной и до 5 последних скачанных.
+  Главная цифра — «скачано / всего»; жёлтый — есть `failed` или склад не задан при включённой задаче.
+  Ссылка блока — `/Admin/Jobs`.
+- Не забыть: пункт 13 в `docs/admin-pages/index.md`, тест сервиса сводки на InMemory, правило
+  `[#hex]/opacity` из корневого `CLAUDE.md` и `npm run css:build`, если появятся новые классы Tailwind;
+  пройти `docs/pre-push-rules.md` по диффу. Проверить глазами в локальной админке под `utest-admin`.
+
+## 5. Хвосты и грабли
+
+- **`!protocol-sources/swim4you/`** в корне репозитория — остаток первого, прерванного Владом
+  подхода: 26 PDF (54 МБ), `manifest.json` и скрипт `fetch-final-protocols.mjs`. В git не добавлены и
+  не должны попасть в коммит. Скрипт заменён задачей. Удалять — только по слову Влада (спрошено,
+  ответа не было). Файлы годятся как образцы формата для будущего парсера.
+- В `docs/admin-pages/jobs.md`, `settings.md`, `plans/README.md`, `pre-push-rules.md` до этой работы
+  уже лежали чужие незакоммиченные правки (другая сессия). При коммите брать только свои куски.
+- Фильтр формы на `swim4you.ru/results` (`?category_name=…&year=…`) ответ сервера не меняет —
+  отбор только по ключу события (`SourceDocsFilter`).
+- Скачивание разрешено только с `swim4you.ru` и `storage.yandexcloud.net` по https
+  (`Swim4YouArchiveClient.IsAllowedDownloadUrl`): ссылки со страницы — чужие данные.
+- Обход входящих (`--inbox-scan`) смотрит только `ISR/`; файлы задачи лежат в `RUS/…` того же
+  контейнера и в `Sys_InboxFiles` не попадают.
+- Общая очередь `OutboundPaceGate` — только про loglig; у источника своя пауза
+  (`SourceDocsRequestGapMs`).
+- Локально без Azure: `SourceDocs__LocalFolder=<папка>` — файлы лягут на диск той же раскладкой.
+- Не разведано: текст или скан в PDF, один ли формат за 2015–2026; у части стартов есть
+  HTML-результаты и «Файл-Lenex» (сейчас только запоминаются как `online-results` / `other`).
+
+## 6. Что дальше, по порядку
+
+1. ~~Карточка на дашборде (§4)~~ — сделана.
+2. Вопрос Владу, оставшийся без ответа: закоммитить или довести до прода (он сказал «пока без
+   прода» — значит, самое большее коммит и PR без выката; уточнить).
+3. После роли и миграции — первый настоящий прогон в ProdAdmin, проверить файлы в папке и статусы.
+4. Разведка формата протоколов — до любого парсера (И1 в `data-sources-plan.md`).

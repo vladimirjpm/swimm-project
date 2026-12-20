@@ -17,11 +17,24 @@ public class DashboardAdminController : ControllerBase
     private readonly IDashboardStatusService _status;
     private readonly ILogligDayCardService _loglig;
 
-    public DashboardAdminController(IDashboardStatusService status, ILogligDayCardService loglig)
+    private readonly ISourceDocsCardService _sourceDocs;
+
+    public DashboardAdminController(
+        IDashboardStatusService status, ILogligDayCardService loglig, ISourceDocsCardService sourceDocs)
     {
         _status = status;
         _loglig = loglig;
+        _sourceDocs = sourceDocs;
     }
+
+    /// <summary>
+    /// Карточка «Документы источников»: итоговые протоколы внешних источников по статусам, последний прогон
+    /// задачи <c>source-docs</c>, последние неудачи и скачанные (docs/admin-pages/index.md п. 13). Только чтение
+    /// базы — в сеть и в папку Azure не ходит.
+    /// </summary>
+    [HttpGet("source-docs")]
+    public async Task<IActionResult> GetSourceDocs(CancellationToken ct)
+        => Ok(await _sourceDocs.GetAsync(ct));
 
     /// <summary>Сводка карточек «Статус данных»: дубли, Loglig, Discovery.</summary>
     [HttpGet("status")]

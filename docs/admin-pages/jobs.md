@@ -637,14 +637,6 @@ loglig-verify, loglig-batch); ручная работа из админки не
   запроса к `:2053`. При действующем «закрыт до» (`Sys_Loglig2053Blocks` / очередь) запрос не уходит — исход
   `blocked`; это проверяют и сама проба (`Loglig2053ProbeSender.BlockedUntilAsync`, до запроса), и обработчик
   (`OutboundPaceHandler.ThrowIfBlocked` — исключений там нет). Всё равно, чей был 429: пробы или службы.
-- **После 429 — ни одного запроса до срока** (правило Влада 17.12.2026 «при 429 не делаешь больше запросов»). Был
-  «замер блока» (`Loglig2053ProbeBlockCheckMinutes`, 16–17.12.2026): после 429 проба ходила раз в 15 мин мимо «закрыт
-  до» по пометке `Loglig2053ProbeBlockPass`, чтобы узнать настоящую длину блока. 17.12.2026 loglig ответил 429 страницей
-  «LogLig - גישה אוטומטית חסומה» (Retry-After ≈ 21 д; «закрыт до» — 31.12, потолок паузы 14 д), и замер отправил ещё
-  9 запросов. Убран целиком: пометка, правила, настройка, учащённый шаг, строки дашборда. Старые строки журнала
-  (`status: "still"`, поле `block`) читаются без сбоя: лишнее поле JSON пропускается, `still` — продолжение 429
-  (`Loglig2053ProbeRules.LegacyStill`: счёт «подряд» 0, событием 429 не считается). Строка `Loglig2053ProbeBlockCheckMinutes`
-  в `Sys_Settings`, если её меняли, осталась и ни на что не влияет.
 - **Серия — `Loglig2053ProbeSeriesEnabled`** (bool, умолчание **false**), `Loglig2053ProbeSeriesMax` (1..300, умолчание
   60), `Loglig2053ProbeSeriesGapSeconds` (0..600, умолчание 6); все три — в «Параметрах» карточки. Включена и «закрыт до» не
   действует — в ближайший срок вместо одного запроса проба шлёт запросы к своей цели подряд до первого 429, сбоя или
@@ -965,3 +957,42 @@ null — нет), `discoveryChanges` (только discovery: готовый в�
 - Строки с пометкой «кода ещё нет — этап …» уже считаются в таблице, но потребителя у них пока нет.
 - Правила — `Loglig2053Table`, `Loglig2053Rows`, `Loglig2053BudgetRules.Decide`; план —
   `docs/plans/loglig-week-budget-plan.md` §15.
+
+## Документы внешних источников (`source-docs`, 20.12.2026)
+
+Зачем: складывать в папку Azure итоговые протоколы (PDF) с сайтов кроме loglig. Первый источник —
+архив `https://swim4you.ru/results` (ключ `swim4you`, страна `RUS`). Решение Влада 20.12.2026: пока
+только скачивать, только Mad Wave Challenge, витрина отложена. План —
+[data-sources-plan.md](../plans/data-sources-plan.md) §5.
+
+- **Что делает.** Один запрос списка источника → `Sys_SourceCompetitions` (соревнование у источника)
+  и `Sys_SourceDocuments` (каждая его ссылка: вид `final-protocol` / `online-results` / `other`,
+  статус `seen` / `downloaded` / `failed` / `gone`, путь в папке, размер, SHA-256, попытки, причина).
+  Потом качает ждущие итоговые протоколы в контейнер `inbox`:
+  `RUS/<ггггммдд>_swim4you_<ключ события>/final-protocol.pdf`. Ничего не импортирует.
+  Обход входящих (`--inbox-scan`) смотрит только `ISR/` и эти файлы не трогает.
+- **Правила.** Берутся только соревнования по `SourceDocsFilter`. К одному соревнованию — не чаще
+  раза в `SourceDocsCompetitionGapHours` (по этому же сроку повторяется неудачное скачивание). За
+  прогон — не больше `SourceDocsPerRun` файлов, от новых к старым, пауза `SourceDocsRequestGapMs`
+  перед каждым. Скачанное заново не качается: смена файла у источника — это новая ссылка (старая
+  строка — `gone`). Не PDF по сигнатуре, больше 60 МБ, чужой хост — строка `failed`.
+- **Настройки** (`/Admin/Settings`): `SourceDocsEnabled` (умолчание **false**),
+  `SourceDocsIntervalHours` (**24** — как часто читается список), `SourceDocsCompetitionGapHours`
+  (**24**, 1–8760), `SourceDocsPerRun` (**5**, 1–100), `SourceDocsRequestGapMs` (**3000**, 500–60000),
+  `SourceDocsFilter` (**mad-wave-challenge**; части адреса события через запятую, `*` — все).
+- **Где идёт.** Служба `SourceDocsBackgroundService` под `BackgroundJobs:Enabled` — то есть в
+  ProdAdmin; на проде и в разработке нет. Запись в папку идёт под входом Влада (`az login`).
+  ⚠ Нужна роль **Storage Blob Data Contributor** на `swimhubinbox`: с Reader каждый файл станет
+  `failed` с 403. Склад не задан (`Inbox:BlobAccountUrl` пуст) — прогон в сеть не ходит.
+- **Руками.** `dotnet run --project server/Swimm.API -- --source-docs-run [--dry-run]`:
+  `--dry-run` — один запрос списка, печать «скачала бы», в базу и в папку ничего не пишется.
+  Без Azure — `SourceDocs__LocalFolder=<папка>`: файлы лягут на диск той же раскладкой.
+- **Итог строкой:** «источник swim4you: в списке 178, по фильтру 47 (новых 47); пора 47, скачано 5,
+  ошибок 0, ждут 42».
+- **Карточка на дашборде** `/Admin` — блок «Документы источников» ([index.md](index.md), п. 13):
+  «скачано / всего», ошибки, ждут, последний прогон, последние неудачи с причиной. Данные —
+  `GET /api/admin/dashboard/source-docs` (`ISourceDocsCardService`, правила `SourceDocsCardRules`).
+- Код: порты `ISourceArchiveClient` / `ISourceDocumentStore` / `ISourceDocsService`, правила
+  `SourceDocRules`, разбор страницы `Swim4YouArchiveParser`, реализации —
+  `Swimm.Infrastructure/Services/Sources/`. Вёрстка архива поменялась → в списке 0 соревнований →
+  прогон падает с этой причиной.

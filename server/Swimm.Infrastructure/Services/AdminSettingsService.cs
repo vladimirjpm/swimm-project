@@ -390,6 +390,25 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
                 "там, где включены фоновые расписания (ProdAdmin)"),
             new("SwimmerClubCheckIntervalHours", "24", "int", "admin",
                 "Интервал сверки смены клуба с loglig в часах (минимум 1)"),
+            // Документы внешних источников (задача source-docs, data-sources-plan §5, 20.12.2026).
+            new(JobNames.SourceDocsEnabledKey, "false", "bool", "admin",
+                "Забор документов внешних источников (первый — архив swim4you.ru): true — фоновый джоб раз в " +
+                "SourceDocsIntervalHours читает список соревнований источника в Sys_SourceCompetitions / " +
+                "Sys_SourceDocuments и качает итоговые протоколы (PDF) в папку Azure (контейнер inbox, RUS/…). " +
+                "Ничего не импортирует. Нужна роль Storage Blob Data Contributor на хранилище. Работает только " +
+                "там, где включены фоновые расписания (ProdAdmin)"),
+            new(JobNames.SourceDocsIntervalKey, "24", "int", "admin",
+                "Шаг забора документов источников в часах (минимум 1): как часто читается список источника"),
+            new(Swimm.Application.Sources.SourceDocRules.CompetitionGapKey, "24", "int", "admin",
+                "Документы источников: за файлами ОДНОГО соревнования ходим не чаще раза в столько часов " +
+                "(1–8760). По этому же сроку повторяется неудачное скачивание"),
+            new(Swimm.Application.Sources.SourceDocRules.PerRunKey, "5", "int", "admin",
+                "Документы источников: сколько файлов скачать за один прогон (1–100). Остальные ждут следующего"),
+            new(Swimm.Application.Sources.SourceDocRules.RequestGapKey, "3000", "int", "admin",
+                "Документы источников: пауза перед каждым скачиванием, мс (500–60000)"),
+            new(Swimm.Application.Sources.SourceDocRules.FilterKey, Swimm.Application.Sources.SourceDocRules.DefaultFilter, "string", "admin",
+                "Документы источников: какие соревнования брать — части адреса события через запятую " +
+                "(mad-wave-challenge,mad-wave-classic), * — все. Остальные в журнал не попадают"),
             // Проба темпа loglig.com:2053 (задача loglig-2053-probe, 16.12.2026) — прод-расписание (AutoPull:Enabled).
             new(JobNames.Loglig2053ProbeEnabledKey, "false", "bool", "admin",
                 "Проба темпа loglig.com:2053: раз в Loglig2053ProbeIntervalHours ОДИН запрос к корню :2053 и запись исхода " +
@@ -582,6 +601,18 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             return false;
         if ((StartListSweepOptions.IsSlotKey(key) || key == ResultsAutoLevelRules.SlotsKey)
             && !LocalHourSlots.IsValid(newValue))
+            return false;
+        if (key == Swimm.Application.Sources.SourceDocRules.CompetitionGapKey
+            && !Swimm.Application.Sources.SourceDocRules.IsValidCompetitionGap(int.Parse(newValue)))
+            return false;
+        if (key == Swimm.Application.Sources.SourceDocRules.PerRunKey
+            && !Swimm.Application.Sources.SourceDocRules.IsValidPerRun(int.Parse(newValue)))
+            return false;
+        if (key == Swimm.Application.Sources.SourceDocRules.RequestGapKey
+            && !Swimm.Application.Sources.SourceDocRules.IsValidRequestGap(int.Parse(newValue)))
+            return false;
+        if (key == Swimm.Application.Sources.SourceDocRules.FilterKey
+            && !Swimm.Application.Sources.SourceDocRules.IsValidFilter(newValue))
             return false;
         if (key == LogligLevels.SettingKey && !LogligLevels.IsValid(newValue))
             return false;

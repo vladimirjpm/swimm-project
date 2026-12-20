@@ -66,7 +66,7 @@ ProdAdmin (`Sys_Loglig2053Counts`). Обязательные (SL, регламе
 `LogligRowPlayersOnImport` / `LogligGenderOnImport` теперь включают эти шаги в results-auto; у ночной задачи
 свой выключатель, пол она берёт только при `LogligGenderOnImport = true`.
 `ReadApiDiversityStage2` (с 08.12.2026, дефолт **true**) / `ReadApiDiversitySwimmersPerHour` (**200**) /
-`ReadApiDiversityCompetitionsPerHour` (**100**), scope livesite — защита API от выкачки: клиент, открывший за час столько
+`ReadApiDiversityCompetitionsPerHour` (**100**), scope livesite — защита API (цель — только нагрузка, [решение 19.12.2026](../plans/api-scrape-protection-plan.md)): клиент, открывший за час столько
 разных пловцов или соревнований (вошедшему вдвое больше), сразу получает ступень 2 (задержка + ответы без наших выводов)
 до конца часа. Сайт читает их на каждый запрос — правка из ProdAdmin действует без перезапуска. Остальные параметры
 защиты — в App Service; полный список — блок «Параметры защиты» на [/Admin/ApiProtection](apiprotection.md).
@@ -79,6 +79,10 @@ ProdAdmin (`Sys_Loglig2053Counts`). Обязательные (SL, регламе
 LogligVerifyEnabled/LogligVerifyIntervalHours (дефолт вкл/24ч),
 LogligBatchEnabled/LogligBatchPerRun/LogligBatchIntervalHours (дефолт ВЫКЛ/50/24ч),
 RecordsCheckEnabled/RecordsCheckIntervalHours (проверка источников рекордов, дефолт вкл/24ч — 16.11.2026),
+SourceDocsEnabled/SourceDocsIntervalHours (документы внешних источников — архив swim4you в папку Azure, дефолт
+ВЫКЛ/24ч — 20.12.2026) + SourceDocsCompetitionGapHours (**24** — одно соревнование не чаще раза в столько часов),
+SourceDocsPerRun (**5** файлов за прогон), SourceDocsRequestGapMs (**3000**), SourceDocsFilter
+(**mad-wave-challenge**; `*` — все) — см. [jobs.md](jobs.md), «Документы внешних источников»,
 RecordsWaitingProbeEnabled (проба ожидающих национальных рекордов хвостом records-check, дефолт вкл — 11.12.2026;
 ничего не применяет, кормит строку «Ждём национальные / можно брать» дашборда, см. [import.md](import.md)),
 RecordsWaitingAutoRunEnabled (проба нашла новую обновлённую строку — ProdAdmin сам ставит прогон всех стран,

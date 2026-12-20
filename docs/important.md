@@ -518,29 +518,9 @@
 
 ## Как работаем
 
-- **loglig блокирует частые запросы — ходим медленно, в loglig не пишем, блок не обходим (решение
-  Влада 05.12.2026).** С 03.12.2026 loglig отвечает 429 и закрывает адрес на часы — и прод, и
-  домашний адрес при работе ProdAdmin. Все запросы к loglig.com / isr.org.il идут через одну очередь
-  процесса: `LogligRequestGapMs` (пауза, 6 с) и `LogligBlockPauseMinutes` (остановка после 429, 3 ч — только адреса с портом, что ответил 429)
-  в `/Admin/Settings`. Новый обход loglig — только через фабрику HttpClient, без параллельных
-  запросов. Письмо на info@loglig.com и заход с другого адреса (VPN) — не делаем: риск чёрного списка.
-  → [plans/prod-auto-pull-plan.md](plans/prod-auto-pull-plan.md) «Темп запросов к loglig»,
-  [admin-notes/setting.loglig-request-gap-ms.md](admin-notes/setting.loglig-request-gap-ms.md).
-- **Пока `loglig.com:2053` отвечает нам 429 — не ходим туда вовсе (решение Влада 09.12.2026).**
-  Выключатели в `/Admin/Settings`: `Loglig2053ManualEnabled` (админка, CLI) и `Loglig2053JobsEnabled`
-  (расписания), оба `false`. PDF протокола и isr.org.il идут. Открылся — включить ручной, проверить
-  одним протоколом, потом фоновый. → [admin-notes/setting.loglig-request-gap-ms.md](admin-notes/setting.loglig-request-gap-ms.md).
-- **При 429 не делаешь больше запросов (правило Влада 17.12.2026).** Получив 429, к адресу не идёт никто до срока
-  «закрыт до» — ни службы, ни админка, ни проба темпа :2053; пропусков мимо срока нет (`OutboundPaceHandler.ThrowIfBlocked`).
-  Повод: 17.12 «замер блока» пробы отправил ещё 9 запросов после 429 «גישה אוטומטית חסומה» (Retry-After ≈ 21 д) — замер
-  убран. → [plans/prod-auto-pull-plan.md](plans/prod-auto-pull-plan.md) «17.12.2026: замер блока убран»,
-  [admin-notes/job.loglig-2053-probe.md](admin-notes/job.loglig-2053-probe.md).
-- **Закрытый :2053 — это «не проверили», а не «нет»; затянутое без него помечается (решение Влада 09.12.2026).**
-  Отказ выключателя не пишет ложных вердиктов: ни «зачёт не ведётся», ни «без регламента», ни
-  unavailable у кандидатов смены клуба. Задачи, живущие на :2053, не стартуют. Импорт ставит
-  `Competitions.Loglig2053SkippedAt`; список — /Admin/Jobs, полоса «Темп запросов». Когда :2053
-  откроется, эти соревнования перезатянуть. → [data-integrity.md](data-integrity.md) Р139.
-  Регламент без :2053 — «Из PDF» на шаге «§ Регламент» строки «Входящих»: разбор хранится по compID,
+- **loglig и 429 — всё в [loglig-429.md](loglig-429.md)**: состояние, правила Влада (не пишем, не обходим, при 429
+  больше не шлём, закрытый :2053 — «не проверили», а не «нет»), порядок возврата. Автоматику прода ждём до 31.12.2026.
+- **Регламент без :2053** — «Из PDF» на шаге «§ Регламент» строки «Входящих»: разбор хранится по compID,
   пачка и results-auto берут его сами. → [admin-pages/competitions.md](admin-pages/competitions.md).
 - **Фон ходит на :2053 по уровню; умолчание — уровень 1, бережный (решение Влада 10.12.2026).** Одна настройка
   `LogligLevel` на все фоновые службы, переключатель — только на /Admin/Jobs.
@@ -812,14 +792,11 @@
   вечер): первая плитка при сезоне показывает рекорды, УСТАНОВЛЕННЫЕ в сезоне, и SB сезона,
   мелко — старты и очки; в золотой строке — рекорды и SB за всё время.
   → [plans/swimmer-hero-kpi-plan.md](plans/swimmer-hero-kpi-plan.md) §2, §10, [swimmer-achievements-tile.md](swimmer-achievements-tile.md), [data-integrity.md](data-integrity.md) Р134.
-- **Защита API: ступень 2 «по разнообразию» включается и выключается в /Admin/Settings** (Влад
-  08.12.2026): `ReadApiDiversityStage2` (вкл), пороги `ReadApiDiversitySwimmersPerHour` (200) и
-  `ReadApiDiversityCompetitionsPerHour` (100) — без деплоя; ключи и советы — блок «Параметры защиты» и «ⓘ»
-  на /Admin/ApiProtection.
-  → [plans/api-scrape-protection-plan.md](plans/api-scrape-protection-plan.md) §З3в, [admin-pages/apiprotection.md](admin-pages/apiprotection.md).
-- **Старт-листы не тянутся с 00:00 до 06:00 по Израилю** (Влад 08.12.2026: ночью посев не меняют).
-  После ~325 запросов к полудню loglig закрывал адрес прода (429). Кнопки и CLI часы не проверяют.
-  → [plans/prod-auto-pull-plan.md](plans/prod-auto-pull-plan.md) «Темп запросов к loglig», [admin-notes/job.start-list.md](admin-notes/job.start-list.md).
+- **Защита сайта и API — только снятие нагрузки; данные открыты (Влад 19.12.2026).** Отдельно: наши выводы
+  (PB/SB, уровни, рекорды) — зарегистрированным, ради регистрации; гейта по входу в коде пока нет.
+  → [plans/api-scrape-protection-plan.md](plans/api-scrape-protection-plan.md).
+- **Старт-листы не тянутся с 00:00 до 06:00 по Израилю** (Влад 08.12.2026); кнопки и CLI часы не проверяют.
+  → [admin-notes/job.start-list.md](admin-notes/job.start-list.md).
 - **«∅ протокола нет» от разбора не закрывает строку, пока её смотрит results-auto** (Влад 08.12.2026):
   неделю после старта строка «идёт» / «ждём протокол»; «∅» кнопкой закрывает сразу, как раньше.
   → [admin-pages/competitions.md](admin-pages/competitions.md) «Состояние».

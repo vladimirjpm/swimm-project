@@ -4181,6 +4181,146 @@ namespace Swimm.Infrastructure.Migrations
                     b.ToTable("SeriesRegulations", (string)null);
                 });
 
+            modelBuilder.Entity("Swimm.Domain.Entities.SourceCompetition", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("City")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Country")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("DateLabel")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateOnly?>("DateStart")
+                        .HasColumnType("date");
+
+                    b.Property<string>("EventUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("ExternalKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("LastPulledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceKey", "ExternalKey")
+                        .IsUnique();
+
+                    b.ToTable("Sys_SourceCompetitions", (string)null);
+                });
+
+            modelBuilder.Entity("Swimm.Domain.Entities.SourceDocument", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("BlobPath")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<string>("ContentHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("DownloadedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("LastAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("Size")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("SourceCompetitionId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("SourceLastModifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContentHash");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("SourceCompetitionId", "Url")
+                        .IsUnique();
+
+                    b.ToTable("Sys_SourceDocuments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Sys_SourceDocuments_Kind", "\"Kind\" IN ('final-protocol', 'online-results', 'other')");
+
+                            t.HasCheckConstraint("CK_Sys_SourceDocuments_Status", "\"Status\" IN ('seen', 'downloaded', 'failed', 'gone')");
+                        });
+                });
+
             modelBuilder.Entity("Swimm.Domain.Entities.StartListPull", b =>
                 {
                     b.Property<int>("Id")
@@ -6210,6 +6350,17 @@ namespace Swimm.Infrastructure.Migrations
                     b.Navigation("Series");
                 });
 
+            modelBuilder.Entity("Swimm.Domain.Entities.SourceDocument", b =>
+                {
+                    b.HasOne("Swimm.Domain.Entities.SourceCompetition", "SourceCompetition")
+                        .WithMany("Documents")
+                        .HasForeignKey("SourceCompetitionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SourceCompetition");
+                });
+
             modelBuilder.Entity("Swimm.Domain.Entities.Swimmer", b =>
                 {
                     b.HasOne("Swimm.Domain.Entities.Club", "Club")
@@ -6568,6 +6719,11 @@ namespace Swimm.Infrastructure.Migrations
             modelBuilder.Entity("Swimm.Domain.Entities.SeriesRegulation", b =>
                 {
                     b.Navigation("Awards");
+                });
+
+            modelBuilder.Entity("Swimm.Domain.Entities.SourceCompetition", b =>
+                {
+                    b.Navigation("Documents");
                 });
 
             modelBuilder.Entity("Swimm.Domain.Entities.TrainingSession", b =>

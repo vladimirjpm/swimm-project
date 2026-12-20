@@ -180,6 +180,9 @@ if (backgroundJobsEnabled)
     builder.Services.AddHostedService<Swimm.API.BackgroundServices.LogligBatchBackgroundService>();
     // Сверка смены клуба пловца с loglig (Р98): суточно + сразу после импорта (по сигналу).
     builder.Services.AddHostedService<Swimm.API.BackgroundServices.SwimmerClubCheckBackgroundService>();
+    // Документы внешних источников (source-docs, 20.12.2026): архив swim4you → журнал → PDF в папку Azure.
+    // Выключена настройкой SourceDocsEnabled; запись в папку — под входом Влада, поэтому ProdAdmin, не прод.
+    builder.Services.AddHostedService<Swimm.API.BackgroundServices.SourceDocsBackgroundService>();
 }
 
 // Проверка источников рекордов (records-freshness-plan §4): только дифф и журнал, Apply — руками.

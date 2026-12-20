@@ -65,7 +65,8 @@ public class AdminSettingsServiceTests
         // + RecordsWaitingAutoRunEnabled (автозапуск прогона всех стран по пробе, 17.12.2026)
         // − Loglig2053ProbeBlockCheckMinutes (замер блока убран 17.12.2026: «при 429 не делаешь больше запросов»; строка в базе безвредна)
         // + ReadApiBotLimits/BotStage1-3PerHour/BotDiversityPerHour, ReadApiPagePaceStage2/PerMinute (потолок ботов и темп страниц, З3д, 18.12.2026)
-        Assert.Equal(89, all.Count);
+        // + SourceDocsEnabled/IntervalHours/CompetitionGapHours/PerRun/RequestGapMs/Filter (документы внешних источников, 20.12.2026)
+        Assert.Equal(95, all.Count);
         Assert.Equal("false", svc.Get("Loglig2053ProbeOnly")!.Value);
         Assert.Equal(("false", "3"), (svc.Get("Loglig2053ProbeEnabled")!.Value, svc.Get("Loglig2053ProbeIntervalHours")!.Value));
         Assert.Equal("neutral", svc.Get("Loglig2053ProbeUserAgent")!.Value);
