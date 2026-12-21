@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import UI_CountryFilter from '../components/mix/country-filter/country-filter';
 import '../../index.css';
 import '../components/deep/deep-theme.css';
 import './season-best-page.css';
@@ -188,6 +189,8 @@ function SeasonBestProject() {
                   onChange={patch}
                   modules={MODULES}
                 />
+                {/* Страна — общий фильтр витрины; пока в базе одна страна, блок не рисуется. */}
+                <UI_CountryFilter label="Country" className="mt-3" />
               </aside>
             </>
           )}

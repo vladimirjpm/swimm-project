@@ -4,6 +4,7 @@ using Swimm.Application.Constants;
 using Swimm.Application.Dtos;
 using Swimm.Domain;
 using Swimm.Infrastructure.Data;
+using Swimm.Infrastructure.Repositories;
 
 namespace Swimm.Infrastructure.Services;
 
@@ -84,7 +85,8 @@ public class ShowcaseSeasonProvider : IShowcaseSeasonProvider
 
     private async Task<List<DateTime>> LoadWinterDatesAsync(CancellationToken ct)
     {
-        var raw = await _read.Competitions.AsNoTracking()
+        // Витринный сезон — израильский: зимний чемпионат другой страны его не двигает (Р142).
+        var raw = await _read.Competitions.AsNoTracking().InCountry(CountryCodes.Israel)
             .Where(c => c.IsChampionship)
             .Select(c => new { c.Date, PoolType = (c.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : c.PoolType), c.StandingKindOverride })
             .ToListAsync(ct);

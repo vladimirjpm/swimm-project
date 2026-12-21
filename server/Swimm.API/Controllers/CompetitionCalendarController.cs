@@ -28,20 +28,31 @@ public class CompetitionCalendarController : ControllerBase
     }
 
     /// <summary>
+    /// Страны, у которых есть соревнования, — варианты фильтра страны на витрине. Первая — своя
+    /// (Израиль); число — сколько дней соревнований лежит под страной.
+    /// </summary>
+    [HttpGet("/api/countries")]
+    public Task<IActionResult> GetCountries(CancellationToken ct) =>
+        this.CachedJson(_cache, "http:competition-countries",
+            () => _calendar.GetCountriesAsync(ct), PayloadTtl, CacheControlValue);
+
+    /// <summary>
     /// Старты одного сезона (сентябрь–август). <paramref name="season"/> — год начала;
     /// не задан — текущий по дате Израиля.
     /// </summary>
     [HttpGet("/api/competitions/calendar")]
-    public async Task<IActionResult> GetSeason([FromQuery] int? season, CancellationToken ct)
+    public async Task<IActionResult> GetSeason([FromQuery] int? season, [FromQuery] string? country, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(IsraelTime.ToLocal(DateTime.UtcNow));
         var year = season ?? SeasonMath.StartYearOf(today.ToDateTime(TimeOnly.MinValue));
         if (year is < 1990 or > 2100) return BadRequest("season must be a start year, e.g. 2026");
+        // Страна: пусто — своя (Израиль), all — все, иначе alpha-3 (CountryScope, Р142).
+        var countryKey = CountryScope.Key(country);
 
         // Дата в ключе: статусы (live/upcoming/done) считаются от «сегодня» и не должны пережить полночь.
         return await this.CachedJson(_cache,
-            $"http:competition-calendar:{year}:{today:yyyy-MM-dd}",
-            () => _calendar.GetSeasonAsync(year, today, ct),
+            $"http:competition-calendar:{year}:{today:yyyy-MM-dd}:{CountryScope.CacheKey(countryKey)}",
+            () => _calendar.GetSeasonAsync(year, today, ct, countryKey),
             PayloadTtl, CacheControlValue);
     }
 }

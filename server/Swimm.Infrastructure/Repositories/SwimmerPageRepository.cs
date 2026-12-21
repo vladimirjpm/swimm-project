@@ -513,7 +513,7 @@ public class SwimmerPageRepository : ISwimmerPageRepository
             // приходит отдельно (GetMastersSeasonBestsAsync). Иначе место «среди ровесников»
             // считалось бы по выборке, которой нет ни в одном срезе /season-best, и ссылка
             // со строки открывала пустой список (пойман 24.09.2026 на мастерсе 1981 г. р.).
-            var grouped = await _read.Results.AsNoTracking()
+            var grouped = await _read.Results.AsNoTracking().HomeCompetitions()
                 .Where(r => r.CompetitionDate >= start
                             && r.CompetitionDate < endExclusive
                             && r.Swimmer.BirthYear >= birthYearMin
@@ -561,7 +561,7 @@ public class SwimmerPageRepository : ISwimmerPageRepository
             // (SeasonBestRepository.GetSeasonBestListAsync при Masters = true): те же
             // соревнования, та же группа протокола, пловцы без года рождения выпадают там
             // и должны выпадать здесь, иначе «of N» разойдётся со списком по клику.
-            var grouped = await _read.Results.AsNoTracking()
+            var grouped = await _read.Results.AsNoTracking().HomeCompetitions()
                 .Where(r => r.CompetitionDate >= start
                             && r.CompetitionDate < endExclusive
                             && r.Competition.IsMasters

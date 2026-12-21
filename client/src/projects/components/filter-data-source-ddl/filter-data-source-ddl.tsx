@@ -18,6 +18,7 @@ import { useIsMobile } from './use-is-mobile';
 import { useCompetitionCategories } from './use-competition-categories';
 import { useSelectorPanel } from './use-selector-panel';
 import { useCompetitionSources, useCompetitionList } from './use-competition-list';
+import UI_CountryFilter from '../mix/country-filter/country-filter';
 import { useResultsLoader } from './use-results-loader';
 import { useUrlInit } from './use-url-init';
 
@@ -513,6 +514,7 @@ const DataSourceDDL: React.FC<DataSourceDDLProps> = ({ renderHeader, canLoadResu
       <div className="mb-[18px] flex gap-2.5 max-sm:flex-col">
         {searchBox}
         {champToggle}
+        <UI_CountryFilter palette="theme" />
         {seasonSelect}
       </div>
       {maxHeight != null
@@ -561,6 +563,7 @@ const DataSourceDDL: React.FC<DataSourceDDLProps> = ({ renderHeader, canLoadResu
         <div className="flex flex-col gap-2 px-4 pb-3">
           {searchBox}
           {champToggle}
+          <UI_CountryFilter palette="theme" />
           {seasonSelect}
         </div>
         <div className="min-h-0 overflow-y-auto px-4 pb-3">{listBody}</div>

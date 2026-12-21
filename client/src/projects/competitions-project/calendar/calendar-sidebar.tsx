@@ -6,6 +6,7 @@ import type { CalendarView } from './calendar-state';
 import DayGrid from './day-grid';
 import PeriodNav from './period-nav';
 import TypeFilter from './type-filter';
+import UI_CountryFilter from '../../components/mix/country-filter/country-filter';
 import type { CalendarController } from './use-calendar-controller';
 import ViewSegment, { type ViewOption } from './view-segment';
 
@@ -61,6 +62,9 @@ function CalendarSidebar({ cal }: { cal: CalendarController }) {
         <span className="text-[11px] uppercase tracking-[.1em] text-[var(--t-text-2)]">Type</span>
         <TypeFilter variant="chips" typeFilter={cal.typeFilter} onTypeFilter={cal.setTypeFilter} counts={cal.counts} />
       </div>
+
+      {/* Страна — общий фильтр витрины; пока в базе одна страна, блок не рисуется. */}
+      <UI_CountryFilter label="Country" className="border-t border-[var(--t-border-2)] pt-[10px]" />
     </aside>
   );
 }

@@ -141,8 +141,8 @@ public partial class ResultRepository : IResultRepository
         if (!string.IsNullOrWhiteSpace(filter.PoolType))
             query = query.Where(r => (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType) == filter.PoolType);
 
-        if (!string.IsNullOrWhiteSpace(filter.Country))
-            query = query.Where(r => r.Competition.Country != null && r.Competition.Country.CountryCode == filter.Country);
+        // Своя страна = ISR или страна не задана (CountryScope): почти все израильские дни без страны.
+        query = query.InCountry(CountryScope.KeyOrAll(filter.Country));
 
         if (filter.DateFrom.HasValue)
             query = query.Where(r => r.CompetitionDate >= filter.DateFrom.Value);
@@ -558,7 +558,7 @@ public partial class ResultRepository : IResultRepository
     public Task<IReadOnlyList<CompetitionSourceDto>> GetSourcesAsync(string? country = null)
     {
         // Нормализация как в GetStandardsAsync (RecordRepository): trim + upper, пусто — без фильтра.
-        var countryKey = string.IsNullOrWhiteSpace(country) ? null : country.Trim().ToUpperInvariant();
+        var countryKey = CountryScope.KeyOrAll(country);
         // GetOrCreate: метки своих таблиц запись получает сама (К3).
         return _cache.GetOrCreateAsync($"competition-sources:{countryKey ?? "all"}",
             () => LoadSourcesAsync(countryKey), TimeSpan.FromMinutes(5));
@@ -704,10 +704,10 @@ public partial class ResultRepository : IResultRepository
         // Событие проходит фильтр, если country совпадает хотя бы у ОДНОГО дня (Any).
         var filteredEvents = countryKey is null
             ? events
-            : events.Where(e => e.DayCountries.Any(c => c == countryKey)).ToList();
+            : events.Where(e => e.DayCountries.Any(c => CountryScope.Matches(countryKey, c))).ToList();
         var filteredSingles = countryKey is null
             ? singles
-            : singles.Where(c => c.Country == countryKey).ToList();
+            : singles.Where(c => CountryScope.Matches(countryKey, c.Country)).ToList();
 
         foreach (var e in filteredEvents)
         {

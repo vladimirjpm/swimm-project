@@ -256,6 +256,24 @@ public class ResultRecord
     /// </summary>
     public int? OfficialClubPoints { get; set; }
 
+    // ── Напечатанное в протоколах внешних источников (Splash Meet Manager, 21.12.2026) ──────
+    // У loglig этих колонок нет — там null. Это данные протокола (Р76), а не наши выводы.
+
+    /// <summary>Разряд, с которым пловец пришёл на старт, как напечатан («II», «кмс», «Iюн»).</summary>
+    [MaxLength(20)]
+    public string? EntryRank { get; set; }
+
+    /// <summary>Норматив, на который пловец проплыл в этом заплыве, как напечатан.</summary>
+    [MaxLength(20)]
+    public string? AchievedRank { get; set; }
+
+    /// <summary>
+    /// Очки серии, начисленные организатором (колонка «Очки» / «МВЧ»): «60,00» → 60.00.
+    /// Не путать с <see cref="InternationalPoints"/> (очки WA) и с клубными очками.
+    /// </summary>
+    [Column(TypeName = "numeric(8,2)")]
+    public decimal? SeriesPoints { get; set; }
+
     // ── Качество данных ─────────────────────────────────────────────────────
 
     /// <summary>

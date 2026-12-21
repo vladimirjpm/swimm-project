@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Swimm.API.Http;
 using Swimm.Application.Abstractions;
+using Swimm.Application.Constants;
 using Swimm.Application.Dtos;
 
 namespace Swimm.API.Controllers;
@@ -162,7 +163,8 @@ public class ResultsController : ControllerBase
     [HttpGet("/api/competitions")]
     public async Task<IActionResult> GetSources([FromQuery] string? country)
     {
-        var countryKey = string.IsNullOrWhiteSpace(country) ? null : country.Trim().ToUpperInvariant();
+        // Пусто — все страны (контракт ручки прежний); ISR — и дни без страны (CountryScope).
+        var countryKey = CountryScope.KeyOrAll(country);
 
         return await this.CachedJson(_cache,
             $"http:competition-sources:{countryKey ?? "all"}",

@@ -9,6 +9,7 @@
  * Ответы кэшируются на сервере сутки и отдаются с ETag, поэтому своего кэша тут нет.
  */
 import { useEffect, useState } from 'react';
+import { useCountry } from '../utils/country-filter';
 import type { ShowcaseSeasonNotice } from '../utils/helpers/season-helper';
 
 export interface SeasonBestListItem {
@@ -129,6 +130,8 @@ export function useSeasonBestList(args: SeasonBestListArgs): LoadState<SeasonBes
     gender, clubId, bestPerSwimmer, limit = 50,
   } = args;
   const [state, setState] = useState<LoadState<SeasonBestListResponse>>(idle);
+  // Страна — общий фильтр витрины (utils/country-filter.ts): список считается по соревнованиям страны.
+  const country = useCountry();
 
   useEffect(() => {
     if (!style || !distance) { setState(idle); return; }
@@ -147,6 +150,7 @@ export function useSeasonBestList(args: SeasonBestListArgs): LoadState<SeasonBes
     if (clubId != null) params.set('club', String(clubId));
     if (bestPerSwimmer) params.set('best', 'true');
     params.set('limit', String(limit));
+    params.set('country', country);
 
     const controller = new AbortController();
     setState((prev) => ({ data: prev.data, loading: true, error: false }));
@@ -161,7 +165,7 @@ export function useSeasonBestList(args: SeasonBestListArgs): LoadState<SeasonBes
 
     return () => controller.abort();
   }, [style, distance, poolType, season, age, ageTo, masters, ageGroup,
-      gender, clubId, bestPerSwimmer, limit]);
+      gender, clubId, bestPerSwimmer, limit, country]);
 
   return state;
 }

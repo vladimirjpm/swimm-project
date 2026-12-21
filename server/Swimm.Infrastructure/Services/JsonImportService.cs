@@ -826,7 +826,13 @@ public class JsonImportService : IImportService
                     // Э5: правила очков из формы импорта. null = «Авто» (подбор по дате
                     // и типу). Ставится каждому дню — правило живёт у соревнования, не у события.
                     PointRuleClubsId = eventOptions?.PointRuleClubsId,
-                    PointRuleSwimmersId = eventOptions?.PointRuleSwimmersId
+                    PointRuleSwimmersId = eventOptions?.PointRuleSwimmersId,
+                    // Внешний источник (И3): пара ключей журнала Sys_SourceCompetitions — по ней
+                    // задача источника узнаёт, что протокол уже внесён. У loglig полей нет — null.
+                    SourceKey = string.IsNullOrWhiteSpace(item.SourceKey) ? null : Truncate(item.SourceKey.Trim(), 32),
+                    SourceExternalKey = string.IsNullOrWhiteSpace(item.SourceExternalKey)
+                        ? null
+                        : Truncate(item.SourceExternalKey.Trim(), 200)
                 };
                 _db.Competitions.Add(competition);
                 await _db.SaveChangesAsync();
@@ -1094,6 +1100,9 @@ public class JsonImportService : IImportService
                 HeatType = string.IsNullOrWhiteSpace(item.HeatType) ? null : item.HeatType,
                 Round = string.IsNullOrWhiteSpace(item.Round) ? null : item.Round,
                 OfficialClubPoints = item.OfficialClubPoints,
+                EntryRank = string.IsNullOrWhiteSpace(item.EntryRank) ? null : Truncate(item.EntryRank.Trim(), 20),
+                AchievedRank = string.IsNullOrWhiteSpace(item.AchievedRank) ? null : Truncate(item.AchievedRank.Trim(), 20),
+                SeriesPoints = item.SeriesPoints,
                 // Место есть только у ДОПЛЫВШЕГО. У DQ / NS / DNS число в первой
                 // колонке протокола местом не является — в одном заплыве оно
                 // повторяется у разных снятых, — и, попав в базу, оно доезжает до
@@ -1909,6 +1918,9 @@ public class JsonImportService : IImportService
         old.HeatType = incoming.HeatType;
         old.Round = incoming.Round;
         old.OfficialClubPoints = incoming.OfficialClubPoints;
+        old.EntryRank = incoming.EntryRank;
+        old.AchievedRank = incoming.AchievedRank;
+        old.SeriesPoints = incoming.SeriesPoints;
         old.Position = incoming.Position;
         old.PositionAgeGroup = incoming.PositionAgeGroup;
         // Игрок loglig у строки (Р122) доказан заплывом, дорожкой и ВРЕМЕНЕМ: изменилось время или
@@ -2906,6 +2918,24 @@ public class ResultJsonItem
     /// null — источник их не даёт.</summary>
     [JsonPropertyName("official_club_points")]
     public int? OfficialClubPoints { get; set; }
+
+    /// <summary>Разряд на входе и выполненный норматив, как напечатаны (протоколы Splash).</summary>
+    [JsonPropertyName("entry_rank")]
+    public string? EntryRank { get; set; }
+
+    [JsonPropertyName("achieved_rank")]
+    public string? AchievedRank { get; set; }
+
+    /// <summary>Очки серии организатора (колонка «Очки» / «МВЧ»).</summary>
+    [JsonPropertyName("series_points")]
+    public decimal? SeriesPoints { get; set; }
+
+    /// <summary>Ключ внешнего источника и ключ соревнования в нём — штамп на новый день (И3).</summary>
+    [JsonPropertyName("source_key")]
+    public string? SourceKey { get; set; }
+
+    [JsonPropertyName("source_external_key")]
+    public string? SourceExternalKey { get; set; }
 
     [JsonPropertyName("pool_type")]
     public string? PoolType { get; set; }

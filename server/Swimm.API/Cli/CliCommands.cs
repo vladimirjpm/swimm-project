@@ -67,6 +67,7 @@ internal static class CliCommands
         (args => args.Contains("--inbox-scan"), InboxCli.ScanAsync),
         (args => args.Contains("--source-docs-run"), SourceDocsCli.RunAsync),
         (args => args.Contains("--splash-report"), SplashReportCli.RunAsync),
+        (args => args.Contains("--splash-import"), SplashImportCli.RunAsync),
         (args => args.Contains("--inbox-key-create"), InboxCli.CreateKeyAsync),
         (args => args.Contains("--inbox-key-list"), InboxCli.ListKeysAsync),
         (args => args.Contains("--inbox-key-revoke"), InboxCli.RevokeKeyAsync),
