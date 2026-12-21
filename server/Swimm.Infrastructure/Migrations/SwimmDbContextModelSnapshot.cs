@@ -2961,6 +2961,9 @@ namespace Swimm.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<int?>("CountryId")
+                        .HasColumnType("integer");
+
                     b.Property<int>("DefaultPoints")
                         .HasColumnType("integer");
 
@@ -3005,6 +3008,8 @@ namespace Swimm.Infrastructure.Migrations
                         .HasColumnType("character varying(50)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CountryId");
 
                     b.HasIndex("Version")
                         .IsUnique();
@@ -3328,6 +3333,9 @@ namespace Swimm.Infrastructure.Migrations
                     b.Property<int?>("CountBestSwims")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("CountryId")
+                        .HasColumnType("integer");
+
                     b.Property<int>("DefaultPoints")
                         .HasColumnType("integer");
 
@@ -3383,6 +3391,8 @@ namespace Swimm.Infrastructure.Migrations
                         .HasColumnType("character varying(50)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CountryId");
 
                     b.HasIndex("Version")
                         .IsUnique();
@@ -6212,6 +6222,16 @@ namespace Swimm.Infrastructure.Migrations
                     b.Navigation("Reporter");
                 });
 
+            modelBuilder.Entity("Swimm.Domain.Entities.PointRuleClubs", b =>
+                {
+                    b.HasOne("Swimm.Domain.Entities.Country", "Country")
+                        .WithMany()
+                        .HasForeignKey("CountryId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Country");
+                });
+
             modelBuilder.Entity("Swimm.Domain.Entities.PointRuleClubsEntry", b =>
                 {
                     b.HasOne("Swimm.Domain.Entities.PointRuleClubs", "Rule")
@@ -6221,6 +6241,16 @@ namespace Swimm.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Rule");
+                });
+
+            modelBuilder.Entity("Swimm.Domain.Entities.PointRuleSwimmers", b =>
+                {
+                    b.HasOne("Swimm.Domain.Entities.Country", "Country")
+                        .WithMany()
+                        .HasForeignKey("CountryId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Country");
                 });
 
             modelBuilder.Entity("Swimm.Domain.Entities.PointRuleSwimmersEntry", b =>
