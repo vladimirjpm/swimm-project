@@ -20,6 +20,12 @@ public interface ISourceArchiveClient
     /// <summary>Все соревнования архива — одним списком.</summary>
     Task<IReadOnlyList<SourceArchiveEntry>> ListAsync(CancellationToken ct);
 
+    /// <summary>
+    /// Есть ли файл по адресу, без скачивания: true — отдаётся, false — источник ответил «нет такого».
+    /// Любой другой ответ или сбой сети — исключение с причиной (проверка не состоялась).
+    /// </summary>
+    Task<bool> ExistsAsync(string url, CancellationToken ct);
+
     /// <summary>Скачать файл; больше <paramref name="maxBytes"/> или не 2xx — исключение с причиной.</summary>
     Task<SourceFile> DownloadAsync(string url, long maxBytes, CancellationToken ct);
 }

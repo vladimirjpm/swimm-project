@@ -9,10 +9,16 @@ namespace Swimm.Infrastructure.Data.Configurations;
 // не нужна, в прод-наполнение не едет (server/db/seed-tables.txt, раздел «НЕ переносится»).
 internal sealed class SourceCompetitionConfiguration : IEntityTypeConfiguration<SourceCompetition>
 {
+    /// <summary>Тело CHECK — из списка в Application.</summary>
+    internal static string LenexStatusCheckSql =>
+        @"""LenexStatus"" IN (" + string.Join(", ", SourceLenexStatuses.All.Select(v => $"'{v}'")) + ")";
+
     public void Configure(EntityTypeBuilder<SourceCompetition> entity)
     {
-        entity.ToTable("Sys_SourceCompetitions");
+        entity.ToTable("Sys_SourceCompetitions", t =>
+            t.HasCheckConstraint("CK_Sys_SourceCompetitions_LenexStatus", LenexStatusCheckSql));
         entity.HasIndex(e => new { e.SourceKey, e.ExternalKey }).IsUnique();
+        entity.Property(e => e.LenexStatus).HasDefaultValue(SourceLenexStatuses.Unknown);
     }
 }
 

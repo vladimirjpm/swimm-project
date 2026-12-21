@@ -57,5 +57,17 @@ public class SourceCompetition
     /// </summary>
     public DateTime? LastPulledAt { get; set; }
 
+    /// <summary>
+    /// Есть ли у соревнования файл Lenex (структурные результаты Splash): <c>unknown</c> — ещё не
+    /// проверяли, <c>absent</c> — нет, <c>present</c> — есть, не скачан, <c>downloaded</c> — есть и скачан.
+    /// Значения — <c>Swimm.Application.Sources.SourceLenexStatuses</c> (CHECK в конфигурации должен
+    /// совпадать). Сам файл — строка <see cref="SourceDocument"/> вида <c>lenex</c>.
+    /// </summary>
+    [Required, MaxLength(16)]
+    public string LenexStatus { get; set; } = "unknown";
+
+    /// <summary>Когда наличие Lenex последний раз проверяли у источника (UTC); null — ни разу.</summary>
+    public DateTime? LenexCheckedAt { get; set; }
+
     public List<SourceDocument> Documents { get; set; } = [];
 }

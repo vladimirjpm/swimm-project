@@ -13,6 +13,10 @@ namespace Swimm.Infrastructure.Services.Sources;
 /// <item>Список источника (один запрос) → <c>Sys_SourceCompetitions</c> / <c>Sys_SourceDocuments</c>:
 ///   новые строки, обновлённые подписи, пропавшие ссылки — <c>gone</c>. Берём только соревнования
 ///   по фильтру <c>SourceDocsFilter</c>.</item>
+/// <item>Lenex: у соревнований, где файл ещё не найден, проверяем адрес <c>results.lxf</c> рядом с
+///   онлайн-результатами (HEAD, без скачивания) — не больше <c>LenexChecksPerRun</c> проверок за прогон,
+///   «нет» перепроверяется через <c>LenexRecheckDays</c>. Итог — <c>Sys_SourceCompetitions.LenexStatus</c>;
+///   найденный файл становится документом вида <c>lenex</c> и качается общим порядком.</item>
 /// <item>Скачивание: соревнования, у которых есть ждущий документ и которым пора
 ///   (<c>SourceDocsCompetitionGapHours</c>), от новых к старым; не больше <c>SourceDocsPerRun</c>
 ///   файлов за прогон, пауза <c>SourceDocsRequestGapMs</c> перед каждым файлом.</item>
@@ -23,6 +27,8 @@ namespace Swimm.Infrastructure.Services.Sources;
 public sealed class SourceDocsService : ISourceDocsService
 {
     private const string PdfContentType = "application/pdf";
+    private const string LenexContentType = "application/zip";
+    private const string LenexLabel = "Lenex (results.lxf)";
 
     private readonly SwimmDbContext _db;
     private readonly ISourceArchiveClient _client;
@@ -82,6 +88,8 @@ public sealed class SourceDocsService : ISourceDocsService
         }
         if (!dryRun) await _db.SaveChangesAsync(ct);
 
+        var (lenexChecked, lenexFound) = await CheckLenexAsync(competitions, now, requestGap, dryRun, lines, ct);
+
         var due = competitions
             .Where(c => c.Documents.Any(d => SourceDocRules.NeedsDownload(d.Kind, d.Status))
                         && SourceDocRules.IsCompetitionDue(c.LastPulledAt, now, gapHours))
@@ -113,13 +121,89 @@ public sealed class SourceDocsService : ISourceDocsService
                     : $"ошибка: {competition.ExternalKey} — {doc.Error}");
                 await _db.SaveChangesAsync(ct);
             }
+            SyncLenexStatus(competition);
         }
         if (!dryRun) await _db.SaveChangesAsync(ct);
 
         var waiting = competitions.Sum(c => c.Documents.Count(d => SourceDocRules.NeedsDownload(d.Kind, d.Status)))
                       - (dryRun ? downloaded : 0);
-        return new SourceDocsReport(source, entries.Count, matched.Count, added, due.Count, downloaded, failed, waiting, lines);
+        return new SourceDocsReport(source, entries.Count, matched.Count, added, due.Count, downloaded, failed, waiting, lines,
+            LenexChecked: lenexChecked, LenexFound: lenexFound);
     }
+
+    /// <summary>
+    /// Проверить наличие Lenex у соревнований, где он ещё не найден. От новых к старым; запрос к
+    /// источнику — только HEAD. Сбой проверки статус не меняет и время проверки не ставит: повторим
+    /// в следующий прогон. Нет онлайн-результатов — проверять нечего, сразу «нет».
+    /// </summary>
+    private async Task<(int Checked, int Found)> CheckLenexAsync(
+        List<SourceCompetition> competitions, DateTime now, TimeSpan requestGap, bool dryRun, List<string> lines, CancellationToken ct)
+    {
+        int checkedCount = 0, found = 0;
+        foreach (var competition in competitions
+                     .OrderByDescending(c => c.DateStart ?? DateOnly.MinValue).ThenBy(c => c.ExternalKey, StringComparer.Ordinal))
+        {
+            SyncLenexStatus(competition);
+            if (competition.LenexStatus is SourceLenexStatuses.Present or SourceLenexStatuses.Downloaded) continue;
+            if (!SourceDocRules.IsLenexCheckDue(competition.LenexCheckedAt, now, SourceDocRules.LenexRecheckDays)) continue;
+
+            var url = SourceDocRules.LenexUrlFor(OnlineResultsUrl(competition));
+            if (url is null)
+            {
+                if (dryRun) continue;
+                competition.LenexStatus = SourceLenexStatuses.Absent;
+                competition.LenexCheckedAt = now;
+                continue;
+            }
+            if (checkedCount >= SourceDocRules.LenexChecksPerRun) continue;
+            checkedCount++;
+            if (dryRun)
+            {
+                lines.Add($"проверила бы Lenex: {url}");
+                continue;
+            }
+
+            await Task.Delay(requestGap, _time, ct);
+            try
+            {
+                var exists = await _client.ExistsAsync(url, ct);
+                competition.LenexCheckedAt = _time.GetUtcNow().UtcDateTime;
+                if (!exists)
+                {
+                    competition.LenexStatus = SourceLenexStatuses.Absent;
+                    continue;
+                }
+                competition.Documents.Add(new SourceDocument
+                {
+                    Url = url, Kind = SourceDocKinds.Lenex, Label = LenexLabel,
+                    Status = SourceDocStatuses.Seen, FirstSeenAt = now, LastSeenAt = now,
+                });
+                competition.LenexStatus = SourceLenexStatuses.Present;
+                found++;
+                lines.Add($"Lenex есть: {competition.ExternalKey} — {url}");
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                lines.Add($"Lenex не проверен: {competition.ExternalKey} — {ex.Message}");
+            }
+        }
+        if (!dryRun) await _db.SaveChangesAsync(ct);
+        return (checkedCount, found);
+    }
+
+    /// <summary>Живая ссылка на онлайн-результаты соревнования; null — её нет.</summary>
+    private static string? OnlineResultsUrl(SourceCompetition competition) =>
+        competition.Documents
+            .FirstOrDefault(d => d.Kind == SourceDocKinds.OnlineResults && d.Status != SourceDocStatuses.Gone)?.Url;
+
+    /// <summary>Привести <c>LenexStatus</c> соревнования к его документам вида <c>lenex</c>.</summary>
+    private static void SyncLenexStatus(SourceCompetition competition) =>
+        competition.LenexStatus = SourceDocRules.LenexStatusOf(competition.LenexStatus,
+            competition.Documents.Where(d => d.Kind == SourceDocKinds.Lenex).Select(d => (d.Status, d.BlobPath)));
 
     /// <summary>Перенести карточку источника в строку соревнования и её документы.</summary>
     private void Apply(SourceCompetition competition, SourceArchiveEntry entry, DateTime now)
@@ -153,6 +237,10 @@ public sealed class SourceDocsService : ISourceDocsService
             doc.LastSeenAt = now;
         }
 
+        // Lenex, найденный проверкой, в списке архива не стоит: он жив, пока жива ссылка на онлайн-результаты.
+        if (SourceDocRules.LenexUrlFor(entry.Documents.FirstOrDefault(d => d.Kind == SourceDocKinds.OnlineResults)?.Url) is { } lenexUrl)
+            live.Add(lenexUrl);
+
         foreach (var doc in competition.Documents)
             if (!live.Contains(doc.Url) && doc.Status != SourceDocStatuses.Gone)
                 doc.Status = SourceDocStatuses.Gone;
@@ -166,10 +254,13 @@ public sealed class SourceDocsService : ISourceDocsService
         try
         {
             var file = await _client.DownloadAsync(doc.Url, SourceDocRules.MaxFileBytes, ct);
-            if (!SourceDocRules.LooksLikePdf(file.Content))
+            var isLenex = doc.Kind == SourceDocKinds.Lenex;
+            if (isLenex && !SourceDocRules.LooksLikeZip(file.Content))
+                throw new InvalidOperationException("не Lenex (zip) по сигнатуре");
+            if (!isLenex && !SourceDocRules.LooksLikePdf(file.Content))
                 throw new InvalidOperationException("не PDF по сигнатуре");
 
-            await _store.SaveAsync(path, file.Content, PdfContentType, ct);
+            await _store.SaveAsync(path, file.Content, isLenex ? LenexContentType : PdfContentType, ct);
 
             doc.Status = SourceDocStatuses.Downloaded;
             doc.BlobPath = path;
