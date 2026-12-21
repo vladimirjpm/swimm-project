@@ -11,6 +11,12 @@ internal sealed class PointRuleClubsConfiguration : IEntityTypeConfiguration<Poi
         entity.ToTable("PointRulesClubs");
         entity.HasIndex(e => e.Version).IsUnique();
 
+        // Страна правила (21.12.2026). Страну удалили — правило остаётся, просто без страны.
+        entity.HasOne(e => e.Country)
+            .WithMany()
+            .HasForeignKey(e => e.CountryId)
+            .OnDelete(DeleteBehavior.SetNull);
+
         entity.HasMany(e => e.Entries)
             .WithOne(e => e.Rule)
             .HasForeignKey(e => e.RuleId)
@@ -97,6 +103,12 @@ internal sealed class PointRuleSwimmersConfiguration : IEntityTypeConfiguration<
     {
         entity.ToTable("PointRulesSwimmers");
         entity.HasIndex(e => e.Version).IsUnique();
+
+        // Страна правила (21.12.2026). Страну удалили — правило остаётся, просто без страны.
+        entity.HasOne(e => e.Country)
+            .WithMany()
+            .HasForeignKey(e => e.CountryId)
+            .OnDelete(DeleteBehavior.SetNull);
 
         entity.HasMany(e => e.Entries)
             .WithOne(e => e.Rule)

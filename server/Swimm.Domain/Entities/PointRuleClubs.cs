@@ -75,6 +75,14 @@ public class PointRuleClubs : IPointRule
     [MaxLength(30)]
     public string? DivisionScheme { get; set; }
 
+    /// <summary>Страна, чьё это правило (решение Влада 21.12.2026: в базе появились соревнования
+    /// России, а шкалы очков у стран разные). null — страна не задана. Пока только хранится:
+    /// подбор правила под соревнование (<c>CompetitionRuleResolver</c>) страну ещё не смотрит.</summary>
+    public int? CountryId { get; set; }
+
+    [ForeignKey(nameof(CountryId))]
+    public Country? Country { get; set; }
+
     /// <summary>Строки шкалы: место → очки.</summary>
     public ICollection<PointRuleClubsEntry> Entries { get; set; } = [];
 }

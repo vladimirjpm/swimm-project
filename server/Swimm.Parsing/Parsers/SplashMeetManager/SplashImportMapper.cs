@@ -18,8 +18,10 @@ namespace Swimm.Parsing.Parsers.SplashMeetManager;
 
 /// <summary>Что протокол о себе не печатает: название (шапка — картинка) и страна.</summary>
 /// <param name="SourceKey">Ключ источника и ключ соревнования в нём (журнал Sys_SourceCompetitions) — штамп на соревнование.</param>
+/// <param name="IsAward">Наградное ли соревнование (решение Влада 21.12.2026: старты серии Mad Wave Challenge — наградные).
+/// Протокол этого не печатает; без флага витрина прячет медали (Top clubs, Most decorated, High Point).</param>
 public sealed record SplashImportOptions(string CompetitionName, string Country = "RUS", DateOnly? FallbackDate = null,
-    string? SourceKey = null, string? SourceExternalKey = null);
+    string? SourceKey = null, string? SourceExternalKey = null, bool IsAward = true);
 
 /// <summary>Итог перевода: строки для импорта и то, что перевести не удалось.</summary>
 public sealed class SplashImportFile
@@ -137,6 +139,7 @@ public static partial class SplashImportMapper
                 {
                     Country = options.Country,
                     Competition = options.CompetitionName,
+                    IsAward = options.IsAward,
                     AgeGroup = years > 0 ? AgeGroupHelper.GetAgeGroup(years) : label,
                     Date = date.Value.ToString(ParserConstants.DateFormat, CultureInfo.InvariantCulture),
                     Event = label.Length > 0 ? $"{header}, {label}" : header,

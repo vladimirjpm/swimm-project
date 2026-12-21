@@ -190,6 +190,7 @@ public class SplashImportMapperTests
         Assert.Equal("I", row.AchievedRank);
         Assert.Equal("swim4you", row.SourceKey);
         Assert.Equal("proba-2026", row.SourceExternalKey);
+        Assert.True(row.IsAward); // наградное по умолчанию: без флага витрина прячет медали
     }
 
     [Theory]
