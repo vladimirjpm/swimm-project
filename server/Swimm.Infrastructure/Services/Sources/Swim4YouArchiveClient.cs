@@ -1,3 +1,4 @@
+using System.Net;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Sources;
 
@@ -29,6 +30,21 @@ public sealed class Swim4YouArchiveClient : ISourceArchiveClient
         using var response = await http.GetAsync(Swim4YouArchiveParser.ArchiveUrl, ct);
         response.EnsureSuccessStatusCode();
         return Swim4YouArchiveParser.Parse(await response.Content.ReadAsStringAsync(ct));
+    }
+
+    public async Task<bool> ExistsAsync(string url, CancellationToken ct)
+    {
+        if (!IsAllowedDownloadUrl(url))
+            throw new InvalidOperationException("адрес файла не из списка хостов источника");
+
+        var http = _httpFactory.CreateClient(HttpClientName);
+        using var request = new HttpRequestMessage(HttpMethod.Head, url);
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone) return false;
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException($"HTTP {(int)response.StatusCode}");
+        // Страница-заглушка с кодом 200 — не файл.
+        return response.Content.Headers.ContentType?.MediaType is not "text/html";
     }
 
     public async Task<SourceFile> DownloadAsync(string url, long maxBytes, CancellationToken ct)

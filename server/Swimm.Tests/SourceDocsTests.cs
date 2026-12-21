@@ -18,6 +18,7 @@ public class SourceDocsTests
 {
     private static readonly DateTime T0 = new(2026, 12, 20, 9, 0, 0, DateTimeKind.Utc);
     private static readonly byte[] Pdf = Encoding.ASCII.GetBytes("%PDF-1.7 protocol");
+    private static readonly byte[] Lxf = [0x50, 0x4B, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00];
 
     // ── Разбор архива ──────────────────────────────────────────────────────────
 
@@ -62,8 +63,8 @@ public class SourceDocsTests
         Assert.Equal(
             [(SpbPdf, SourceDocKinds.FinalProtocol), ("https://swim4you.ru/mwch_2026_spb/index.html", SourceDocKinds.OnlineResults)],
             spb.Documents.Select(d => (d.Url, d.Kind)));
-        // Lenex-файл — «прочее»: помним, не качаем.
-        Assert.Equal([SourceDocKinds.FinalProtocol, SourceDocKinds.Other], entries[2].Documents.Select(d => d.Kind));
+        // Кнопка «Файл-Lenex» — свой вид: файл качаем.
+        Assert.Equal([SourceDocKinds.FinalProtocol, SourceDocKinds.Lenex], entries[2].Documents.Select(d => d.Kind));
     }
 
     [Fact]
@@ -126,6 +127,43 @@ public class SourceDocsTests
         Assert.False(SourceDocRules.NeedsDownload(SourceDocKinds.FinalProtocol, SourceDocStatuses.Gone));
         Assert.False(SourceDocRules.NeedsDownload(SourceDocKinds.OnlineResults, SourceDocStatuses.Seen));
         Assert.False(SourceDocRules.NeedsDownload(SourceDocKinds.Other, SourceDocStatuses.Failed));
+        Assert.True(SourceDocRules.NeedsDownload(SourceDocKinds.Lenex, SourceDocStatuses.Seen));
+        Assert.False(SourceDocRules.NeedsDownload(SourceDocKinds.Lenex, SourceDocStatuses.Downloaded));
+    }
+
+    [Theory]
+    [InlineData("https://swim4you.ru/mwch_2026_ruza/index.html", "https://swim4you.ru/mwch_2026_ruza/results.lxf")]
+    [InlineData("https://swim4you.ru/mwch_2026_ruza/index.html#", "https://swim4you.ru/mwch_2026_ruza/results.lxf")]
+    [InlineData("http://swim4you.ru/mwch_2016_kazan/index.html", "https://swim4you.ru/mwch_2016_kazan/results.lxf")]
+    [InlineData("https://swim4you.ru/mwch_2026_ruza/", "https://swim4you.ru/mwch_2026_ruza/results.lxf")]
+    [InlineData("https://swim4you.ru/index.html", null)]
+    [InlineData("https://swim4you.ru/results/table.php", null)]
+    [InlineData("ftp://swim4you.ru/a/index.html", null)]
+    [InlineData(null, null)]
+    public void LenexUrlFor_SitsNextToOnlineResultsIndex(string? onlineResults, string? expected) =>
+        Assert.Equal(expected, SourceDocRules.LenexUrlFor(onlineResults));
+
+    [Fact]
+    public void LenexStatusOf_FollowsLenexDocuments()
+    {
+        // Документов нет: «нет» остаётся, всё остальное — «не проверяли».
+        Assert.Equal(SourceLenexStatuses.Unknown, SourceDocRules.LenexStatusOf(SourceLenexStatuses.Unknown, []));
+        Assert.Equal(SourceLenexStatuses.Absent, SourceDocRules.LenexStatusOf(SourceLenexStatuses.Absent, []));
+        Assert.Equal(SourceLenexStatuses.Unknown, SourceDocRules.LenexStatusOf(SourceLenexStatuses.Present, []));
+        Assert.Equal(SourceLenexStatuses.Present, SourceDocRules.LenexStatusOf(SourceLenexStatuses.Absent, [(SourceDocStatuses.Seen, null)]));
+        Assert.Equal(SourceLenexStatuses.Present, SourceDocRules.LenexStatusOf(SourceLenexStatuses.Unknown, [(SourceDocStatuses.Failed, null)]));
+        Assert.Equal(SourceLenexStatuses.Downloaded, SourceDocRules.LenexStatusOf(SourceLenexStatuses.Present, [(SourceDocStatuses.Downloaded, "RUS/x/lenex.lxf")]));
+        // Ссылка пропала, а файл на складе остался — скачан.
+        Assert.Equal(SourceLenexStatuses.Downloaded, SourceDocRules.LenexStatusOf(SourceLenexStatuses.Downloaded, [(SourceDocStatuses.Gone, "RUS/x/lenex.lxf")]));
+        Assert.Equal(SourceLenexStatuses.Unknown, SourceDocRules.LenexStatusOf(SourceLenexStatuses.Present, [(SourceDocStatuses.Gone, null)]));
+    }
+
+    [Fact]
+    public void IsLenexCheckDue_RespectsRecheckDays()
+    {
+        Assert.True(SourceDocRules.IsLenexCheckDue(null, T0, 30));
+        Assert.False(SourceDocRules.IsLenexCheckDue(T0.AddDays(-29), T0, 30));
+        Assert.True(SourceDocRules.IsLenexCheckDue(T0.AddDays(-30), T0, 30));
     }
 
     [Fact]
@@ -145,6 +183,20 @@ public class SourceDocsTests
         // Даты нет, а в ключе мусор — путь всё равно из трёх безопасных сегментов.
         Assert.Equal("RUS/00000000_swim4you_a-b-..-c/final-protocol.pdf",
             SourceDocRules.BlobPath("RUS", null, SourceKeys.Swim4You, "../a/b\\..\\c", SourceDocKinds.FinalProtocol));
+    }
+
+    [Fact]
+    public void BlobPath_Lenex_HasOwnExtension() =>
+        Assert.Equal("RUS/20160506_swim4you_mad-wave-challenge-2016-kazan/lenex.lxf",
+            SourceDocRules.BlobPath("RUS", new DateOnly(2016, 5, 6), SourceKeys.Swim4You,
+                "mad-wave-challenge-2016-kazan", SourceDocKinds.Lenex));
+
+    [Fact]
+    public void LooksLikeZip_BySignature()
+    {
+        Assert.True(SourceDocRules.LooksLikeZip(Lxf));
+        Assert.False(SourceDocRules.LooksLikeZip(Pdf));
+        Assert.False(SourceDocRules.LooksLikeZip("<html>404</html>"u8));
     }
 
     [Fact]
@@ -179,6 +231,8 @@ public class SourceDocsTests
         public List<SourceArchiveEntry> Entries = [];
         public readonly Dictionary<string, byte[]> Files = new();
         public readonly List<string> Downloads = [];
+        public readonly List<string> Probes = [];
+        public string? ProbeFailWith;
         public int ListCalls;
         public string SourceKey => SourceKeys.Swim4You;
         public string Country => "RUS";
@@ -187,6 +241,13 @@ public class SourceDocsTests
         {
             ListCalls++;
             return Task.FromResult<IReadOnlyList<SourceArchiveEntry>>(Entries);
+        }
+
+        public Task<bool> ExistsAsync(string url, CancellationToken ct)
+        {
+            Probes.Add(url);
+            if (ProbeFailWith is not null) throw new HttpRequestException(ProbeFailWith);
+            return Task.FromResult(Files.ContainsKey(url));
         }
 
         public Task<SourceFile> DownloadAsync(string url, long maxBytes, CancellationToken ct)
@@ -293,8 +354,117 @@ public class SourceDocsTests
         Assert.Equal(T0.AddDays(-30), doc.SourceLastModifiedAt);
         Assert.Equal(SourceDocStatuses.Seen,
             (await db.SourceDocuments.SingleAsync(d => d.Kind == SourceDocKinds.OnlineResults)).Status);
-        Assert.Equal("источник swim4you: в списке 3, по фильтру 2 (новых 2); пора 2, скачано 2, ошибок 0, ждут 0",
+        Assert.Equal("источник swim4you: в списке 3, по фильтру 2 (новых 2); пора 2, скачано 2, ошибок 0, ждут 0; Lenex: проверено 1, найдено 0",
             SourceDocRules.Summary(report));
+    }
+
+    // ── Lenex ──────────────────────────────────────────────────────────────────
+
+    private const string RuzaLenex = "https://swim4you.ru/r/results.lxf";
+
+    private static async Task<Dictionary<string, string>> LenexStatusesAsync(World w)
+    {
+        await using var db = Db(w.DbName);
+        return await db.SourceCompetitions.ToDictionaryAsync(c => c.ExternalKey, c => c.LenexStatus);
+    }
+
+    [Fact]
+    public async Task Run_Lenex_NoFile_Absent_RecheckedOnlyAfterRecheckDays()
+    {
+        var w = NewWorld();
+
+        var report = await w.RunAsync();
+
+        // Проверяем только там, где есть онлайн-результаты; без них — сразу «нет», без запроса.
+        Assert.Equal([RuzaLenex], w.Client.Probes);
+        Assert.Equal((1, 0), (report.LenexChecked, report.LenexFound));
+        var statuses = await LenexStatusesAsync(w);
+        Assert.Equal(SourceLenexStatuses.Absent, statuses["mad-wave-challenge-2026-ruza"]);
+        Assert.Equal(SourceLenexStatuses.Absent, statuses["mad-wave-challenge-2025-ruza"]);
+
+        w.Clock.Now = T0.AddDays(SourceDocRules.LenexRecheckDays - 1);
+        await w.RunAsync();
+        Assert.Single(w.Client.Probes);
+
+        // Через срок перепроверки файл появился: найден и скачан тем же прогоном.
+        w.Client.Files[RuzaLenex] = Lxf;
+        w.Clock.Now = T0.AddDays(SourceDocRules.LenexRecheckDays);
+        report = await w.RunAsync();
+        Assert.Equal(2, w.Client.Probes.Count);
+        Assert.Equal((1, 1, 1), (report.LenexChecked, report.LenexFound, report.Downloaded));
+        Assert.Equal(Lxf, w.Store.Saved["RUS/20261205_swim4you_mad-wave-challenge-2026-ruza/lenex.lxf"]);
+        Assert.Equal(SourceLenexStatuses.Downloaded, (await LenexStatusesAsync(w))["mad-wave-challenge-2026-ruza"]);
+
+        // Скачанный больше не проверяем, и найденная проверкой строка не уходит в gone.
+        w.Clock.Now = T0.AddDays(SourceDocRules.LenexRecheckDays * 3);
+        await w.RunAsync();
+        Assert.Equal(2, w.Client.Probes.Count);
+        await using var db = Db(w.DbName);
+        var doc = await db.SourceDocuments.SingleAsync(d => d.Kind == SourceDocKinds.Lenex);
+        Assert.Equal((RuzaLenex, SourceDocStatuses.Downloaded), (doc.Url, doc.Status));
+    }
+
+    [Fact]
+    public async Task Run_Lenex_Found_ButPerRunSpent_StaysPresent()
+    {
+        var w = NewWorld();
+        w.Client.Files[RuzaLenex] = Lxf;
+        w.Settings.Values[SourceDocRules.PerRunKey] = 1;
+
+        await w.RunAsync();
+
+        // Лимит ушёл на протокол: Lenex найден, но ждёт следующего захода.
+        Assert.Equal([UrlA], w.Client.Downloads);
+        Assert.Equal(SourceLenexStatuses.Present, (await LenexStatusesAsync(w))["mad-wave-challenge-2026-ruza"]);
+    }
+
+    [Fact]
+    public async Task Run_Lenex_ArchiveLink_NoProbe_Downloaded()
+    {
+        const string lxfUrl = "https://storage.yandexcloud.net/s4y-v3/145998/C.lxf";
+        var w = NewWorld();
+        w.Client.Entries = [Entry("mad-wave-challenge-2016-kazan", new DateOnly(2016, 5, 6),
+            (UrlA, SourceDocKinds.FinalProtocol), (lxfUrl, SourceDocKinds.Lenex))];
+        w.Client.Files[lxfUrl] = Lxf;
+
+        var report = await w.RunAsync();
+
+        Assert.Empty(w.Client.Probes);
+        Assert.Equal((0, 2), (report.LenexChecked, report.Downloaded));
+        Assert.Equal(SourceLenexStatuses.Downloaded, (await LenexStatusesAsync(w))["mad-wave-challenge-2016-kazan"]);
+        Assert.Contains("RUS/20160506_swim4you_mad-wave-challenge-2016-kazan/lenex.lxf", w.Store.Saved.Keys);
+    }
+
+    [Fact]
+    public async Task Run_Lenex_NotZip_IsFailedRow_StatusPresent()
+    {
+        var w = NewWorld();
+        w.Client.Files[RuzaLenex] = Encoding.ASCII.GetBytes("<html>заглушка</html>");
+
+        await w.RunAsync();
+
+        await using var db = Db(w.DbName);
+        var doc = await db.SourceDocuments.SingleAsync(d => d.Kind == SourceDocKinds.Lenex);
+        Assert.Equal((SourceDocStatuses.Failed, "не Lenex (zip) по сигнатуре"), (doc.Status, doc.Error));
+        Assert.Equal(SourceLenexStatuses.Present, (await LenexStatusesAsync(w))["mad-wave-challenge-2026-ruza"]);
+    }
+
+    [Fact]
+    public async Task Run_Lenex_ProbeFails_StaysUnknown_RetriedNextRun()
+    {
+        var w = NewWorld();
+        w.Client.ProbeFailWith = "HTTP 503";
+
+        var report = await w.RunAsync();
+
+        Assert.Contains("Lenex не проверен: mad-wave-challenge-2026-ruza — HTTP 503", report.Lines);
+        Assert.Equal(SourceLenexStatuses.Unknown, (await LenexStatusesAsync(w))["mad-wave-challenge-2026-ruza"]);
+
+        w.Client.ProbeFailWith = null;
+        w.Clock.Now = T0.AddHours(1);
+        await w.RunAsync();
+        Assert.Equal(2, w.Client.Probes.Count);
+        Assert.Equal(SourceLenexStatuses.Absent, (await LenexStatusesAsync(w))["mad-wave-challenge-2026-ruza"]);
     }
 
     [Fact]
@@ -403,6 +573,8 @@ public class SourceDocsTests
 
         Assert.Equal((2, 2, 0), (report.Matched, report.Downloaded, report.Waiting));
         Assert.Equal(2, report.Lines.Count(l => l.StartsWith("скачала бы: RUS/", StringComparison.Ordinal)));
+        Assert.Contains($"проверила бы Lenex: {RuzaLenex}", report.Lines);
+        Assert.Empty(w.Client.Probes);
         Assert.Empty(w.Client.Downloads);
         Assert.Empty(w.Store.Saved);
         await using var db = Db(w.DbName);
@@ -518,6 +690,23 @@ public class SourceDocsTests
         Assert.Equal(SourceDocsCardRules.ToneOk, card.Tone);
         Assert.Equal(2, card.RecentDownloaded.Count);
         Assert.All(card.RecentDownloaded, d => Assert.StartsWith("RUS/", d.BlobPath));
+        Assert.Equal(new SourceDocsCardLenex(Unknown: 0, Absent: 2, Present: 0, Downloaded: 0), card.Lenex);
+    }
+
+    [Fact]
+    public async Task Card_Lenex_CountsCompetitionsByStatus_NotAsProtocols()
+    {
+        var w = NewWorld();
+        w.Client.Files[RuzaLenex] = Lxf;
+        await w.RunAsync();
+
+        var card = await CardAsync(w);
+
+        Assert.Equal(new SourceDocsCardLenex(Unknown: 0, Absent: 1, Present: 0, Downloaded: 1), card.Lenex);
+        // Lenex в счёт итоговых протоколов не входит.
+        Assert.Equal(2, card.Totals.Total);
+        Assert.Equal(new SourceDocsCardLenex(1, 1, 1, 1), SourceDocsCardRules.CountLenex(
+            [SourceLenexStatuses.Unknown, SourceLenexStatuses.Absent, SourceLenexStatuses.Present, SourceLenexStatuses.Downloaded]));
     }
 
     [Fact]

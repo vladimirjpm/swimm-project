@@ -92,10 +92,14 @@ public static partial class Swim4YouArchiveParser
         return result;
     }
 
-    /// <summary>Итоговый протокол — по подписи кнопки И расширению: под той же подписью не должен приехать HTML.</summary>
+    /// <summary>
+    /// Итоговый протокол — по подписи кнопки И расширению: под той же подписью не должен приехать HTML.
+    /// Lenex — по расширению <c>.lxf</c> (кнопка «Файл-Lenex»).
+    /// </summary>
     private static string KindOf(string label, Uri uri) =>
         label == FinalProtocolLabel && uri.AbsolutePath.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)
             ? SourceDocKinds.FinalProtocol
+            : uri.AbsolutePath.EndsWith(".lxf", StringComparison.OrdinalIgnoreCase) ? SourceDocKinds.Lenex
             : label == OnlineResultsLabel ? SourceDocKinds.OnlineResults : SourceDocKinds.Other;
 
     /// <summary>

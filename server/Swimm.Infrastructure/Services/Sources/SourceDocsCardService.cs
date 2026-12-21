@@ -21,6 +21,8 @@ public sealed class SourceDocsCardService(
 
         var competitions = await db.SourceCompetitions.AsNoTracking()
             .Select(c => c.SourceKey).ToListAsync(ct);
+        var lenex = SourceDocsCardRules.CountLenex(
+            await db.SourceCompetitions.AsNoTracking().Select(c => c.LenexStatus).ToListAsync(ct));
         var docs = await db.SourceDocuments.AsNoTracking()
             .Where(d => d.Kind == SourceDocKinds.FinalProtocol)
             .Select(d => new { d.SourceCompetition.SourceKey, d.Status, d.Size })
@@ -58,6 +60,6 @@ public sealed class SourceDocsCardService(
         return new SourceDocsCard(
             enabled, store.IsConfigured, store.Describe, filter,
             SourceDocsCardRules.Tone(enabled, totals, reasons), reasons,
-            totals, sources, lastRun, failed, downloaded);
+            totals, sources, lastRun, failed, downloaded, lenex);
     }
 }

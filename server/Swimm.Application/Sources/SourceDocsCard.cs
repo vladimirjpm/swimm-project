@@ -15,13 +15,21 @@ namespace Swimm.Application.Sources;
 /// <param name="LastRun">Последний прогон по журналу; null — ещё не запускалась.</param>
 /// <param name="RecentFailed">До <see cref="SourceDocsCardRules.FailedShown"/> последних неудач.</param>
 /// <param name="RecentDownloaded">До <see cref="SourceDocsCardRules.DownloadedShown"/> последних скачанных.</param>
+/// <param name="Lenex">Счёт соревнований по статусу файла Lenex.</param>
 public sealed record SourceDocsCard(
     bool Enabled, bool StoreConfigured, string Store, string Filter,
     string Tone, IReadOnlyList<string> Reasons,
     SourceDocsCardCounts Totals, IReadOnlyList<SourceDocsCardSource> Sources,
     SourceDocsCardRun? LastRun,
     IReadOnlyList<SourceDocsCardFailed> RecentFailed,
-    IReadOnlyList<SourceDocsCardDownloaded> RecentDownloaded);
+    IReadOnlyList<SourceDocsCardDownloaded> RecentDownloaded,
+    SourceDocsCardLenex Lenex);
+
+/// <summary>
+/// Файлы Lenex по соревнованиям (<c>Sys_SourceCompetitions.LenexStatus</c>): сколько ещё не проверено,
+/// где файла нет, где есть и не скачан, где скачан.
+/// </summary>
+public sealed record SourceDocsCardLenex(int Unknown, int Absent, int Present, int Downloaded);
 
 /// <summary>
 /// Счёт итоговых протоколов. <paramref name="Total"/> — живые ссылки (скачано + ждут + ошибок);
@@ -68,6 +76,23 @@ public static class SourceDocsCardRules
             }
         }
         return new SourceDocsCardCounts(competitions, downloaded + waiting + failed, downloaded, waiting, failed, gone, bytes);
+    }
+
+    /// <summary>Счёт соревнований по статусу Lenex.</summary>
+    public static SourceDocsCardLenex CountLenex(IEnumerable<string> statuses)
+    {
+        int unknown = 0, absent = 0, present = 0, downloaded = 0;
+        foreach (var status in statuses)
+        {
+            switch (status)
+            {
+                case SourceLenexStatuses.Absent: absent++; break;
+                case SourceLenexStatuses.Present: present++; break;
+                case SourceLenexStatuses.Downloaded: downloaded++; break;
+                default: unknown++; break;
+            }
+        }
+        return new SourceDocsCardLenex(unknown, absent, present, downloaded);
     }
 
     /// <summary>

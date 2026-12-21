@@ -17,9 +17,37 @@ public static class SourceDocKinds
     /// <summary>Ссылка на онлайн-результаты (HTML) — только помним, не качаем.</summary>
     public const string OnlineResults = "online-results";
 
+    /// <summary>
+    /// Файл Lenex (<c>.lxf</c>) — результаты Splash Meet Manager в структурном виде. Приходит либо
+    /// кнопкой «Файл-Lenex» в архиве, либо находится проверкой рядом с онлайн-результатами
+    /// (<see cref="SourceDocRules.LenexUrlFor"/>).
+    /// </summary>
+    public const string Lenex = "lenex";
+
     public const string Other = "other";
 
-    public static readonly IReadOnlyList<string> All = [FinalProtocol, OnlineResults, Other];
+    public static readonly IReadOnlyList<string> All = [FinalProtocol, OnlineResults, Lenex, Other];
+}
+
+/// <summary>
+/// Есть ли у соревнования файл Lenex (<c>Sys_SourceCompetitions.LenexStatus</c>). Строки стоят в CHECK
+/// <c>CK_Sys_SourceCompetitions_LenexStatus</c>.
+/// </summary>
+public static class SourceLenexStatuses
+{
+    /// <summary>Ещё не проверяли (или прошлая проверка не удалась).</summary>
+    public const string Unknown = "unknown";
+
+    /// <summary>Проверили — файла нет. Перепроверка — через <see cref="SourceDocRules.LenexRecheckDays"/>.</summary>
+    public const string Absent = "absent";
+
+    /// <summary>Файл есть у источника, ещё не скачан.</summary>
+    public const string Present = "present";
+
+    /// <summary>Файл есть и лежит в папке Azure.</summary>
+    public const string Downloaded = "downloaded";
+
+    public static readonly IReadOnlyList<string> All = [Unknown, Absent, Present, Downloaded];
 }
 
 /// <summary>Статус документа источника. Строки стоят в CHECK <c>CK_Sys_SourceDocuments_Status</c>.</summary>
@@ -97,7 +125,7 @@ public static class SourceDocRules
     }
 
     /// <summary>Какие виды качаем. Остальные остаются в журнале со статусом <c>seen</c>.</summary>
-    public static bool IsDownloadableKind(string kind) => kind == SourceDocKinds.FinalProtocol;
+    public static bool IsDownloadableKind(string kind) => kind is SourceDocKinds.FinalProtocol or SourceDocKinds.Lenex;
 
     /// <summary>Документ ждёт скачивания: нужного вида и ещё не скачан (или прошлая попытка не удалась).</summary>
     public static bool NeedsDownload(string kind, string status) =>
@@ -115,8 +143,61 @@ public static class SourceDocRules
     public static string BlobPath(string country, DateOnly? dateStart, string sourceKey, string externalKey, string kind)
     {
         var date = dateStart?.ToString("yyyyMMdd", CultureInfo.InvariantCulture) ?? "00000000";
-        return $"{country.ToUpperInvariant()}/{date}_{sourceKey}_{SafeSegment(externalKey)}/{kind}.pdf";
+        var extension = kind == SourceDocKinds.Lenex ? "lxf" : "pdf";
+        return $"{country.ToUpperInvariant()}/{date}_{sourceKey}_{SafeSegment(externalKey)}/{kind}.{extension}";
     }
+
+    /// <summary>Сколько проверок «есть ли Lenex» за один прогон: каждая — запрос к источнику с паузой.</summary>
+    public const int LenexChecksPerRun = 20;
+
+    /// <summary>
+    /// Через сколько дней перепроверять соревнование, у которого Lenex не нашли. Организаторы
+    /// выкладывают файл и задним числом: у Казани 2016 он датирован 2023 годом.
+    /// </summary>
+    public const int LenexRecheckDays = 30;
+
+    /// <summary>Имя файла Lenex рядом с оглавлением онлайн-результатов Splash Meet Manager.</summary>
+    public const string LenexFileName = "results.lxf";
+
+    /// <summary>
+    /// Адрес Lenex по адресу онлайн-результатов: оглавление Splash (<c>…/mwch_2026_ruza/index.html</c>)
+    /// ссылается на <c>results.lxf</c> в той же папке. Ссылку программа ставит всегда, а файл
+    /// организаторы выкладывают не всегда — поэтому адрес надо проверять. null — адрес не похож на
+    /// оглавление. Схема — всегда https: старые ссылки архива бывают http.
+    /// </summary>
+    public static string? LenexUrlFor(string? onlineResultsUrl)
+    {
+        if (!Uri.TryCreate(onlineResultsUrl, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http"))
+            return null;
+        var path = uri.AbsolutePath;
+        if (path.EndsWith("/index.html", StringComparison.OrdinalIgnoreCase)) path = path[..^"index.html".Length];
+        else if (!path.EndsWith('/')) return null;
+        return path.Length <= 1 ? null : $"https://{uri.Host}{path}{LenexFileName}";
+    }
+
+    /// <summary>Наличие Lenex пора проверить: ни разу не проверяли или с прошлой проверки прошло <paramref name="recheckDays"/>.</summary>
+    public static bool IsLenexCheckDue(DateTime? checkedAt, DateTime nowUtc, int recheckDays) =>
+        checkedAt is not { } at || nowUtc - at >= TimeSpan.FromDays(recheckDays);
+
+    /// <summary>
+    /// Статус Lenex соревнования по его документам вида <c>lenex</c> (<paramref name="lenexDocs"/> — статус
+    /// и путь на складе). Скачанный остаётся скачанным, даже если ссылка пропала. Документов нет —
+    /// прежний «нет» / «не проверяли» сохраняется, а прежний «есть» сбрасывается в «не проверяли».
+    /// </summary>
+    public static string LenexStatusOf(string current, IEnumerable<(string Status, string? BlobPath)> lenexDocs)
+    {
+        var present = false;
+        foreach (var (status, blobPath) in lenexDocs)
+        {
+            if (status == SourceDocStatuses.Downloaded || blobPath is not null) return SourceLenexStatuses.Downloaded;
+            if (status != SourceDocStatuses.Gone) present = true;
+        }
+        if (present) return SourceLenexStatuses.Present;
+        return current is SourceLenexStatuses.Absent ? SourceLenexStatuses.Absent : SourceLenexStatuses.Unknown;
+    }
+
+    /// <summary>Файл начинается с подписи zip (<c>PK\x03\x04</c>): Lenex <c>.lxf</c> — это zip с одним XML.</summary>
+    public static bool LooksLikeZip(ReadOnlySpan<byte> content) => content.StartsWith("PK\u0003\u0004"u8);
 
     /// <summary>Сегмент пути: латиница, цифры, дефис, точка, подчёркивание; остальное — дефис.</summary>
     private static string SafeSegment(string value)
@@ -133,16 +214,19 @@ public static class SourceDocRules
     public static string Summary(SourceDocsReport r)
     {
         if (r.Skipped is { } skipped) return skipped;
+        var lenex = r.LenexChecked > 0 ? $"; Lenex: проверено {r.LenexChecked}, найдено {r.LenexFound}" : "";
         return $"источник {r.SourceKey}: в списке {r.Listed}, по фильтру {r.Matched} (новых {r.NewCompetitions}); " +
-               $"пора {r.DueCompetitions}, скачано {r.Downloaded}, ошибок {r.Failed}, ждут {r.Waiting}";
+               $"пора {r.DueCompetitions}, скачано {r.Downloaded}, ошибок {r.Failed}, ждут {r.Waiting}{lenex}";
     }
 }
 
 /// <summary>
 /// Итог прогона задачи <c>source-docs</c>. <paramref name="Waiting"/> — документов нужного вида, которые
 /// ещё не скачаны после прогона (лимит за прогон или соревнованию не пора). <paramref name="Skipped"/> —
-/// прогон не ходил в сеть (причина текстом), остальные поля нули.
+/// прогон не ходил в сеть (причина текстом), остальные поля нули. <paramref name="LenexChecked"/> /
+/// <paramref name="LenexFound"/> — сколько соревнований проверили на файл Lenex и у скольких он нашёлся.
 /// </summary>
 public sealed record SourceDocsReport(
     string SourceKey, int Listed, int Matched, int NewCompetitions, int DueCompetitions,
-    int Downloaded, int Failed, int Waiting, IReadOnlyList<string> Lines, string? Skipped = null);
+    int Downloaded, int Failed, int Waiting, IReadOnlyList<string> Lines, string? Skipped = null,
+    int LenexChecked = 0, int LenexFound = 0);

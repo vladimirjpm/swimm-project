@@ -4223,6 +4223,16 @@ namespace Swimm.Infrastructure.Migrations
                     b.Property<DateTime>("LastSeenAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("LenexCheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LenexStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("unknown");
+
                     b.Property<string>("SourceKey")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -4238,7 +4248,10 @@ namespace Swimm.Infrastructure.Migrations
                     b.HasIndex("SourceKey", "ExternalKey")
                         .IsUnique();
 
-                    b.ToTable("Sys_SourceCompetitions", (string)null);
+                    b.ToTable("Sys_SourceCompetitions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Sys_SourceCompetitions_LenexStatus", "\"LenexStatus\" IN ('unknown', 'absent', 'present', 'downloaded')");
+                        });
                 });
 
             modelBuilder.Entity("Swimm.Domain.Entities.SourceDocument", b =>
@@ -4315,7 +4328,7 @@ namespace Swimm.Infrastructure.Migrations
 
                     b.ToTable("Sys_SourceDocuments", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Sys_SourceDocuments_Kind", "\"Kind\" IN ('final-protocol', 'online-results', 'other')");
+                            t.HasCheckConstraint("CK_Sys_SourceDocuments_Kind", "\"Kind\" IN ('final-protocol', 'online-results', 'lenex', 'other')");
 
                             t.HasCheckConstraint("CK_Sys_SourceDocuments_Status", "\"Status\" IN ('seen', 'downloaded', 'failed', 'gone')");
                         });

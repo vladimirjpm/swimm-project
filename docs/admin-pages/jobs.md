@@ -966,7 +966,7 @@ null — нет), `discoveryChanges` (только discovery: готовый в�
 [data-sources-plan.md](../plans/data-sources-plan.md) §5.
 
 - **Что делает.** Один запрос списка источника → `Sys_SourceCompetitions` (соревнование у источника)
-  и `Sys_SourceDocuments` (каждая его ссылка: вид `final-protocol` / `online-results` / `other`,
+  и `Sys_SourceDocuments` (каждая его ссылка: вид `final-protocol` / `online-results` / `lenex` / `other`,
   статус `seen` / `downloaded` / `failed` / `gone`, путь в папке, размер, SHA-256, попытки, причина).
   Потом качает ждущие итоговые протоколы в контейнер `inbox`:
   `RUS/<ггггммдд>_swim4you_<ключ события>/final-protocol.pdf`. Ничего не импортирует.
@@ -976,6 +976,20 @@ null — нет), `discoveryChanges` (только discovery: готовый в�
   прогон — не больше `SourceDocsPerRun` файлов, от новых к старым, пауза `SourceDocsRequestGapMs`
   перед каждым. Скачанное заново не качается: смена файла у источника — это новая ссылка (старая
   строка — `gone`). Не PDF по сигнатуре, больше 60 МБ, чужой хост — строка `failed`.
+- **Lenex (21.12.2026, решение Влада).** Lenex (`.lxf`) — те же результаты, но данными, а не PDF;
+  где он есть, парсер PDF не нужен. У соревнования колонка `Sys_SourceCompetitions.LenexStatus`:
+  `unknown` — не проверяли, `absent` — нет, `present` — есть, не скачан, `downloaded` — есть и
+  скачан (+ `LenexCheckedAt`). Откуда берётся: кнопка «Файл-Lenex» в архиве (вид `lenex` сразу,
+  без проверки) или проверка адреса `results.lxf` рядом с онлайн-результатами
+  (`…/mwch_2026_ruza/index.html` → `…/mwch_2026_ruza/results.lxf`). Проверка — запрос HEAD, файл
+  не качается; ссылку на `results.lxf` Splash ставит всегда, а файл организаторы выкладывают не
+  всегда. За прогон — не больше 20 проверок (`LenexChecksPerRun`), с той же паузой; «нет»
+  перепроверяется через 30 дней (`LenexRecheckDays` — файл выкладывают и задним числом); сбой
+  проверки статус не меняет, повтор в следующий прогон. Найденный файл — строка
+  `Sys_SourceDocuments` вида `lenex`, качается общим порядком и в тот же лимит
+  `SourceDocsPerRun`: `RUS/<ггггммдд>_swim4you_<ключ события>/lenex.lxf`; не zip по сигнатуре —
+  `failed`. ⚠ В Lenex лежат полные даты рождения и контакты тренеров клубов — файл остаётся в
+  закрытой папке, наружу не отдаётся. Числа — константы в `SourceDocRules`, настроек нет.
 - **Настройки** (`/Admin/Settings`): `SourceDocsEnabled` (умолчание **false**),
   `SourceDocsIntervalHours` (**24** — как часто читается список), `SourceDocsCompetitionGapHours`
   (**24**, 1–8760), `SourceDocsPerRun` (**5**, 1–100), `SourceDocsRequestGapMs` (**3000**, 500–60000),
@@ -992,12 +1006,14 @@ null — нет), `discoveryChanges` (только discovery: готовый в�
   Куда пишет склад, видно в «Фактах» карточки задачи на этой странице (строка «Склад»; жёлтая, если
   задача включена, а склад не задан) и в блоке дашборда.
 - **Руками.** `dotnet run --project server/Swimm.API -- --source-docs-run [--dry-run]`:
-  `--dry-run` — один запрос списка, печать «скачала бы», в базу и в папку ничего не пишется.
+  `--dry-run` — один запрос списка, печать «скачала бы» и «проверила бы Lenex» (сами проверки не
+  идут), в базу и в папку ничего не пишется.
   Без Azure — `SourceDocs__LocalFolder=<папка>`: файлы лягут на диск той же раскладкой.
 - **Итог строкой:** «источник swim4you: в списке 178, по фильтру 47 (новых 47); пора 47, скачано 5,
-  ошибок 0, ждут 42».
+  ошибок 0, ждут 42; Lenex: проверено 20, найдено 3» (хвост про Lenex — только если были проверки).
 - **Карточка на дашборде** `/Admin` — блок «Документы источников» ([index.md](index.md), п. 13):
-  «скачано / всего», ошибки, ждут, последний прогон, последние неудачи с причиной. Данные —
+  «скачано / всего», ошибки, ждут, счёт Lenex по статусам, последний прогон, последние неудачи с
+  причиной. Данные —
   `GET /api/admin/dashboard/source-docs` (`ISourceDocsCardService`, правила `SourceDocsCardRules`).
 - Код: порты `ISourceArchiveClient` / `ISourceDocumentStore` / `ISourceDocsService`, правила
   `SourceDocRules`, разбор страницы `Swim4YouArchiveParser`, реализации —

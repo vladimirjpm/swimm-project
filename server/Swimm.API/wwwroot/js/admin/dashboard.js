@@ -198,6 +198,9 @@
             + line('Задача', d.enabled ? '<span class="text-admin-success">включена</span>' : 'выключена (SourceDocsEnabled)')
             + line('Склад', `<span class="${d.storeConfigured ? '' : 'text-admin-text-muted'}">${esc(d.store)}</span>`)
             + line('Фильтр', `<code>${esc(d.filter)}</code>`)
+            + line('Lenex', d.lenex
+                ? `скачан ${fmtN(d.lenex.downloaded)} · есть, не скачан ${fmtN(d.lenex.present)} · нет ${fmtN(d.lenex.absent)} · не проверено ${fmtN(d.lenex.unknown)}`
+                : '<span class="text-admin-text-muted">нет данных</span>')
             + line('Последний прогон', run
                 ? `${esc(fmtDT(run.startedAt))} · ${esc(SD_TRIGGER[run.trigger] || run.trigger)}${run.runBy ? ` · ${esc(run.runBy)}` : ''}<br>
                    <span class="${run.success ? 'text-admin-text-muted' : 'text-admin-danger'}">${esc(run.success ? (run.summary || 'итога нет') : (run.error || 'упал, причина не записана'))}</span>`
