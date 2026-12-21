@@ -20,6 +20,9 @@ public interface ISourceArchiveClient
     /// <summary>Все соревнования архива — одним списком.</summary>
     Task<IReadOnlyList<SourceArchiveEntry>> ListAsync(CancellationToken ct);
 
+    /// <summary>Календарь источника — прошедшие и будущие старты без документов, один запрос.</summary>
+    Task<IReadOnlyList<SourceArchiveEntry>> ListCalendarAsync(CancellationToken ct);
+
     /// <summary>
     /// Есть ли файл по адресу, без скачивания: true — отдаётся, false — источник ответил «нет такого».
     /// Любой другой ответ или сбой сети — исключение с причиной (проверка не состоялась).

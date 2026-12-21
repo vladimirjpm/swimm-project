@@ -16,6 +16,9 @@ namespace Swimm.Infrastructure.Services.Sources;
 /// <item>Список источника (один запрос) → <c>Sys_SourceCompetitions</c> / <c>Sys_SourceDocuments</c>:
 ///   новые строки, обновлённые подписи, пропавшие ссылки — <c>gone</c>. Берём только соревнования
 ///   по фильтру <c>SourceDocsFilter</c>.</item>
+/// <item>Календарь источника раз в сутки (<see cref="ReadCalendarAsync"/>): будущие старты по
+///   <c>SourceDocsCalendarFilter</c> → те же <c>Sys_SourceCompetitions</c>. Их документы — регламент,
+///   положение, заявочный протокол — берёт шаг страниц событий по датам старта, а протокол придёт из архива.</item>
 /// <item>Lenex: у соревнований, где файл ещё не найден, проверяем адрес <c>results.lxf</c> рядом с
 ///   онлайн-результатами (HEAD, без скачивания) — не больше <c>LenexChecksPerRun</c> проверок за прогон,
 ///   «нет» перепроверяется через <c>LenexRecheckDays</c>. Итог — <c>Sys_SourceCompetitions.LenexStatus</c>;
@@ -79,12 +82,18 @@ public sealed class SourceDocsService : ISourceDocsService
         if (entries.Count == 0)
             throw new InvalidOperationException($"Источник {source}: в списке 0 соревнований — похоже, вёрстка страницы поменялась.");
 
-        var matched = entries.Where(e => SourceDocRules.MatchesFilter(e.ExternalKey, filter)).ToList();
-        var now = _time.GetUtcNow().UtcDateTime;
         var lines = new List<string>();
 
         var known = await _db.SourceCompetitions.Include(c => c.Documents)
             .Where(c => c.SourceKey == source).ToDictionaryAsync(c => c.ExternalKey, StringComparer.Ordinal, ct);
+
+        // Серии календаря общий фильтр архива не берёт: узнаём старт по журналу, а недавний — и без журнала
+        // (задача не работала, и старт попал в архив раньше, чем мы прочитали календарь).
+        var calendarFilter = _settings.GetValue(SourceDocRules.CalendarFilterKey, SourceDocRules.DefaultCalendarFilter);
+        var now = _time.GetUtcNow().UtcDateTime;
+        var matched = entries.Where(e => SourceDocRules.MatchesFilter(e.ExternalKey, filter)
+            || SourceDocRules.IsCalendarEntryWanted(e, calendarFilter, now)
+            || (known.ContainsKey(e.ExternalKey) && SourceDocRules.MatchesFilter(e.ExternalKey, calendarFilter))).ToList();
 
         var competitions = new List<SourceCompetition>();
         var added = 0;
@@ -101,6 +110,10 @@ public sealed class SourceDocsService : ISourceDocsService
         }
         if (!dryRun) await _db.SaveChangesAsync(ct);
 
+        var archived = entries.Select(e => e.ExternalKey).ToHashSet(StringComparer.Ordinal);
+        var calendar = await ReadCalendarAsync(known, archived, calendarFilter, now, dryRun, lines, ct);
+
+        // Lenex — только у соревнований архива: у будущего онлайн-результатов ещё нет, и «нет» отложило бы проверку на месяц.
         var (lenexChecked, lenexFound) = await CheckLenexAsync(competitions, now, requestGap, dryRun, lines, ct);
 
         var due = competitions
@@ -141,18 +154,87 @@ public sealed class SourceDocsService : ISourceDocsService
         var waiting = competitions.Sum(c => c.Documents.Count(d => SourceDocRules.NeedsDownload(d.Kind, d.Status)))
                       - (dryRun ? downloaded : 0);
 
-        var eventDocs = await PullEventDocsAsync(competitions, gapHours, dryRun, lines, ct);
-        var (imported, importFailed, importWaiting) = await ImportAsync(competitions, dryRun, retryFailedImports, lines, ct);
+        var importFilter = _settings.GetValue(SourceDocRules.ImportFilterKey, SourceDocRules.DefaultImportFilter);
+        var eventDocs = await PullEventDocsAsync([.. competitions, .. calendar.Upcoming], gapHours, dryRun, lines, ct);
+        var (imported, importFailed, importWaiting) = await ImportAsync(
+            competitions.Where(c => SourceDocRules.MatchesFilter(c.ExternalKey, importFilter)).ToList(), dryRun, retryFailedImports, lines, ct);
         return new SourceDocsReport(source, entries.Count, matched.Count, added, due.Count, downloaded, failed, waiting, lines,
             LenexChecked: lenexChecked, LenexFound: lenexFound,
             Imported: imported, ImportFailed: importFailed, ImportWaiting: importWaiting,
             EventPages: eventDocs.Pages, EventDocsDownloaded: eventDocs.Downloaded,
-            EventDocsFailed: eventDocs.Failed, EventDocsWaiting: eventDocs.Waiting);
+            EventDocsFailed: eventDocs.Failed, EventDocsWaiting: eventDocs.Waiting,
+            CalendarListed: calendar.Listed, CalendarMatched: calendar.Matched, CalendarNew: calendar.Added, CalendarError: calendar.Error);
     }
+
+    private sealed record CalendarRead(
+        IReadOnlyList<SourceCompetition> Upcoming, int Listed = 0, int Matched = 0, int Added = 0, string? Error = null);
+
+    /// <summary>
+    /// Старты, которых ещё нет в архиве. Календарь читается раз в сутки
+    /// (<see cref="SourceDocRules.IsCalendarDue"/>), между чтениями — строки последнего чтения из журнала:
+    /// старт, пропавший из календаря (отменён), дальше не проверяем. Не прочитался — прогон идёт дальше
+    /// по прошлому списку, причина в итоге, повтор в следующий прогон. Нужен только ради документов
+    /// событий: они выключены (<c>SourceDocsEventDocsPerRun</c> = 0) — не читаем.
+    /// </summary>
+    private async Task<CalendarRead> ReadCalendarAsync(
+        Dictionary<string, SourceCompetition> known, HashSet<string> archived, string? filter, DateTime now,
+        bool dryRun, List<string> lines, CancellationToken ct)
+    {
+        if (_settings.GetValue(SourceDocRules.EventDocsPerRunKey, SourceDocRules.DefaultEventDocsPerRun) <= 0)
+            return new CalendarRead([]);
+
+        var rows = known.Values.Where(c => !archived.Contains(c.ExternalKey)).ToList();
+        DateTime? lastRead = rows.Count == 0 ? null : rows.Max(c => c.LastSeenAt);
+        var previous = rows.Where(c => c.LastSeenAt == lastRead && SourceDocRules.MatchesFilter(c.ExternalKey, filter)).ToList();
+        if (!SourceDocRules.IsCalendarDue(lastRead, now)) return new CalendarRead(previous);
+
+        IReadOnlyList<SourceArchiveEntry> listed;
+        try
+        {
+            await Task.Delay(EventDocsGap(), _time, ct);
+            listed = await _client.ListCalendarAsync(ct);
+            if (listed.Count == 0) throw new InvalidOperationException("0 стартов — похоже, вёрстка страницы поменялась");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return new CalendarRead(previous, Error: ex.Message);
+        }
+
+        var upcoming = new List<SourceCompetition>();
+        var added = 0;
+        foreach (var entry in listed.Where(e => !archived.Contains(e.ExternalKey)
+                                                && SourceDocRules.IsCalendarEntryWanted(e, filter, now)))
+        {
+            if (!known.TryGetValue(entry.ExternalKey, out var competition))
+            {
+                competition = new SourceCompetition { SourceKey = _client.SourceKey, ExternalKey = entry.ExternalKey, FirstSeenAt = now };
+                if (!dryRun) _db.SourceCompetitions.Add(competition);
+                added++;
+                lines.Add($"новый старт в календаре: {entry.Title}, {entry.DateLabel}");
+            }
+            else if (competition.DateStart != entry.DateStart)
+            {
+                lines.Add($"старт перенесён: {entry.Title} — было {competition.DateLabel}, стало {entry.DateLabel}");
+            }
+            ApplyCard(competition, entry, now);
+            upcoming.Add(competition);
+        }
+        if (!dryRun) await _db.SaveChangesAsync(ct);
+        return new CalendarRead(upcoming, listed.Count, upcoming.Count, added);
+    }
+
+    /// <summary>Пауза перед запросом календаря, страницы события или её файла.</summary>
+    private TimeSpan EventDocsGap() => TimeSpan.FromMilliseconds(Clamp(
+        _settings.GetValue(SourceDocRules.EventDocsGapKey, SourceDocRules.DefaultEventDocsGapMs),
+        SourceDocRules.MinEventDocsGapMs, SourceDocRules.MaxEventDocsGapMs));
 
     /// <summary>
     /// Документы со страниц соревнований (регламент, положение, заявочный протокол — виды задаёт
-    /// <c>SourceDocsEventDocKinds</c>). От новых соревнований к старым: прочитать страницу события, если
+    /// <c>SourceDocsEventDocKinds</c>). Сначала старты, ближайшие к сегодняшнему дню: прочитать страницу события, если
     /// пора (<see cref="SourceDocRules.IsEventPageDue"/>), и скачать ждущие файлы в подпапку <c>docs</c>.
     /// Запросов к источнику (страницы + файлы) — не больше <c>SourceDocsEventDocsPerRun</c> за прогон,
     /// перед КАЖДЫМ — пауза <c>SourceDocsEventDocsGapMs</c> (минута, решение Влада 21.12.2026).
@@ -164,9 +246,7 @@ public sealed class SourceDocsService : ISourceDocsService
         var budget = Clamp(_settings.GetValue(SourceDocRules.EventDocsPerRunKey, SourceDocRules.DefaultEventDocsPerRun),
             SourceDocRules.MinEventDocsPerRun, SourceDocRules.MaxEventDocsPerRun);
         if (budget == 0) return (0, 0, 0, 0);
-        var gap = TimeSpan.FromMilliseconds(Clamp(
-            _settings.GetValue(SourceDocRules.EventDocsGapKey, SourceDocRules.DefaultEventDocsGapMs),
-            SourceDocRules.MinEventDocsGapMs, SourceDocRules.MaxEventDocsGapMs));
+        var gap = EventDocsGap();
         var kinds = SourceDocRules.ParseEventDocKinds(
             _settings.GetValue(SourceDocRules.EventDocKindsKey, SourceDocRules.DefaultEventDocKinds));
         var source = _client.SourceKey;
@@ -175,9 +255,11 @@ public sealed class SourceDocsService : ISourceDocsService
         bool PageDue(SourceCompetition c) => c.EventUrl is not null
             && SourceDocRules.IsEventPageDue(c.EventPageCheckedAt, c.DateStart, _time.GetUtcNow().UtcDateTime, gapHours);
 
+        // Ближайший старт важнее далёкого будущего и архива: лимит запросов тратим на него первым.
+        var today = SourceDocRules.SourceDay(_time.GetUtcNow().UtcDateTime).DayNumber;
         int requests = 0, pages = 0, downloaded = 0, failed = 0;
         foreach (var competition in competitions
-                     .OrderByDescending(c => c.DateStart ?? DateOnly.MinValue).ThenBy(c => c.ExternalKey, StringComparer.Ordinal))
+                     .OrderBy(c => Math.Abs((c.DateStart ?? DateOnly.MinValue).DayNumber - today)).ThenBy(c => c.ExternalKey, StringComparer.Ordinal))
         {
             if (PageDue(competition) && requests < budget)
             {
@@ -194,7 +276,10 @@ public sealed class SourceDocsService : ISourceDocsService
                     {
                         var found = await _client.ListEventDocumentsAsync(competition.EventUrl!, ct);
                         var now = _time.GetUtcNow().UtcDateTime;
-                        ApplyEventDocuments(competition, found, now);
+                        var firstRead = competition.EventPageCheckedAt is null;
+                        var (appeared, removed) = ApplyEventDocuments(competition, found, now);
+                        if (!firstRead && appeared + removed > 0)
+                            lines.Add($"документы изменились: {competition.ExternalKey} — новых {appeared}, убрано {removed}");
                         competition.EventPageCheckedAt = now;
                         pages++;
                         lines.Add($"страница события: {competition.ExternalKey} — документов {found.Count}, " +
@@ -256,10 +341,13 @@ public sealed class SourceDocsService : ISourceDocsService
     /// <summary>
     /// Перенести документы страницы события в журнал: новые — строками <c>seen</c>, пропавшие со
     /// страницы — <c>gone</c> (скачанное остаётся на складе). Ссылку, которая уже есть у соревнования
-    /// из архива (итоговый протокол), не трогаем.
+    /// из архива (итоговый протокол), не трогаем. Ответ — сколько ссылок появилось и сколько пропало:
+    /// новая редакция регламента — это одна новая и одна пропавшая.
     /// </summary>
-    private static void ApplyEventDocuments(SourceCompetition competition, IReadOnlyList<SourceArchiveDocument> found, DateTime now)
+    private static (int Appeared, int Removed) ApplyEventDocuments(
+        SourceCompetition competition, IReadOnlyList<SourceArchiveDocument> found, DateTime now)
     {
+        int appeared = 0, removed = 0;
         var live = new HashSet<string>(StringComparer.Ordinal);
         foreach (var link in found)
         {
@@ -271,6 +359,7 @@ public sealed class SourceDocsService : ISourceDocsService
             {
                 doc = new SourceDocument { Url = link.Url, Status = SourceDocStatuses.Seen, FirstSeenAt = now };
                 competition.Documents.Add(doc);
+                appeared++;
             }
             else if (doc.Status == SourceDocStatuses.Gone)
             {
@@ -282,7 +371,11 @@ public sealed class SourceDocsService : ISourceDocsService
         }
         foreach (var doc in competition.Documents)
             if (SourceDocKinds.IsEventPageKind(doc.Kind) && !live.Contains(doc.Url) && doc.Status != SourceDocStatuses.Gone)
+            {
                 doc.Status = SourceDocStatuses.Gone;
+                removed++;
+            }
+        return (appeared, removed);
     }
 
     /// <summary>
@@ -529,8 +622,8 @@ public sealed class SourceDocsService : ISourceDocsService
         competition.LenexStatus = SourceDocRules.LenexStatusOf(competition.LenexStatus,
             competition.Documents.Where(d => d.Kind == SourceDocKinds.Lenex).Select(d => (d.Status, d.BlobPath)));
 
-    /// <summary>Перенести карточку источника в строку соревнования и её документы.</summary>
-    private void Apply(SourceCompetition competition, SourceArchiveEntry entry, DateTime now)
+    /// <summary>Поля самого соревнования из карточки архива или календаря (без документов).</summary>
+    private void ApplyCard(SourceCompetition competition, SourceArchiveEntry entry, DateTime now)
     {
         competition.Country = _client.Country;
         competition.Title = Clip(entry.Title, 300)!;
@@ -539,6 +632,12 @@ public sealed class SourceDocsService : ISourceDocsService
         competition.DateStart = entry.DateStart;
         competition.EventUrl = Clip(entry.EventUrl, 500);
         competition.LastSeenAt = now;
+    }
+
+    /// <summary>Перенести карточку архива в строку соревнования и её документы.</summary>
+    private void Apply(SourceCompetition competition, SourceArchiveEntry entry, DateTime now)
+    {
+        ApplyCard(competition, entry, now);
 
         var live = new HashSet<string>(StringComparer.Ordinal);
         foreach (var link in entry.Documents)

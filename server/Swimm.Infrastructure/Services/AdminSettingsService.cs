@@ -413,6 +413,13 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             new(Swimm.Application.Sources.SourceDocRules.FilterKey, Swimm.Application.Sources.SourceDocRules.DefaultFilter, "string", "admin",
                 "Документы источников: какие соревнования брать — части адреса события через запятую " +
                 "(mad-wave-challenge,mad-wave-classic), * — все. Остальные в журнал не попадают"),
+            new(Swimm.Application.Sources.SourceDocRules.CalendarFilterKey, Swimm.Application.Sources.SourceDocRules.DefaultCalendarFilter, "string", "admin",
+                "Документы источников: какие БУДУЩИЕ старты брать из календаря источника — части адреса события " +
+                "через запятую, * — все. Календарь читается раз в сутки; страница старта — сразу, раз в неделю, " +
+                "за 3 дня, за 1 день и утром дня старта. Историю серии не качает (её отбирает SourceDocsFilter)"),
+            new(Swimm.Application.Sources.SourceDocRules.ImportFilterKey, Swimm.Application.Sources.SourceDocRules.DefaultImportFilter, "string", "admin",
+                "Документы источников: у каких соревнований протокол ВНОСИТЬ в базу (части адреса через запятую, " +
+                "* — все). У остальных протокол только скачивается. Действует при SourceDocsImportEnabled"),
             new(Swimm.Application.Sources.SourceDocRules.ImportEnabledKey, "false", "bool", "admin",
                 "Документы источников: true — после скачивания задача сама ВНОСИТ итоговые протоколы в базу " +
                 "(читает PDF со склада, разбирает, импортирует как соревнование страны источника). Пишет в ту базу, " +
@@ -648,7 +655,8 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
         if (key == Swimm.Application.Sources.SourceDocRules.RequestGapKey
             && !Swimm.Application.Sources.SourceDocRules.IsValidRequestGap(int.Parse(newValue)))
             return false;
-        if (key == Swimm.Application.Sources.SourceDocRules.FilterKey
+        if (key is Swimm.Application.Sources.SourceDocRules.FilterKey or Swimm.Application.Sources.SourceDocRules.CalendarFilterKey
+                or Swimm.Application.Sources.SourceDocRules.ImportFilterKey
             && !Swimm.Application.Sources.SourceDocRules.IsValidFilter(newValue))
             return false;
         if (key == LogligLevels.SettingKey && !LogligLevels.IsValid(newValue))

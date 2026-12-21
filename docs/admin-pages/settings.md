@@ -84,7 +84,9 @@ RecordsCheckEnabled/RecordsCheckIntervalHours (проверка источник
 SourceDocsEnabled/SourceDocsIntervalHours (документы внешних источников — архив swim4you в папку Azure, дефолт
 ВЫКЛ/24ч — 20.12.2026) + SourceDocsCompetitionGapHours (**24** — одно соревнование не чаще раза в столько часов),
 SourceDocsPerRun (**5** файлов за прогон), SourceDocsRequestGapMs (**3000**), SourceDocsFilter
-(**mad-wave-challenge**; `*` — все) — см. [jobs.md](jobs.md), «Документы внешних источников»,
+(**mad-wave-challenge**; `*` — все), SourceDocsCalendarFilter (какие будущие старты брать из календаря —
+**mad-wave-challenge,mad-wave-classic,vserossiiskaia-matcevaia-vstreca**), SourceDocsImportFilter (у кого вносить
+протокол — **mad-wave-challenge**) — см. [jobs.md](jobs.md), «Документы внешних источников»,
 RecordsWaitingProbeEnabled (проба ожидающих национальных рекордов хвостом records-check, дефолт вкл — 11.12.2026;
 ничего не применяет, кормит строку «Ждём национальные / можно брать» дашборда, см. [import.md](import.md)),
 RecordsWaitingAutoRunEnabled (проба нашла новую обновлённую строку — ProdAdmin сам ставит прогон всех стран,

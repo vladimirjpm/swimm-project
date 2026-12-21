@@ -19,10 +19,13 @@ public sealed class SourceDocsCardService(
         var enabled = settings.GetValue(JobNames.SourceDocsEnabledKey, false);
         var filter = settings.GetValue(SourceDocRules.FilterKey, SourceDocRules.DefaultFilter);
 
-        var competitions = await db.SourceCompetitions.AsNoTracking()
+        // Будущий старт из календаря результатов ещё не имеет — в счёт протоколов и Lenex не входит.
+        var withResults = db.SourceCompetitions.AsNoTracking().Where(c => c.Documents.Any(d =>
+            d.Kind == SourceDocKinds.FinalProtocol || d.Kind == SourceDocKinds.OnlineResults || d.Kind == SourceDocKinds.Lenex));
+        var competitions = await withResults
             .Select(c => c.SourceKey).ToListAsync(ct);
         var lenex = SourceDocsCardRules.CountLenex(
-            await db.SourceCompetitions.AsNoTracking().Select(c => c.LenexStatus).ToListAsync(ct));
+            await withResults.Select(c => c.LenexStatus).ToListAsync(ct));
         var docs = await db.SourceDocuments.AsNoTracking()
             .Where(d => d.Kind == SourceDocKinds.FinalProtocol)
             .Select(d => new { d.SourceCompetition.SourceKey, d.Status, d.Size })

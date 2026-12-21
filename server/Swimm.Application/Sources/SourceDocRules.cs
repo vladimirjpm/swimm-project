@@ -137,6 +137,36 @@ public static class SourceDocRules
     public const int MaxFilterLength = 500;
 
     /// <summary>
+    /// Какие БУДУЩИЕ старты брать из календаря источника (решение Влада 22.12.2026: три серии). Отдельно от
+    /// <see cref="FilterKey"/>: тот отбирает архив, и расширить его — значит скачать всю историю серии
+    /// с 2013 года. Соревнование, пришедшее из календаря, дальше живёт и в архиве — за протоколом.
+    /// </summary>
+    public const string CalendarFilterKey = "SourceDocsCalendarFilter";
+    public const string DefaultCalendarFilter = "mad-wave-challenge,mad-wave-classic,vserossiiskaia-matcevaia-vstreca";
+
+    /// <summary>
+    /// У каких соревнований протокол вносить в базу. Остальные только скачиваются: протоколы новой
+    /// серии сначала проверяют читалкой без записи (решение Влада 22.12.2026).
+    /// </summary>
+    public const string ImportFilterKey = "SourceDocsImportFilter";
+    public const string DefaultImportFilter = "mad-wave-challenge";
+
+    /// <summary>Как часто читать календарь источника, часов: старты появляются за месяцы.</summary>
+    public const int CalendarGapHours = 24;
+
+    /// <summary>
+    /// Календарь пора читать. <paramref name="lastReadAt"/> — самый поздний <c>LastSeenAt</c> среди строк,
+    /// которых нет в архиве: их обновляет только календарь, поэтому отдельная отметка не нужна.
+    /// </summary>
+    public static bool IsCalendarDue(DateTime? lastReadAt, DateTime nowUtc) =>
+        lastReadAt is not { } at || nowUtc - at >= TimeSpan.FromHours(CalendarGapHours);
+
+    /// <summary>Старт из календаря берём: подходит под фильтр, дата известна и не старше <see cref="EventPageFreshDays"/> дней.</summary>
+    public static bool IsCalendarEntryWanted(SourceArchiveEntry entry, string? filter, DateTime nowUtc) =>
+        MatchesFilter(entry.ExternalKey, filter)
+        && entry.DateStart is { } start && start >= SourceDay(nowUtc).AddDays(-EventPageFreshDays);
+
+    /// <summary>
     /// Вносить ли скачанные итоговые протоколы в базу (решение Влада 21.12.2026). Выключено по
     /// умолчанию: внос пишет в ту базу, где идёт задача, — в ProdAdmin это прод.
     /// </summary>
@@ -189,16 +219,42 @@ public static class SourceDocRules
     public static IReadOnlySet<string> ParseEventDocKinds(string? kinds) =>
         (kinds ?? "").Split(',').Select(k => k.Trim()).Where(SourceDocKinds.IsEventPageKind).ToHashSet(StringComparer.Ordinal);
 
+    /// <summary>Часовой пояс источника — Москва, UTC+3 без перехода на летнее время.</summary>
+    private static readonly TimeSpan SourceOffset = TimeSpan.FromHours(3);
+
+    /// <summary>Сегодняшний день у источника (по Москве).</summary>
+    public static DateOnly SourceDay(DateTime nowUtc) => DateOnly.FromDateTime(nowUtc + SourceOffset);
+
+    /// <summary>За сколько дней до старта перечитать страницу события (0 — день старта).</summary>
+    public static readonly IReadOnlyList<int> EventPageDaysBefore = [3, 1, 0];
+
+    /// <summary>В котором часу по Москве наступает проверка дня из <see cref="EventPageDaysBefore"/>.</summary>
+    public const int EventPageCheckHour = 6;
+
+    /// <summary>Пока до старта далеко, страницу перечитываем раз в столько дней.</summary>
+    public const int EventPageFarDays = 7;
+
     /// <summary>
-    /// Страницу события пора читать: ни разу не читали; либо соревнование свежее (старт не раньше
-    /// <see cref="EventPageFreshDays"/> дней назад или впереди) и с прошлого чтения прошло
-    /// <paramref name="gapHours"/>. Старое соревнование читаем один раз: его документы не меняются.
+    /// Страницу события пора читать (расписание по дате старта, решение Влада 22.12.2026):
+    /// <list type="bullet">
+    /// <item>ни разу не читали — сразу;</item>
+    /// <item>старт впереди — раз в <see cref="EventPageFarDays"/> дней, а за 3 дня, за 1 день и утром
+    ///   дня старта обязательно. Проверку пропустили (задача не работала) — догоняем при первом прогоне;</item>
+    /// <item>старт прошёл не больше <see cref="EventPageFreshDays"/> дней назад — раз в <paramref name="gapHours"/>;</item>
+    /// <item>старое соревнование или без даты — один раз: его документы не меняются.</item>
+    /// </list>
     /// </summary>
     public static bool IsEventPageDue(DateTime? checkedAt, DateOnly? dateStart, DateTime nowUtc, int gapHours)
     {
         if (checkedAt is not { } at) return true;
-        var fresh = dateStart is { } start && start >= DateOnly.FromDateTime(nowUtc).AddDays(-EventPageFreshDays);
-        return fresh && nowUtc - at >= TimeSpan.FromHours(gapHours);
+        if (dateStart is not { } start) return false;
+        var today = SourceDay(nowUtc);
+        if (start < today) return start >= today.AddDays(-EventPageFreshDays) && nowUtc - at >= TimeSpan.FromHours(gapHours);
+
+        var missedCheck = EventPageDaysBefore
+            .Select(days => start.AddDays(-days).ToDateTime(new TimeOnly(EventPageCheckHour, 0)) - SourceOffset)
+            .Any(check => check <= nowUtc && check > at);
+        return missedCheck || nowUtc - at >= TimeSpan.FromDays(EventPageFarDays);
     }
 
     /// <summary>Документ события ждёт скачивания: вид разрешён настройкой, файл не скачан, попытки не исчерпаны.</summary>
@@ -367,8 +423,10 @@ public static class SourceDocRules
             ? $"; внос: внесено {r.Imported}, не внесено {r.ImportFailed}, ждут {r.ImportWaiting}" : "";
         var eventDocs = r.EventPages + r.EventDocsDownloaded + r.EventDocsFailed + r.EventDocsWaiting > 0
             ? $"; документы событий: страниц {r.EventPages}, скачано {r.EventDocsDownloaded}, ошибок {r.EventDocsFailed}, ждут {r.EventDocsWaiting}" : "";
+        var calendar = r.CalendarError is { } error ? $"; календарь не прочитан: {error}"
+            : r.CalendarListed > 0 ? $"; календарь: в списке {r.CalendarListed}, наших {r.CalendarMatched} (новых {r.CalendarNew})" : "";
         return $"источник {r.SourceKey}: в списке {r.Listed}, по фильтру {r.Matched} (новых {r.NewCompetitions}); " +
-               $"пора {r.DueCompetitions}, скачано {r.Downloaded}, ошибок {r.Failed}, ждут {r.Waiting}{lenex}{eventDocs}{import}";
+               $"пора {r.DueCompetitions}, скачано {r.Downloaded}, ошибок {r.Failed}, ждут {r.Waiting}{calendar}{lenex}{eventDocs}{import}";
     }
 }
 
@@ -382,11 +440,14 @@ public static class SourceDocRules
 /// (все три — нули, пока внос выключен). <paramref name="EventPages"/> — прочитано страниц событий,
 /// <paramref name="EventDocsDownloaded"/> / <paramref name="EventDocsFailed"/> — документов событий
 /// легло на склад (скачано или найдено там) и не скачалось, <paramref name="EventDocsWaiting"/> —
-/// ещё ждут (страниц непрочитанных + файлов нескачанных).
+/// ещё ждут (страниц непрочитанных + файлов нескачанных). <paramref name="CalendarListed"/> — стартов в
+/// календаре источника (0 — в этом прогоне не читали), <paramref name="CalendarMatched"/> — подошло,
+/// <paramref name="CalendarNew"/> — из них новых, <paramref name="CalendarError"/> — почему не прочитан.
 /// </summary>
 public sealed record SourceDocsReport(
     string SourceKey, int Listed, int Matched, int NewCompetitions, int DueCompetitions,
     int Downloaded, int Failed, int Waiting, IReadOnlyList<string> Lines, string? Skipped = null,
     int LenexChecked = 0, int LenexFound = 0,
     int Imported = 0, int ImportFailed = 0, int ImportWaiting = 0,
-    int EventPages = 0, int EventDocsDownloaded = 0, int EventDocsFailed = 0, int EventDocsWaiting = 0);
+    int EventPages = 0, int EventDocsDownloaded = 0, int EventDocsFailed = 0, int EventDocsWaiting = 0,
+    int CalendarListed = 0, int CalendarMatched = 0, int CalendarNew = 0, string? CalendarError = null);
