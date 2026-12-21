@@ -244,6 +244,17 @@ public class SourceDocsTests
             return Task.FromResult<IReadOnlyList<SourceArchiveEntry>>(Entries);
         }
 
+        public List<SourceArchiveEntry> Calendar = [Entry("chuzhaya-seriya-2027", new DateOnly(2027, 5, 1))];
+        public string? CalendarFailWith;
+        public int CalendarCalls;
+
+        public Task<IReadOnlyList<SourceArchiveEntry>> ListCalendarAsync(CancellationToken ct)
+        {
+            CalendarCalls++;
+            if (CalendarFailWith is not null) throw new HttpRequestException(CalendarFailWith);
+            return Task.FromResult<IReadOnlyList<SourceArchiveEntry>>(Calendar);
+        }
+
         public Task<bool> ExistsAsync(string url, CancellationToken ct)
         {
             Probes.Add(url);
@@ -1117,5 +1128,191 @@ public class SourceDocsTests
         Assert.Contains(report.Lines, l => l.Contains("страница события не прочитана"));
         await using var db = Db(w.DbName);
         Assert.Null((await db.SourceCompetitions.SingleAsync()).EventPageCheckedAt);
+    }
+
+    // ── Календарь будущих стартов ───────────────────────────────────────────────
+
+    /// <summary>Карточка — как на swim4you.ru/events 22.12.2026 (атрибуты сокращены).</summary>
+    private static string CalendarCard(string date, string key, string title, string city) =>
+        $"""<div class="card min-h-full"><img src="https://storage.yandexcloud.net/s4y-v3/1/a.webp" class="card__img"><div class="card__date text-sm" data-v-1><span class="iconify i-ri:calendar-2-line text-sub"></span> {date}</div><div class="card__meta" data-v-1><p class="event_card__prefix mb-0">Серия</p><a href="/events/{key}" class="event_card__title card_title_large" data-v-1>{title}</a><div class="px-2"><span class="iconify i-ri:map-pin-2-line" aria-hidden="true"></span> {city}</div><a href="/order-event/create?id=238" class="btn"> Подать заявку </a></div></div>""";
+
+    [Fact]
+    public void Calendar_ReadsFutureStarts()
+    {
+        var html = "<a href=\"/events/?cat=5\">Mad Wave Classic</a>" +
+                   CalendarCard("23 - 24 янв. 2027", "vserossiiskaia-matcevaia-vstreca-2027-sankt-peterburg", "Всероссийская матчевая встреча 2027 Санкт-Петербург", "Санкт-Петербург") +
+                   CalendarCard("6 - 7 фев. 2027", KazanKey, "Mad Wave Classic 2027 Казань, 1 этап", "Казань");
+
+        var entries = Swim4YouCalendarParser.Parse(html);
+
+        Assert.Equal(2, entries.Count);
+        var kazan = entries[1];
+        Assert.Equal((KazanKey, "Mad Wave Classic 2027 Казань, 1 этап", "Казань", "6 - 7 фев. 2027", new DateOnly(2027, 2, 6), KazanPage),
+            (kazan.ExternalKey, kazan.Title, kazan.City, kazan.DateLabel, kazan.DateStart!.Value, kazan.EventUrl));
+        Assert.Empty(kazan.Documents);
+        Assert.Empty(Swim4YouCalendarParser.Parse("<html></html>"));
+    }
+
+    [Theory]
+    // Старт 6 февраля; проверки — 3, 5 и 6 февраля в 06:00 по Москве (03:00 UTC).
+    [InlineData("2027-01-10T10:00", "2027-01-16T10:00", false)] // далеко, недели не прошло
+    [InlineData("2027-01-10T10:00", "2027-01-17T10:00", true)]  // раз в неделю
+    [InlineData("2027-02-02T10:00", "2027-02-03T02:59", false)]
+    [InlineData("2027-02-02T10:00", "2027-02-03T03:00", true)]  // за 3 дня
+    [InlineData("2027-02-03T03:05", "2027-02-04T12:00", false)] // за 2 дня проверки нет
+    [InlineData("2027-02-03T03:05", "2027-02-05T03:00", true)]  // за 1 день
+    [InlineData("2027-02-05T03:05", "2027-02-06T03:00", true)]  // утро старта
+    [InlineData("2027-02-06T03:05", "2027-02-06T15:00", false)]
+    [InlineData("2027-02-02T10:00", "2027-02-04T12:00", true)]  // проверку «за 3 дня» пропустили — догоняем
+    [InlineData("2027-02-06T03:05", "2027-02-07T04:00", true)]  // старт прошёл — раз в gapHours
+    public void EventPage_Schedule_FollowsStartDate(string checkedAt, string now, bool expected) =>
+        Assert.Equal(expected, SourceDocRules.IsEventPageDue(Utc(checkedAt), new DateOnly(2027, 2, 6), Utc(now), 24));
+
+    private static DateTime Utc(string text) =>
+        DateTime.SpecifyKind(DateTime.Parse(text, System.Globalization.CultureInfo.InvariantCulture), DateTimeKind.Utc);
+
+    private const string KazanKey = "mad-wave-classic-2027-kazan-1-etap";
+    private const string KazanPage = "https://swim4you.ru/events/" + KazanKey;
+
+    /// <summary>Архив — одно соревнование с уже прочитанной страницей; в календаре — Казань через полтора месяца.</summary>
+    private static World CalendarWorld(int perRun = 10)
+    {
+        var w = NewWorld();
+        w.Client.Entries = [Entry("chuzhoj-kubok-2020", new DateOnly(2020, 1, 1))];
+        w.Client.Calendar =
+        [
+            Entry(KazanKey, new DateOnly(2027, 2, 6)),
+            Entry("mad-wave-moskva-2027-i-etap", new DateOnly(2027, 3, 21)),    // серия не наша
+            Entry("mad-wave-classic-2026-kazan-1-etap", new DateOnly(2026, 2, 7)), // давно прошёл
+        ];
+        w.Client.EventPages[KazanPage] = [new SourceArchiveDocument(RegUrl, "Регламент соревнований", SourceDocKinds.Regulations)];
+        w.Client.Files[RegUrl] = Pdf;
+        w.Settings.Values[SourceDocRules.EventDocsPerRunKey] = perRun;
+        return w;
+    }
+
+    [Fact]
+    public async Task Calendar_FutureStart_JournaledWithDocuments_CalendarReadOnceADay()
+    {
+        var w = CalendarWorld();
+
+        var first = await w.RunAsync();
+
+        Assert.Equal((3, 1, 1), (first.CalendarListed, first.CalendarMatched, first.CalendarNew));
+        Assert.Contains("календарь: в списке 3, наших 1 (новых 1)", SourceDocRules.Summary(first));
+        Assert.Contains($"RUS/20270206_swim4you_{KazanKey}/docs/regulations_reglament-sorevnovanij.pdf", w.Store.Saved.Keys);
+
+        w.Clock.Now = T0.AddHours(1);
+        var second = await w.RunAsync();
+        Assert.Equal((0, 0), (second.CalendarListed, second.EventPages));
+        Assert.Equal(1, w.Client.CalendarCalls);
+
+        w.Clock.Now = T0.AddHours(24);
+        await w.RunAsync();
+        Assert.Equal(2, w.Client.CalendarCalls);
+
+        await using var db = Db(w.DbName);
+        // Lenex у будущего старта не проверен: «нет» сейчас отложило бы проверку после старта на месяц.
+        Assert.Null((await db.SourceCompetitions.SingleAsync()).LenexCheckedAt);
+        Assert.Equal(0, (await CardAsync(w)).Totals.Competitions);
+    }
+
+    [Fact]
+    public async Task Calendar_NewRegulationBeforeStart_IsDownloadedNextToOld()
+    {
+        var w = CalendarWorld();
+        await w.RunAsync();
+        const string reg2 = "https://storage.yandexcloud.net/s4y-v3/20/reg2.pdf";
+        w.Client.EventPages[KazanPage] = [new SourceArchiveDocument(reg2, "Регламент соревнований", SourceDocKinds.Regulations)];
+        w.Client.Files[reg2] = Pdf;
+
+        w.Clock.Now = new DateTime(2027, 2, 3, 3, 30, 0, DateTimeKind.Utc);
+        var report = await w.RunAsync();
+
+        Assert.Equal((1, 1), (report.EventPages, report.EventDocsDownloaded));
+        Assert.Contains($"документы изменились: {KazanKey} — новых 1, убрано 1", report.Lines);
+        Assert.Contains($"RUS/20270206_swim4you_{KazanKey}/docs/regulations_reglament-sorevnovanij-2.pdf", w.Store.Saved.Keys);
+    }
+
+    [Fact]
+    public async Task Calendar_StartReachesArchive_ProtocolDownloaded_ButNotImported()
+    {
+        var w = CalendarWorld();
+        w.Settings.Values[SourceDocRules.ImportEnabledKey] = true;
+        await w.RunAsync();
+        // Прошлые этапы серии в архиве есть, но их не берём: в журнале только старт из календаря.
+        w.Client.Entries =
+        [
+            Entry(KazanKey, new DateOnly(2027, 2, 6), (UrlA, SourceDocKinds.FinalProtocol)),
+            Entry("mad-wave-classic-2019-moskva", new DateOnly(2019, 3, 1), (UrlB, SourceDocKinds.FinalProtocol)),
+        ];
+
+        w.Clock.Now = new DateTime(2027, 2, 7, 18, 0, 0, DateTimeKind.Utc);
+        var report = await w.RunAsync();
+
+        Assert.Equal((1, 1), (report.Matched, report.Downloaded));
+        Assert.DoesNotContain(UrlB, w.Client.Downloads);
+        Assert.Equal((0, 0, 0), (report.Imported, report.ImportFailed, report.ImportWaiting));
+        Assert.Empty(w.Importer.Calls);
+
+        // Серию добавили во внос — протокол вносится.
+        w.Settings.Values[SourceDocRules.ImportFilterKey] = "mad-wave-challenge,mad-wave-classic";
+        Assert.Equal(1, (await w.RunAsync()).Imported);
+    }
+
+    [Fact]
+    public async Task Calendar_Fails_RunGoesOnWithPreviousList_ReasonInSummary()
+    {
+        var w = CalendarWorld();
+        await w.RunAsync();
+        w.Client.CalendarFailWith = "HTTP 503";
+
+        w.Clock.Now = new DateTime(2027, 2, 3, 3, 30, 0, DateTimeKind.Utc);
+        var report = await w.RunAsync();
+
+        Assert.Equal("HTTP 503", report.CalendarError);
+        Assert.Contains("календарь не прочитан: HTTP 503", SourceDocRules.Summary(report));
+        Assert.Equal(1, report.EventPages); // Казань известна по прошлому чтению — проверка за 3 дня состоялась
+    }
+
+    [Fact]
+    public async Task Calendar_RecentStartAlreadyInArchive_TakenWithoutJournal()
+    {
+        var w = CalendarWorld(perRun: 0);
+        w.Client.Entries =
+        [
+            Entry("mad-wave-classic-2026-moskva-6-etap", new DateOnly(2026, 12, 19), (UrlA, SourceDocKinds.FinalProtocol)),
+            Entry("mad-wave-classic-2026-moskva-4-etap", new DateOnly(2026, 5, 30), (UrlB, SourceDocKinds.FinalProtocol)),
+        ];
+
+        var report = await w.RunAsync();
+
+        Assert.Equal((1, 1), (report.Matched, report.Downloaded));
+        Assert.Equal([UrlA], w.Client.Downloads);
+    }
+
+    [Fact]
+    public async Task Calendar_CancelledStart_IsNotCheckedAnymore()
+    {
+        var w = CalendarWorld();
+        w.Client.Calendar.Add(Entry("mad-wave-classic-2027-moskva-2-etap", new DateOnly(2027, 3, 6)));
+        await w.RunAsync();
+        w.Client.Calendar.RemoveAt(0);
+
+        w.Clock.Now = new DateTime(2027, 2, 3, 3, 30, 0, DateTimeKind.Utc);
+        await w.RunAsync();
+
+        Assert.Single(w.Client.PageReads, KazanPage);
+    }
+
+    [Fact]
+    public async Task EventDocs_NearestStartFirst()
+    {
+        var w = CalendarWorld(perRun: 1);
+        w.Client.Calendar.Insert(0, Entry("mad-wave-challenge-2027-ruza", new DateOnly(2027, 11, 27)));
+
+        await w.RunAsync();
+
+        Assert.Equal([KazanPage], w.Client.PageReads);
     }
 }

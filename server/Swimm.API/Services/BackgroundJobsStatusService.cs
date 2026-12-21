@@ -290,8 +290,9 @@ public sealed class BackgroundJobsStatusService(
             "Sys_SourceDocuments и качает итоговые протоколы (PDF) в папку Azure: inbox/RUS/<дата>_swim4you_<ключ>/" +
             "final-protocol.pdf. Берёт только соревнования по SourceDocsFilter; одно соревнование — не чаще раза в " +
             "SourceDocsCompetitionGapHours; за прогон не больше SourceDocsPerRun файлов с паузой SourceDocsRequestGapMs. " +
-            "Скачанное заново не качает. Нужна роль Storage Blob Data Contributor. " +
-            "Внос: при SourceDocsImportEnabled скачанные протоколы сама вносит в базу (не больше SourceDocsImportPerRun за " +
+            "Скачанное заново не качает. Будущие старты: раз в сутки календарь swim4you.ru/events по SourceDocsCalendarFilter; " +
+            "страница старта (регламент, положение, заявочный протокол) — сразу, раз в неделю, за 3 дня, за 1 день и утром дня старта. Нужна роль Storage Blob Data Contributor. " +
+            "Внос: при SourceDocsImportEnabled скачанные протоколы (серии из SourceDocsImportFilter) сама вносит в базу (не больше SourceDocsImportPerRun за " +
             "прогон); разобранный не чисто не вносит и помечает «не внесён» с причиной. " +
             "Руками: CLI --source-docs-run [--dry-run] [--retry-import].",
             "15 мин", Swimm.Application.Sources.SourceDocRules.PerRunKey),
@@ -587,7 +588,9 @@ public sealed class BackgroundJobsStatusService(
                            SettingValue(Swimm.Application.Sources.SourceDocRules.ImportPerRunKey),
                            SettingValue(Swimm.Application.Sources.SourceDocRules.EventDocsPerRunKey),
                            SettingValue(Swimm.Application.Sources.SourceDocRules.EventDocsGapKey),
-                           SettingValue(Swimm.Application.Sources.SourceDocRules.EventDocKindsKey)]
+                           SettingValue(Swimm.Application.Sources.SourceDocRules.EventDocKindsKey),
+                           SettingValue(Swimm.Application.Sources.SourceDocRules.CalendarFilterKey),
+                           SettingValue(Swimm.Application.Sources.SourceDocRules.ImportFilterKey)]
                         : Array.Empty<JobSettingValue>(),
                 ],
                 LastRunAt = state?.LastAttemptAt,

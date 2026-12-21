@@ -32,6 +32,15 @@ public sealed class Swim4YouArchiveClient : ISourceArchiveClient
         return Swim4YouArchiveParser.Parse(await response.Content.ReadAsStringAsync(ct));
     }
 
+    public async Task<IReadOnlyList<SourceArchiveEntry>> ListCalendarAsync(CancellationToken ct)
+    {
+        var http = _httpFactory.CreateClient(HttpClientName);
+        using var response = await http.GetAsync(Swim4YouCalendarParser.CalendarUrl, ct);
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException($"HTTP {(int)response.StatusCode}");
+        return Swim4YouCalendarParser.Parse(await response.Content.ReadAsStringAsync(ct));
+    }
+
     public async Task<IReadOnlyList<SourceArchiveDocument>> ListEventDocumentsAsync(string eventUrl, CancellationToken ct)
     {
         // Страница события — только на самом сайте источника.
