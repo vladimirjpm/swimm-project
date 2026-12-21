@@ -1011,8 +1011,10 @@ null — нет), `discoveryChanges` (только discovery: готовый в�
   - Склад не прочитался (нет входа в Azure) — строка не трогается, повтор в следующий прогон.
   - `--dry-run` файл читает и разбирает, печатает «внесла бы: … строк N, дней M» или причину
     отказа; в базу не пишет. Так можно посмотреть на проде, что внесётся, до включения.
-- **Настройки** (`/Admin/Settings`): `SourceDocsImportEnabled` (**false**), `SourceDocsImportPerRun`
-  (**1**), `SourceDocsEnabled` (умолчание **false**),
+- **Настройки** (`/Admin/Settings`; в блоке «Параметры» карточки задачи правятся `SourceDocsEnabled`,
+  `SourceDocsIntervalHours`, `SourceDocsPerRun`, `SourceDocsImportEnabled`, `SourceDocsImportPerRun`):
+  `SourceDocsImportEnabled` (**false**), `SourceDocsImportPerRun`
+  (**1**; на запросы к источнику не влияет — внос читает со склада), `SourceDocsEnabled` (умолчание **false**),
   `SourceDocsIntervalHours` (**24** — как часто читается список), `SourceDocsCompetitionGapHours`
   (**24**, 1–8760), `SourceDocsPerRun` (**5**, 1–100), `SourceDocsRequestGapMs` (**3000**, 500–60000),
   `SourceDocsFilter` (**mad-wave-challenge**; части адреса события через запятую, `*` — все).

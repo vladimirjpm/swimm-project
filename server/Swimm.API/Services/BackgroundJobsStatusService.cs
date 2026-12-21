@@ -581,6 +581,11 @@ public sealed class BackgroundJobsStatusService(
                            SettingValue(Loglig2053ProbeSettings.SeriesEnabledKey), SettingValue(Loglig2053ProbeSettings.SeriesMaxKey),
                            SettingValue(Loglig2053ProbeSettings.SeriesGapKey)]
                         : Array.Empty<JobSettingValue>(),
+                    // Документы источников: внос скачанных протоколов в базу (включатель и сколько за прогон).
+                    .. job.Name == JobNames.SourceDocs
+                        ? [SettingValue(Swimm.Application.Sources.SourceDocRules.ImportEnabledKey),
+                           SettingValue(Swimm.Application.Sources.SourceDocRules.ImportPerRunKey)]
+                        : Array.Empty<JobSettingValue>(),
                 ],
                 LastRunAt = state?.LastAttemptAt,
                 LastSuccessAt = state?.LastSuccessAt,
