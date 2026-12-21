@@ -28,6 +28,7 @@ internal sealed class SourceDocumentConfiguration : IEntityTypeConfiguration<Sou
     /// <summary>Тела CHECK — из списков в Application: расхождения с кодом быть не может.</summary>
     internal static string StatusCheckSql => In("Status", SourceDocStatuses.All);
     internal static string KindCheckSql => In("Kind", SourceDocKinds.All);
+    internal static string ImportStatusCheckSql => @"""ImportStatus"" IS NULL OR " + In("ImportStatus", SourceImportStatuses.All);
 
     public void Configure(EntityTypeBuilder<SourceDocument> entity)
     {
@@ -35,6 +36,7 @@ internal sealed class SourceDocumentConfiguration : IEntityTypeConfiguration<Sou
         {
             t.HasCheckConstraint("CK_Sys_SourceDocuments_Status", StatusCheckSql);
             t.HasCheckConstraint("CK_Sys_SourceDocuments_Kind", KindCheckSql);
+            t.HasCheckConstraint("CK_Sys_SourceDocuments_ImportStatus", ImportStatusCheckSql);
         });
         entity.HasIndex(e => new { e.SourceCompetitionId, e.Url }).IsUnique();
         entity.HasIndex(e => e.Status);

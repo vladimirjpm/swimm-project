@@ -1,6 +1,9 @@
 using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Swimm.Application.Abstractions;
+using Swimm.Application.Dtos;
 using Swimm.Application.Sources;
 using Swimm.Domain.Entities;
 using Swimm.Infrastructure.Data;
@@ -20,6 +23,12 @@ namespace Swimm.Infrastructure.Services.Sources;
 /// <item>Скачивание: соревнования, у которых есть ждущий документ и которым пора
 ///   (<c>SourceDocsCompetitionGapHours</c>), от новых к старым; не больше <c>SourceDocsPerRun</c>
 ///   файлов за прогон, пауза <c>SourceDocsRequestGapMs</c> перед каждым файлом.</item>
+/// <item>Внос (только при <c>SourceDocsImportEnabled</c>): скачанные итоговые протоколы, которые ещё не
+///   пробовали, от новых к старым, не больше <c>SourceDocsImportPerRun</c> за прогон. Файл читается со
+///   склада, переводится читалкой (<see cref="ISourceProtocolReader"/>) в JSON импорта и идёт обычной
+///   дорогой <see cref="IImportService"/>. Название соревнования — из журнала источника (в PDF шапка —
+///   картинка). Итог — <c>ImportStatus</c> документа. «Уже внесено» — по паре
+///   <c>Competitions.SourceKey</c> + <c>SourceExternalKey</c>. Неудачный внос сам не повторяется.</item>
 /// </list>
 /// Сбой одного файла — строка <c>failed</c> с причиной, прогон идёт дальше; повтор — когда
 /// соревнованию снова пора. Скачанное заново не качается: смена файла у источника — это новая ссылка.
@@ -35,11 +44,15 @@ public sealed class SourceDocsService : ISourceDocsService
     private readonly ISourceDocumentStore _store;
     private readonly ISettingsService _settings;
     private readonly TimeProvider _time;
+    private readonly ISourceProtocolReader _reader;
+    private readonly IServiceScopeFactory _scopes;
 
     public SourceDocsService(
         SwimmDbContext db, ISourceArchiveClient client, ISourceDocumentStore store,
-        ISettingsService settings, TimeProvider time)
+        ISettingsService settings, TimeProvider time, ISourceProtocolReader reader, IServiceScopeFactory scopes)
     {
+        _reader = reader;
+        _scopes = scopes;
         _db = db;
         _client = client;
         _store = store;
@@ -47,7 +60,7 @@ public sealed class SourceDocsService : ISourceDocsService
         _time = time;
     }
 
-    public async Task<SourceDocsReport> RunAsync(bool dryRun, CancellationToken ct)
+    public async Task<SourceDocsReport> RunAsync(bool dryRun, CancellationToken ct, bool retryFailedImports = false)
     {
         var source = _client.SourceKey;
         if (!dryRun && !_store.IsConfigured)
@@ -127,8 +140,152 @@ public sealed class SourceDocsService : ISourceDocsService
 
         var waiting = competitions.Sum(c => c.Documents.Count(d => SourceDocRules.NeedsDownload(d.Kind, d.Status)))
                       - (dryRun ? downloaded : 0);
+
+        var (imported, importFailed, importWaiting) = await ImportAsync(competitions, dryRun, retryFailedImports, lines, ct);
         return new SourceDocsReport(source, entries.Count, matched.Count, added, due.Count, downloaded, failed, waiting, lines,
-            LenexChecked: lenexChecked, LenexFound: lenexFound);
+            LenexChecked: lenexChecked, LenexFound: lenexFound,
+            Imported: imported, ImportFailed: importFailed, ImportWaiting: importWaiting);
+    }
+
+    /// <summary>
+    /// Внос скачанных итоговых протоколов в базу. Выключен (<c>SourceDocsImportEnabled</c>) — ничего
+    /// не делает и нули в итоге. Пробный прогон файл читает и разбирает, но в базу не пишет.
+    /// </summary>
+    private async Task<(int Imported, int Failed, int Waiting)> ImportAsync(
+        List<SourceCompetition> competitions, bool dryRun, bool retryFailed, List<string> lines, CancellationToken ct)
+    {
+        if (!_settings.GetValue(SourceDocRules.ImportEnabledKey, false) || !_store.IsConfigured) return (0, 0, 0);
+        var perRun = Clamp(_settings.GetValue(SourceDocRules.ImportPerRunKey, SourceDocRules.DefaultImportPerRun),
+            SourceDocRules.MinImportPerRun, SourceDocRules.MaxImportPerRun);
+
+        if (retryFailed && !dryRun)
+        {
+            foreach (var doc in competitions.SelectMany(c => c.Documents)
+                         .Where(d => d.ImportStatus == SourceImportStatuses.Failed))
+            {
+                doc.ImportStatus = null;
+                doc.ImportError = null;
+            }
+            await _db.SaveChangesAsync(ct);
+        }
+
+        bool Waits(SourceDocument d) => SourceDocRules.NeedsImport(d.Kind, d.Status, d.BlobPath, d.ImportStatus)
+            || (retryFailed && dryRun && d.ImportStatus == SourceImportStatuses.Failed && d.BlobPath is not null);
+
+        int imported = 0, failed = 0;
+        foreach (var competition in competitions
+                     .OrderByDescending(c => c.DateStart ?? DateOnly.MinValue).ThenBy(c => c.ExternalKey, StringComparer.Ordinal))
+        {
+            foreach (var doc in competition.Documents.Where(Waits).ToList())
+            {
+                if (imported + failed >= perRun) break;
+                var outcome = await ImportOneAsync(competition, doc, dryRun, ct);
+                if (outcome.Skipped) continue; // файл не прочитался — попробуем в следующий прогон
+                if (outcome.Ok) imported++;
+                else failed++;
+                lines.Add(outcome.Line);
+                if (!dryRun) await _db.SaveChangesAsync(ct);
+            }
+            if (imported + failed >= perRun) break;
+        }
+
+        var waiting = competitions.Sum(c => c.Documents.Count(Waits)) - (dryRun ? imported + failed : 0);
+        return (imported, failed, Math.Max(0, waiting));
+    }
+
+    private sealed record ImportOutcome(bool Ok, string Line, bool Skipped = false);
+
+    /// <summary>Один протокол: прочитать со склада, перевести, внести, записать итог в строку документа.</summary>
+    private async Task<ImportOutcome> ImportOneAsync(
+        SourceCompetition competition, SourceDocument doc, bool dryRun, CancellationToken ct)
+    {
+        var key = competition.ExternalKey;
+        var now = _time.GetUtcNow().UtcDateTime;
+
+        // Уже в базе (внесли руками или прошлый прогон упал после импорта) — второй раз не вносим.
+        var existing = await _db.Competitions.AsNoTracking()
+            .CountAsync(c => c.SourceKey == competition.SourceKey && c.SourceExternalKey == key, ct);
+        if (existing > 0)
+        {
+            if (!dryRun) Mark(doc, SourceImportStatuses.Imported, now, null, "соревнование уже было в базе");
+            return new ImportOutcome(true, $"уже в базе: {key} (дней {existing})");
+        }
+
+        byte[] content;
+        try
+        {
+            content = await _store.ReadAsync(doc.BlobPath!, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // Склад недоступен — это не про протокол: строку не трогаем, повторим в следующий прогон.
+            return new ImportOutcome(false, $"не прочитан со склада: {key} — {ex.Message}", Skipped: true);
+        }
+
+        SourceProtocolRead read;
+        try
+        {
+            read = _reader.Read(content, new SourceProtocolRequest(
+                competition.Title, competition.Country, competition.DateStart, competition.SourceKey, key));
+        }
+        catch (Exception ex)
+        {
+            read = new SourceProtocolRead($"читалка упала: {ex.Message}", null, 0, 0, []);
+        }
+        if (read.Refusal is { } refusal)
+        {
+            if (!dryRun) Mark(doc, SourceImportStatuses.Failed, now, null, refusal);
+            return new ImportOutcome(false, $"не внесён: {key} — {refusal}");
+        }
+        if (dryRun) return new ImportOutcome(true, $"внесла бы: {key} — строк {read.Rows}, дней {read.Days}");
+
+        ImportResult result;
+        try
+        {
+            // Свой scope: импорт пишет тысячи строк и распоряжается своим контекстом, журнал документов — нашим.
+            await using var scope = _scopes.CreateAsyncScope();
+            var importer = scope.ServiceProvider.GetRequiredService<IImportService>();
+            // Несколько дней — одно многодневное событие с названием соревнования.
+            var options = read.Days > 1 ? new ImportEventOptions(EventId: null, NewEventName: competition.Title) : null;
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(read.Json!));
+            result = await importer.ImportAsync(stream, Path.GetFileName(doc.BlobPath), eventOptions: options);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Mark(doc, SourceImportStatuses.Failed, now, null, $"импорт упал: {ex.Message}");
+            return new ImportOutcome(false, $"не внесён: {key} — импорт упал: {ex.Message}");
+        }
+
+        // Inserted — подмножество Created (upsert-счётчик), складывать нельзя: строки удвоятся.
+        var written = result.Created;
+        if (result.Errors > 0 || written == 0)
+        {
+            var why = $"импорт: строк {result.TotalRows}, записано {written}, ошибок {result.Errors}. " +
+                      (result.ErrorMessages.FirstOrDefault() ?? result.Message);
+            Mark(doc, SourceImportStatuses.Failed, now, written == 0 ? null : written, why);
+            return new ImportOutcome(false, $"не внесён: {key} — {why}");
+        }
+
+        var note = result.ReconciliationMismatches > 0
+            ? $"сверка импорта с файлом: расхождений {result.ReconciliationMismatches}" : null;
+        Mark(doc, SourceImportStatuses.Imported, now, written, note);
+        return new ImportOutcome(true, $"внесён: {key} — строк {written}, дней {read.Days}" + (note is null ? "" : $" ({note})"));
+    }
+
+    private static void Mark(SourceDocument doc, string status, DateTime at, int? rows, string? note)
+    {
+        doc.ImportStatus = status;
+        doc.ImportAttemptAt = at;
+        doc.ImportedRows = rows;
+        doc.ImportError = Clip(note, 1000);
     }
 
     /// <summary>

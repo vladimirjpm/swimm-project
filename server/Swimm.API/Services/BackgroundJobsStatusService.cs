@@ -290,8 +290,10 @@ public sealed class BackgroundJobsStatusService(
             "Sys_SourceDocuments и качает итоговые протоколы (PDF) в папку Azure: inbox/RUS/<дата>_swim4you_<ключ>/" +
             "final-protocol.pdf. Берёт только соревнования по SourceDocsFilter; одно соревнование — не чаще раза в " +
             "SourceDocsCompetitionGapHours; за прогон не больше SourceDocsPerRun файлов с паузой SourceDocsRequestGapMs. " +
-            "Скачанное заново не качает, ничего не импортирует. Нужна роль Storage Blob Data Contributor. " +
-            "Руками: CLI --source-docs-run [--dry-run].",
+            "Скачанное заново не качает. Нужна роль Storage Blob Data Contributor. " +
+            "Внос: при SourceDocsImportEnabled скачанные протоколы сама вносит в базу (не больше SourceDocsImportPerRun за " +
+            "прогон); разобранный не чисто не вносит и помечает «не внесён» с причиной. " +
+            "Руками: CLI --source-docs-run [--dry-run] [--retry-import].",
             "15 мин", Swimm.Application.Sources.SourceDocRules.PerRunKey),
         [JobNames.Loglig2053Probe] = ("Проба темпа loglig :2053", "Loglig2053ProbeBackgroundService",
             "Раз в интервал ОДИН запрос к корню loglig.com:2053 — узнать, когда loglig отвечает 429 и на сколько закрывает. " +

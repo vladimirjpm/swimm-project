@@ -413,6 +413,13 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             new(Swimm.Application.Sources.SourceDocRules.FilterKey, Swimm.Application.Sources.SourceDocRules.DefaultFilter, "string", "admin",
                 "Документы источников: какие соревнования брать — части адреса события через запятую " +
                 "(mad-wave-challenge,mad-wave-classic), * — все. Остальные в журнал не попадают"),
+            new(Swimm.Application.Sources.SourceDocRules.ImportEnabledKey, "false", "bool", "admin",
+                "Документы источников: true — после скачивания задача сама ВНОСИТ итоговые протоколы в базу " +
+                "(читает PDF со склада, разбирает, импортирует как соревнование страны источника). Пишет в ту базу, " +
+                "где идёт задача: в ProdAdmin это прод. Протокол, разобранный не чисто, не вносится и помечается " +
+                "«не внесён» с причиной; сам повторно не пробуется"),
+            new(Swimm.Application.Sources.SourceDocRules.ImportPerRunKey, "1", "int", "admin",
+                "Документы источников: сколько протоколов внести за один прогон (1–20). Остальные ждут следующего"),
             // Проба темпа loglig.com:2053 (задача loglig-2053-probe, 16.12.2026) — прод-расписание (AutoPull:Enabled).
             new(JobNames.Loglig2053ProbeEnabledKey, "false", "bool", "admin",
                 "Проба темпа loglig.com:2053: раз в Loglig2053ProbeIntervalHours ОДИН запрос к корню :2053 и запись исхода " +
@@ -611,6 +618,9 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             return false;
         if (key == Swimm.Application.Sources.SourceDocRules.PerRunKey
             && !Swimm.Application.Sources.SourceDocRules.IsValidPerRun(int.Parse(newValue)))
+            return false;
+        if (key == Swimm.Application.Sources.SourceDocRules.ImportPerRunKey
+            && !Swimm.Application.Sources.SourceDocRules.IsValidImportPerRun(int.Parse(newValue)))
             return false;
         if (key == Swimm.Application.Sources.SourceDocRules.RequestGapKey
             && !Swimm.Application.Sources.SourceDocRules.IsValidRequestGap(int.Parse(newValue)))

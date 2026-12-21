@@ -69,6 +69,23 @@ public static class SourceDocStatuses
 }
 
 /// <summary>
+/// Внесён ли протокол в базу (<c>Sys_SourceDocuments.ImportStatus</c>); null — ещё не пробовали.
+/// Строки стоят в CHECK <c>CK_Sys_SourceDocuments_ImportStatus</c>.
+/// </summary>
+public static class SourceImportStatuses
+{
+    /// <summary>Результаты протокола лежат в базе (или уже лежали — нашли соревнование с ключом источника).</summary>
+    public const string Imported = "imported";
+    /// <summary>
+    /// Внос не удался (<c>ImportError</c>): протокол разобран не чисто или импорт ответил ошибкой.
+    /// Сам НЕ повторяется — файл тот же, читалка та же; повтор — флагом <c>--retry-import</c> после правки.
+    /// </summary>
+    public const string Failed = "failed";
+
+    public static readonly IReadOnlyList<string> All = [Imported, Failed];
+}
+
+/// <summary>
 /// Правила забора документов внешних источников (задача <c>source-docs</c>, docs/plans/data-sources-plan.md §5).
 /// Чистые функции: что качать, кому пора, куда класть. Сеть и база — в <c>SourceDocsService</c>.
 /// </summary>
@@ -98,6 +115,25 @@ public static class SourceDocRules
     /// <summary>Решение Влада 20.12.2026: пока только Mad Wave Challenge.</summary>
     public const string DefaultFilter = "mad-wave-challenge";
     public const int MaxFilterLength = 500;
+
+    /// <summary>
+    /// Вносить ли скачанные итоговые протоколы в базу (решение Влада 21.12.2026). Выключено по
+    /// умолчанию: внос пишет в ту базу, где идёт задача, — в ProdAdmin это прод.
+    /// </summary>
+    public const string ImportEnabledKey = "SourceDocsImportEnabled";
+
+    /// <summary>Сколько протоколов внести за один прогон.</summary>
+    public const string ImportPerRunKey = "SourceDocsImportPerRun";
+    public const int DefaultImportPerRun = 1;
+    public const int MinImportPerRun = 1;
+    public const int MaxImportPerRun = 20;
+
+    public static bool IsValidImportPerRun(int count) => count is >= MinImportPerRun and <= MaxImportPerRun;
+
+    /// <summary>Протокол ждёт вноса: итоговый, лежит на складе, ещё не пробовали.</summary>
+    public static bool NeedsImport(string kind, string status, string? blobPath, string? importStatus) =>
+        kind == SourceDocKinds.FinalProtocol && status == SourceDocStatuses.Downloaded
+        && blobPath is not null && importStatus is null;
 
     /// <summary>Потолок размера одного файла: самый большой протокол архива — единицы мегабайт.</summary>
     public const long MaxFileBytes = 60L * 1024 * 1024;
@@ -215,8 +251,10 @@ public static class SourceDocRules
     {
         if (r.Skipped is { } skipped) return skipped;
         var lenex = r.LenexChecked > 0 ? $"; Lenex: проверено {r.LenexChecked}, найдено {r.LenexFound}" : "";
+        var import = r.Imported + r.ImportFailed + r.ImportWaiting > 0
+            ? $"; внос: внесено {r.Imported}, не внесено {r.ImportFailed}, ждут {r.ImportWaiting}" : "";
         return $"источник {r.SourceKey}: в списке {r.Listed}, по фильтру {r.Matched} (новых {r.NewCompetitions}); " +
-               $"пора {r.DueCompetitions}, скачано {r.Downloaded}, ошибок {r.Failed}, ждут {r.Waiting}{lenex}";
+               $"пора {r.DueCompetitions}, скачано {r.Downloaded}, ошибок {r.Failed}, ждут {r.Waiting}{lenex}{import}";
     }
 }
 
@@ -225,8 +263,12 @@ public static class SourceDocRules
 /// ещё не скачаны после прогона (лимит за прогон или соревнованию не пора). <paramref name="Skipped"/> —
 /// прогон не ходил в сеть (причина текстом), остальные поля нули. <paramref name="LenexChecked"/> /
 /// <paramref name="LenexFound"/> — сколько соревнований проверили на файл Lenex и у скольких он нашёлся.
+/// <paramref name="Imported"/> / <paramref name="ImportFailed"/> — протоколов внесено в базу и не внесено
+/// за прогон, <paramref name="ImportWaiting"/> — скачанных протоколов, которые внос ещё не пробовал
+/// (все три — нули, пока внос выключен).
 /// </summary>
 public sealed record SourceDocsReport(
     string SourceKey, int Listed, int Matched, int NewCompetitions, int DueCompetitions,
     int Downloaded, int Failed, int Waiting, IReadOnlyList<string> Lines, string? Skipped = null,
-    int LenexChecked = 0, int LenexFound = 0);
+    int LenexChecked = 0, int LenexFound = 0,
+    int Imported = 0, int ImportFailed = 0, int ImportWaiting = 0);

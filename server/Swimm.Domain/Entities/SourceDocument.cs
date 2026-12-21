@@ -61,4 +61,21 @@ public class SourceDocument
     /// <summary>Причина последней неудачи.</summary>
     [MaxLength(1000)]
     public string? Error { get; set; }
+
+    /// <summary>
+    /// Внесён ли протокол в базу: null — не пробовали, <c>imported</c>, <c>failed</c>
+    /// (<c>Swimm.Application.Sources.SourceImportStatuses</c>; CHECK в конфигурации должен совпадать).
+    /// </summary>
+    [MaxLength(16)]
+    public string? ImportStatus { get; set; }
+
+    /// <summary>Когда внос последний раз пробовали (UTC).</summary>
+    public DateTime? ImportAttemptAt { get; set; }
+
+    /// <summary>Сколько строк результатов легло в базу; null — не вносили или соревнование уже было в базе.</summary>
+    public int? ImportedRows { get; set; }
+
+    /// <summary>Причина неудачного вноса или пометка к удачному («уже было в базе»).</summary>
+    [MaxLength(1000)]
+    public string? ImportError { get; set; }
 }

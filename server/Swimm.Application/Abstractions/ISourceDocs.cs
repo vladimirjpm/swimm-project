@@ -44,6 +44,29 @@ public interface ISourceDocumentStore
 
     /// <summary>Положить файл по пути (перезаписывает). Нет права записи — исключение с причиной.</summary>
     Task SaveAsync(string path, byte[] content, string contentType, CancellationToken ct);
+
+    /// <summary>Прочитать файл со склада целиком. Нет файла или права чтения — исключение с причиной.</summary>
+    Task<byte[]> ReadAsync(string path, CancellationToken ct);
+}
+
+/// <summary>Что читалке нужно знать о протоколе, кроме самого файла: в шапке PDF названия нет (картинка).</summary>
+public sealed record SourceProtocolRequest(
+    string CompetitionName, string Country, DateOnly? FallbackDate, string SourceKey, string SourceExternalKey);
+
+/// <summary>
+/// Итог перевода протокола в JSON-контракт импорта (<c>IImportService.ImportAsync</c>).
+/// <paramref name="Refusal"/> не пуст — протокол разобран не чисто (непонятые строки, расхождения
+/// самопроверок, нет результатов): вносить нельзя, <paramref name="Json"/> пуст.
+/// </summary>
+public sealed record SourceProtocolRead(string? Refusal, string? Json, int Rows, int Days, IReadOnlyList<string> Notes);
+
+/// <summary>
+/// Порт читалки итогового протокола источника: PDF → JSON импорта. Реализация — в <c>Swimm.Parsing</c>
+/// (Splash Meet Manager); задача <c>source-docs</c> формата не знает.
+/// </summary>
+public interface ISourceProtocolReader
+{
+    SourceProtocolRead Read(byte[] content, SourceProtocolRequest request);
 }
 
 /// <summary>
@@ -52,8 +75,10 @@ public interface ISourceDocumentStore
 /// </summary>
 public interface ISourceDocsService
 {
-    /// <param name="dryRun">Только список и «что скачала бы»: в базу и в папку не пишем, файлы не качаем.</param>
-    Task<SourceDocsReport> RunAsync(bool dryRun, CancellationToken ct);
+    /// <param name="dryRun">Только список и «что скачала бы / внесла бы»: в базу и в папку не пишем, файлы не качаем.</param>
+    /// <param name="retryFailedImports">Снять отметку «не внесён» со всех протоколов перед прогоном —
+    /// после правки читалки. Без флага неудачный внос сам не повторяется.</param>
+    Task<SourceDocsReport> RunAsync(bool dryRun, CancellationToken ct, bool retryFailedImports = false);
 }
 
 /// <summary>
