@@ -76,13 +76,45 @@ public class PointRuleClubs : IPointRule
     public string? DivisionScheme { get; set; }
 
     /// <summary>Страна, чьё это правило (решение Влада 21.12.2026: в базе появились соревнования
-    /// России, а шкалы очков у стран разные). null — страна не задана. Пока только хранится:
-    /// подбор правила под соревнование (<c>CompetitionRuleResolver</c>) страну ещё не смотрит.</summary>
+    /// России, а шкалы очков у стран разные). null — без страны, годится соревнованию любой страны.
+    /// Подбор по дате (<c>CompetitionRuleResolver</c>) правило чужой страны не берёт; явная привязка
+    /// к соревнованию страну не проверяет.</summary>
     public int? CountryId { get; set; }
 
     [ForeignKey(nameof(CountryId))]
     public Country? Country { get; set; }
 
+    // ── Способ зачёта (решение Влада 21.12.2026: «в другой стране могут быть другие системы») ──
+    // Чем страна отличается от Израиля, задаётся ПРАВИЛОМ этой страны, а не веткой в коде:
+    // для новой страны достаточно завести правило с нужным способом.
+
+    /// <summary>Из чего складываются очки клуба (<see cref="ClubScoringMethods"/>): «places» —
+    /// за место по шкале правила (Израиль); «swimmer-points» — сумма очков пловцов, напечатанных
+    /// в протоколе (<c>Results.SeriesPoints</c>; Россия — личный зачёт многоборья, шкала не нужна).</summary>
+    [MaxLength(30)]
+    public string ScoringMethod { get; set; } = ClubScoringMethods.Places;
+
+    /// <summary>Зачёт по этому правилу — НАШ, организатор клубного зачёта не ведёт: витрина
+    /// ставит чип «Unofficial» всегда, даже при явной привязке правила к соревнованию.</summary>
+    public bool IsUnofficial { get; set; }
+
+    /// <summary>Пояснение для посетителя рядом с зачётом (английский, как весь интерфейс):
+    /// из чего сложены очки и почему зачёт неофициальный. null — стандартная подпись.</summary>
+    [MaxLength(300)]
+    public string? PublicNote { get; set; }
+
     /// <summary>Строки шкалы: место → очки.</summary>
     public ICollection<PointRuleClubsEntry> Entries { get; set; } = [];
+}
+
+/// <summary>Способы клубного зачёта (<see cref="PointRuleClubs.ScoringMethod"/>).</summary>
+public static class ClubScoringMethods
+{
+    /// <summary>Очки за место по шкале правила.</summary>
+    public const string Places = "places";
+
+    /// <summary>Сумма очков пловцов, напечатанных в протоколе.</summary>
+    public const string SwimmerPoints = "swimmer-points";
+
+    public static bool IsSwimmerPoints(string? method) => method == SwimmerPoints;
 }

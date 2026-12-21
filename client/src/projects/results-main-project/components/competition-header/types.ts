@@ -112,6 +112,12 @@ export interface ClubPointsRule {
   distances?: string | null;
   /** Возрастные категории по году рождения («12-13,14-15»); пусто — из протокола. */
   age_bands?: string | null;
+  /** Способ зачёта: 'places' | 'swimmer-points' (сумма очков пловцов из протокола, шкалы нет). */
+  method?: string;
+  /** Зачёт по правилу неофициальный — организатор клубного зачёта не ведёт. */
+  unofficial?: boolean;
+  /** Пояснение правила для посетителя; пусто — стандартное. */
+  note?: string | null;
   points_by_place: ClubPointsRuleEntry[];
 }
 

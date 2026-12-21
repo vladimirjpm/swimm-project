@@ -633,6 +633,8 @@ public class HubGroupPublicRepository : IHubGroupPublicRepository
     private static async Task FillStandingsAsync(
         SwimmDbContext db, HubGroupDetailsDto dto, List<int> swimmerIds, DateTime seasonStart)
     {
+        // Страна соревнования для подбора правила очков: не задана — своя (HomeCountry).
+        var homeCountryId = await HomeCountry.IdAsync(db.Countries);
         // Сезонные заплывы участников (без эстафет) — минимальная проекция для зачёта.
         var season = await db.Results.AsNoTracking()
             .Where(r => swimmerIds.Contains(r.SwimmerId)
@@ -652,7 +654,8 @@ public class HubGroupPublicRepository : IHubGroupPublicRepository
                 InternationalPoints = r.IsParaPoints ? 0 : r.InternationalPoints,  // пара-очки — не FINA (Р67)
                 CompetitionDate = r.CompetitionDate,
                 IsMasters = r.Competition.IsMasters,
-                RuleId = r.Competition.PointRuleClubsId
+                RuleId = r.Competition.PointRuleClubsId,
+                CountryId = r.Competition.CountryId ?? homeCountryId
             })
             .ToListAsync();
 
@@ -664,8 +667,8 @@ public class HubGroupPublicRepository : IHubGroupPublicRepository
         // Правило «по заплыву целиком» (схема Красного моря) считается по всем участникам заплыва.
         var contextPoints = await ContextClubPoints.LoadAsync(db.Results, rules,
             ContextClubPoints.CompetitionsNeedingContext(rules, season
-                .Select(r => (r.CompetitionId, r.RuleId, r.IsMasters, DateOnly.FromDateTime(r.CompetitionDate)))
-                .Distinct()));
+                .Select(r => (r.CompetitionId, r.RuleId, r.IsMasters, DateOnly.FromDateTime(r.CompetitionDate), r.CountryId))
+                .Distinct()), homeCountryId);
 
         var bySwimmer = season.GroupBy(r => r.SwimmerId).ToDictionary(g => g.Key, g => g.ToList());
 
@@ -691,7 +694,7 @@ public class HubGroupPublicRepository : IHubGroupPublicRepository
                     ClubPoints = rows.Sum(r =>
                     {
                         var rule = CompetitionRuleResolver.Resolve(
-                            rules, r.RuleId, r.IsMasters, DateOnly.FromDateTime(r.CompetitionDate));
+                            rules, r.RuleId, r.IsMasters, DateOnly.FromDateTime(r.CompetitionDate), r.CountryId);
                         return PointRulesClubsScoring.NeedsContext(rule)
                             ? contextPoints.GetValueOrDefault(r.Id)
                             : PointRulesClubsScoring.PointsFor(rule, r.Position, r.TimeFail);
@@ -717,6 +720,8 @@ public class HubGroupPublicRepository : IHubGroupPublicRepository
         public bool IsMasters { get; init; }
         /// <summary>Правило клубных очков, привязанное к соревнованию; null — подбор по дате.</summary>
         public int? RuleId { get; init; }
+        /// <summary>Действующая страна соревнования (не задана — своя) — для подбора правила.</summary>
+        public int? CountryId { get; init; }
     }
 
     /// <summary>Подписка группы на клуб — из блока сужения группы наружу.</summary>

@@ -52,6 +52,8 @@ public static class ResultMapping
         // тянуть незачем. Проекция несёт лишь Id правила, а очки проставляются в памяти
         // (ResultRepository.ApplyClubPoints) — правил единицы, страница максимум 500 строк.
         PointRuleClubsId = r.Competition.PointRuleClubsId,
+        CompetitionCountryId = r.Competition.CountryId,
+        SeriesPoints = r.SeriesPoints,
         IsBestResult = r.IsBestResult,
         BestTimeMs = r.BestTimeMs,
         Heat = r.Heat,

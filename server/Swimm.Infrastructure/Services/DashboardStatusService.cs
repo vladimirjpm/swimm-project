@@ -185,6 +185,7 @@ public class DashboardStatusService(
     private async Task<Dictionary<int, int>> MismatchedRowsAsync(
         IReadOnlyList<int> dayIds, CancellationToken ct)
     {
+        var homeCountryId = await HomeCountry.IdAsync(db.Countries, ct);
         var rows = await db.Results.AsNoTracking()
             .Where(r => dayIds.Contains(r.CompetitionId) && r.OfficialClubPoints != null)
             .Select(r => new
@@ -194,6 +195,7 @@ public class DashboardStatusService(
                 r.Competition!.Date,
                 r.Competition.IsMasters,
                 RuleId = r.Competition.PointRuleClubsId,
+                CountryId = r.Competition.CountryId ?? homeCountryId,
                 r.Position, r.HeatType, r.Round, r.TimeFail,
                 IsRelay = r.RelayId != null,
                 Official = r.OfficialClubPoints!.Value
@@ -212,8 +214,8 @@ public class DashboardStatusService(
         // Правило «по заплыву целиком» (схема Красного моря) — по всем участникам заплыва.
         var contextPoints = await ContextClubPoints.LoadAsync(db.Results, rules,
             ContextClubPoints.CompetitionsNeedingContext(rules, rows
-                .Select(r => (r.CompetitionId, r.RuleId, r.IsMasters, DateOf(r.Date)))
-                .Distinct()), ct);
+                .Select(r => (r.CompetitionId, r.RuleId, r.IsMasters, DateOf(r.Date), r.CountryId))
+                .Distinct()), homeCountryId, ct);
 
         foreach (var group in rows.GroupBy(r => r.CompetitionId))
         {
@@ -222,7 +224,8 @@ public class DashboardStatusService(
                 rules, head.RuleId, head.IsMasters,
                 DateOnly.TryParseExact(head.Date, "dd/MM/yyyy",
                     System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.None, out var d) ? d : DateOnly.MinValue);
+                    System.Globalization.DateTimeStyles.None, out var d) ? d : DateOnly.MinValue,
+                head.CountryId);
 
             result[group.Key] = group.Count(r =>
                 (PointRulesClubsScoring.NeedsContext(rule)

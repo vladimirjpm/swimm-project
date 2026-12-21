@@ -31,28 +31,28 @@ public class PointRulesClubsScoringTests
     public void PointsFor_PlaceOnScale_ReturnsScalePoints(int place, int expected)
     {
         var rules = new[] { Rule("all", "2025-09-01", defaultPoints: 1, maxPlace: 8, (1, 30), (2, 20), (3, 10)) };
-        Assert.Equal(expected, PointRulesClubsScoring.PointsFor(rules, place, timeFail: false, isMasters: false, SomeDate));
+        Assert.Equal(expected, PointRulesClubsScoring.PointsFor(rules, place, timeFail: false, isMasters: false, SomeDate, countryId: null));
     }
 
     [Fact]
     public void PointsFor_PlaceBeyondMaxScoringPlace_ReturnsDefaultPoints()
     {
         var rules = new[] { Rule("all", "2025-09-01", defaultPoints: 1, maxPlace: 8, (1, 30)) };
-        Assert.Equal(1, PointRulesClubsScoring.PointsFor(rules, position: 20, timeFail: false, isMasters: false, SomeDate));
+        Assert.Equal(1, PointRulesClubsScoring.PointsFor(rules, position: 20, timeFail: false, isMasters: false, SomeDate, countryId: null));
     }
 
     [Fact]
     public void PointsFor_PlaceWithoutEntryAndNoMax_ReturnsDefaultPoints()
     {
         var rules = new[] { Rule("all", "2025-09-01", defaultPoints: 5, maxPlace: null, (1, 30)) };
-        Assert.Equal(5, PointRulesClubsScoring.PointsFor(rules, position: 7, timeFail: false, isMasters: false, SomeDate));
+        Assert.Equal(5, PointRulesClubsScoring.PointsFor(rules, position: 7, timeFail: false, isMasters: false, SomeDate, countryId: null));
     }
 
     [Fact]
     public void PointsFor_TimeFail_ReturnsZero()
     {
         var rules = new[] { Rule("all", "2025-09-01", 1, 8, (1, 30)) };
-        Assert.Equal(0, PointRulesClubsScoring.PointsFor(rules, position: 1, timeFail: true, isMasters: false, SomeDate));
+        Assert.Equal(0, PointRulesClubsScoring.PointsFor(rules, position: 1, timeFail: true, isMasters: false, SomeDate, countryId: null));
     }
 
     [Theory]
@@ -62,7 +62,7 @@ public class PointRulesClubsScoringTests
     public void PointsFor_NoOrInvalidPlace_ReturnsZero(int? position)
     {
         var rules = new[] { Rule("all", "2025-09-01", 1, 8, (1, 30)) };
-        Assert.Equal(0, PointRulesClubsScoring.PointsFor(rules, position, timeFail: false, isMasters: false, SomeDate));
+        Assert.Equal(0, PointRulesClubsScoring.PointsFor(rules, position, timeFail: false, isMasters: false, SomeDate, countryId: null));
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public class PointRulesClubsScoringTests
     {
         // Правило вступает в силу позже даты заплыва.
         var rules = new[] { Rule("all", "2027-01-01", 1, 8, (1, 30)) };
-        Assert.Equal(0, PointRulesClubsScoring.PointsFor(rules, position: 1, timeFail: false, isMasters: false, SomeDate));
+        Assert.Equal(0, PointRulesClubsScoring.PointsFor(rules, position: 1, timeFail: false, isMasters: false, SomeDate, countryId: null));
     }
 
     [Fact]
@@ -84,9 +84,9 @@ public class PointRulesClubsScoringTests
             Rule("masters", "2025-09-01", 1, 8, (1, 12), (2, 11)),
         };
 
-        Assert.Equal(12, PointRulesClubsScoring.PointsFor(rules, position: 1, timeFail: false, isMasters: true, SomeDate));
+        Assert.Equal(12, PointRulesClubsScoring.PointsFor(rules, position: 1, timeFail: false, isMasters: true, SomeDate, countryId: null));
         // Non-masters заплыв на те же правила — по "all" (masters-правило ему не подходит).
-        Assert.Equal(30, PointRulesClubsScoring.PointsFor(rules, position: 1, timeFail: false, isMasters: false, SomeDate));
+        Assert.Equal(30, PointRulesClubsScoring.PointsFor(rules, position: 1, timeFail: false, isMasters: false, SomeDate, countryId: null));
     }
 
     [Fact]
@@ -97,9 +97,9 @@ public class PointRulesClubsScoringTests
             Rule("all",         "2025-09-01", 1, 8, (1, 30)),
             Rule("non-masters", "2025-09-01", 1, 8, (1, 40)),
         };
-        Assert.Equal(40, PointRulesClubsScoring.PointsFor(rules, position: 1, timeFail: false, isMasters: false, SomeDate));
+        Assert.Equal(40, PointRulesClubsScoring.PointsFor(rules, position: 1, timeFail: false, isMasters: false, SomeDate, countryId: null));
         // Masters-заплыв: non-masters-правило не подходит, остаётся "all".
-        Assert.Equal(30, PointRulesClubsScoring.PointsFor(rules, position: 1, timeFail: false, isMasters: true, SomeDate));
+        Assert.Equal(30, PointRulesClubsScoring.PointsFor(rules, position: 1, timeFail: false, isMasters: true, SomeDate, countryId: null));
     }
 
     [Fact]
@@ -111,9 +111,9 @@ public class PointRulesClubsScoringTests
             Rule("all", "2025-09-01", 1, 8, (1, 30)),
         };
         // Заплыв в марте 2026 — действует версия 2025-09-01.
-        Assert.Equal(30, PointRulesClubsScoring.PointsFor(rules, position: 1, timeFail: false, isMasters: false, new DateOnly(2026, 3, 1)));
+        Assert.Equal(30, PointRulesClubsScoring.PointsFor(rules, position: 1, timeFail: false, isMasters: false, new DateOnly(2026, 3, 1), countryId: null));
         // Заплыв в марте 2025 — ещё действует версия 2024-09-01.
-        Assert.Equal(20, PointRulesClubsScoring.PointsFor(rules, position: 1, timeFail: false, isMasters: false, new DateOnly(2025, 3, 1)));
+        Assert.Equal(20, PointRulesClubsScoring.PointsFor(rules, position: 1, timeFail: false, isMasters: false, new DateOnly(2025, 3, 1), countryId: null));
     }
 
     // --- Новые сущности: правила очков пловца (Э0 — только конфигурация/сохранение, без расчёта) ---
@@ -179,7 +179,7 @@ public class PointRulesClubsScoringTests
         };
 
         // Masters-соревнование, но привязано правило 1 — привязка сильнее scope.
-        var rule = CompetitionRuleResolver.Resolve(rules, pinnedRuleId: 1, isMasters: true, new DateOnly(2026, 3, 1));
+        var rule = CompetitionRuleResolver.Resolve(rules, pinnedRuleId: 1, isMasters: true, new DateOnly(2026, 3, 1), countryId: null);
 
         Assert.Equal(1, rule!.Id);
         Assert.Equal(30, PointRulesClubsScoring.PointsFor(rule, position: 1, timeFail: false));
@@ -194,8 +194,8 @@ public class PointRulesClubsScoringTests
             IdRule(2, "masters", "2025-01-01", scale: (1, 12)),
         };
 
-        Assert.Equal(2, CompetitionRuleResolver.Resolve(rules, null, isMasters: true,  new DateOnly(2026, 3, 1))!.Id);
-        Assert.Equal(1, CompetitionRuleResolver.Resolve(rules, null, isMasters: false, new DateOnly(2026, 3, 1))!.Id);
+        Assert.Equal(2, CompetitionRuleResolver.Resolve(rules, null, isMasters: true,  new DateOnly(2026, 3, 1), countryId: null)!.Id);
+        Assert.Equal(1, CompetitionRuleResolver.Resolve(rules, null, isMasters: false, new DateOnly(2026, 3, 1), countryId: null)!.Id);
     }
 
     [Fact]
@@ -211,8 +211,8 @@ public class PointRulesClubsScoringTests
             IdRule(3, "all",     "2026-01-01", manualOnly: true, scale: (1, 40)),
         };
 
-        Assert.Equal(2, CompetitionRuleResolver.Resolve(rules, null, isMasters: true,  new DateOnly(2026, 3, 1))!.Id);
-        Assert.Equal(1, CompetitionRuleResolver.Resolve(rules, null, isMasters: false, new DateOnly(2026, 3, 1))!.Id);
+        Assert.Equal(2, CompetitionRuleResolver.Resolve(rules, null, isMasters: true,  new DateOnly(2026, 3, 1), countryId: null)!.Id);
+        Assert.Equal(1, CompetitionRuleResolver.Resolve(rules, null, isMasters: false, new DateOnly(2026, 3, 1), countryId: null)!.Id);
     }
 
     [Fact]
@@ -221,7 +221,7 @@ public class PointRulesClubsScoringTests
         var rules = new[] { IdRule(1, "all", "2025-01-01", scale: (1, 30)),
                             IdRule(3, "all", "2026-01-01", manualOnly: true, scale: (1, 40)) };
 
-        var rule = CompetitionRuleResolver.Resolve(rules, pinnedRuleId: 3, isMasters: false, new DateOnly(2026, 3, 1));
+        var rule = CompetitionRuleResolver.Resolve(rules, pinnedRuleId: 3, isMasters: false, new DateOnly(2026, 3, 1), countryId: null);
 
         Assert.Equal(3, rule!.Id);
         Assert.Equal(40, PointRulesClubsScoring.PointsFor(rule, position: 1, timeFail: false));
@@ -234,7 +234,27 @@ public class PointRulesClubsScoringTests
         // лучше пустого.
         var rules = new[] { IdRule(1, "all", "2025-01-01", scale: (1, 30)) };
 
-        Assert.Equal(1, CompetitionRuleResolver.Resolve(rules, pinnedRuleId: 99, isMasters: false, new DateOnly(2026, 3, 1))!.Id);
+        Assert.Equal(1, CompetitionRuleResolver.Resolve(rules, pinnedRuleId: 99, isMasters: false, new DateOnly(2026, 3, 1), countryId: null)!.Id);
+    }
+
+    [Fact]
+    public void RelayPointsFor_SwimmerPointsMethod_TakesPrintedSwimmerPoints()
+    {
+        // Способ задаёт правило страны: «swimmer-points» — клубу идут очки пловца из протокола,
+        // место и эстафетный множитель не участвуют.
+        var sum = IdRule(1, "all", "2025-01-01", relayMultiplier: 2, scale: (1, 30));
+        sum.ScoringMethod = ClubScoringMethods.SwimmerPoints;
+        Assert.Equal(60, PointRulesClubsScoring.RelayPointsFor(sum, 5, timeFail: false, isRelay: false, printedSwimmerPoints: 60m));
+        Assert.Equal(60, PointRulesClubsScoring.RelayPointsFor(sum, 1, timeFail: false, isRelay: true, printedSwimmerPoints: 60m));
+        Assert.Equal(0, PointRulesClubsScoring.RelayPointsFor(sum, 1, timeFail: true, isRelay: false, printedSwimmerPoints: 60m));
+        Assert.Equal(0, PointRulesClubsScoring.RelayPointsFor(sum, 1, timeFail: false, isRelay: false, printedSwimmerPoints: null));
+
+        // Обычное правило считает по месту, напечатанные очки не подмешиваются.
+        var places = IdRule(2, "all", "2025-01-01", relayMultiplier: 2, scale: (1, 30));
+        Assert.Equal(30, PointRulesClubsScoring.RelayPointsFor(places, 1, timeFail: false, isRelay: false, printedSwimmerPoints: 60m));
+
+        // Правила нет — очков нет, даже если протокол их печатает.
+        Assert.Equal(0, PointRulesClubsScoring.RelayPointsFor(null, 1, timeFail: false, isRelay: false, printedSwimmerPoints: 60m));
     }
 
     [Fact]
@@ -246,5 +266,60 @@ public class PointRulesClubsScoringTests
         Assert.Equal(60, PointRulesClubsScoring.RelayPointsFor(doubled, 1, timeFail: false, isRelay: true));
         Assert.Equal(30, PointRulesClubsScoring.RelayPointsFor(doubled, 1, timeFail: false, isRelay: false));
         Assert.Equal(30, PointRulesClubsScoring.RelayPointsFor(flat,    1, timeFail: false, isRelay: true));
+    }
+
+    // ── Страна (решение Влада 21.12.2026): правило чужой страны по дате не берётся ──
+
+    private static List<PointRuleClubs> CountryRules() =>
+    [
+        new() { Id = 1, Version = "isr", Scope = "all", EffectiveFrom = new DateOnly(2025, 1, 1), CountryId = 10 },
+        new() { Id = 2, Version = "rus", Scope = "all", EffectiveFrom = new DateOnly(2026, 1, 1), CountryId = 20 },
+    ];
+
+    [Fact]
+    public void Resolve_ByDate_TakesOnlyRuleOfCompetitionCountry()
+    {
+        var rules = CountryRules();
+        var date = new DateOnly(2026, 3, 1);
+
+        // Израильскому старту — израильское правило, хотя русское свежее по дате.
+        Assert.Equal(1, CompetitionRuleResolver.Resolve(rules, null, isMasters: false, date, countryId: 10)!.Id);
+        Assert.Equal(2, CompetitionRuleResolver.Resolve(rules, null, isMasters: false, date, countryId: 20)!.Id);
+    }
+
+    [Fact]
+    public void Resolve_ByDate_CountryWithoutRules_GetsNoRule()
+    {
+        // Страна без своих правил (Россия до появления шкалы): израильская шкала ей не достаётся.
+        var rules = CountryRules().Where(r => r.CountryId == 10).ToList();
+
+        Assert.Null(CompetitionRuleResolver.Resolve(rules, null, isMasters: false, new DateOnly(2026, 3, 1), countryId: 20));
+    }
+
+    [Fact]
+    public void Resolve_ByDate_RuleWithoutCountry_FitsAnyCountry()
+    {
+        List<PointRuleClubs> rules =
+            [new() { Id = 7, Version = "any", Scope = "all", EffectiveFrom = new DateOnly(2025, 1, 1) }];
+
+        Assert.Equal(7, CompetitionRuleResolver.Resolve(rules, null, isMasters: false, new DateOnly(2026, 3, 1), countryId: 20)!.Id);
+        Assert.Equal(7, CompetitionRuleResolver.Resolve(rules, null, isMasters: false, new DateOnly(2026, 3, 1), countryId: null)!.Id);
+    }
+
+    [Fact]
+    public void Resolve_PinnedRule_IgnoresCountry()
+    {
+        // Явная привязка — решение человека: страну не проверяем.
+        var rules = CountryRules();
+
+        Assert.Equal(1, CompetitionRuleResolver.Resolve(rules, pinnedRuleId: 1, isMasters: false, new DateOnly(2026, 3, 1), countryId: 20)!.Id);
+    }
+
+    [Fact]
+    public void HomeCountry_Effective_UnsetCountryMeansHome()
+    {
+        Assert.Equal(10, HomeCountry.Effective(null, 10));
+        Assert.Equal(20, HomeCountry.Effective(20, 10));
+        Assert.Null(HomeCountry.Effective(null, null));
     }
 }

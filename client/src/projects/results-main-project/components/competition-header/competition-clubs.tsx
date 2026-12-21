@@ -8,6 +8,7 @@ import type { Result } from '../../../../utils/interfaces/results';
 import HelperResults from '../../../../utils/helpers/helper-results';
 import type { ClubAgeBand, ClubPointsRule, CompetitionMismatchNote } from './types';
 import UI_ClubPointsScale from '../../../components/mix/club-points-scale/club-points-scale';
+import { unofficialRuleNote } from '../../../components/mix/club-points-scale/club-points-scale-model';
 import UI_ThemeSegment from '../../../components/mix/theme-segment/theme-segment';
 import ClubSwimmerSheet from './club-swimmer-sheet';
 import ClubAgeBandSwitch from './club-age-bands/club-age-band-switch';
@@ -241,7 +242,7 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
             Club standings
             {bandLabel && <span style={{ color: 'var(--theme-mode-text-secondary)' }}> · {bandLabel}</span>}
           </span>
-          {unofficial && <UI_ClubPointsUnofficialChip />}
+          {unofficial && <UI_ClubPointsUnofficialChip note={unofficialRuleNote(pointsRules)} />}
           <UI_ClubPointsScale
             rules={pointsRules} mismatchNote={mismatchNote} unofficial={unofficial} officialMismatch={officialMismatch}
           />

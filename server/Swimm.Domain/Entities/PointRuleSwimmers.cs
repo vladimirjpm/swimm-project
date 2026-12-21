@@ -70,8 +70,9 @@ public class PointRuleSwimmers : IPointRule
     public bool ManualOnly { get; set; }
 
     /// <summary>Страна, чьё это правило (решение Влада 21.12.2026: в базе появились соревнования
-    /// России, а шкалы очков у стран разные). null — страна не задана. Пока только хранится:
-    /// подбор правила под соревнование (<c>CompetitionRuleResolver</c>) страну ещё не смотрит.</summary>
+    /// России, а шкалы очков у стран разные). null — без страны, годится соревнованию любой страны.
+    /// Подбор по дате (<c>CompetitionRuleResolver</c>) правило чужой страны не берёт; явная привязка
+    /// к соревнованию страну не проверяет.</summary>
     public int? CountryId { get; set; }
 
     [ForeignKey(nameof(CountryId))]

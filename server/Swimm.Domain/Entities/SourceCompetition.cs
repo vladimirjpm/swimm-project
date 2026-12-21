@@ -69,5 +69,11 @@ public class SourceCompetition
     /// <summary>Когда наличие Lenex последний раз проверяли у источника (UTC); null — ни разу.</summary>
     public DateTime? LenexCheckedAt { get; set; }
 
+    /// <summary>
+    /// Когда страницу соревнования (<see cref="EventUrl"/>) последний раз читали ради раздела
+    /// «Документы» (UTC); null — ни разу. Правило повтора — <c>SourceDocRules.IsEventPageDue</c>.
+    /// </summary>
+    public DateTime? EventPageCheckedAt { get; set; }
+
     public List<SourceDocument> Documents { get; set; } = [];
 }

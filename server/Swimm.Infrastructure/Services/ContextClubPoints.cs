@@ -22,20 +22,21 @@ public static class ContextClubPoints
     /// <summary>Id соревнований из набора, чьё правило (привязка важнее подбора) требует контекста.</summary>
     public static IReadOnlyCollection<int> CompetitionsNeedingContext(
         IReadOnlyCollection<PointRuleClubs> rules,
-        IEnumerable<(int CompetitionId, int? RuleId, bool IsMasters, DateOnly Date)> competitions)
+        IEnumerable<(int CompetitionId, int? RuleId, bool IsMasters, DateOnly Date, int? CountryId)> competitions)
     {
         if (!rules.Any(PointRulesClubsScoring.NeedsContext)) return [];
         return competitions
             .Where(c => PointRulesClubsScoring.NeedsContext(
-                CompetitionRuleResolver.Resolve(rules, c.RuleId, c.IsMasters, c.Date)))
+                CompetitionRuleResolver.Resolve(rules, c.RuleId, c.IsMasters, c.Date, c.CountryId)))
             .Select(c => c.CompetitionId)
             .ToHashSet();
     }
 
     /// <summary>Очки всех строк указанных соревнований: Id строки → очки.</summary>
+    /// <param name="homeCountryId">Своя страна (<see cref="HomeCountry.IdAsync"/>) — для соревнований без страны.</param>
     public static async Task<IReadOnlyDictionary<long, int>> LoadAsync(
         IQueryable<ResultRecord> results, IReadOnlyCollection<PointRuleClubs> rules,
-        IReadOnlyCollection<int> competitionIds, CancellationToken ct = default)
+        IReadOnlyCollection<int> competitionIds, int? homeCountryId, CancellationToken ct = default)
     {
         if (competitionIds.Count == 0) return Empty;
 
@@ -59,6 +60,7 @@ public static class ContextClubPoints
                 IsRelay = r.RelayId != null,
                 r.Competition.IsMasters,
                 RuleId = r.Competition.PointRuleClubsId,
+                CountryId = r.Competition.CountryId,
                 r.CompetitionDate,
                 r.Swimmer.BirthYear,
                 r.Round,
@@ -72,7 +74,8 @@ public static class ContextClubPoints
         {
             var head = competition.First();
             var rule = CompetitionRuleResolver.Resolve(
-                rules, head.RuleId, head.IsMasters, DateOnly.FromDateTime(head.CompetitionDate));
+                rules, head.RuleId, head.IsMasters, DateOnly.FromDateTime(head.CompetitionDate),
+                HomeCountry.Effective(head.CountryId, homeCountryId));
             if (rule is null || !PointRulesClubsScoring.NeedsContext(rule)) continue;
 
             var set = PointRulesClubsScoring.PointsForSet(rule, competition.Select(r => new ClubPointsContextRow(

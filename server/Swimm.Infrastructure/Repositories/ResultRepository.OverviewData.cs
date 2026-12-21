@@ -1,4 +1,5 @@
 using Swimm.Application.Constants;
+using Swimm.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Swimm.Domain.Entities;
 
@@ -21,6 +22,9 @@ public partial class ResultRepository
 
         /// <summary>Ноги эстафет выборки: RelayId → участники в порядке базы.</summary>
         public required ILookup<int, OverviewRelayMember> RelayMembers { get; init; }
+
+        /// <summary>Id своей страны (<see cref="HomeCountry"/>); null — в справочнике её нет.</summary>
+        public int? HomeCountryId { get; init; }
 
         public OverviewCompetition CompetitionOf(OverviewRow r) => Competitions[r.CompetitionId];
     }
@@ -64,6 +68,8 @@ public partial class ResultRepository
         public string TimeOriginal { get; init; } = "";
         public bool TimeFail { get; init; }
         public int InternationalPoints { get; init; }
+        /// <summary>Очки пловца, напечатанные в протоколе (личный зачёт серии).</summary>
+        public decimal? SeriesPoints { get; init; }
         public bool IsParaPoints { get; init; }
         public string? SuspectReason { get; init; }
     }
@@ -86,6 +92,8 @@ public partial class ResultRepository
         public int? PointRuleSwimmersId { get; init; }
         /// <summary>Код страны соревнования; null — не задана (старые израильские дни).</summary>
         public string? CountryCode { get; init; }
+        /// <summary>Действующая страна для подбора правила очков: заданная, иначе своя.</summary>
+        public int? RuleCountryId { get; init; }
         public string? ClubPointsVerifiedKind { get; init; }
         public bool? HasOfficialClubStanding { get; init; }
         public bool ClubPointsDisabled { get; init; }
@@ -153,12 +161,14 @@ public partial class ResultRepository
                 TimeOriginal = r.TimeOriginal,
                 TimeFail = r.TimeFail,
                 InternationalPoints = r.InternationalPoints,
+                SeriesPoints = r.SeriesPoints,
                 IsParaPoints = r.IsParaPoints,
                 SuspectReason = r.SuspectReason
             })
             .ToListAsync();
 
         var competitionIds = rows.Select(r => r.CompetitionId).Distinct().ToList();
+        var homeCountryId = await HomeCountry.IdAsync(_db.Countries);
         var competitions = await _db.Competitions.AsNoTracking()
             .Where(c => competitionIds.Contains(c.Id))
             .Select(c => new OverviewCompetition
@@ -177,6 +187,7 @@ public partial class ResultRepository
                 PointRuleClubsId = c.PointRuleClubsId,
                 PointRuleSwimmersId = c.PointRuleSwimmersId,
                 CountryCode = c.Country != null ? c.Country.CountryCode : null,
+                RuleCountryId = c.CountryId ?? homeCountryId,
                 ClubPointsVerifiedKind = c.ClubPointsVerifiedKind,
                 HasOfficialClubStanding = c.HasOfficialClubStanding,
                 ClubPointsDisabled = c.ClubPointsDisabled,
@@ -218,6 +229,7 @@ public partial class ResultRepository
         {
             Rows = rows,
             Competitions = competitions,
+            HomeCountryId = homeCountryId,
             RelayMembers = members.ToLookup(m => m.RelayId)
         };
     }

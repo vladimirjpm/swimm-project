@@ -445,6 +445,7 @@ public sealed class OfficialClubPointsMismatchCheck(SwimmDbContext db) : IDataCh
 
     public async Task<DataCheckOutcome> RunAsync(CancellationToken ct = default)
     {
+        var homeCountryId = await HomeCountry.IdAsync(db.Countries, ct);
         var rows = await db.Results.AsNoTracking()
             .Where(r => r.OfficialClubPoints != null)
             // Клубные очки «Unofficial» (Р80, Competition.IsClubPointsUnofficial): зачёта у
@@ -463,6 +464,7 @@ public sealed class OfficialClubPointsMismatchCheck(SwimmDbContext db) : IDataCh
                 r.Competition.Date,
                 r.Competition.IsMasters,
                 RuleId = r.Competition.PointRuleClubsId,
+                CountryId = r.Competition.CountryId ?? homeCountryId,
                 r.Position,
                 r.HeatType,
                 r.Round,
@@ -479,15 +481,15 @@ public sealed class OfficialClubPointsMismatchCheck(SwimmDbContext db) : IDataCh
         // Правило «по заплыву целиком» (схема Красного моря) — по всем участникам заплыва.
         var contextPoints = await ContextClubPoints.LoadAsync(db.Results, rules,
             ContextClubPoints.CompetitionsNeedingContext(rules, rows
-                .Select(r => (r.CompetitionId, r.RuleId, r.IsMasters, ParseDate(r.Date)))
-                .Distinct()), ct);
+                .Select(r => (r.CompetitionId, r.RuleId, r.IsMasters, ParseDate(r.Date), r.CountryId))
+                .Distinct()), homeCountryId, ct);
 
         var findings = new List<(int CompetitionId, string Name, string Date, int Ours, int Official, int Rows)>();
         foreach (var group in rows.GroupBy(r => r.CompetitionId))
         {
             var head = group.First();
             var rule = CompetitionRuleResolver.Resolve(
-                rules, head.RuleId, head.IsMasters, ParseDate(head.Date));
+                rules, head.RuleId, head.IsMasters, ParseDate(head.Date), head.CountryId);
 
             var ours = 0;
             var official = 0;

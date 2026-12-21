@@ -5,6 +5,7 @@ import UI_ClubIcon from '../../../../components/mix/club-icon/club-icon';
 import UI_ClubNowHint from '../../../../components/mix/club-now/club-now';
 import UI_ClubPointsUnofficialChip from '../../../../components/mix/club-points-unofficial-chip/club-points-unofficial-chip';
 import UI_ClubPointsScale from '../../../../components/mix/club-points-scale/club-points-scale';
+import { unofficialRuleNote } from '../../../../components/mix/club-points-scale/club-points-scale-model';
 
 // Карточка модуля Top clubs (9d): слева топ-5 + ♂/♀ топ-3, справа витрина клуба-чемпиона.
 // Реализация по спеке dc.html секция 9d (sc-if is9dClubs, композиция 1:1).
@@ -116,7 +117,7 @@ export default function ModuleCardClubs({
                 buttonClassName="ov2-card__link"
               />
             )}
-            {unofficial && <UI_ClubPointsUnofficialChip />}
+            {unofficial && <UI_ClubPointsUnofficialChip note={unofficialRuleNote(rules)} />}
             <span className="flex-1" />
             <button type="button" onClick={() => onOpenTab('clubs')} className="ov2-card__link">
               Clubs tab →

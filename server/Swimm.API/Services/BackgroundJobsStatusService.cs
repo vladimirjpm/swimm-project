@@ -584,7 +584,10 @@ public sealed class BackgroundJobsStatusService(
                     // Документы источников: внос скачанных протоколов в базу (включатель и сколько за прогон).
                     .. job.Name == JobNames.SourceDocs
                         ? [SettingValue(Swimm.Application.Sources.SourceDocRules.ImportEnabledKey),
-                           SettingValue(Swimm.Application.Sources.SourceDocRules.ImportPerRunKey)]
+                           SettingValue(Swimm.Application.Sources.SourceDocRules.ImportPerRunKey),
+                           SettingValue(Swimm.Application.Sources.SourceDocRules.EventDocsPerRunKey),
+                           SettingValue(Swimm.Application.Sources.SourceDocRules.EventDocsGapKey),
+                           SettingValue(Swimm.Application.Sources.SourceDocRules.EventDocKindsKey)]
                         : Array.Empty<JobSettingValue>(),
                 ],
                 LastRunAt = state?.LastAttemptAt,

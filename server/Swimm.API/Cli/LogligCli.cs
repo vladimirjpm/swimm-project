@@ -495,7 +495,7 @@ internal static class LogligCli
 
         var comp = await diffDb.Competitions.AsNoTracking()
             .Where(c => c.Id == diffCompetitionId)
-            .Select(c => new { c.Id, c.Name, c.Date, c.IsMasters, c.PointRuleClubsId })
+            .Select(c => new { c.Id, c.Name, c.Date, c.IsMasters, c.PointRuleClubsId, c.CountryId })
             .FirstOrDefaultAsync();
         if (comp is null)
         {
@@ -508,7 +508,9 @@ internal static class LogligCli
         var diffRule = Swimm.Infrastructure.Services.CompetitionRuleResolver.Resolve(
             diffRules, comp.PointRuleClubsId, comp.IsMasters,
             DateOnly.TryParseExact(comp.Date, "dd/MM/yyyy", CultureInfo.InvariantCulture,
-                DateTimeStyles.None, out var parsedDate) ? parsedDate : DateOnly.MinValue);
+                DateTimeStyles.None, out var parsedDate) ? parsedDate : DateOnly.MinValue,
+            Swimm.Infrastructure.Services.HomeCountry.Effective(comp.CountryId,
+                await Swimm.Infrastructure.Services.HomeCountry.IdAsync(diffDb.Countries)));
 
         var diffRaw = await diffDb.Results.AsNoTracking()
             .Where(r => r.CompetitionId == diffCompetitionId && r.OfficialClubPoints != null)

@@ -68,7 +68,8 @@ public class AdminSettingsServiceTests
         // + SourceDocsEnabled/IntervalHours/CompetitionGapHours/PerRun/RequestGapMs/Filter (документы внешних источников, 20.12.2026)
         // + ReadApiBotKeepSeoBody (роботу на ступени 2 SEO-тело остаётся, 21.12.2026)
         // + SourceDocsImportEnabled/SourceDocsImportPerRun (автоматический внос протоколов источников, 21.12.2026)
-        Assert.Equal(98, all.Count);
+        // + SourceDocsEventDocsPerRun/EventDocsGapMs/EventDocKinds (документы со страницы соревнования, 21.12.2026)
+        Assert.Equal(101, all.Count);
         Assert.Equal("false", svc.Get("Loglig2053ProbeOnly")!.Value);
         Assert.Equal(("false", "3"), (svc.Get("Loglig2053ProbeEnabled")!.Value, svc.Get("Loglig2053ProbeIntervalHours")!.Value));
         Assert.Equal("neutral", svc.Get("Loglig2053ProbeUserAgent")!.Value);

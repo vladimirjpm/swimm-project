@@ -4,7 +4,7 @@ import { Enums } from '../../../../utils/interfaces/enums';
 import type {
   ClubPointsRule, CompetitionMismatchNote,
 } from '../../../results-main-project/components/competition-header/types';
-import { clubPointsScaleLabel, unofficialScaleNote } from './club-points-scale-model';
+import { clubPointsScaleLabel, isSwimmerPointsRule, unofficialScaleNote } from './club-points-scale-model';
 
 /**
  * Кнопка «Points system» + короткая подпись шкалы («30-28-26 … top 24 · relays ×2») — одна
@@ -40,6 +40,20 @@ export default function UI_ClubPointsScale({
   if (!rules || rules.length === 0 || !label) return null;
 
   const unofficialNote = unofficial ? unofficialScaleNote(rules) : null;
+
+  // Сумма очков пловцов из протокола: шкалы нет — попап «Points system» показать нечего,
+  // остаётся подпись способа (пояснение правила — в title и на чипе «Unofficial»).
+  if (rules.length === 1 && isSwimmerPointsRule(rules[0])) {
+    return (
+      <span
+        className="text-[11.5px] font-semibold"
+        style={{ color: 'var(--theme-mode-text-muted)' }}
+        title={unofficialNote ?? undefined}
+      >
+        {label}
+      </span>
+    );
+  }
   const open = () =>
     dispatch(rootActions.updateState({
       isPopup: true,

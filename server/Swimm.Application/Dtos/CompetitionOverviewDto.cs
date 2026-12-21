@@ -85,10 +85,13 @@ public sealed class CompetitionOverviewDto
     /// (ручная привязка = шкала из регламента). Очки тогда считает автоподбор, и это НАШ вывод,
     /// а не цифра протокола, поэтому
     /// клиент ставит чип «Unofficial» на Top clubs и таб Clubs. true — только если так у ВСЕХ
-    /// соревнований выборки.
+    /// соревнований выборки. Второй путь — само правило помечено неофициальным
+    /// (<c>PointRuleClubs.IsUnofficial</c>, напр. российская «сумма очков пловцов»): тогда true,
+    /// если таковы ВСЕ применённые правила; пояснение — в <c>note</c> правила.
     /// </summary>
     [JsonPropertyName("club_points_unofficial")]
     public bool ClubPointsUnofficial { get; init; }
+
     [JsonPropertyName("top_clubs_men")] public IReadOnlyList<ClubSummaryDto> TopClubsMen { get; init; } = [];
     [JsonPropertyName("top_clubs_women")] public IReadOnlyList<ClubSummaryDto> TopClubsWomen { get; init; } = [];
 
@@ -274,6 +277,16 @@ public sealed class OverviewPointsRuleDto
 
     /// <summary>Схема деления на зачёты («youth-adult»); null — зачёт один.</summary>
     [JsonPropertyName("division_scheme")] public string? DivisionScheme { get; init; }
+
+    /// <summary>Способ зачёта: «places» — за место по шкале; «swimmer-points» — сумма очков
+    /// пловцов из протокола (шкалы у правила тогда нет).</summary>
+    [JsonPropertyName("method")] public string Method { get; init; } = "places";
+
+    /// <summary>Зачёт по правилу — наш, организатор клубного зачёта не ведёт.</summary>
+    [JsonPropertyName("unofficial")] public bool Unofficial { get; init; }
+
+    /// <summary>Пояснение для посетителя (из чего сложены очки); null — стандартное.</summary>
+    [JsonPropertyName("note")] public string? Note { get; init; }
 
     /// <summary>Шкала «место → очки», по возрастанию места.</summary>
     [JsonPropertyName("points_by_place")]

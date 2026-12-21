@@ -31,7 +31,7 @@ public sealed class LogligRelayBandService(
         // Через общий шов: OrgCompId уникален и стоит только на одном дне, остальные дни
         // приходят через событие (И-60 — день 06.11 у 16891 был не виден).
         var competitions = (await CompetitionIdentity.ResolveDaysAsync(db, discovered.OrgCompId, ct))
-            .Select(c => new { c.Id, c.Date, c.IsMasters, c.PointRuleClubsId })
+            .Select(c => new { c.Id, c.Date, c.IsMasters, c.PointRuleClubsId, c.CountryId })
             .ToList();
         if (competitions.Count == 0)
             throw new InvalidOperationException(
@@ -111,7 +111,8 @@ public sealed class LogligRelayBandService(
         var rules = await db.PointRulesClubs.AsNoTracking().Include(r => r.Entries).ToListAsync(ct);
         var head = competitions[0];
         var rule = CompetitionRuleResolver.Resolve(
-            rules, head.PointRuleClubsId, head.IsMasters, ParseDate(head.Date));
+            rules, head.PointRuleClubsId, head.IsMasters, ParseDate(head.Date),
+            HomeCountry.Effective(head.CountryId, await HomeCountry.IdAsync(db.Countries, ct)));
 
         var byId = ours.ToDictionary(r => r.ResultId);
         var pointsBefore = ours.Sum(r => PointRulesClubsScoring.RelayPointsFor(

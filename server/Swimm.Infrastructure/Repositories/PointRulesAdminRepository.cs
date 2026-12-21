@@ -497,6 +497,9 @@ public class PointRulesAdminRepository(
                 Distances = r.Distances,
                 AgeBands = r.AgeBands,
                 DivisionScheme = r.DivisionScheme,
+                ScoringMethod = r.ScoringMethod,
+                IsUnofficial = r.IsUnofficial,
+                PublicNote = r.PublicNote,
                 Entries = MapEntries(r.Entries.Select(e => (e.Place, e.Points))),
                 CompetitionCount = await db.Competitions.CountAsync(c => c.PointRuleClubsId == id)
             };
@@ -660,19 +663,20 @@ public class PointRulesAdminRepository(
     private sealed record ClubScoringShape(
         string Scope, DateOnly EffectiveFrom, bool ManualOnly,
         int DefaultPoints, int? MaxScoringPlace, int RelayMultiplier, string Scale,
-        int? OverallMultiplier, int? MinEntrants, string? Distances, string? AgeBands, string? DivisionScheme);
+        int? OverallMultiplier, int? MinEntrants, string? Distances, string? AgeBands, string? DivisionScheme,
+        string ScoringMethod);
 
     private static ClubScoringShape ShapeOf(PointRuleClubs r) => new(
         r.Scope, r.EffectiveFrom, r.ManualOnly, r.DefaultPoints, r.MaxScoringPlace, r.RelayMultiplier,
         ScaleKey(r.Entries.Select(e => (e.Place, e.Points))),
         r.OverallMultiplier, r.MinEntrants, NormalizeDistances(r.Distances), NormalizeDistances(r.AgeBands),
-        NormalizeScheme(r.DivisionScheme));
+        NormalizeScheme(r.DivisionScheme), r.ScoringMethod);
 
     private static ClubScoringShape ShapeOf(PointRuleInputDto i) => new(
         i.Scope, i.EffectiveFrom, i.ManualOnly, i.DefaultPoints, i.MaxScoringPlace, i.RelayMultiplier,
         ScaleKey(i.Entries.Select(e => (e.Place, e.Points))),
         i.OverallMultiplier, i.MinEntrants, NormalizeDistances(i.Distances), NormalizeDistances(i.AgeBands),
-        NormalizeScheme(i.DivisionScheme));
+        NormalizeScheme(i.DivisionScheme), i.ScoringMethod);
 
     /// <summary>Схема зачётов: пусто → null, иначе без пробелов по краям.</summary>
     private static string? NormalizeScheme(string? scheme) =>
@@ -709,12 +713,14 @@ public class PointRulesAdminRepository(
         var rules = await db.PointRulesClubs.AsNoTracking().ToListAsync();
         var comps = await db.Competitions.AsNoTracking()
             .Where(c => withStandings.Contains(c.Id))
-            .Select(c => new { c.Id, c.EventId, c.IsMasters, c.Date, c.PointRuleClubsId })
+            .Select(c => new { c.Id, c.EventId, c.IsMasters, c.Date, c.PointRuleClubsId, c.CountryId })
             .ToListAsync();
+        var homeCountryId = await HomeCountry.IdAsync(db.Countries);
 
         return comps
             .Where(c => CompetitionRuleResolver
-                .Resolve(rules, c.PointRuleClubsId, c.IsMasters, ParseDate(c.Date))?.Id == ruleId)
+                .Resolve(rules, c.PointRuleClubsId, c.IsMasters, ParseDate(c.Date),
+                    HomeCountry.Effective(c.CountryId, homeCountryId))?.Id == ruleId)
             .GroupBy(c => c.EventId ?? -c.Id)
             .Select(g => g.OrderBy(c => c.Id).First().Id)
             .ToList();
@@ -764,6 +770,9 @@ public class PointRulesAdminRepository(
         rule.Distances = NormalizeDistances(input.Distances);
         rule.AgeBands = NormalizeDistances(input.AgeBands);
         rule.DivisionScheme = NormalizeScheme(input.DivisionScheme);
+        rule.ScoringMethod = input.ScoringMethod;
+        rule.IsUnofficial = input.IsUnofficial;
+        rule.PublicNote = string.IsNullOrWhiteSpace(input.PublicNote) ? null : input.PublicNote.Trim();
     }
 
     private static void ApplySwimmers(PointRuleSwimmers rule, PointRuleInputDto input)
@@ -820,6 +829,9 @@ public class PointRulesAdminRepository(
                 catch (FormatException) { return "Возрастные категории — через запятую, в виде «12-13,14-15»"; }
             }
             if (!ClubPointDivisions.IsKnown(input.DivisionScheme)) return $"Неизвестная схема зачётов «{input.DivisionScheme}»";
+            if (input.ScoringMethod is not (ClubScoringMethods.Places or ClubScoringMethods.SwimmerPoints))
+                return $"Неизвестный способ зачёта «{input.ScoringMethod}»";
+            if (input.PublicNote is { Length: > 300 }) return "Пояснение для посетителя длиннее 300 символов";
         }
         else
         {

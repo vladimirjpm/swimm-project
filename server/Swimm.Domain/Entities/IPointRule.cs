@@ -18,4 +18,7 @@ public interface IPointRule
     /// <summary>true — правило берётся ТОЛЬКО по явной привязке к соревнованию и никогда
     /// не участвует в подборе по дате/scope.</summary>
     bool ManualOnly { get; }
+
+    /// <summary>Страна правила (<c>Countries.Id</c>); null — без страны, годится соревнованию любой страны.</summary>
+    int? CountryId { get; }
 }

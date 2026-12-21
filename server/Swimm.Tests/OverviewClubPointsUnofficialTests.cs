@@ -77,6 +77,76 @@ public class OverviewClubPointsUnofficialTests
     }
 
     [Fact]
+    public async Task SwimmerPointsRule_SumsPrintedPoints_AndIsUnofficialByRule()
+    {
+        // Российская серия: правило страны со способом «swimmer-points» — клубный зачёт равен
+        // сумме очков пловцов из протокола; неофициальность и пояснение несёт само правило.
+        await using var db = CreateDb(nameof(SwimmerPointsRule_SumsPrintedPoints_AndIsUnofficialByRule));
+
+        var style = new Style { Name = "freestyle" };
+        var club = new Club { Name = "Alpha", NameEn = "Alpha" };
+        var a = new Swimmer { FirstName = "A", LastName = "B", FirstNameEn = "A", LastNameEn = "B", BirthYear = 2012 };
+        var b = new Swimmer { FirstName = "C", LastName = "D", FirstNameEn = "C", LastNameEn = "D", BirthYear = 2012 };
+        var c = new Swimmer { FirstName = "E", LastName = "F", FirstNameEn = "E", LastNameEn = "F", BirthYear = 2012 };
+        var comp = Comp(null, false);
+        var rus = new Country { CountryCode = "RUS", CountryName = "RUS" };
+        comp.Country = rus;
+        var rule = new PointRuleClubs
+        {
+            Version = "rus.swimmer-points", EffectiveFrom = new DateOnly(2000, 1, 1), Scope = "all",
+            RelayMultiplier = 1, Country = rus,
+            ScoringMethod = ClubScoringMethods.SwimmerPoints, IsUnofficial = true, PublicNote = "Sum of swimmers' points."
+        };
+        db.AddRange(style, club, a, b, c, comp, rule);
+        await db.SaveChangesAsync();
+
+        var first = Row(comp.Id, a.Id, club.Id, style.Id);
+        first.SeriesPoints = 60m;
+        var second = Row(comp.Id, b.Id, club.Id, style.Id);
+        second.Position = 2;
+        second.SeriesPoints = 52m;
+        var failed = Row(comp.Id, c.Id, club.Id, style.Id);
+        failed.Position = null;
+        failed.TimeFail = true;
+        failed.SeriesPoints = 45m;   // незачтённый заплыв очков не приносит
+        db.Results.AddRange(first, second, failed);
+        await db.SaveChangesAsync();
+
+        var overview = await new ResultRepository(db, new NullCache())
+            .GetCompetitionOverviewAsync(new ResultFilter { CompetitionId = comp.Id });
+
+        Assert.Equal(112, Assert.Single(overview.TopClubs).Points);
+        var applied = Assert.Single(overview.ClubPointsRules);
+        Assert.Equal(ClubScoringMethods.SwimmerPoints, applied.Method);
+        Assert.Equal("Sum of swimmers' points.", applied.Note);
+        Assert.True(overview.ClubPointsUnofficial);
+    }
+
+    [Fact]
+    public async Task NoRule_PrintedPointsAreNotCounted()
+    {
+        // Правила у страны нет — зачёта нет: напечатанные очки сами по себе клубам не идут.
+        await using var db = CreateDb(nameof(NoRule_PrintedPointsAreNotCounted));
+
+        var style = new Style { Name = "freestyle" };
+        var club = new Club { Name = "Alpha", NameEn = "Alpha" };
+        var swimmer = new Swimmer { FirstName = "A", LastName = "B", FirstNameEn = "A", LastNameEn = "B", BirthYear = 2012 };
+        var comp = Comp(null, false);
+        db.AddRange(style, club, swimmer, comp);
+        await db.SaveChangesAsync();
+        var row = Row(comp.Id, swimmer.Id, club.Id, style.Id);
+        row.SeriesPoints = 60m;
+        db.Results.Add(row);
+        await db.SaveChangesAsync();
+
+        var overview = await new ResultRepository(db, new NullCache())
+            .GetCompetitionOverviewAsync(new ResultFilter { CompetitionId = comp.Id });
+
+        Assert.Equal(0, Assert.Single(overview.TopClubs).Points);
+        Assert.False(overview.ClubPointsUnofficial);
+    }
+
+    [Fact]
     public async Task ExplicitRule_RemovesUnofficial_EvenWithoutLogligTable()
     {
         // Чемпионат, чей зачёт на loglig не публикуется, но правило привязано вручную по
