@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security;
 using System.Text;
 using System.Text.RegularExpressions;
+using Swimm.API.Telemetry;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Constants;
 using Swimm.Application.Dtos;
@@ -316,7 +317,10 @@ public static class SeoPages
         // Ступень 2 защиты от выкачки (З3б): тело — те же таблицы (PB, рекорды, зачёт), что и API, без JS. Урезанному
         // клиенту — только голова; браузер всё равно рисует страницу из API (там урезает ReadApiStripFilter).
         // Проверенных поисковых роботов ступени не касаются — SEO не страдает.
-        var strip = ReadApiDegrade.StripsDerived(context);
+        // Назвавшемуся роботом тело остаётся (Влад, 21.12.2026: защита — от нагрузки, не от поиска): задержка ступени
+        // уже сработала, а срезанное тело убирало сайт из поиска и ИИ-поиска. Выключатель — /Admin/Settings.
+        var strip = StripsBody(ReadApiDegrade.StripsDerived(context), context.Request.Headers.UserAgent.ToString(),
+            context.RequestServices.GetService<ISettingsService>()?.GetValue(ReadApiRules.BotKeepSeoBodyKey, true) ?? true);
         var body = strip ? null : page.Body;
         if (strip && page.Body is not null)
             context.RequestServices.GetRequiredService<ReadApiWatch>().CountStripped(ReadApiRateLimiter.PartitionKey(context) ?? "");
@@ -331,6 +335,14 @@ public static class SeoPages
         await context.Response.WriteAsync(result, context.RequestAborted);
         return true;
     }
+
+    /// <summary>
+    /// Срезать ли SEO-тело страницы: ступень 2 просит урезать (<paramref name="stageStrips"/>), но назвавшемуся
+    /// роботом (<see cref="RequestSource.Bot"/> по User-Agent) тело оставляем, пока включён <paramref name="keepForBots"/>.
+    /// «Браузеру» на ступени 2 тело по-прежнему не отдаём.
+    /// </summary>
+    internal static bool StripsBody(bool stageStrips, string? userAgent, bool keepForBots) =>
+        stageStrips && !(keepForBots && RequestSource.Classify(userAgent, hasWarmupHeader: false, remoteIp: null) == RequestSource.Bot);
 
     /// <summary>
     /// Служебные пути, которые отвечают на ЛЮБОМ хосте: health check App Service и дымовая проверка

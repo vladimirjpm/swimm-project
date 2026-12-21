@@ -1037,4 +1037,31 @@ public class SeoPagesTests
         Assert.DoesNotContain($"/swimmers/{minor.Id}\"", html);
         Assert.DoesNotContain("minor", html);
     }
+
+    // --- Ступень 2 и SEO-тело (21.12.2026): назвавшемуся роботом тело остаётся ---
+
+    [Theory]
+    [InlineData("Mozilla/5.0 (compatible; OAI-SearchBot/1.4; +https://openai.com/searchbot)")]
+    [InlineData("Mozilla/5.0 (compatible; ExaSearchBot/1.0)")]
+    [InlineData("curl/8.14.1")]
+    public void StripsBody_NamedBotOnStage2_KeepsBody(string userAgent)
+    {
+        Assert.False(SeoPages.StripsBody(stageStrips: true, userAgent, keepForBots: true));
+        // Выключатель снят — как до 21.12.2026: роботу на ступени 2 страница без тела.
+        Assert.True(SeoPages.StripsBody(stageStrips: true, userAgent, keepForBots: false));
+    }
+
+    [Theory]
+    [InlineData("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void StripsBody_BrowserOnStage2_StillStripped(string? userAgent) =>
+        Assert.True(SeoPages.StripsBody(stageStrips: true, userAgent, keepForBots: true));
+
+    [Fact]
+    public void StripsBody_NoStage_NeverStrips()
+    {
+        Assert.False(SeoPages.StripsBody(stageStrips: false, "curl/8.14.1", keepForBots: false));
+        Assert.False(SeoPages.StripsBody(stageStrips: false, "Mozilla/5.0 Chrome/131.0.0.0", keepForBots: true));
+    }
 }

@@ -75,6 +75,8 @@ ProdAdmin (`Sys_Loglig2053Counts`). Обязательные (SL, регламе
 для клиентов, назвавшихся роботом (curl, ClaudeBot, GPTBot…; проверенных Googlebot и Bingbot не касается).
 `ReadApiPagePaceStage2` (**true**) / `ReadApiPagePacePerMinute` (**20**) — «робот под видом браузера»: столько
 страниц (HTML) за минуту с одного клиента — ступень 2 до конца часа. Действуют без перезапуска (план защиты, §З3д).
+`ReadApiBotKeepSeoBody` (**true**, 21.12.2026) — назвавшемуся роботом на ступени 2 HTML-страница отдаётся с SEO-телом,
+остаётся только задержка; false — без тела, как раньше. Ответов API не касается.
 Ключевые ключи: DiscoveryEnabled/DiscoveryIntervalHours (дефолт ВЫКЛ/**24ч** — с 19.10.2026, было 12),
 LogligVerifyEnabled/LogligVerifyIntervalHours (дефолт вкл/24ч),
 LogligBatchEnabled/LogligBatchPerRun/LogligBatchIntervalHours (дефолт ВЫКЛ/50/24ч),

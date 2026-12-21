@@ -199,6 +199,12 @@ public static class ReadApiRules
     /// <summary>Параметр /Admin/Settings: порог темпа — страниц (HTML) за минуту с одного клиента.</summary>
     public const string PagePacePerMinuteKey = "ReadApiPagePacePerMinute";
 
+    /// <summary>
+    /// Параметр /Admin/Settings: назвавшемуся роботом на ступени 2 SEO-тело страницы остаётся (умолчание true,
+    /// решение Влада 21.12.2026: защита — от нагрузки, поиск и ИИ-поиск должны видеть страницу). Задержка остаётся.
+    /// </summary>
+    public const string BotKeepSeoBodyKey = "ReadApiBotKeepSeoBody";
+
     /// <summary>Ступень 1 бота: втрое выше обычного бота (p99 — 20 в час).</summary>
     public const int BotStage1PerHour = 60;
 
