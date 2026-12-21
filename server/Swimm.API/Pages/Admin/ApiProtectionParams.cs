@@ -52,6 +52,8 @@ public static class ApiProtectionParams
                 "Ступень 2 по темпу: открыл за минуту много страниц — робот, как бы ни назвался. false — темп не проверяется"),
             new(ReadApiRules.PagePacePerMinuteKey, true, N(ReadApiRules.PagePacePerMinute), Cur(ReadApiRules.PagePacePerMinuteKey),
                 "Порог темпа: страниц (HTML, не запросов API) за минуту с одного клиента (вошедшему вдвое больше)"),
+            new(ReadApiRules.BotKeepSeoBodyKey, true, "true", Cur(ReadApiRules.BotKeepSeoBodyKey),
+                "Ступень 2 у назвавшегося роботом: страница остаётся с текстом для поиска (SEO-телом), только задержка. false — без тела"),
 
             // App Service — правка перезапускает сайт, счётчики часа обнуляются.
             new("ReadApi__Degrade__ForceStage2__0", false, "пусто", null,
