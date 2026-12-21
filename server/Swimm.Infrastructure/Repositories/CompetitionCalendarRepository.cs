@@ -35,13 +35,46 @@ public class CompetitionCalendarRepository : ICompetitionCalendarRepository
         _rw = rw;
     }
 
-    public async Task<CompetitionCalendarDto> GetSeasonAsync(int season, DateOnly today, CancellationToken ct = default)
+    public async Task<IReadOnlyList<CompetitionCountryDto>> GetCountriesAsync(CancellationToken ct = default)
+    {
+        var rows = await _read.Competitions.AsNoTracking()
+            .GroupBy(c => new
+            {
+                Code = c.Country != null ? c.Country.CountryCode : null,
+                Name = c.Country != null ? c.Country.CountryName : null,
+            })
+            .Select(g => new { g.Key.Code, g.Key.Name, Count = g.Count() })
+            .ToListAsync(ct);
+
+        var home = rows.Where(r => CountryScope.Matches(CountryCodes.Israel, r.Code)).ToList();
+        var list = new List<CompetitionCountryDto>
+        {
+            new(CountryCodes.Israel, home.FirstOrDefault(r => r.Name != null)?.Name ?? "Israel", home.Sum(r => r.Count)),
+        };
+        list.AddRange(rows
+            .Where(r => !CountryScope.Matches(CountryCodes.Israel, r.Code))
+            .GroupBy(r => CountryCodes.Normalize(r.Code))
+            .Select(g => new CompetitionCountryDto(g.Key, g.First().Name ?? g.Key, g.Sum(r => r.Count)))
+            .OrderByDescending(c => c.Competitions).ThenBy(c => c.Code, StringComparer.Ordinal));
+        return list;
+    }
+
+    public async Task<CompetitionCalendarDto> GetSeasonAsync(int season, DateOnly today, CancellationToken ct = default,
+        string? countryKey = null)
     {
         // ── 1. Все дни справочника — лёгкая проекция: дата лежит строкой dd/MM/yyyy, поэтому
         // отбор по сезону — в памяти (тот же приём, что у /api/competitions).
-        var all = await _read.Competitions.AsNoTracking()
-            .Select(c => new { c.Id, c.Date, c.EventId })
+        // Страна (CountryScope): событие берётся целиком, если подходит хотя бы один его день —
+        // то же правило, что у /api/competitions.
+        var everything = await _read.Competitions.AsNoTracking()
+            .Select(c => new { c.Id, c.Date, c.EventId, Country = c.Country != null ? c.Country.CountryCode : null })
             .ToListAsync(ct);
+        var eventsInCountry = everything
+            .Where(c => c.EventId is not null && CountryScope.Matches(countryKey, c.Country))
+            .Select(c => c.EventId!.Value).ToHashSet();
+        var all = everything
+            .Where(c => c.EventId is int ev ? eventsInCountry.Contains(ev) : CountryScope.Matches(countryKey, c.Country))
+            .ToList();
 
         var dated = all
             .Select(c => (c.Id, c.EventId, Date: ParseDate(c.Date)))
@@ -107,8 +140,11 @@ public class CompetitionCalendarRepository : ICompetitionCalendarRepository
         var (from, toExclusive) = SeasonMath.RangeOf(season);
         var fromDate = DateTime.SpecifyKind(from, DateTimeKind.Unspecified);
         var toDate = DateTime.SpecifyKind(toExclusive, DateTimeKind.Unspecified);
+        // Заявки и «Входящие» — израильская федерация: в чужой стране берём только то, что
+        // привязано к её дням, без «всего сезона».
+        var federationSeason = countryKey is null || CountryScope.IsHome(countryKey);
         var entryRows = await _read.CompetitionEntries.AsNoTracking()
-            .Where(e => (e.CompDate >= fromDate && e.CompDate < toDate)
+            .Where(e => (federationSeason && e.CompDate >= fromDate && e.CompDate < toDate)
                         || (e.CompetitionId != null && ids.Contains(e.CompetitionId.Value)))
             .Select(e => new { e.OrgCompId, e.CompetitionId, e.CompDate, e.CompName })
             .Distinct()
@@ -140,8 +176,8 @@ public class CompetitionCalendarRepository : ICompetitionCalendarRepository
         var seasonToUtc = DateTime.SpecifyKind(toExclusive, DateTimeKind.Utc);
         var discovered = await _rw.DiscoveredCompetitions.AsNoTracking()
             .Where(d => orgCompIds.Contains(d.OrgCompId)
-                        || (d.DateStart >= seasonFromUtc && d.DateStart < seasonToUtc)
-                        || (d.PreviousDateStart != null && d.PreviousDateStart >= seasonFromUtc && d.PreviousDateStart < seasonToUtc))
+                        || (federationSeason && d.DateStart >= seasonFromUtc && d.DateStart < seasonToUtc)
+                        || (federationSeason && d.PreviousDateStart != null && d.PreviousDateStart >= seasonFromUtc && d.PreviousDateStart < seasonToUtc))
             .Select(d => new
             {
                 d.OrgCompId, d.Name, d.Venue, d.DateStart, d.DateEnd, d.Discipline, d.Status,

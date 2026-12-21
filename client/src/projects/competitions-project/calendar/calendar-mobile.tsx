@@ -8,6 +8,7 @@ import MeetDaysView from './meet-days-view';
 import MonthMobile from './month-mobile';
 import PeriodNav from './period-nav';
 import TypeFilter from './type-filter';
+import UI_CountryFilter from '../../components/mix/country-filter/country-filter';
 import type { CalendarController } from './use-calendar-controller';
 import ViewSegment, { type ViewOption } from './view-segment';
 import YearView from './year-view';
@@ -93,6 +94,7 @@ function MobileControls({
             counts={cal.counts}
             className="p-1 pt-2"
           />
+          <UI_CountryFilter className="p-1" />
         </div>
       </div>
     </div>

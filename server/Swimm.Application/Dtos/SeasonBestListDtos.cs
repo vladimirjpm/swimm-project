@@ -11,6 +11,12 @@ namespace Swimm.Application.Dtos;
 /// </summary>
 public sealed class SeasonBestListQuery
 {
+    /// <summary>
+    /// Страна соревнований — параметр ручки как есть: пусто — своя (Израиль), <c>all</c> — все,
+    /// иначе alpha-3. Разбирает <c>CountryScope.Key</c>.
+    /// </summary>
+    public string? Country { get; set; }
+
     /// <summary>Как в <c>Styles.Name</c>: freestyle / backstroke / …</summary>
     public string Style { get; set; } = "";
 

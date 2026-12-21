@@ -114,6 +114,20 @@ public class Competition
   public int? OrgCompId { get; set; }
 
   /// <summary>
+  /// Ключ внешнего источника, из которого внесено соревнование (`swim4you`), — пара с
+  /// <see cref="SourceExternalKey"/> повторяет ключ строки журнала `Sys_SourceCompetitions`
+  /// (SourceKey, ExternalKey). Внешнего ключа (FK) нет намеренно: журнал — служебная таблица и
+  /// с прода в локальную копию не едет, а соревнования едут. null — соревнование из loglig или
+  /// загружено руками. Ставится импортом при создании дня (21.12.2026, шаг И3 плана источников).
+  /// </summary>
+  [MaxLength(32)]
+  public string? SourceKey { get; set; }
+
+  /// <summary>Ключ соревнования у источника (например `mad-wave-challenge-2026-ruza`).</summary>
+  [MaxLength(200)]
+  public string? SourceExternalKey { get; set; }
+
+  /// <summary>
   /// Вид спорта: swimming | artistic | other (см. <c>Disciplines</c> в Application).
   /// У нас пока только плавание, но федерация проводит и артистическое — признак нужен,
   /// чтобы витрины могли его отделить, если такие протоколы когда-нибудь импортируют.

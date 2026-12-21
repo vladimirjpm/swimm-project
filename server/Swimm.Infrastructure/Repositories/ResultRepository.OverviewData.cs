@@ -84,6 +84,8 @@ public partial class ResultRepository
         public string PoolType { get; init; } = "";
         public int? PointRuleClubsId { get; init; }
         public int? PointRuleSwimmersId { get; init; }
+        /// <summary>Код страны соревнования; null — не задана (старые израильские дни).</summary>
+        public string? CountryCode { get; init; }
         public string? ClubPointsVerifiedKind { get; init; }
         public bool? HasOfficialClubStanding { get; init; }
         public bool ClubPointsDisabled { get; init; }
@@ -174,6 +176,7 @@ public partial class ResultRepository
                 PoolType = (c.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : c.PoolType),
                 PointRuleClubsId = c.PointRuleClubsId,
                 PointRuleSwimmersId = c.PointRuleSwimmersId,
+                CountryCode = c.Country != null ? c.Country.CountryCode : null,
                 ClubPointsVerifiedKind = c.ClubPointsVerifiedKind,
                 HasOfficialClubStanding = c.HasOfficialClubStanding,
                 ClubPointsDisabled = c.ClubPointsDisabled,

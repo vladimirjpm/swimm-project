@@ -647,6 +647,14 @@ namespace Swimm.Infrastructure.Migrations
                     b.Property<bool>("ShowCombineAllResults")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("SourceExternalKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("SourceKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<string>("StandingKindOverride")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -3830,6 +3838,10 @@ namespace Swimm.Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("AchievedRank")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<string>("AgeGroup")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -3858,6 +3870,10 @@ namespace Swimm.Infrastructure.Migrations
 
                     b.Property<string>("Distance")
                         .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("EntryRank")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
@@ -3919,6 +3935,9 @@ namespace Swimm.Infrastructure.Migrations
                     b.Property<string>("Round")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<decimal?>("SeriesPoints")
+                        .HasColumnType("numeric(8,2)");
 
                     b.Property<int>("StyleId")
                         .HasColumnType("integer");

@@ -943,6 +943,10 @@ public partial class ResultRepository
             // Эстафеты — с Э4б (records-relays-plan): состав и команда едут вместе со строкой,
             // пол «none» детектор сам пропустит.
             .Where(r => !r.TimeFail && r.TimeMillisecond != null)
+            // Сверяем с рекордами ИЗРАИЛЯ — значит, только старты Израиля (Р142, 21.12.2026):
+            // результат из российского протокола не «новый рекорд Израиля», как бы быстро ни плыли.
+            // Страна не задана — старые израильские дни, поведение прежнее.
+            .Where(r => IsHomeCountry(data.CompetitionOf(r).CountryCode))
             .Select(r =>
             {
                 var c = data.CompetitionOf(r);
@@ -960,6 +964,10 @@ public partial class ResultRepository
                     r.SuspectReason);
             })
             .ToList();
+
+    private static bool IsHomeCountry(string? countryCode) =>
+        string.IsNullOrWhiteSpace(countryCode)
+        || string.Equals(CountryCodes.Normalize(countryCode), CountryCodes.Israel, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Рекорды Израиля (country/ISR, все категории) для детекции — кэш 10 мин.

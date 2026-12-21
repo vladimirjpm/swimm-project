@@ -55,7 +55,7 @@ public class SeasonBestRepository : ISeasonBestRepository
         var seasonYear = season ?? await _showcase.CurrentStartYearAsync(ct);
         var (start, endExclusive) = SeasonMath.RangeOf(seasonYear);
 
-        var query = _read.Results.AsNoTracking()
+        var query = _read.Results.AsNoTracking().HomeCompetitions()
             .Where(r => r.TimeMillisecond != null
                         && !r.TimeFail
                         && r.RelayId == null
@@ -199,7 +199,7 @@ public class SeasonBestRepository : ISeasonBestRepository
         // сезоне (57 тыс. строк на 2025/26), тогда как групп в ответе всего ~1,1 тыс.
         var ageBase = seasonYear + 1;
 
-        var rows = await _read.Results.AsNoTracking()
+        var rows = await _read.Results.AsNoTracking().HomeCompetitions()
             .Where(r => r.TimeMillisecond != null
                         && !r.TimeFail
                         && r.RelayId == null
@@ -293,7 +293,7 @@ public class SeasonBestRepository : ISeasonBestRepository
         // «50m» от витрины и «50» из БД — одна дистанция.
         var distance = (query.Distance ?? "").Trim().TrimEnd('m', 'M');
 
-        var db = _read.Results.AsNoTracking()
+        var db = _read.Results.AsNoTracking().InCountry(CountryScope.Key(query.Country))
             .Where(r => r.TimeMillisecond != null
                         && !r.TimeFail
                         && r.RelayId == null
@@ -517,7 +517,7 @@ public class SeasonBestRepository : ISeasonBestRepository
     {
         // Сезоны считаем по соревнованиям, а не по результатам: соревнований сотни, строк —
         // десятки тысяч, а ответ один и тот же.
-        var meets = await _read.Results.AsNoTracking()
+        var meets = await _read.Results.AsNoTracking().HomeCompetitions()
             .Where(r => r.TimeMillisecond != null
                         && !r.Competition.IsMasters
                         && r.Competition.WaterKind != WaterKinds.OpenWater)
@@ -545,7 +545,7 @@ public class SeasonBestRepository : ISeasonBestRepository
         var preferred = seasons.FirstOrDefault(s => s.Season == showcase) ?? seasons.FirstOrDefault();
         if (preferred is not null) preferred.IsDisplayDefault = true;
 
-        var pairs = await _read.Results.AsNoTracking()
+        var pairs = await _read.Results.AsNoTracking().HomeCompetitions()
             .Where(r => r.TimeMillisecond != null
                         && r.RelayId == null
                         && !r.Competition.IsMasters
@@ -575,7 +575,7 @@ public class SeasonBestRepository : ISeasonBestRepository
             .OrderBy(e => Array.IndexOf(CanonicalStyles, e.Style))
             .ToList();
 
-        var pools = await _read.Competitions.AsNoTracking()
+        var pools = await _read.Competitions.AsNoTracking().InCountry(CountryCodes.Israel)
             .Where(c => c.PoolType != "")
             .Select(c => c.PoolType)
             .Distinct()
@@ -584,7 +584,7 @@ public class SeasonBestRepository : ISeasonBestRepository
         // Возрастные группы мастерских протоколов — вторая шкала возраста на витрине.
         // Берём их из данных, а не списком в коде: федерация меняет сетку, и захардкоженная
         // лестница молча разошлась бы с протоколами.
-        var groupRows = await _read.Results.AsNoTracking()
+        var groupRows = await _read.Results.AsNoTracking().HomeCompetitions()
             .Where(r => r.TimeMillisecond != null
                         && r.RelayId == null
                         && r.Competition.IsMasters

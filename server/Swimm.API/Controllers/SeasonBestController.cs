@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Swimm.API.Http;
 using Swimm.Application.Abstractions;
+using Swimm.Application.Constants;
 using Swimm.Application.Dtos;
 
 namespace Swimm.API.Controllers;
@@ -103,7 +104,8 @@ public class SeasonBestController : ControllerBase
         [FromQuery(Name = "age_group")] string? ageGroup = null,
         [FromQuery] bool best = false,
         [FromQuery] int limit = 50,
-        [FromQuery] int offset = 0)
+        [FromQuery] int offset = 0,
+        [FromQuery] string? country = null)
     {
         if (string.IsNullOrWhiteSpace(style)) return BadRequest("style is required");
         if (string.IsNullOrWhiteSpace(distance)) return BadRequest("distance is required");
@@ -129,6 +131,7 @@ public class SeasonBestController : ControllerBase
             Masters = masters,
             AgeGroup = masters ? ageGroup?.Trim() : null,
             BestPerSwimmer = best,
+            Country = country,
             Limit = limit,
             Offset = offset,
         };
@@ -138,7 +141,7 @@ public class SeasonBestController : ControllerBase
         var key = $"http:season-best:list:{query.Style}:{query.Distance}:{pool ?? "all"}:"
                   + $"{season?.ToString() ?? "cur"}:{age?.ToString() ?? "-"}:{ageTo?.ToString() ?? "-"}:"
                   + $"{query.Gender ?? "all"}:{clubId?.ToString() ?? "all"}:{best}:{limit}:{offset}:"
-                  + $"{masters}:{query.AgeGroup ?? "-"}";
+                  + $"{masters}:{query.AgeGroup ?? "-"}:{CountryScope.CacheKey(CountryScope.Key(country))}";
 
         return await this.CachedJson(_cache, key,
             () => _seasonBest.GetSeasonBestListAsync(query, HttpContext.RequestAborted),
