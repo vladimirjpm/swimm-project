@@ -15,6 +15,7 @@ import { parseRoute, H2H_PARAM } from '../../utils/routes';
 import Helper from '../../utils/helpers/data-helper';
 import { seasonLabel } from '../../utils/helpers/season-helper';
 import HelperResults from '../../utils/helpers/helper-results';
+import HelperSwimmer from '../../utils/helpers/helper-swimmer';
 import UI_CompetitionName from '../components/mix/competition-name/competition-name';
 import { useSwimmerProfile } from './use-swimmer-profile';
 import {
@@ -108,7 +109,8 @@ function rivalFromQuery(selfId: number | null): number | null {
 }
 
 /**
- * Лучший засчитанный заплыв (по очкам) → разряд. Помеченные (`quality`) и без времени не в счёт.
+ * Лучший засчитанный заплыв (по очкам; очков нет ни у одного — по самому высокому разряду)
+ * → разряд. Помеченные (`quality`) и без времени не в счёт.
  *
  * ⚠ Мастерс считается по СВОЕЙ таблице с возрастными полосами. Без флага время 45-летней
  * женщины (00:31.47 на 50 на спине) меряется юношеской шкалой и даёт «первый взрослый»
@@ -117,17 +119,35 @@ function rivalFromQuery(selfId: number | null): number | null {
 function bestLevel(data: SwimmerBestTime[] | null | undefined, gender: 'male' | 'female') {
   const rows = (data ?? []).filter((r) => !r.quality && r.time);
   if (rows.length === 0) return null;
-  const top = rows.reduce((x, y) => ((y.points ?? 0) > (x.points ?? 0) ? y : x));
-  const info = Helper.getCourseLevelInfo({
+  const levelOf = (r: SwimmerBestTime) => Helper.getCourseLevelInfo({
     gender,
-    poolType: top.poolType,
-    styleName: top.stroke ?? '',
-    distance: `${top.distance}m`,
-    time: Helper.parseTimeToSeconds(top.time!),
-    isMaster: top.isMasters,
+    poolType: r.poolType,
+    styleName: r.stroke ?? '',
+    distance: `${r.distance}m`,
+    time: Helper.parseTimeToSeconds(r.time!),
+    isMaster: r.isMasters,
     // Возраст хелпер сам разложит в полосу мастерса («45» → «45-49»).
-    ageGroup: top.ageInSeason != null ? String(top.ageInSeason) : null,
+    ageGroup: r.ageInSeason != null ? String(r.ageInSeason) : null,
   });
+  let top: SwimmerBestTime;
+  let info: ReturnType<typeof levelOf>;
+  if (rows.some((r) => (r.points ?? 0) > 0)) {
+    top = rows.reduce((x, y) => ((y.points ?? 0) > (x.points ?? 0) ? y : x));
+    info = levelOf(top);
+  } else {
+    // Очков нет ни у одного заплыва (протокол без очков World Aquatics, напр. российские
+    // старты): «максимум по очкам» достался бы первой строке списка. Берём самый высокий
+    // разряд, при равных — ближе к следующему (решение Влада 21.12.2026, пловец 66193).
+    const rank = (i: ReturnType<typeof levelOf>) =>
+      [HelperSwimmer.levelPriority[i?.currentLevel ?? '-'] ?? 0, i?.progressToNextLevel ?? 0];
+    const best = rows.map((r) => ({ r, i: levelOf(r) })).reduce((x, y) => {
+      const [lx, px] = rank(x.i);
+      const [ly, py] = rank(y.i);
+      return ly > lx || (ly === lx && py > px) ? y : x;
+    });
+    top = best.r;
+    info = best.i;
+  }
   // Заплыв, по которому считан разряд, — попапу норматива нужна его дисциплина.
   return info && { ...info, swim: { stroke: top.stroke ?? '', distance: String(top.distance), poolType: top.poolType ?? undefined, resultId: top.resultId, date: top.date } };
 }
