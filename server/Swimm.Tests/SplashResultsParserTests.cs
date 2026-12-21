@@ -480,7 +480,7 @@ public class SplashResultsParserTests
 /// Прогон парсера на настоящих протоколах из <c>!protocol-sources/swim4you/</c>. Папка в git не
 /// лежит (в файлах имена и даты рождения детей), поэтому на чужой машине и в CI тест ничего не
 /// делает. Проверяет то, что записано в «Готово, когда» плана: файлы разбираются без исключений,
-/// непонятых строк нет, последняя отсечка равна результату, места в группе идут подряд.
+/// непонятых строк нет, самопроверки <see cref="SplashMeetCheck"/> сходятся.
 /// </summary>
 public class SplashRealSamplesTests
 {
@@ -506,40 +506,13 @@ public class SplashRealSamplesTests
             var name = Path.GetFileName(file);
             var meet = new SplashResultsParser().Parse(File.ReadAllBytes(file));
 
-            if (meet.SplashVersion is null) problems.Add($"{name}: нет версии Splash");
-            if (meet.PoolLengthMeters != 25) problems.Add($"{name}: бассейн {meet.PoolLengthMeters}");
-            problems.AddRange(meet.Unparsed.Select(u => $"{name} стр. {u.Page}: не понята «{u.Text}» ({u.Reason})"));
+            // Самопроверки — те же, что печатает отчёт сверки (--splash-report): SplashMeetCheck.
+            var report = SplashMeetCheck.Run(meet);
 
-            foreach (var ev in meet.Events)
-            {
-                if (ev.DistanceMeters == 0 || ev.Stroke.Length == 0) problems.Add($"{name}: дистанция {ev.Number} без длины или стиля");
-                // Пустая дистанция — не ошибка: Руза 2026, эстафета 43 «9 лет» напечатана одной шапкой, без команд.
-
-                var rows = ev.Results.Cast<SplashResultBase>().Concat(ev.Relays).ToList();
-                foreach (var r in rows)
-                {
-                    if (r.Time is not null && r.Place is null && r.Status is null) problems.Add($"{name} стр. {r.Page}: время {r.Time} без места и статуса");
-                    if (r.Splits.Count > 0 && r.Splits[^1].CumulativeCentis is int last && last != r.TimeCentis)
-                        problems.Add($"{name} стр. {r.Page}: последняя отсечка {r.Splits[^1].Cumulative} ≠ результат {r.Time}");
-                }
-                foreach (var r in ev.Results.Where(r => r.LastName.Length == 0 || r.Team.Length == 0))
-                    problems.Add($"{name} стр. {r.Page}: результат без фамилии или команды («{r.FullName}»)");
-                foreach (var r in ev.Relays.Where(r => r.Time is not null && r.Legs.Count != ev.RelayLegs))
-                    problems.Add($"{name} стр. {r.Page}: у эстафеты «{r.EntryName}» участников {r.Legs.Count}");
-
-                // Места в группе идут подряд; делёж занимает столько номеров, сколько в нём строк.
-                foreach (var group in rows.Where(r => r.Place is not null).GroupBy(r => r.AgeSubgroup))
-                {
-                    int expected = 1, previous = 0;
-                    foreach (var r in group)
-                    {
-                        if (r.Place != previous && r.Place != expected)
-                            problems.Add($"{name} стр. {r.Page}: дистанция {ev.Number}, ждали место {expected}, стоит {r.Place}");
-                        previous = r.Place!.Value;
-                        expected++;
-                    }
-                }
-            }
+            if (report.PoolLengthMeters != 25) problems.Add($"{name}: бассейн {report.PoolLengthMeters}");
+            problems.AddRange(report.Unparsed.Select(u => $"{name} стр. {u.Page}: не понята «{u.Text}» ({u.Reason})"));
+            problems.AddRange(report.Findings.Select(f =>
+                $"{name} стр. {f.Page}, дистанция {f.EventNumber}: {SplashMeetCheck.Title(f.Check)} — {f.Message} («{f.Row}»)"));
         }
 
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems.Take(50)));
