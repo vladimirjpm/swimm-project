@@ -63,14 +63,28 @@ public sealed class SourceDocumentStore : ISourceDocumentStore
 
     public string Describe { get; }
 
+    public async Task<byte[]> ReadAsync(string path, CancellationToken ct)
+    {
+        if (_localFolder is not null) return await File.ReadAllBytesAsync(LocalPath(path), ct);
+        if (_container is null) throw new InvalidOperationException($"Склад документов {Describe}.");
+        var response = await _container.Value.GetBlobClient(path).DownloadContentAsync(ct);
+        return response.Value.Content.ToArray();
+    }
+
+    /// <summary>Путь строит SourceDocRules.BlobPath из безопасных сегментов; проверка — на случай будущих источников.</summary>
+    private string LocalPath(string path)
+    {
+        var full = Path.GetFullPath(Path.Combine(_localFolder!, path));
+        if (!full.StartsWith(_localFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("путь выходит за папку склада");
+        return full;
+    }
+
     public async Task SaveAsync(string path, byte[] content, string contentType, CancellationToken ct)
     {
         if (_localFolder is not null)
         {
-            var full = Path.GetFullPath(Path.Combine(_localFolder, path));
-            // Путь строит SourceDocRules.BlobPath из безопасных сегментов; проверка — на случай будущих источников.
-            if (!full.StartsWith(_localFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("путь выходит за папку склада");
+            var full = LocalPath(path);
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             await File.WriteAllBytesAsync(full, content, ct);
             return;

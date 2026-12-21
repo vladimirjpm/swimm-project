@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Dtos;
 using Swimm.Application.Mapping;
@@ -272,6 +273,51 @@ public class SourceDocsTests
             Saved[path] = content;
             return Task.CompletedTask;
         }
+
+        public string? ReadFailWith;
+        public Task<byte[]> ReadAsync(string path, CancellationToken ct)
+        {
+            if (ReadFailWith is not null) throw new InvalidOperationException(ReadFailWith);
+            return Task.FromResult(Saved[path]);
+        }
+    }
+
+    /// <summary>Читалка-заглушка: отказ по ключу соревнования или «протокол из двух дней».</summary>
+    private sealed class FakeReader : ISourceProtocolReader
+    {
+        public readonly Dictionary<string, string> Refusals = new();
+        public readonly List<SourceProtocolRequest> Requests = [];
+
+        public SourceProtocolRead Read(byte[] content, SourceProtocolRequest request)
+        {
+            Requests.Add(request);
+            return Refusals.TryGetValue(request.SourceExternalKey, out var why)
+                ? new SourceProtocolRead(why, null, 0, 0, [])
+                : new SourceProtocolRead(null, "[]", 10, 2, []);
+        }
+    }
+
+    /// <summary>Импорт-заглушка: помнит вызовы и отвечает заданным итогом.</summary>
+    private sealed class FakeImporter : IImportService
+    {
+        public readonly List<(string? FileName, ImportEventOptions? Options)> Calls = [];
+        public ImportResult Result = new() { TotalRows = 10, Created = 10 };
+
+        public Task<ImportResult> ImportAsync(Stream jsonStream, string? fileName = null,
+            IReadOnlyCollection<string>? categoryKeys = null, ImportEventOptions? eventOptions = null, int? orgCompId = null)
+        {
+            Calls.Add((fileName, eventOptions));
+            return Task.FromResult(Result);
+        }
+
+        public Task<int> EnrichSwimmersFromResultsAsync() => throw new NotSupportedException();
+        public Task<ClearResult> ClearDataAsync() => throw new NotSupportedException();
+        public Task<DeleteCompetitionResult?> DeleteCompetitionAsync(int competitionId) => throw new NotSupportedException();
+        public Task<DeleteCompetitionResult?> DeleteCompetitionEventAsync(int eventId) => throw new NotSupportedException();
+        public string[] GetClearableTables() => [];
+        public Task<List<ExistingCompetitionMatch>> FindExistingCompetitionsAsync(
+            IReadOnlyList<ParsedCompetitionSummary> competitions, int? orgCompId = null, string? chosenCourse = null) =>
+            throw new NotSupportedException();
     }
 
     private sealed class Settings : ISettingsService
@@ -305,10 +351,16 @@ public class SourceDocsTests
 
     private sealed record World(string DbName, FakeClient Client, FakeStore Store, Settings Settings, Clock Clock)
     {
-        public async Task<SourceDocsReport> RunAsync(bool dryRun = false)
+        public FakeReader Reader { get; } = new();
+        public FakeImporter Importer { get; } = new();
+
+        public async Task<SourceDocsReport> RunAsync(bool dryRun = false, bool retryFailedImports = false)
         {
             await using var db = Db(DbName);
-            return await new SourceDocsService(db, Client, Store, Settings, Clock).RunAsync(dryRun, CancellationToken.None);
+            var scopes = new ServiceCollection().AddSingleton<IImportService>(Importer).BuildServiceProvider()
+                .GetRequiredService<IServiceScopeFactory>();
+            return await new SourceDocsService(db, Client, Store, Settings, Clock, Reader, scopes)
+                .RunAsync(dryRun, CancellationToken.None, retryFailedImports);
         }
     }
 
@@ -691,6 +743,171 @@ public class SourceDocsTests
         Assert.Equal(2, card.RecentDownloaded.Count);
         Assert.All(card.RecentDownloaded, d => Assert.StartsWith("RUS/", d.BlobPath));
         Assert.Equal(new SourceDocsCardLenex(Unknown: 0, Absent: 2, Present: 0, Downloaded: 0), card.Lenex);
+    }
+
+    // ── Внос протоколов ───────────────────────────────────────────────────
+
+    private const string RuzaKey = "mad-wave-challenge-2026-ruza";
+
+    private static World ImportWorld(int perRun = 5)
+    {
+        var w = NewWorld();
+        w.Settings.Values[SourceDocRules.ImportEnabledKey] = true;
+        w.Settings.Values[SourceDocRules.ImportPerRunKey] = perRun;
+        return w;
+    }
+
+    [Fact]
+    public async Task Import_Disabled_NothingImported()
+    {
+        var w = NewWorld();
+
+        var report = await w.RunAsync();
+
+        Assert.Equal((0, 0, 0), (report.Imported, report.ImportFailed, report.ImportWaiting));
+        Assert.Empty(w.Importer.Calls);
+        Assert.DoesNotContain("внос", SourceDocRules.Summary(report));
+    }
+
+    [Fact]
+    public async Task Import_Enabled_ImportsDownloadedProtocols_NewestFirst_OncePerDocument()
+    {
+        var w = ImportWorld(perRun: 1);
+
+        var first = await w.RunAsync();
+
+        // За прогон — один протокол, самый новый; название и ключи — из журнала источника.
+        Assert.Equal((1, 0, 1), (first.Imported, first.ImportFailed, first.ImportWaiting));
+        var request = Assert.Single(w.Reader.Requests);
+        Assert.Equal((RuzaKey, "RUS", new DateOnly(2026, 12, 5), SourceKeys.Swim4You, RuzaKey),
+            (request.CompetitionName, request.Country, request.FallbackDate!.Value, request.SourceKey, request.SourceExternalKey));
+        // Два дня — многодневное событие с названием соревнования.
+        Assert.Equal(("final-protocol.pdf", RuzaKey), (w.Importer.Calls[0].FileName, w.Importer.Calls[0].Options!.NewEventName));
+        Assert.Contains("внос: внесено 1, не внесено 0, ждут 1", SourceDocRules.Summary(first));
+
+        var second = await w.RunAsync();
+        var third = await w.RunAsync();
+
+        Assert.Equal((1, 0, 0), (second.Imported, second.ImportFailed, second.ImportWaiting));
+        Assert.Equal((0, 0, 0), (third.Imported, third.ImportFailed, third.ImportWaiting));
+        Assert.Equal(2, w.Importer.Calls.Count);
+
+        await using var db = Db(w.DbName);
+        var doc = await db.SourceDocuments.SingleAsync(d => d.Url == UrlA);
+        Assert.Equal((SourceImportStatuses.Imported, (int?)10, T0), (doc.ImportStatus, doc.ImportedRows, doc.ImportAttemptAt!.Value));
+        Assert.Null(doc.ImportError);
+    }
+
+    [Fact]
+    public async Task Import_ReaderRefuses_MarkedFailed_NotRetried_UntilFlag()
+    {
+        var w = ImportWorld();
+        w.Reader.Refusals[RuzaKey] = "протокол разобран не чисто: непонятых строк 3";
+
+        var report = await w.RunAsync();
+
+        Assert.Equal((1, 1, 0), (report.Imported, report.ImportFailed, report.ImportWaiting));
+        Assert.Single(w.Importer.Calls); // внесён только второй протокол
+        await using (var db = Db(w.DbName))
+        {
+            var doc = await db.SourceDocuments.SingleAsync(d => d.Url == UrlA);
+            Assert.Equal((SourceImportStatuses.Failed, "протокол разобран не чисто: непонятых строк 3"), (doc.ImportStatus, doc.ImportError));
+        }
+
+        // Сам не повторяется.
+        var again = await w.RunAsync();
+        Assert.Equal((0, 0, 0), (again.Imported, again.ImportFailed, again.ImportWaiting));
+
+        // Читалку поправили — повтор флагом.
+        w.Reader.Refusals.Clear();
+        var retried = await w.RunAsync(retryFailedImports: true);
+        Assert.Equal((1, 0), (retried.Imported, retried.ImportFailed));
+        await using var db2 = Db(w.DbName);
+        Assert.Equal(SourceImportStatuses.Imported, (await db2.SourceDocuments.SingleAsync(d => d.Url == UrlA)).ImportStatus);
+    }
+
+    [Fact]
+    public async Task Import_ImporterReportsErrors_MarkedFailedWithReason()
+    {
+        var w = ImportWorld(perRun: 1);
+        w.Importer.Result = new ImportResult { TotalRows = 10, Created = 0, Errors = 10, ErrorMessages = ["Competition ID 5 already has results"] };
+
+        var report = await w.RunAsync();
+
+        Assert.Equal((0, 1), (report.Imported, report.ImportFailed));
+        await using var db = Db(w.DbName);
+        var doc = await db.SourceDocuments.SingleAsync(d => d.Url == UrlA);
+        Assert.Equal(SourceImportStatuses.Failed, doc.ImportStatus);
+        Assert.Contains("already has results", doc.ImportError);
+    }
+
+    [Fact]
+    public async Task Import_CompetitionAlreadyInBase_MarkedImported_WithoutImport()
+    {
+        var w = ImportWorld(perRun: 1);
+        await using (var seed = Db(w.DbName))
+        {
+            seed.Competitions.Add(new Swimm.Domain.Entities.Competition
+            {
+                Name = "Руза", Date = "05/12/2026", PoolType = "25m", SourceKey = SourceKeys.Swim4You, SourceExternalKey = RuzaKey,
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        var report = await w.RunAsync();
+
+        Assert.Equal((1, 0), (report.Imported, report.ImportFailed));
+        Assert.Empty(w.Importer.Calls);
+        Assert.Empty(w.Reader.Requests);
+        await using var db = Db(w.DbName);
+        var doc = await db.SourceDocuments.SingleAsync(d => d.Url == UrlA);
+        Assert.Equal((SourceImportStatuses.Imported, "соревнование уже было в базе"), (doc.ImportStatus, doc.ImportError));
+    }
+
+    [Fact]
+    public async Task Import_StoreReadFails_DocumentUntouched_RetriedNextRun()
+    {
+        var w = ImportWorld();
+        w.Store.ReadFailWith = "403";
+
+        var report = await w.RunAsync();
+
+        Assert.Equal((0, 0, 2), (report.Imported, report.ImportFailed, report.ImportWaiting));
+        w.Store.ReadFailWith = null;
+        Assert.Equal(2, (await w.RunAsync()).Imported);
+    }
+
+    [Fact]
+    public async Task Import_DryRun_ReadsAndReports_WritesNothing()
+    {
+        var w = ImportWorld();
+        await w.RunAsync();                       // скачали и внесли
+        await using (var reset = Db(w.DbName))
+        {
+            foreach (var d in await reset.SourceDocuments.ToListAsync()) d.ImportStatus = null;
+            await reset.SaveChangesAsync();
+        }
+        w.Importer.Calls.Clear();
+
+        var report = await w.RunAsync(dryRun: true);
+
+        Assert.Equal(2, report.Imported);
+        Assert.Contains(report.Lines, l => l.StartsWith("внесла бы: " + RuzaKey));
+        Assert.Empty(w.Importer.Calls);
+        await using var db = Db(w.DbName);
+        Assert.All(await db.SourceDocuments.Where(d => d.Kind == SourceDocKinds.FinalProtocol).ToListAsync(), d => Assert.Null(d.ImportStatus));
+    }
+
+    [Fact]
+    public void Rules_NeedsImport_OnlyDownloadedFinalProtocolNotTriedYet()
+    {
+        Assert.True(SourceDocRules.NeedsImport(SourceDocKinds.FinalProtocol, SourceDocStatuses.Downloaded, "p", null));
+        Assert.False(SourceDocRules.NeedsImport(SourceDocKinds.Lenex, SourceDocStatuses.Downloaded, "p", null));
+        Assert.False(SourceDocRules.NeedsImport(SourceDocKinds.FinalProtocol, SourceDocStatuses.Seen, null, null));
+        Assert.False(SourceDocRules.NeedsImport(SourceDocKinds.FinalProtocol, SourceDocStatuses.Downloaded, "p", SourceImportStatuses.Failed));
+        Assert.False(SourceDocRules.NeedsImport(SourceDocKinds.FinalProtocol, SourceDocStatuses.Downloaded, "p", SourceImportStatuses.Imported));
+        Assert.True(SourceDocRules.IsValidImportPerRun(1) && SourceDocRules.IsValidImportPerRun(20));
+        Assert.False(SourceDocRules.IsValidImportPerRun(0) || SourceDocRules.IsValidImportPerRun(21));
     }
 
     [Fact]

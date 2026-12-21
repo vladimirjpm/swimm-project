@@ -4302,6 +4302,20 @@ namespace Swimm.Infrastructure.Migrations
                     b.Property<DateTime>("FirstSeenAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("ImportAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ImportError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("ImportStatus")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int?>("ImportedRows")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -4347,6 +4361,8 @@ namespace Swimm.Infrastructure.Migrations
 
                     b.ToTable("Sys_SourceDocuments", null, t =>
                         {
+                            t.HasCheckConstraint("CK_Sys_SourceDocuments_ImportStatus", "\"ImportStatus\" IS NULL OR \"ImportStatus\" IN ('imported', 'failed')");
+
                             t.HasCheckConstraint("CK_Sys_SourceDocuments_Kind", "\"Kind\" IN ('final-protocol', 'online-results', 'lenex', 'other')");
 
                             t.HasCheckConstraint("CK_Sys_SourceDocuments_Status", "\"Status\" IN ('seen', 'downloaded', 'failed', 'gone')");

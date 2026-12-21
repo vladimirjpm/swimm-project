@@ -37,6 +37,9 @@ public static class DependencyInjection
 
         services.AddSingleton<IResultSourceProvider, PdfResultSourceProvider>();
 
+        // Итоговые протоколы внешних источников (Splash Meet Manager) → JSON импорта; читает задача source-docs.
+        services.AddSingleton<ISourceProtocolReader, Parsers.SplashMeetManager.SplashProtocolReader>();
+
         // Сборка JSON импорта из пособытийного источника loglig (data-integrity §10):
         // здесь модель строки импорта и правила возрастных групп.
         services.AddSingleton<ILogligImportBuilder, Parsers.Loglig.LogligImportBuilder>();

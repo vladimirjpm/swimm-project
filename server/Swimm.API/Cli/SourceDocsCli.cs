@@ -10,7 +10,9 @@ namespace Swimm.API.Cli;
 internal static class SourceDocsCli
 {
     // Один прогон: список источника в журнал + скачивание ждущих протоколов (не больше SourceDocsPerRun).
-    //   dotnet run -- --source-docs-run [--dry-run]
+    //   dotnet run -- --source-docs-run [--dry-run] [--retry-import]
+    // --retry-import: снять отметку «не внесён» с протоколов и попробовать внос снова (после правки читалки).
+    //   Внос идёт только при настройке SourceDocsImportEnabled.
     // --dry-run: один запрос списка, в базу и в папку не пишем, файлы не качаем — печатаем «что скачала бы».
     // Без Azure: SourceDocs__LocalFolder=<папка> — файлы лягут на диск.
     internal static async Task RunAsync(WebApplication app, string[] args)
@@ -18,7 +20,7 @@ internal static class SourceDocsCli
         var dryRun = args.Contains("--dry-run");
         using var scope = app.Services.CreateScope();
         var startedAt = DateTime.UtcNow;
-        var report = await scope.ServiceProvider.GetRequiredService<ISourceDocsService>().RunAsync(dryRun, CancellationToken.None);
+        var report = await scope.ServiceProvider.GetRequiredService<ISourceDocsService>().RunAsync(dryRun, CancellationToken.None, retryFailedImports: args.Contains("--retry-import"));
         foreach (var line in report.Lines) Console.WriteLine(line);
         var summary = JobRunSummaries.SourceDocs(report);
         Console.WriteLine(summary + (dryRun ? " (пробный прогон — ничего не записано)" : ""));
