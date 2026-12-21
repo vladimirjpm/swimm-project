@@ -239,12 +239,35 @@ public class ClubOverviewRepository : IClubOverviewRepository
         var eventIds = raw.Where(r => r.EventId != null).Select(r => r.EventId!.Value).Distinct().ToList();
         var eventDays = await _read.Competitions.AsNoTracking()
             .Where(c => c.EventId != null && eventIds.Contains(c.EventId.Value))
-            .Select(c => new { EventId = c.EventId!.Value, c.HasOfficialClubStanding, c.ClubPointsDisabled, c.PointRuleClubsId })
+            .Select(c => new { c.Id, EventId = c.EventId!.Value, c.HasOfficialClubStanding, c.ClubPointsDisabled, c.PointRuleClubsId })
             .ToListAsync();
+
+        // Второй путь к чипу: неофициальным помечено само ПРАВИЛО соревнования
+        // (PointRuleClubs.IsUnofficial — напр. российская «сумма очков пловцов»). Правило
+        // разрешаем так же, как расчёт очков: привязка важнее подбора по дате и стране.
+        var scoredIds = competitionIds.Concat(eventDays.Select(d => d.Id)).Distinct().ToList();
+        var unofficialRules = await _read.PointRulesClubs.AsNoTracking().ToListAsync();
+        var byUnofficialRule = new HashSet<int>();
+        if (unofficialRules.Any(r => r.IsUnofficial))
+        {
+            var homeCountryId = await HomeCountry.IdAsync(_read.Countries);
+            var scored = await _read.Competitions.AsNoTracking()
+                .Where(c => scoredIds.Contains(c.Id))
+                .Select(c => new { c.Id, c.IsMasters, c.Date, c.PointRuleClubsId, c.CountryId })
+                .ToListAsync();
+            byUnofficialRule = scored
+                .Where(c => CompetitionRuleResolver.Resolve(
+                    unofficialRules, c.PointRuleClubsId, c.IsMasters, DateOnly.FromDateTime(ParseDate(c.Date)),
+                    HomeCountry.Effective(c.CountryId, homeCountryId))?.IsUnofficial == true)
+                .Select(c => c.Id)
+                .ToHashSet();
+        }
+
         var eventUnofficial = eventDays
             .GroupBy(d => d.EventId)
             .ToDictionary(g => g.Key, g => g.All(d =>
-                Competition.IsClubPointsUnofficial(d.HasOfficialClubStanding, d.ClubPointsDisabled, d.PointRuleClubsId)));
+                byUnofficialRule.Contains(d.Id)
+                || Competition.IsClubPointsUnofficial(d.HasOfficialClubStanding, d.ClubPointsDisabled, d.PointRuleClubsId)));
 
         // Зачётную группу дают ТОЛЬКО категории возрастной лестницы: кастомные
         // (result-maccabiah и будущие) — это «соревнование само по себе», клубного зачёта
@@ -275,7 +298,8 @@ public class ClubOverviewRepository : IClubOverviewRepository
             var seasonYear = SeasonMath.StartYearOf(sortDate);
             var unofficial = r.EventId is int evId && eventUnofficial.TryGetValue(evId, out var evUnofficial)
                 ? evUnofficial
-                : Competition.IsClubPointsUnofficial(r.HasOfficialClubStanding, r.ClubPointsDisabled, r.PointRuleClubsId);
+                : byUnofficialRule.Contains(r.CompetitionId)
+                  || Competition.IsClubPointsUnofficial(r.HasOfficialClubStanding, r.ClubPointsDisabled, r.PointRuleClubsId);
 
             // Соревнование может висеть в ДВУХ группах лестницы (Kids + Young) — тогда это
             // два зачёта с одного старта, по строке на группу. Проверено на данных: Хадера-2026
@@ -528,6 +552,8 @@ public class ClubOverviewRepository : IClubOverviewRepository
             query = query.Where(r => r.CompetitionDate >= start && r.CompetitionDate < endExclusive);
         }
 
+        // Страна соревнования для подбора правила очков: не задана — своя (HomeCountry).
+        var homeCountryId = await HomeCountry.IdAsync(_read.Countries);
         var rows = await query
             .Select(r => new
             {
@@ -540,9 +566,11 @@ public class ClubOverviewRepository : IClubOverviewRepository
                 Position = r.HeatType == "prelim" || r.HeatType == "extra" || r.Round == ResultRounds.FinalOpen
                     ? null : r.Position,
                 r.TimeFail,
+                r.SeriesPoints,
                 IsRelay = r.RelayId != null,
                 IsMasters = r.Competition.IsMasters,
                 RuleId = r.Competition.PointRuleClubsId,
+                CountryId = r.Competition.CountryId ?? homeCountryId,
                 r.CompetitionDate,
                 r.Swimmer.LastName,
                 r.Swimmer.FirstName,
@@ -561,17 +589,17 @@ public class ClubOverviewRepository : IClubOverviewRepository
         // а здесь строки одного клуба — соревнование догружается целиком.
         var contextPoints = await ContextClubPoints.LoadAsync(_read.Results, rules,
             ContextClubPoints.CompetitionsNeedingContext(rules, rows
-                .Select(r => (r.CompetitionId, r.RuleId, r.IsMasters, DateOnly.FromDateTime(r.CompetitionDate)))
-                .Distinct()));
+                .Select(r => (r.CompetitionId, r.RuleId, r.IsMasters, DateOnly.FromDateTime(r.CompetitionDate), r.CountryId))
+                .Distinct()), homeCountryId);
 
         var acc = new Dictionary<int, ClubTopSwimmerDto>();
         foreach (var r in rows)
         {
             var rule = CompetitionRuleResolver.Resolve(
-                rules, r.RuleId, r.IsMasters, DateOnly.FromDateTime(r.CompetitionDate));
+                rules, r.RuleId, r.IsMasters, DateOnly.FromDateTime(r.CompetitionDate), r.CountryId);
             var points = PointRulesClubsScoring.NeedsContext(rule)
                 ? contextPoints.GetValueOrDefault(r.Id)
-                : PointRulesClubsScoring.RelayPointsFor(rule, r.Position, r.TimeFail, r.IsRelay);
+                : PointRulesClubsScoring.RelayPointsFor(rule, r.Position, r.TimeFail, r.IsRelay, r.SeriesPoints);
 
             if (!acc.TryGetValue(r.SwimmerId, out var dto))
             {

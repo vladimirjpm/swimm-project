@@ -105,6 +105,8 @@ public class ClubStandingService : IClubStandingService
             .First().Id;
         var dayIds = days.Select(d => d.Id).ToList();
 
+        // Страна соревнования для подбора правила очков: не задана — своя (HomeCountry).
+        var homeCountryId = await HomeCountry.IdAsync(_db.Countries, ct);
         var rows = await _db.Results.AsNoTracking()
             .Where(r => dayIds.Contains(r.CompetitionId))
             // Псевдоклубы (страна/сборная в графе клуба) в клубный зачёт не входят.
@@ -124,9 +126,11 @@ public class ClubStandingService : IClubStandingService
                 Position = r.HeatType == "prelim" || r.HeatType == "extra" || r.Round == ResultRounds.FinalOpen
                     ? null : r.Position,
                 r.TimeFail,
+                r.SeriesPoints,
                 IsRelay = r.RelayId != null,
                 IsMasters = r.Competition.IsMasters,
                 RuleId = r.Competition.PointRuleClubsId,
+                CountryId = r.Competition.CountryId ?? homeCountryId,
                 r.CompetitionDate
             })
             .ToListAsync(ct);
@@ -139,8 +143,8 @@ public class ClubStandingService : IClubStandingService
         // заплыва, включая псевдоклубы, — они тоже занимают места в абсолютном зачёте.
         var contextPoints = await ContextClubPoints.LoadAsync(_db.Results, rules,
             ContextClubPoints.CompetitionsNeedingContext(rules, rows
-                .Select(r => (r.CompetitionId, r.RuleId, r.IsMasters, DateOnly.FromDateTime(r.CompetitionDate)))
-                .Distinct()), ct);
+                .Select(r => (r.CompetitionId, r.RuleId, r.IsMasters, DateOnly.FromDateTime(r.CompetitionDate), r.CountryId))
+                .Distinct()), homeCountryId, ct);
 
         var scoring = new List<ClubScoringRow>(rows.Count);
         foreach (var r in rows)
@@ -149,7 +153,7 @@ public class ClubStandingService : IClubStandingService
             if (clubKey is null) continue;
 
             var rule = CompetitionRuleResolver.Resolve(
-                rules, r.RuleId, r.IsMasters, DateOnly.FromDateTime(r.CompetitionDate));
+                rules, r.RuleId, r.IsMasters, DateOnly.FromDateTime(r.CompetitionDate), r.CountryId);
 
             // Место — ПРОТОКОЛЬНОЕ, даже когда у соревнования включён ShowCombineAllResults.
             // «Combine All Results» — аналитический тоггл клиента (по умолчанию выключен,
@@ -162,7 +166,7 @@ public class ClubStandingService : IClubStandingService
             var place = r.Position;
             var points = PointRulesClubsScoring.NeedsContext(rule)
                 ? contextPoints.GetValueOrDefault(r.Id)
-                : PointRulesClubsScoring.RelayPointsFor(rule, place, r.TimeFail, r.IsRelay);
+                : PointRulesClubsScoring.RelayPointsFor(rule, place, r.TimeFail, r.IsRelay, r.SeriesPoints);
 
             scoring.Add(new ClubScoringRow(
                 ClubId: r.ClubId, ClubKey: clubKey, SwimmerId: r.SwimmerId,

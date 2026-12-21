@@ -32,6 +32,20 @@ public sealed class Swim4YouArchiveClient : ISourceArchiveClient
         return Swim4YouArchiveParser.Parse(await response.Content.ReadAsStringAsync(ct));
     }
 
+    public async Task<IReadOnlyList<SourceArchiveDocument>> ListEventDocumentsAsync(string eventUrl, CancellationToken ct)
+    {
+        // Страница события — только на самом сайте источника.
+        if (!Uri.TryCreate(eventUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps
+            || !string.Equals(uri.Host, "swim4you.ru", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("адрес страницы события не с сайта источника");
+        var http = _httpFactory.CreateClient(HttpClientName);
+        using var response = await http.GetAsync(uri, ct);
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException($"HTTP {(int)response.StatusCode}");
+        return Swim4YouEventPageParser.Parse(await response.Content.ReadAsStringAsync(ct))
+            .Where(d => IsAllowedDownloadUrl(d.Url)).ToList();
+    }
+
     public async Task<bool> ExistsAsync(string url, CancellationToken ct)
     {
         if (!IsAllowedDownloadUrl(url))

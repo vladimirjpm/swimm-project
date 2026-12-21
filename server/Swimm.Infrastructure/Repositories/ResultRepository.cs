@@ -249,6 +249,8 @@ public partial class ResultRepository : IResultRepository
 
         // Минимальная проекция для агрегации в памяти (клубов и заплывов в одном источнике мало).
         // Псевдоклубы (страна/сборная вместо клуба, Maccabiah) в клубный зачёт не входят.
+        // Страна соревнования для подбора правила очков: не задана — своя (HomeCountry).
+        var homeCountryId = await HomeCountry.IdAsync(_db.Countries);
         var rows = await query
             .Where(r => !r.Club.IsPseudo)
             .Select(r => new ClubSummaryRow
@@ -271,11 +273,13 @@ public partial class ResultRepository : IResultRepository
                 CombinedPlace = r.CombinedPlace,
                 ShowCombine = r.Competition.ShowCombineAllResults,
                 TimeFail = r.TimeFail,
+                SeriesPoints = r.SeriesPoints,
                 IsRelay = r.RelayId != null,
                 RelayId = r.RelayId,
                 BirthYear = r.Swimmer.BirthYear,
                 IsMasters = r.Competition.IsMasters,
                 RuleId = r.Competition.PointRuleClubsId,
+                CountryId = r.Competition.CountryId ?? homeCountryId,
                 CompetitionDate = r.CompetitionDate
             })
             .ToListAsync();
@@ -284,7 +288,7 @@ public partial class ResultRepository : IResultRepository
         var rules = await LoadClubRulesAsync();
         // Контекстные очки — по ВСЕМ строкам выборки, до среза по возрасту: правило «по заплыву
         // целиком» платит по всему заплыву, и категория его очки не пересчитывает.
-        var contextPoints = await LoadContextClubPointsAsync(rules, rows);
+        var contextPoints = await LoadContextClubPointsAsync(rules, rows, homeCountryId);
 
         // Срез по возрастной категории (?ageBand=): строки отбираются ДО подсчёта, места и очки
         // строк те же, что в общем зачёте, — сумма категорий равна общему зачёту.
@@ -315,6 +319,8 @@ public partial class ResultRepository : IResultRepository
         public int? CombinedPlace { get; init; }
         public bool ShowCombine { get; init; }
         public bool TimeFail { get; init; }
+        /// <summary>Очки пловца, напечатанные в протоколе, — зачёт без правила (PointRulesClubsScoring).</summary>
+        public decimal? SeriesPoints { get; init; }
         public bool IsRelay { get; init; }
         /// <summary>Эстафета строки — по её ногам считается возрастная категория (старший).</summary>
         public int? RelayId { get; init; }
@@ -322,6 +328,8 @@ public partial class ResultRepository : IResultRepository
         public int BirthYear { get; init; }
         public bool IsMasters { get; init; }
         public int? RuleId { get; init; }
+        /// <summary>Действующая страна соревнования (не задана — своя) — для подбора правила очков.</summary>
+        public int? CountryId { get; init; }
         public DateTime CompetitionDate { get; init; }
     }
 
@@ -337,11 +345,11 @@ public partial class ResultRepository : IResultRepository
     /// Результат — по Id строки, поэтому один на любые подвыборки тех же соревнований (по полу).
     /// </summary>
     private Task<IReadOnlyDictionary<long, int>> LoadContextClubPointsAsync(
-        IReadOnlyCollection<PointRuleClubs> rules, IEnumerable<ClubSummaryRow> rows) =>
+        IReadOnlyCollection<PointRuleClubs> rules, IEnumerable<ClubSummaryRow> rows, int? homeCountryId) =>
         ContextClubPoints.LoadAsync(_db.Results, rules,
             ContextClubPoints.CompetitionsNeedingContext(rules, rows
-                .Select(r => (r.CompetitionId, r.RuleId, r.IsMasters, DateOnly.FromDateTime(r.CompetitionDate)))
-                .Distinct()));
+                .Select(r => (r.CompetitionId, r.RuleId, r.IsMasters, DateOnly.FromDateTime(r.CompetitionDate), r.CountryId))
+                .Distinct()), homeCountryId);
 
     /// <summary>Клубный зачёт по строкам — без обращений к базе (кроме прежних названий, их отдельно).</summary>
     private static List<ClubSummaryDto> BuildClubSummary(
@@ -378,7 +386,7 @@ public partial class ResultRepository : IResultRepository
             // клиентским getPoints, и один и тот же заплыв давал клубу очки на странице
             // соревнования, но не давал в сезонном зачёте (план §7.6).
             var rule = CompetitionRuleResolver.Resolve(
-                rules, r.RuleId, r.IsMasters, DateOnly.FromDateTime(r.CompetitionDate));
+                rules, r.RuleId, r.IsMasters, DateOnly.FromDateTime(r.CompetitionDate), r.CountryId);
 
             // Соревнование объявлено объединённым → зачёт идёт по объединённому месту
             // дисциплины (по всему событию), а не по месту внутри своего заплыва/дня.
@@ -388,7 +396,7 @@ public partial class ResultRepository : IResultRepository
             var place = contextual ? r.Position : EffectivePlace(combined && r.ShowCombine, r.Position, r.CombinedPlace);
             var points = contextual
                 ? contextPoints.GetValueOrDefault(r.Id)
-                : PointRulesClubsScoring.RelayPointsFor(rule, place, r.TimeFail, r.IsRelay);
+                : PointRulesClubsScoring.RelayPointsFor(rule, place, r.TimeFail, r.IsRelay, r.SeriesPoints);
 
             scoring.Add((r, new ClubScoringRow(
                 ClubId: r.ClubId, ClubKey: club, SwimmerId: r.SwimmerId,
@@ -1104,6 +1112,8 @@ public partial class ResultRepository : IResultRepository
         var rules = await _db.PointRulesClubs.AsNoTracking()
             .Include(r => r.Entries)
             .ToListAsync();
+        // Страна соревнования для подбора правила: не задана — своя (HomeCountry).
+        var homeCountryId = await HomeCountry.IdAsync(_db.Countries);
 
         // Правило «по заплыву целиком» (схема Красного моря): на странице протокола видна лишь
         // часть заплыва, поэтому очки таких соревнований считаются по ним целиком.
@@ -1114,18 +1124,20 @@ public partial class ResultRepository : IResultRepository
             var ids = items.Select(i => i.Id).ToList();
             var competitions = await _db.Results.AsNoTracking()
                 .Where(r => ids.Contains(r.Id))
-                .Select(r => new { r.CompetitionId, r.Competition.PointRuleClubsId, r.Competition.IsMasters, r.CompetitionDate })
+                .Select(r => new { r.CompetitionId, r.Competition.PointRuleClubsId, r.Competition.IsMasters, r.CompetitionDate, r.Competition.CountryId })
                 .Distinct()
                 .ToListAsync();
             contextPoints = await ContextClubPoints.LoadAsync(_db.Results, rules,
                 ContextClubPoints.CompetitionsNeedingContext(rules, competitions
-                    .Select(c => (c.CompetitionId, c.PointRuleClubsId, c.IsMasters, DateOnly.FromDateTime(c.CompetitionDate)))));
+                    .Select(c => (c.CompetitionId, c.PointRuleClubsId, c.IsMasters, DateOnly.FromDateTime(c.CompetitionDate),
+                        HomeCountry.Effective(c.CountryId, homeCountryId)))), homeCountryId);
         }
 
         foreach (var item in items)
         {
             var date = ParseCompetitionDate(item.Date);
-            var rule = CompetitionRuleResolver.Resolve(rules, item.PointRuleClubsId, item.IsMasters, date);
+            var rule = CompetitionRuleResolver.Resolve(rules, item.PointRuleClubsId, item.IsMasters, date,
+                HomeCountry.Effective(item.CompetitionCountryId, homeCountryId));
 
             if (PointRulesClubsScoring.NeedsContext(rule))
             {
@@ -1138,7 +1150,7 @@ public partial class ResultRepository : IResultRepository
             // Position в DTO остаётся — клиент показывает место в заплыве как в протоколе.
             item.ClubPoints = PointRulesClubsScoring.RelayPointsFor(
                 rule, HeatTypes.GivesOfficialPlace(item.HeatType) ? item.Position : null,
-                item.TimeFail, item.IsRelay);
+                item.TimeFail, item.IsRelay, item.SeriesPoints);
 
             // Объединённые очки есть только там, где есть объединённое место: тоггл на клиенте
             // переключает поле, а не запускает пересчёт.

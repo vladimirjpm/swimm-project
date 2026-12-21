@@ -26,7 +26,27 @@ public static class SourceDocKinds
 
     public const string Other = "other";
 
-    public static readonly IReadOnlyList<string> All = [FinalProtocol, OnlineResults, Lenex, Other];
+    // ── Документы со СТРАНИЦЫ соревнования (раздел «Документы»), решение Влада 21.12.2026 ──
+    // В архиве источника их нет: задача читает страницу события отдельным запросом.
+
+    /// <summary>Регламент этапа: программа по дням, награждение, очки — самый важный документ.</summary>
+    public const string Regulations = "regulations";
+    /// <summary>Положение о серии (одно на сезон).</summary>
+    public const string Statute = "statute";
+    /// <summary>Заявочный протокол: кто заявлен, заявочное время. ⚠ Полные даты рождения — на сайт не выкладывать.</summary>
+    public const string EntryList = "entry-list";
+    /// <summary>Тайминг дня (расписание сессий) — по умолчанию не качаем.</summary>
+    public const string Timing = "timing";
+    /// <summary>Прочее со страницы события (тренировки, документы на присвоение) — только помним.</summary>
+    public const string EventOther = "event-other";
+
+    /// <summary>Виды, которые приходят со страницы события, а не из архива.</summary>
+    public static readonly IReadOnlyList<string> EventPage = [Regulations, Statute, EntryList, Timing, EventOther];
+
+    public static bool IsEventPageKind(string kind) => EventPage.Contains(kind);
+
+    public static readonly IReadOnlyList<string> All =
+        [FinalProtocol, OnlineResults, Lenex, Other, Regulations, Statute, EntryList, Timing, EventOther];
 }
 
 /// <summary>
@@ -134,6 +154,98 @@ public static class SourceDocRules
     public static bool NeedsImport(string kind, string status, string? blobPath, string? importStatus) =>
         kind == SourceDocKinds.FinalProtocol && status == SourceDocStatuses.Downloaded
         && blobPath is not null && importStatus is null;
+
+    // ── Документы со страницы соревнования ────────────────────────────────────────────────
+
+    /// <summary>Какие виды документов страницы события качать (через запятую); остальные — только в журнале.</summary>
+    public const string EventDocKindsKey = "SourceDocsEventDocKinds";
+    public const string DefaultEventDocKinds = "regulations,statute,entry-list";
+
+    /// <summary>Пауза перед каждым запросом за документами события (страница или файл), мс. Решение Влада: минута.</summary>
+    public const string EventDocsGapKey = "SourceDocsEventDocsGapMs";
+    public const int DefaultEventDocsGapMs = 60_000;
+    public const int MinEventDocsGapMs = 1_000;
+    public const int MaxEventDocsGapMs = 600_000;
+
+    /// <summary>Сколько запросов за документами события сделать за прогон (страницы + файлы); 0 — не ходить.</summary>
+    public const string EventDocsPerRunKey = "SourceDocsEventDocsPerRun";
+    public const int DefaultEventDocsPerRun = 10;
+    public const int MinEventDocsPerRun = 0;
+    public const int MaxEventDocsPerRun = 60;
+
+    /// <summary>После стольких неудач файл события больше не пробуем (ссылка битая — не долбим источник).</summary>
+    public const int EventDocMaxAttempts = 5;
+
+    /// <summary>Сколько дней после старта страницу события перечитываем (документы появляются и меняются к старту).</summary>
+    public const int EventPageFreshDays = 30;
+
+    public static bool IsValidEventDocsGap(int ms) => ms is >= MinEventDocsGapMs and <= MaxEventDocsGapMs;
+    public static bool IsValidEventDocsPerRun(int count) => count is >= MinEventDocsPerRun and <= MaxEventDocsPerRun;
+
+    /// <summary>Список видов не пуст и каждый — вид страницы события.</summary>
+    public static bool IsValidEventDocKinds(string? kinds) =>
+        !string.IsNullOrWhiteSpace(kinds) && kinds.Split(',').All(k => SourceDocKinds.IsEventPageKind(k.Trim()));
+
+    public static IReadOnlySet<string> ParseEventDocKinds(string? kinds) =>
+        (kinds ?? "").Split(',').Select(k => k.Trim()).Where(SourceDocKinds.IsEventPageKind).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Страницу события пора читать: ни разу не читали; либо соревнование свежее (старт не раньше
+    /// <see cref="EventPageFreshDays"/> дней назад или впереди) и с прошлого чтения прошло
+    /// <paramref name="gapHours"/>. Старое соревнование читаем один раз: его документы не меняются.
+    /// </summary>
+    public static bool IsEventPageDue(DateTime? checkedAt, DateOnly? dateStart, DateTime nowUtc, int gapHours)
+    {
+        if (checkedAt is not { } at) return true;
+        var fresh = dateStart is { } start && start >= DateOnly.FromDateTime(nowUtc).AddDays(-EventPageFreshDays);
+        return fresh && nowUtc - at >= TimeSpan.FromHours(gapHours);
+    }
+
+    /// <summary>Документ события ждёт скачивания: вид разрешён настройкой, файл не скачан, попытки не исчерпаны.</summary>
+    public static bool NeedsEventDownload(string kind, string status, int attempts, IReadOnlySet<string> kinds) =>
+        kinds.Contains(kind) && SourceDocKinds.IsEventPageKind(kind)
+        && (status == SourceDocStatuses.Seen || (status == SourceDocStatuses.Failed && attempts < EventDocMaxAttempts));
+
+    /// <summary>
+    /// Путь документа события: подпапка <c>docs</c> папки соревнования, имя — вид и подпись латиницей:
+    /// <c>RUS/20261114_swim4you_…-moskva/docs/regulations_reglament-sorevnovanij.pdf</c>. Подпись, а не
+    /// порядковый номер: порядок на странице меняется, когда организатор добавляет файл.
+    /// <paramref name="taken"/> — пути, уже занятые другими документами соревнования (тогда «-2», «-3»).
+    /// </summary>
+    public static string EventDocBlobPath(
+        string country, DateOnly? dateStart, string sourceKey, string externalKey, string kind, string? label,
+        IReadOnlyCollection<string> taken)
+    {
+        var date = dateStart?.ToString("yyyyMMdd", CultureInfo.InvariantCulture) ?? "00000000";
+        var folder = $"{country.ToUpperInvariant()}/{date}_{sourceKey}_{SafeSegment(externalKey)}/docs/";
+        var name = $"{kind}_{Slug(label)}";
+        var path = $"{folder}{name}.pdf";
+        for (var n = 2; taken.Contains(path); n++) path = $"{folder}{name}-{n}.pdf";
+        return path;
+    }
+
+    private static readonly Dictionary<char, string> Translit = new()
+    {
+        ['а'] = "a", ['б'] = "b", ['в'] = "v", ['г'] = "g", ['д'] = "d", ['е'] = "e", ['ё'] = "e", ['ж'] = "zh",
+        ['з'] = "z", ['и'] = "i", ['й'] = "j", ['к'] = "k", ['л'] = "l", ['м'] = "m", ['н'] = "n", ['о'] = "o",
+        ['п'] = "p", ['р'] = "r", ['с'] = "s", ['т'] = "t", ['у'] = "u", ['ф'] = "f", ['х'] = "h", ['ц'] = "c",
+        ['ч'] = "ch", ['ш'] = "sh", ['щ'] = "sch", ['ъ'] = "", ['ы'] = "y", ['ь'] = "", ['э'] = "e", ['ю'] = "yu", ['я'] = "ya",
+    };
+
+    /// <summary>Подпись → сегмент имени файла: кириллица латиницей, всё прочее — дефис, не длиннее 80.</summary>
+    public static string Slug(string? label)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var c in (label ?? "").ToLowerInvariant())
+        {
+            if (Translit.TryGetValue(c, out var latin)) sb.Append(latin);
+            else if (char.IsAsciiLetterOrDigit(c)) sb.Append(c);
+            else if (sb.Length > 0 && sb[^1] != '-') sb.Append('-');
+        }
+        var slug = sb.ToString().Trim('-');
+        if (slug.Length > 80) slug = slug[..80].TrimEnd('-');
+        return slug.Length == 0 ? "doc" : slug;
+    }
 
     /// <summary>Потолок размера одного файла: самый большой протокол архива — единицы мегабайт.</summary>
     public const long MaxFileBytes = 60L * 1024 * 1024;
@@ -253,8 +365,10 @@ public static class SourceDocRules
         var lenex = r.LenexChecked > 0 ? $"; Lenex: проверено {r.LenexChecked}, найдено {r.LenexFound}" : "";
         var import = r.Imported + r.ImportFailed + r.ImportWaiting > 0
             ? $"; внос: внесено {r.Imported}, не внесено {r.ImportFailed}, ждут {r.ImportWaiting}" : "";
+        var eventDocs = r.EventPages + r.EventDocsDownloaded + r.EventDocsFailed + r.EventDocsWaiting > 0
+            ? $"; документы событий: страниц {r.EventPages}, скачано {r.EventDocsDownloaded}, ошибок {r.EventDocsFailed}, ждут {r.EventDocsWaiting}" : "";
         return $"источник {r.SourceKey}: в списке {r.Listed}, по фильтру {r.Matched} (новых {r.NewCompetitions}); " +
-               $"пора {r.DueCompetitions}, скачано {r.Downloaded}, ошибок {r.Failed}, ждут {r.Waiting}{lenex}{import}";
+               $"пора {r.DueCompetitions}, скачано {r.Downloaded}, ошибок {r.Failed}, ждут {r.Waiting}{lenex}{eventDocs}{import}";
     }
 }
 
@@ -265,10 +379,14 @@ public static class SourceDocRules
 /// <paramref name="LenexFound"/> — сколько соревнований проверили на файл Lenex и у скольких он нашёлся.
 /// <paramref name="Imported"/> / <paramref name="ImportFailed"/> — протоколов внесено в базу и не внесено
 /// за прогон, <paramref name="ImportWaiting"/> — скачанных протоколов, которые внос ещё не пробовал
-/// (все три — нули, пока внос выключен).
+/// (все три — нули, пока внос выключен). <paramref name="EventPages"/> — прочитано страниц событий,
+/// <paramref name="EventDocsDownloaded"/> / <paramref name="EventDocsFailed"/> — документов событий
+/// легло на склад (скачано или найдено там) и не скачалось, <paramref name="EventDocsWaiting"/> —
+/// ещё ждут (страниц непрочитанных + файлов нескачанных).
 /// </summary>
 public sealed record SourceDocsReport(
     string SourceKey, int Listed, int Matched, int NewCompetitions, int DueCompetitions,
     int Downloaded, int Failed, int Waiting, IReadOnlyList<string> Lines, string? Skipped = null,
     int LenexChecked = 0, int LenexFound = 0,
-    int Imported = 0, int ImportFailed = 0, int ImportWaiting = 0);
+    int Imported = 0, int ImportFailed = 0, int ImportWaiting = 0,
+    int EventPages = 0, int EventDocsDownloaded = 0, int EventDocsFailed = 0, int EventDocsWaiting = 0);

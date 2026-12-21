@@ -20,12 +20,16 @@ export const UNOFFICIAL_POINTS_TITLE =
 
 interface Props {
   className?: string;
+  /** Пояснение из самого правила очков (`note` правила, напр. российская «сумма очков
+   *  пловцов») — вместо стандартного. Пусто — стандартное. */
+  note?: string | null;
   /** `sm` — строка списка (история клуба), по умолчанию — заголовок карточки. */
   size?: 'md' | 'sm';
 }
 
-const UI_ClubPointsUnofficialChip: React.FC<Props> = ({ className = '', size = 'md' }) => {
+const UI_ClubPointsUnofficialChip: React.FC<Props> = ({ className = '', size = 'md', note = null }) => {
   const muted = 'var(--t-text-3, var(--theme-mode-text-muted))';
+  const title = note?.trim() || UNOFFICIAL_POINTS_TITLE;
   return (
     <span
       className={`inline-block whitespace-nowrap rounded-full font-extrabold ${
@@ -36,8 +40,8 @@ const UI_ClubPointsUnofficialChip: React.FC<Props> = ({ className = '', size = '
         color: 'var(--t-text-2, var(--theme-mode-text-secondary))',
         border: `1px solid color-mix(in srgb, ${muted} 30%, transparent)`,
       }}
-      title={UNOFFICIAL_POINTS_TITLE}
-      aria-label={`Unofficial. ${UNOFFICIAL_POINTS_TITLE}`}
+      title={title}
+      aria-label={`Unofficial. ${title}`}
     >
       Unofficial
     </span>

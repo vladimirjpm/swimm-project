@@ -26,6 +26,12 @@ public interface ISourceArchiveClient
     /// </summary>
     Task<bool> ExistsAsync(string url, CancellationToken ct);
 
+    /// <summary>
+    /// Документы со страницы соревнования (раздел «Документы»: регламент, положение, заявочный
+    /// протокол…) — один запрос страницы. Не 2xx или сбой сети — исключение с причиной.
+    /// </summary>
+    Task<IReadOnlyList<SourceArchiveDocument>> ListEventDocumentsAsync(string eventUrl, CancellationToken ct);
+
     /// <summary>Скачать файл; больше <paramref name="maxBytes"/> или не 2xx — исключение с причиной.</summary>
     Task<SourceFile> DownloadAsync(string url, long maxBytes, CancellationToken ct);
 }
@@ -44,6 +50,9 @@ public interface ISourceDocumentStore
 
     /// <summary>Положить файл по пути (перезаписывает). Нет права записи — исключение с причиной.</summary>
     Task SaveAsync(string path, byte[] content, string contentType, CancellationToken ct);
+
+    /// <summary>Есть ли файл по пути. Нет права чтения — исключение с причиной.</summary>
+    Task<bool> ExistsAsync(string path, CancellationToken ct);
 
     /// <summary>Прочитать файл со склада целиком. Нет файла или права чтения — исключение с причиной.</summary>
     Task<byte[]> ReadAsync(string path, CancellationToken ct);

@@ -35,7 +35,7 @@ public sealed class GenderImpactService(
         long Id, int CompetitionId, string? Gender, string? EventCategory, int StyleId, string StyleName,
         string Distance, int? TimeMs, bool TimeFail, string? SuspectReason, DateTime Date,
         int? EventId, string CompetitionName, string? PoolType, bool IsMasters, string? StandingKind,
-        int? ClubRuleId, string CompetitionDate, bool Combined);
+        int? ClubRuleId, string CompetitionDate, bool Combined, int? CountryId);
 
     public async Task<GenderImpact> AssessAsync(int swimmerId, string gender, CancellationToken ct = default)
     {
@@ -51,7 +51,7 @@ public sealed class GenderImpactService(
                 r.Distance, r.TimeMillisecond, r.TimeFail, r.SuspectReason, r.CompetitionDate,
                 r.Competition!.EventId, r.Competition.Name, (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType), r.Competition.IsMasters,
                 r.Competition.WaterKind == WaterKinds.OpenWater ? StandingKinds.OpenWater : r.Competition.StandingKindOverride, r.Competition.PointRuleClubsId, r.Competition.Date,
-                r.Competition.ShowCombineAllResults))
+                r.Competition.ShowCombineAllResults, r.Competition.CountryId))
             .ToListAsync(ct);
 
         var items = new List<GenderImpactItem>();
@@ -182,9 +182,11 @@ public sealed class GenderImpactService(
 
         // Не считается точно → человеку: клубные очки по правилу «по заплыву целиком».
         var rules = await db.PointRulesClubs.AsNoTracking().Include(r => r.Entries).ToListAsync(ct);
-        if (empty.Select(s => (s.ClubRuleId, s.IsMasters, s.CompetitionDate)).Distinct()
+        var homeCountryId = await HomeCountry.IdAsync(db.Countries, ct);
+        if (empty.Select(s => (s.ClubRuleId, s.IsMasters, s.CompetitionDate, s.CountryId)).Distinct()
             .Any(c => PointRulesClubsScoring.NeedsContext(
-                CompetitionRuleResolver.Resolve(rules, c.ClubRuleId, c.IsMasters, ParseDate(c.CompetitionDate)))))
+                CompetitionRuleResolver.Resolve(rules, c.ClubRuleId, c.IsMasters, ParseDate(c.CompetitionDate),
+                    HomeCountry.Effective(c.CountryId, homeCountryId)))))
             items.Add(new(GenderImpactRules.ContextClubPoints,
                 $"{name}: клубные очки считаются по заплыву целиком, пол входит в дисциплину — зачёт может измениться (точно не посчитано)"));
 

@@ -421,6 +421,19 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             new(Swimm.Application.Sources.SourceDocRules.ImportPerRunKey, "1", "int", "admin",
                 "Документы источников: сколько протоколов внести за один прогон (1–20). Остальные ждут следующего. " +
                 "На запросы к источнику (swim4you, Яндекс) не влияет: внос читает файлы со склада Azure"),
+            new(Swimm.Application.Sources.SourceDocRules.EventDocsPerRunKey, "10", "int", "admin",
+                "Документы источников: сколько запросов за документами СО СТРАНИЦЫ соревнования (регламент, " +
+                "положение, заявочный протокол) сделать за один прогон (0–60; 0 — не ходить). Считаются и " +
+                "страницы событий, и файлы; остальное ждёт следующего прогона. Файлы ложатся в подпапку docs " +
+                "папки соревнования"),
+            new(Swimm.Application.Sources.SourceDocRules.EventDocsGapKey, "60000", "int", "admin",
+                "Документы источников: пауза перед КАЖДЫМ запросом за документами события (страница или " +
+                "файл), мс (1000–600000). По умолчанию минута. Прогон длится «запросов × пауза»"),
+            new(Swimm.Application.Sources.SourceDocRules.EventDocKindsKey,
+                Swimm.Application.Sources.SourceDocRules.DefaultEventDocKinds, "string", "admin",
+                "Документы источников: какие документы страницы события качать, через запятую: regulations " +
+                "(регламент), statute (положение), entry-list (заявочный протокол), timing (тайминг дня), " +
+                "event-other (прочее: тренировки, документы на присвоение). Остальные только в журнале"),
             // Проба темпа loglig.com:2053 (задача loglig-2053-probe, 16.12.2026) — прод-расписание (AutoPull:Enabled).
             new(JobNames.Loglig2053ProbeEnabledKey, "false", "bool", "admin",
                 "Проба темпа loglig.com:2053: раз в Loglig2053ProbeIntervalHours ОДИН запрос к корню :2053 и запись исхода " +
@@ -622,6 +635,15 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             return false;
         if (key == Swimm.Application.Sources.SourceDocRules.ImportPerRunKey
             && !Swimm.Application.Sources.SourceDocRules.IsValidImportPerRun(int.Parse(newValue)))
+            return false;
+        if (key == Swimm.Application.Sources.SourceDocRules.EventDocsPerRunKey
+            && !Swimm.Application.Sources.SourceDocRules.IsValidEventDocsPerRun(int.Parse(newValue)))
+            return false;
+        if (key == Swimm.Application.Sources.SourceDocRules.EventDocsGapKey
+            && !Swimm.Application.Sources.SourceDocRules.IsValidEventDocsGap(int.Parse(newValue)))
+            return false;
+        if (key == Swimm.Application.Sources.SourceDocRules.EventDocKindsKey
+            && !Swimm.Application.Sources.SourceDocRules.IsValidEventDocKinds(newValue))
             return false;
         if (key == Swimm.Application.Sources.SourceDocRules.RequestGapKey
             && !Swimm.Application.Sources.SourceDocRules.IsValidRequestGap(int.Parse(newValue)))

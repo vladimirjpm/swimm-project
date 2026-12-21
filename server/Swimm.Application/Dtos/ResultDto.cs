@@ -266,6 +266,21 @@ public class ResultDto
     [JsonIgnore]
     public int? PointRuleClubsId { get; set; }
 
+    /// <summary>
+    /// Страна соревнования (<c>Countries.Id</c>; null — не задана, значит своя). Наружу не отдаётся:
+    /// нужна серверу для подбора правила клубных очков — правило чужой страны не берётся.
+    /// </summary>
+    [JsonIgnore]
+    public int? CompetitionCountryId { get; set; }
+
+    /// <summary>
+    /// Очки пловца, напечатанные в протоколе (личный зачёт серии, российские протоколы).
+    /// Наружу не отдаётся: по ним сервер считает <c>club_points</c>, когда у соревнования нет
+    /// правила клубных очков (неофициальный зачёт — сумма очков пловцов).
+    /// </summary>
+    [JsonIgnore]
+    public decimal? SeriesPoints { get; set; }
+
     [JsonPropertyName("relay_team_name")]
     public string? RelayTeamName { get; set; }
 

@@ -63,6 +63,13 @@ public sealed class SourceDocumentStore : ISourceDocumentStore
 
     public string Describe { get; }
 
+    public async Task<bool> ExistsAsync(string path, CancellationToken ct)
+    {
+        if (_localFolder is not null) return File.Exists(LocalPath(path));
+        if (_container is null) throw new InvalidOperationException($"Склад документов {Describe}.");
+        return (await _container.Value.GetBlobClient(path).ExistsAsync(ct)).Value;
+    }
+
     public async Task<byte[]> ReadAsync(string path, CancellationToken ct)
     {
         if (_localFolder is not null) return await File.ReadAllBytesAsync(LocalPath(path), ct);

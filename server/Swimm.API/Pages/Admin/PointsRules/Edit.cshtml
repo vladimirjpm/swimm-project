@@ -124,6 +124,24 @@
                             <option value="youth-adult">юниоры (утро по возрастам) + взрослые (вечер по общему месту)</option>
                         </select>
                     </label>
+
+                    <label class="flex flex-col gap-1">
+                        <span class="text-xs text-admin-text-muted">Из чего очки клуба</span>
+                        <select asp-for="Input.ScoringMethod" class="admin-input">
+                            <option value="places">за место по шкале</option>
+                            <option value="swimmer-points">сумма очков пловцов из протокола (шкала не нужна)</option>
+                        </select>
+                    </label>
+
+                    <label class="flex items-center gap-2 self-end">
+                        <input asp-for="Input.IsUnofficial" type="checkbox" />
+                        <span class="text-xs text-admin-text-muted">Зачёт неофициальный (чип «Unofficial» на сайте)</span>
+                    </label>
+
+                    <label class="flex flex-col gap-1">
+                        <span class="text-xs text-admin-text-muted">Пояснение для посетителя (английский)</span>
+                        <input asp-for="Input.PublicNote" type="text" maxlength="300" class="admin-input" placeholder="пусто = стандартное" />
+                    </label>
                 </div>
                 <div class="text-[11px] text-admin-text-muted mt-1">
                     Общая категория — абсолютное место по времени среди всех возрастов (внутри пола); очки шкалы × вес идут сверх очков возрастной категории.

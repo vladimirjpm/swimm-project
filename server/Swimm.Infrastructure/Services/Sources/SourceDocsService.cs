@@ -141,10 +141,177 @@ public sealed class SourceDocsService : ISourceDocsService
         var waiting = competitions.Sum(c => c.Documents.Count(d => SourceDocRules.NeedsDownload(d.Kind, d.Status)))
                       - (dryRun ? downloaded : 0);
 
+        var eventDocs = await PullEventDocsAsync(competitions, gapHours, dryRun, lines, ct);
         var (imported, importFailed, importWaiting) = await ImportAsync(competitions, dryRun, retryFailedImports, lines, ct);
         return new SourceDocsReport(source, entries.Count, matched.Count, added, due.Count, downloaded, failed, waiting, lines,
             LenexChecked: lenexChecked, LenexFound: lenexFound,
-            Imported: imported, ImportFailed: importFailed, ImportWaiting: importWaiting);
+            Imported: imported, ImportFailed: importFailed, ImportWaiting: importWaiting,
+            EventPages: eventDocs.Pages, EventDocsDownloaded: eventDocs.Downloaded,
+            EventDocsFailed: eventDocs.Failed, EventDocsWaiting: eventDocs.Waiting);
+    }
+
+    /// <summary>
+    /// Документы со страниц соревнований (регламент, положение, заявочный протокол — виды задаёт
+    /// <c>SourceDocsEventDocKinds</c>). От новых соревнований к старым: прочитать страницу события, если
+    /// пора (<see cref="SourceDocRules.IsEventPageDue"/>), и скачать ждущие файлы в подпапку <c>docs</c>.
+    /// Запросов к источнику (страницы + файлы) — не больше <c>SourceDocsEventDocsPerRun</c> за прогон,
+    /// перед КАЖДЫМ — пауза <c>SourceDocsEventDocsGapMs</c> (минута, решение Влада 21.12.2026).
+    /// Файл, который уже лежит на складе по своему пути, берётся оттуда без запроса к источнику.
+    /// </summary>
+    private async Task<(int Pages, int Downloaded, int Failed, int Waiting)> PullEventDocsAsync(
+        List<SourceCompetition> competitions, int gapHours, bool dryRun, List<string> lines, CancellationToken ct)
+    {
+        var budget = Clamp(_settings.GetValue(SourceDocRules.EventDocsPerRunKey, SourceDocRules.DefaultEventDocsPerRun),
+            SourceDocRules.MinEventDocsPerRun, SourceDocRules.MaxEventDocsPerRun);
+        if (budget == 0) return (0, 0, 0, 0);
+        var gap = TimeSpan.FromMilliseconds(Clamp(
+            _settings.GetValue(SourceDocRules.EventDocsGapKey, SourceDocRules.DefaultEventDocsGapMs),
+            SourceDocRules.MinEventDocsGapMs, SourceDocRules.MaxEventDocsGapMs));
+        var kinds = SourceDocRules.ParseEventDocKinds(
+            _settings.GetValue(SourceDocRules.EventDocKindsKey, SourceDocRules.DefaultEventDocKinds));
+        var source = _client.SourceKey;
+
+        bool Waits(SourceDocument d) => SourceDocRules.NeedsEventDownload(d.Kind, d.Status, d.Attempts, kinds);
+        bool PageDue(SourceCompetition c) => c.EventUrl is not null
+            && SourceDocRules.IsEventPageDue(c.EventPageCheckedAt, c.DateStart, _time.GetUtcNow().UtcDateTime, gapHours);
+
+        int requests = 0, pages = 0, downloaded = 0, failed = 0;
+        foreach (var competition in competitions
+                     .OrderByDescending(c => c.DateStart ?? DateOnly.MinValue).ThenBy(c => c.ExternalKey, StringComparer.Ordinal))
+        {
+            if (PageDue(competition) && requests < budget)
+            {
+                requests++;
+                if (dryRun)
+                {
+                    pages++;
+                    lines.Add($"прочитала бы страницу события: {competition.EventUrl}");
+                }
+                else
+                {
+                    await Task.Delay(gap, _time, ct);
+                    try
+                    {
+                        var found = await _client.ListEventDocumentsAsync(competition.EventUrl!, ct);
+                        var now = _time.GetUtcNow().UtcDateTime;
+                        ApplyEventDocuments(competition, found, now);
+                        competition.EventPageCheckedAt = now;
+                        pages++;
+                        lines.Add($"страница события: {competition.ExternalKey} — документов {found.Count}, " +
+                                  $"к скачиванию {competition.Documents.Count(Waits)}");
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        // Страница не прочиталась — время не ставим, повторим в следующий прогон.
+                        lines.Add($"страница события не прочитана: {competition.ExternalKey} — {ex.Message}");
+                    }
+                    await _db.SaveChangesAsync(ct);
+                }
+            }
+
+            foreach (var doc in competition.Documents.Where(Waits).ToList())
+            {
+                var taken = competition.Documents.Where(d => d != doc && d.BlobPath is not null).Select(d => d.BlobPath!).ToList();
+                var path = SourceDocRules.EventDocBlobPath(
+                    competition.Country, competition.DateStart, source, competition.ExternalKey, doc.Kind, doc.Label, taken);
+                if (dryRun)
+                {
+                    if (requests >= budget) break;
+                    requests++;
+                    downloaded++;
+                    lines.Add($"скачала бы: {path} ← {doc.Url}");
+                    continue;
+                }
+
+                // Уже на складе (положили руками или прошлый прогон упал после записи) — источник не трогаем.
+                if (await AdoptFromStoreAsync(doc, path, ct))
+                {
+                    downloaded++;
+                    lines.Add($"уже на складе: {path} ({doc.Size} байт)");
+                    await _db.SaveChangesAsync(ct);
+                    continue;
+                }
+
+                if (requests >= budget) break;
+                requests++;
+                await Task.Delay(gap, _time, ct);
+                if (await DownloadAsync(doc, path, ct)) downloaded++;
+                else failed++;
+                lines.Add(doc.Status == SourceDocStatuses.Downloaded
+                    ? $"скачано: {path} ({doc.Size} байт)"
+                    : $"ошибка: {competition.ExternalKey} — {doc.Label}: {doc.Error}");
+                await _db.SaveChangesAsync(ct);
+            }
+        }
+
+        var waiting = competitions.Count(PageDue) + competitions.Sum(c => c.Documents.Count(Waits))
+                      - (dryRun ? requests : 0);
+        return (pages, downloaded, failed, Math.Max(0, waiting));
+    }
+
+    /// <summary>
+    /// Перенести документы страницы события в журнал: новые — строками <c>seen</c>, пропавшие со
+    /// страницы — <c>gone</c> (скачанное остаётся на складе). Ссылку, которая уже есть у соревнования
+    /// из архива (итоговый протокол), не трогаем.
+    /// </summary>
+    private static void ApplyEventDocuments(SourceCompetition competition, IReadOnlyList<SourceArchiveDocument> found, DateTime now)
+    {
+        var live = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var link in found)
+        {
+            if (link.Url.Length > 1000) continue;
+            var doc = competition.Documents.FirstOrDefault(d => d.Url == link.Url);
+            if (doc is not null && !SourceDocKinds.IsEventPageKind(doc.Kind)) continue;
+            live.Add(link.Url);
+            if (doc is null)
+            {
+                doc = new SourceDocument { Url = link.Url, Status = SourceDocStatuses.Seen, FirstSeenAt = now };
+                competition.Documents.Add(doc);
+            }
+            else if (doc.Status == SourceDocStatuses.Gone)
+            {
+                doc.Status = doc.BlobPath is null ? SourceDocStatuses.Seen : SourceDocStatuses.Downloaded;
+            }
+            doc.Kind = link.Kind;
+            doc.Label = Clip(link.Label, 200);
+            doc.LastSeenAt = now;
+        }
+        foreach (var doc in competition.Documents)
+            if (SourceDocKinds.IsEventPageKind(doc.Kind) && !live.Contains(doc.Url) && doc.Status != SourceDocStatuses.Gone)
+                doc.Status = SourceDocStatuses.Gone;
+    }
+
+    /// <summary>
+    /// Файл уже лежит на складе по своему пути — записать его в строку документа без запроса к
+    /// источнику. false — файла нет, он не PDF или склад не ответил (тогда качаем обычным порядком).
+    /// </summary>
+    private async Task<bool> AdoptFromStoreAsync(SourceDocument doc, string path, CancellationToken ct)
+    {
+        try
+        {
+            if (!await _store.ExistsAsync(path, ct)) return false;
+            var content = await _store.ReadAsync(path, ct);
+            if (!SourceDocRules.LooksLikePdf(content)) return false;
+            doc.Status = SourceDocStatuses.Downloaded;
+            doc.BlobPath = path;
+            doc.Size = content.LongLength;
+            doc.ContentHash = Convert.ToHexStringLower(SHA256.HashData(content));
+            doc.DownloadedAt = _time.GetUtcNow().UtcDateTime;
+            doc.Error = null;
+            return true;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -399,7 +566,8 @@ public sealed class SourceDocsService : ISourceDocsService
             live.Add(lenexUrl);
 
         foreach (var doc in competition.Documents)
-            if (!live.Contains(doc.Url) && doc.Status != SourceDocStatuses.Gone)
+            // Документы со страницы события в архиве не стоят — их судьбу решает ApplyEventDocuments.
+            if (!live.Contains(doc.Url) && !SourceDocKinds.IsEventPageKind(doc.Kind) && doc.Status != SourceDocStatuses.Gone)
                 doc.Status = SourceDocStatuses.Gone;
     }
 

@@ -64,6 +64,9 @@ public class EditModel : PageModel
         public string? Distances { get; set; }
         public string? AgeBands { get; set; }
         public string? DivisionScheme { get; set; }
+        public string ScoringMethod { get; set; } = "places";
+        public bool IsUnofficial { get; set; }
+        public string? PublicNote { get; set; }
 
         public string PointsSource { get; set; } = "placement";
         public int? CountBestSwims { get; set; }
@@ -136,6 +139,9 @@ public class EditModel : PageModel
             Distances = Input.Distances,
             AgeBands = Input.AgeBands,
             DivisionScheme = Input.DivisionScheme,
+            ScoringMethod = Input.ScoringMethod,
+            IsUnofficial = Input.IsUnofficial,
+            PublicNote = Input.PublicNote,
             PointsSource = Input.PointsSource,
             CountBestSwims = Input.CountBestSwims,
             GroupBy = Input.GroupBy,
@@ -206,6 +212,9 @@ public class EditModel : PageModel
         Distances = dto.Distances,
         AgeBands = dto.AgeBands,
         DivisionScheme = dto.DivisionScheme,
+        ScoringMethod = dto.ScoringMethod,
+        IsUnofficial = dto.IsUnofficial,
+        PublicNote = dto.PublicNote,
         PointsSource = dto.PointsSource,
         CountBestSwims = dto.CountBestSwims,
         GroupBy = dto.GroupBy,

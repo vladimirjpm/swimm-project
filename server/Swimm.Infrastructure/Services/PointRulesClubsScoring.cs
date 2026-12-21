@@ -34,19 +34,39 @@ public static class PointRulesClubsScoring
     }
 
     /// <summary>
+    /// Очки строки для клубного зачёта с учётом СПОСОБА правила (<see cref="ClubScoringMethods"/>):
+    /// «places» — за место по шкале; «swimmer-points» — очки пловца, НАПЕЧАТАННЫЕ в протоколе
+    /// (<c>ResultRecord.SeriesPoints</c>, у российских серий — личный зачёт многоборья), место и
+    /// эстафетный множитель тогда не участвуют. Правила нет — очков нет.
+    /// Этой перегрузкой считают все экраны клубного зачёта: способ задаёт правило страны, а не
+    /// код (решение Влада, 21.12.2026).
+    /// </summary>
+    public static int RelayPointsFor(
+        PointRuleClubs? rule, int? position, bool timeFail, bool isRelay, decimal? printedSwimmerPoints) =>
+        ClubScoringMethods.IsSwimmerPoints(rule?.ScoringMethod)
+            ? PrintedSwimmerPoints(printedSwimmerPoints, timeFail)
+            : RelayPointsFor(rule, position, timeFail, isRelay);
+
+    /// <summary>Очки пловца из протокола целым числом; незачтённый заплыв и пустое поле — 0.</summary>
+    public static int PrintedSwimmerPoints(decimal? printedSwimmerPoints, bool timeFail) =>
+        timeFail || printedSwimmerPoints is not > 0
+            ? 0
+            : (int)Math.Round(printedSwimmerPoints.Value, MidpointRounding.AwayFromZero);
+
+    /// <summary>
     /// Совместимая перегрузка: сама подбирает правило по дате/области. Используется там,
     /// где привязки соревнования нет под рукой (и в тестах подбора).
     /// </summary>
     public static int PointsFor(
-        IReadOnlyCollection<PointRuleClubs> rules, int? position, bool timeFail, bool isMasters, DateOnly date)
+        IReadOnlyCollection<PointRuleClubs> rules, int? position, bool timeFail, bool isMasters, DateOnly date, int? countryId)
     {
         if (timeFail || position is null || position < 1) return 0;
-        return PointsFor(SelectRule(rules, isMasters, date), position, timeFail);
+        return PointsFor(SelectRule(rules, isMasters, date, countryId), position, timeFail);
     }
 
     /// <summary>Действующее на дату правило нужной области (masters/non-masters), fallback на "all".</summary>
-    public static PointRuleClubs? SelectRule(IReadOnlyCollection<PointRuleClubs> rules, bool isMasters, DateOnly date)
-        => CompetitionRuleResolver.SelectByDate(rules, isMasters, date);
+    public static PointRuleClubs? SelectRule(IReadOnlyCollection<PointRuleClubs> rules, bool isMasters, DateOnly date, int? countryId)
+        => CompetitionRuleResolver.SelectByDate(rules, isMasters, date, countryId);
 
     // ── Зачёт «по заплыву целиком» (схема Красного моря) ─────────────────────────────────
 

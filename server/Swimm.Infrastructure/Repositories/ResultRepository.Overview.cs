@@ -57,7 +57,9 @@ public partial class ResultRepository
         var cards = await BuildGenderCardsAsync(data, filter, days, clubRules);
         var appliedRules = BuildAppliedClubRules(data, clubRules);
         var clubPointsVerified = ClubPointsVerifiedOf(data);
-        var clubPointsUnofficial = IsClubPointsUnofficial(data);
+        // Неофициальность — либо по соревнованиям (Р80), либо так помечены сами правила.
+        var clubPointsUnofficial = IsClubPointsUnofficial(data)
+            || (appliedRules.Count > 0 && appliedRules.All(r => r.Unofficial));
         var clubPointsMismatchNote = await LoadClubPointsMismatchNoteAsync(data, clubPointsVerified);
         var clubAgeBands = await BuildOverviewClubAgeBandsAsync(data, filter, clubRules);
 
@@ -441,7 +443,8 @@ public partial class ResultRepository
             swimmerRules,
             hpRows.Select(r => r.RuleId).FirstOrDefault(id => id != null),
             hpRows.Any(r => r.IsMasters),
-            DateOnly.FromDateTime(hpRows.Min(r => r.CompetitionDate)));
+            DateOnly.FromDateTime(hpRows.Min(r => r.CompetitionDate)),
+            hpRows[0].CountryId);
 
         return hpRule is null
             ? BuildLegacyHighPointAwards(hpRows)
@@ -494,6 +497,7 @@ public partial class ResultRepository
                         ? r.CombinedPlace
                         : r.Position,
                     RuleId = c.PointRuleSwimmersId,
+                    CountryId = c.RuleCountryId,
                     CompetitionDate = r.CompetitionDate,
                     // Для бонуса за возрастной рекорд (§8.A: 13 за установленный, 8 за повторённый).
                     StyleName = r.StyleName,
@@ -540,6 +544,8 @@ public partial class ResultRepository
         public int InternationalPoints { get; init; }
         public int? Place { get; init; }
         public int? RuleId { get; init; }
+        /// <summary>Действующая страна соревнования — для подбора правила High Point.</summary>
+        public int? CountryId { get; init; }
         public DateTime CompetitionDate { get; init; }
         public string StyleName { get; init; } = "";
         public string Distance { get; init; } = "";
@@ -744,7 +750,7 @@ public partial class ResultRepository
         var women = clubRows.Where(x => x.Gender == "female").Select(x => x.Row).ToList();
 
         // Очки по Id строки: подвыборки по полу берут свои строки из того же словаря.
-        var contextPoints = await LoadContextClubPointsAsync(rules, all);
+        var contextPoints = await LoadContextClubPointsAsync(rules, all, data.HomeCountryId);
 
         var summaryAll = BuildClubSummary(all, rules, contextPoints, filter.Combined);
         var summaryMen = BuildClubSummary(men, rules, contextPoints, filter.Combined);
@@ -765,7 +771,7 @@ public partial class ResultRepository
         if (ladder.Count == 0) return [];
 
         var all = OverviewClubRows(data).Select(x => x.Row).ToList();
-        var contextPoints = await LoadContextClubPointsAsync(rules, all);
+        var contextPoints = await LoadContextClubPointsAsync(rules, all, data.HomeCountryId);
         var relayBirthYears = data.RelayMembers
             .SelectMany(g => g.Select(m => (RelayId: g.Key, m.BirthYear)))
             .ToLookup(x => x.RelayId, x => x.BirthYear);
@@ -795,11 +801,13 @@ public partial class ResultRepository
                     CombinedPlace = r.CombinedPlace,
                     ShowCombine = c.ShowCombineAllResults,
                     TimeFail = r.TimeFail,
+                    SeriesPoints = r.SeriesPoints,
                     IsRelay = r.RelayId != null,
                     RelayId = r.RelayId,
                     BirthYear = r.BirthYear,
                     IsMasters = c.IsMasters,
                     RuleId = c.PointRuleClubsId,
+                    CountryId = c.RuleCountryId,
                     CompetitionDate = r.CompetitionDate
                 });
             })
@@ -815,14 +823,14 @@ public partial class ResultRepository
             .Select(r =>
             {
                 var c = data.CompetitionOf(r);
-                return (c.PointRuleClubsId, c.IsMasters, r.CompetitionDate);
+                return (c.PointRuleClubsId, c.IsMasters, r.CompetitionDate, c.RuleCountryId);
             })
             .Distinct()
             .ToList();
 
         var appliedRules = ruleKeys
             .Select(k => CompetitionRuleResolver.Resolve(
-                allClubRules, k.PointRuleClubsId, k.IsMasters, DateOnly.FromDateTime(k.CompetitionDate)))
+                allClubRules, k.PointRuleClubsId, k.IsMasters, DateOnly.FromDateTime(k.CompetitionDate), k.RuleCountryId))
             .OfType<PointRuleClubs>()
             .DistinctBy(r => r.Id)
             .OrderBy(r => r.Version, StringComparer.Ordinal)
@@ -833,6 +841,9 @@ public partial class ResultRepository
                 Scope = r.Scope,
                 EffectiveFrom = r.EffectiveFrom.ToString("yyyy-MM-dd"),
                 DefaultPoints = r.DefaultPoints,
+                Method = r.ScoringMethod,
+                Unofficial = r.IsUnofficial,
+                Note = r.PublicNote,
                 MaxScoringPlace = r.MaxScoringPlace,
                 RelayMultiplier = r.RelayMultiplier,
                 OverallMultiplier = r.OverallMultiplier,

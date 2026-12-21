@@ -49,3 +49,15 @@ test('пояснение Unofficial — из описания правила', (
     'Unofficial — scored by our default scale (30pt.24pl.2025.01).');
   assert.equal(unofficialScaleNote([ISR, ISR]), null);
 });
+
+// Способ зачёта задаёт правило страны (Россия: сумма очков пловцов из протокола).
+const RUS = {
+  version: 'rus.swimmer-points', description: null, default_points: 0, max_scoring_place: null,
+  relay_multiplier: 1, points_by_place: [], method: 'swimmer-points',
+  note: 'Unofficial standings: simply the sum of the swimmers\' points printed in the protocol.',
+};
+
+test('сумма очков пловцов: подпись способа вместо шкалы, пояснение — из правила', () => {
+  assert.equal(clubPointsScaleLabel([RUS]), 'sum of swimmers\' points');
+  assert.equal(unofficialScaleNote([RUS]), RUS.note);
+});

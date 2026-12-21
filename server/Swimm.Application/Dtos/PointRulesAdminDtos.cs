@@ -118,6 +118,12 @@ public class PointRuleInputDto
     public string? AgeBands { get; set; }
     /// <summary>Схема деления на зачёты (<c>ClubPointDivisions</c>): «youth-adult» или пусто.</summary>
     public string? DivisionScheme { get; set; }
+    /// <summary>Способ зачёта (<c>ClubScoringMethods</c>): «places» или «swimmer-points».</summary>
+    public string ScoringMethod { get; set; } = "places";
+    /// <summary>Зачёт по правилу неофициальный (чип «Unofficial» на витрине).</summary>
+    public bool IsUnofficial { get; set; }
+    /// <summary>Пояснение для посетителя рядом с зачётом (английский); пусто — стандартное.</summary>
+    public string? PublicNote { get; set; }
 
     // ── только правило пловца ─────────────────────────────────────────────────
     public string PointsSource { get; set; } = "placement";

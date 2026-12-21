@@ -2982,6 +2982,9 @@ namespace Swimm.Infrastructure.Migrations
                     b.Property<DateOnly>("EffectiveFrom")
                         .HasColumnType("date");
 
+                    b.Property<bool>("IsUnofficial")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("ManualOnly")
                         .HasColumnType("boolean");
 
@@ -2994,6 +2997,10 @@ namespace Swimm.Infrastructure.Migrations
                     b.Property<int?>("OverallMultiplier")
                         .HasColumnType("integer");
 
+                    b.Property<string>("PublicNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
                     b.Property<int>("RelayMultiplier")
                         .HasColumnType("integer");
 
@@ -3001,6 +3008,11 @@ namespace Swimm.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<string>("ScoringMethod")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
 
                     b.Property<string>("Version")
                         .IsRequired()
@@ -3023,10 +3035,12 @@ namespace Swimm.Infrastructure.Migrations
                             DefaultPoints = 0,
                             Description = "Israeli swimming club points system starting Jan 2025",
                             EffectiveFrom = new DateOnly(2025, 1, 1),
+                            IsUnofficial = false,
                             ManualOnly = false,
                             MaxScoringPlace = 24,
                             RelayMultiplier = 2,
                             Scope = "all",
+                            ScoringMethod = "places",
                             Version = "30pt.24pl.2025.01"
                         },
                         new
@@ -3035,10 +3049,12 @@ namespace Swimm.Infrastructure.Migrations
                             DefaultPoints = 0,
                             Description = "Masters club points system (places 1-12)",
                             EffectiveFrom = new DateOnly(2025, 1, 1),
+                            IsUnofficial = false,
                             ManualOnly = false,
                             MaxScoringPlace = 12,
                             RelayMultiplier = 2,
                             Scope = "masters",
+                            ScoringMethod = "places",
                             Version = "12pt.12pl.2025.01"
                         });
                 });
@@ -4234,6 +4250,9 @@ namespace Swimm.Infrastructure.Migrations
                     b.Property<DateOnly?>("DateStart")
                         .HasColumnType("date");
 
+                    b.Property<DateTime?>("EventPageCheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("EventUrl")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -4373,7 +4392,7 @@ namespace Swimm.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_Sys_SourceDocuments_ImportStatus", "\"ImportStatus\" IS NULL OR \"ImportStatus\" IN ('imported', 'failed')");
 
-                            t.HasCheckConstraint("CK_Sys_SourceDocuments_Kind", "\"Kind\" IN ('final-protocol', 'online-results', 'lenex', 'other')");
+                            t.HasCheckConstraint("CK_Sys_SourceDocuments_Kind", "\"Kind\" IN ('final-protocol', 'online-results', 'lenex', 'other', 'regulations', 'statute', 'entry-list', 'timing', 'event-other')");
 
                             t.HasCheckConstraint("CK_Sys_SourceDocuments_Status", "\"Status\" IN ('seen', 'downloaded', 'failed', 'gone')");
                         });

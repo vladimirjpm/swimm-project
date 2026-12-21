@@ -251,6 +251,19 @@ public class SourceDocsTests
             return Task.FromResult(Files.ContainsKey(url));
         }
 
+        /// <summary>Документы страниц событий по адресу страницы; страницы нет в словаре — пусто.</summary>
+        public readonly Dictionary<string, List<SourceArchiveDocument>> EventPages = new();
+        public readonly List<string> PageReads = [];
+        public string? PageFailWith;
+
+        public Task<IReadOnlyList<SourceArchiveDocument>> ListEventDocumentsAsync(string eventUrl, CancellationToken ct)
+        {
+            PageReads.Add(eventUrl);
+            if (PageFailWith is not null) throw new HttpRequestException(PageFailWith);
+            return Task.FromResult<IReadOnlyList<SourceArchiveDocument>>(
+                EventPages.TryGetValue(eventUrl, out var docs) ? docs : []);
+        }
+
         public Task<SourceFile> DownloadAsync(string url, long maxBytes, CancellationToken ct)
         {
             Downloads.Add(url);
@@ -273,6 +286,8 @@ public class SourceDocsTests
             Saved[path] = content;
             return Task.CompletedTask;
         }
+
+        public Task<bool> ExistsAsync(string path, CancellationToken ct) => Task.FromResult(Saved.ContainsKey(path));
 
         public string? ReadFailWith;
         public Task<byte[]> ReadAsync(string path, CancellationToken ct)
@@ -326,6 +341,9 @@ public class SourceDocsTests
         {
             // Пауза — минимальная: тесты не должны ждать по три секунды на файл.
             [SourceDocRules.RequestGapKey] = SourceDocRules.MinRequestGapMs,
+            // Документы событий в общих тестах выключены (пауза перед запросом настоящая); свои тесты включают.
+            [SourceDocRules.EventDocsPerRunKey] = 0,
+            [SourceDocRules.EventDocsGapKey] = SourceDocRules.MinEventDocsGapMs,
         };
         public IReadOnlyList<AdminSetting> GetAll() => [];
         public AdminSetting? Get(string key) => null;
@@ -937,5 +955,167 @@ public class SourceDocsTests
         Assert.Equal(["Задача включена, а склад документов не задан"], SourceDocsCardRules.Reasons(true, false, "не задан", clean, null));
         Assert.Equal(["Последний прогон упал: HTTP 503"], SourceDocsCardRules.Reasons(true, true, "x", clean, failedRun));
         Assert.Equal(SourceDocsCardRules.ToneOk, SourceDocsCardRules.Tone(false, clean, []));
+    }
+
+    // ── Документы со страницы соревнования ──────────────────────────────────────
+
+    private const string RegUrl = "https://storage.yandexcloud.net/s4y-v3/10/reg.pdf";
+    private const string StatuteUrl = "https://storage.yandexcloud.net/s4y-v3/11/statute.pdf";
+    private const string TrainingUrl = "https://storage.yandexcloud.net/s4y-v3/12/training.pdf";
+    private const string TimingUrl = "https://storage.yandexcloud.net/s4y-v3/13/timing.pdf";
+    private const string RuzaPage = "https://swim4you.ru/events/mad-wave-challenge-2025-ruza";
+    private const string RuzaDocs = "RUS/20251206_swim4you_mad-wave-challenge-2025-ruza/docs/";
+
+    /// <summary>Раздел «Документы» — как на странице события swim4you 21.12.2026 (классы сокращены).</summary>
+    private static string FileBox(string label, string href) =>
+        $"""<div class="col-span-6"><div class="file_box p-3"><div class="file_content"><p class="mb-2">{label}</p><a href="{href}" rel="noopener noreferrer" target="_blank" class="btn"><span class="iconify"></span>Скачать</a></div></div></div>""";
+
+    [Fact]
+    public void EventPage_ReadsDocumentsWithKinds()
+    {
+        var html = "<div id=\"documents_section\">" +
+                   FileBox("Положение соревнований", StatuteUrl) + FileBox("Регламент соревнований", RegUrl) +
+                   FileBox("Заявочный протокол от 1 декабря", "https://storage.yandexcloud.net/s4y-v3/14/entry.pdf") +
+                   FileBox("Расписание тренировок 5 декабря", TrainingUrl) + FileBox("Тайминг на 6 декабря", TimingUrl) +
+                   FileBox("Документы на присвоение", "https://storage.yandexcloud.net/s4y-v3/15/rank.pdf") +
+                   FileBox("Схема проезда", "https://storage.yandexcloud.net/s4y-v3/16/map.jpg") + "</div>";
+
+        var docs = Swim4YouEventPageParser.Parse(html);
+
+        Assert.Equal(
+            [SourceDocKinds.Statute, SourceDocKinds.Regulations, SourceDocKinds.EntryList,
+             SourceDocKinds.EventOther, SourceDocKinds.Timing, SourceDocKinds.EventOther],
+            docs.Select(d => d.Kind));
+        Assert.Equal("Заявочный протокол от 1 декабря", docs[2].Label);
+        Assert.Equal(StatuteUrl, docs[0].Url);
+    }
+
+    [Fact]
+    public void EventDocBlobPath_KindAndLabelInLatin_UniqueWithinCompetition()
+    {
+        var first = SourceDocRules.EventDocBlobPath("rus", new DateOnly(2026, 12, 5), "swim4you",
+            "mad-wave-challenge-2026-ruza", SourceDocKinds.EntryList, "Заявочный протокол на 30.11", []);
+        Assert.Equal("RUS/20261205_swim4you_mad-wave-challenge-2026-ruza/docs/entry-list_zayavochnyj-protokol-na-30-11.pdf", first);
+
+        var second = SourceDocRules.EventDocBlobPath("rus", new DateOnly(2026, 12, 5), "swim4you",
+            "mad-wave-challenge-2026-ruza", SourceDocKinds.EntryList, "Заявочный протокол на 30.11", [first]);
+        Assert.EndsWith("/docs/entry-list_zayavochnyj-protokol-na-30-11-2.pdf", second);
+
+        Assert.Equal("reglament-sorevnovanij", SourceDocRules.Slug("Регламент соревнований"));
+        Assert.Equal("doc", SourceDocRules.Slug("  "));
+    }
+
+    [Fact]
+    public void EventPage_IsDue_OnceForOldCompetition_RepeatedForFreshOne()
+    {
+        var old = new DateOnly(2025, 12, 6);
+        var fresh = new DateOnly(2026, 12, 5);
+        Assert.True(SourceDocRules.IsEventPageDue(null, old, T0, 24));
+        Assert.False(SourceDocRules.IsEventPageDue(T0.AddDays(-90), old, T0, 24));
+        Assert.False(SourceDocRules.IsEventPageDue(T0.AddHours(-2), fresh, T0, 24));
+        Assert.True(SourceDocRules.IsEventPageDue(T0.AddHours(-25), fresh, T0, 24));
+    }
+
+    [Fact]
+    public void EventDocKinds_Setting_AcceptsOnlyEventPageKinds()
+    {
+        Assert.True(SourceDocRules.IsValidEventDocKinds(SourceDocRules.DefaultEventDocKinds));
+        Assert.True(SourceDocRules.IsValidEventDocKinds("regulations, timing"));
+        Assert.False(SourceDocRules.IsValidEventDocKinds("regulations,final-protocol"));
+        Assert.False(SourceDocRules.IsValidEventDocKinds(""));
+    }
+
+    /// <summary>Мир с одним старым соревнованием: меньше запросов — меньше настоящих пауз в тесте.</summary>
+    private static World EventDocsWorld(int perRun)
+    {
+        var w = NewWorld();
+        w.Client.Entries = [Entry("mad-wave-challenge-2025-ruza", new DateOnly(2025, 12, 6), (UrlB, SourceDocKinds.FinalProtocol))];
+        w.Client.EventPages[RuzaPage] =
+        [
+            new SourceArchiveDocument(RegUrl, "Регламент соревнований", SourceDocKinds.Regulations),
+            new SourceArchiveDocument(StatuteUrl, "Положение соревнований", SourceDocKinds.Statute),
+            new SourceArchiveDocument(TrainingUrl, "Расписание тренировок", SourceDocKinds.EventOther),
+            new SourceArchiveDocument(TimingUrl, "Тайминг на 6 декабря", SourceDocKinds.Timing),
+        ];
+        w.Client.Files[RegUrl] = Pdf;
+        w.Client.Files[StatuteUrl] = Pdf;
+        w.Client.Files[TrainingUrl] = Pdf;
+        w.Client.Files[TimingUrl] = Pdf;
+        w.Settings.Values[SourceDocRules.EventDocsPerRunKey] = perRun;
+        return w;
+    }
+
+    [Fact]
+    public async Task EventDocs_ImportantKindsGoToDocsFolder_RestStayInJournal()
+    {
+        var w = EventDocsWorld(perRun: 10);
+
+        var report = await w.RunAsync();
+
+        Assert.Equal((1, 2, 0), (report.EventPages, report.EventDocsDownloaded, report.EventDocsFailed));
+        Assert.Equal([RuzaPage], w.Client.PageReads);
+        Assert.Contains(RuzaDocs + "regulations_reglament-sorevnovanij.pdf", w.Store.Saved.Keys);
+        Assert.Contains(RuzaDocs + "statute_polozhenie-sorevnovanij.pdf", w.Store.Saved.Keys);
+        // Тренировки и тайминг не качаем — их нет ни в запросах, ни на складе.
+        Assert.DoesNotContain(TrainingUrl, w.Client.Downloads);
+        Assert.DoesNotContain(TimingUrl, w.Client.Downloads);
+
+        await using var db = Db(w.DbName);
+        var docs = await db.SourceDocuments.ToListAsync();
+        Assert.Equal(SourceDocStatuses.Seen, docs.Single(d => d.Url == TrainingUrl).Status);
+        Assert.Equal(SourceDocStatuses.Seen, docs.Single(d => d.Url == TimingUrl).Status);
+        Assert.Equal(SourceDocStatuses.Downloaded, docs.Single(d => d.Url == RegUrl).Status);
+
+        // Второй прогон: старое соревнование страницу не перечитывает, а архив не гасит её документы.
+        var again = await w.RunAsync();
+        Assert.Equal((0, 0), (again.EventPages, again.EventDocsDownloaded));
+        Assert.Single(w.Client.PageReads);
+        await using var db2 = Db(w.DbName);
+        Assert.Equal(SourceDocStatuses.Downloaded, (await db2.SourceDocuments.SingleAsync(d => d.Url == RegUrl)).Status);
+        Assert.DoesNotContain(await db2.SourceDocuments.ToListAsync(), d => d.Status == SourceDocStatuses.Gone);
+    }
+
+    [Fact]
+    public async Task EventDocs_RequestBudget_CountsPagesAndFiles()
+    {
+        var w = EventDocsWorld(perRun: 2);
+
+        var report = await w.RunAsync();
+
+        // Два запроса: страница и один файл; второй файл ждёт следующего прогона.
+        Assert.Equal((1, 1, 1), (report.EventPages, report.EventDocsDownloaded, report.EventDocsWaiting));
+        Assert.Single(w.Client.Downloads, u => u is RegUrl or StatuteUrl);
+    }
+
+    [Fact]
+    public async Task EventDocs_FileAlreadyInStore_IsTakenWithoutRequest()
+    {
+        var w = EventDocsWorld(perRun: 1);
+        w.Store.Saved[RuzaDocs + "regulations_reglament-sorevnovanij.pdf"] = Pdf;
+        w.Store.Saved[RuzaDocs + "statute_polozhenie-sorevnovanij.pdf"] = Pdf;
+
+        var report = await w.RunAsync();
+
+        // Единственный запрос — страница; оба файла взяты со склада, к источнику за ними не ходили.
+        Assert.Equal((1, 2, 0, 0), (report.EventPages, report.EventDocsDownloaded, report.EventDocsFailed, report.EventDocsWaiting));
+        Assert.DoesNotContain(RegUrl, w.Client.Downloads);
+        Assert.DoesNotContain(StatuteUrl, w.Client.Downloads);
+        await using var db = Db(w.DbName);
+        var reg = await db.SourceDocuments.SingleAsync(d => d.Url == RegUrl);
+        Assert.Equal((SourceDocStatuses.Downloaded, (long?)Pdf.Length), (reg.Status, reg.Size));
+    }
+
+    [Fact]
+    public async Task EventDocs_PageFails_IsRetriedNextRun()
+    {
+        var w = EventDocsWorld(perRun: 1);
+        w.Client.PageFailWith = "HTTP 503";
+
+        var report = await w.RunAsync();
+
+        Assert.Equal(0, report.EventPages);
+        Assert.Contains(report.Lines, l => l.Contains("страница события не прочитана"));
+        await using var db = Db(w.DbName);
+        Assert.Null((await db.SourceCompetitions.SingleAsync()).EventPageCheckedAt);
     }
 }
