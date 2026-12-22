@@ -38,6 +38,7 @@
             case 'suffix': return 'Мусорный хвост';
             case 'word-order': return 'Другой порядок слов';
             case 'swimmers': return `Общие пловцы (${c.sharedSwimmers})`;
+            case 'truncated': return 'Название обрезано протоколом';
             case 'levenshtein': return 'Опечатка';
             case 'manual': return 'Руками';
             default: return c.heuristic;

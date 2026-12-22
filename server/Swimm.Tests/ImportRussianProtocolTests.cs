@@ -61,6 +61,26 @@ public class ImportRussianProtocolTests
             await db.Clubs.OrderBy(c => c.Id).Select(c => c.Name).ToListAsync());
     }
 
+    [Theory] // Р145: обрывок узнаётся, только если протокол режет имена: в 30 знаков их больше, чем длиннее
+    [InlineData("ЦСКА", 2)]
+    [InlineData("Общеобразовательная шк. №1 г. Нефтегорск", 3)]
+    public async Task ClubNameCutByProtocol_IsFoundByPrefix(string otherClub, int clubs)
+    {
+        await using var db = CreateDb($"{nameof(ClubNameCutByProtocol_IsFoundByPrefix)}{clubs}");
+        var russia = new Country { CountryCode = "RUS", CountryName = "Russia" };
+        db.Countries.Add(russia);
+        await db.SaveChangesAsync();
+        db.Clubs.Add(new Club { Name = "СШОР \"Академия спорта\" Воскресенск", CountryId = russia.Id });
+        await db.SaveChangesAsync();
+
+        var result = await ImportAsync(db,
+            Item("Первый", "СШОР \"Академия спорта\" Воскрес", "06/12/2025", 1),
+            Item("Второй", otherClub, "06/12/2025", 2));
+
+        Assert.Empty(result.ErrorMessages);
+        Assert.Equal(clubs, await db.Clubs.CountAsync());
+    }
+
     [Fact]
     public async Task SameSpellingInAnotherCountry_IsAnotherClub()
     {

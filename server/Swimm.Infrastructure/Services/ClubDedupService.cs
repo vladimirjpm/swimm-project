@@ -124,6 +124,15 @@ public class ClubDedupService(SwimmDbContext db, IClubPairLogligService? loglig 
                 Add(ordered[0], dup, "spelling", 0, sure: true);
         }
 
+        // ── 00-бис. Имя, возможно обрезанное протоколом на 30-м знаке (Р145) → спорный ──
+        // Резал ли протокол имена, по базе не видно, поэтому решает человек. Канон — клуб с полным именем, если он один.
+        foreach (var cut in real.Where(c => !dupUsed.Contains(c.Id) && c.Name?.Trim().Length == CyrillicClubNameIndex.PrintedNameLimit))
+        {
+            var full = real.Where(c => c.CountryId == cut.CountryId && !dupUsed.Contains(c.Id)
+                    && CyrillicClubNameIndex.IsTruncationOf(cut.Name, c.Name)).Take(2).ToList();
+            if (full.Count == 1) Add(full[0], cut, "truncated", 0, sure: false);
+        }
+
         // ── 0. ОДИНАКОВОЕ имя у разных Id → sure ──────────────────────────
         // Самый очевидный дубль, а находился до 2026-08-01 только случайно: эвристика
         // суффикса требует хвоста, а левенштейн совпадающие имена явно пропускает

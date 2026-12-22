@@ -218,6 +218,7 @@ public class JsonImportService : IImportService
         private ClubAliasIndex? clubAliases;
         // Кириллические имена без оформления (Р143) — по стране протокола, тоже при первом промахе.
         private Dictionary<int, CyrillicClubNameIndex> cyrillicClubs = null!;
+        private bool fileCutsClubNames;
         private ImportSwimmerResolver swimmers = null!;
         private Dictionary<string, Category> categoryCache = null!;
         private Dictionary<int, int> categoryNextOrder = null!;
@@ -535,6 +536,7 @@ public class JsonImportService : IImportService
             clubNameIdCache = new Dictionary<string, int?>();
             clubAliases = null;
             cyrillicClubs = new Dictionary<int, CyrillicClubNameIndex>();
+            fileCutsClubNames = CyrillicClubNameIndex.FileCutsNames(items.Select(i => i.Club));
 
             // Swimmers: tracked — EnrichSwimmerFromResult modifies them, changes saved in batch.
             // Пловцы: строка протокола → карточка (точный ключ, фоллбеки, страж тёзок И-11) —
@@ -1003,6 +1005,12 @@ public class JsonImportService : IImportService
                     {
                         club = await _db.Clubs.AsNoTracking().FirstAsync(c => c.Id == sameClubId);
                         diagnosticLog.Add($"Club by spelling: '{clubName}' → #{club.Id} '{club.Name}'");
+                    }
+                    // Протокол обрезал имя на 30-м знаке (Р145).
+                    else if (fileCutsClubNames && cyrillic.FindTruncated(clubName) is int cutClubId)
+                    {
+                        club = await _db.Clubs.AsNoTracking().FirstAsync(c => c.Id == cutClubId);
+                        diagnosticLog.Add($"Club by truncated name: '{clubName}' → #{club.Id} '{club.Name}'");
                     }
                 }
 

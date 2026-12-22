@@ -16,7 +16,11 @@ namespace Swimm.Application.Mapping;
 /// </summary>
 public sealed partial class CyrillicClubNameIndex
 {
+    /// <summary>Часть протоколов Splash печатает название клуба не длиннее стольких знаков: «СШОР "Академия спорта" Воскрес».</summary>
+    public const int PrintedNameLimit = 30;
+
     private readonly Dictionary<string, int> _byKey = new(StringComparer.Ordinal);
+    private readonly List<(string Name, int ClubId)> _names = [];
 
     /// <param name="clubs">Клубы страны протокола, вместе с надгробиями склеенных: их имена ведут в живой клуб.</param>
     public CyrillicClubNameIndex(IEnumerable<ClubAliasClub> clubs)
@@ -38,11 +42,52 @@ public sealed partial class CyrillicClubNameIndex
     /// <summary>Клуб, заведённый этим же импортом: следующая строка файла может написать его иначе.</summary>
     public void Add(string? name, int clubId)
     {
-        if (KeyOf(name) is { } key) _byKey.TryAdd(key, clubId);
+        if (KeyOf(name) is not { } key) return;
+        _byKey.TryAdd(key, clubId);
+        _names.Add((name!, clubId));
+    }
+
+    /// <summary>
+    /// Клуб, чьё имя протокол напечатал обрезанным. null — не нашёлся или подходит больше одного: тогда не угадываем.
+    /// Звать после <see cref="Find"/> и только для файла, который режет имена (<see cref="FileCutsNames"/>).
+    /// </summary>
+    public int? FindTruncated(string? name)
+    {
+        if (KeyOf(name) is null) return null;
+        var found = _names.Where(c => IsTruncationOf(name, c.Name))
+            .Select(c => c.ClubId).Distinct().Take(2).ToList();
+        return found.Count == 1 ? found[0] : null;
+    }
+
+    /// <summary>
+    /// Файл режет имена: ровно в <see cref="PrintedNameLimit"/> знаков их больше, чем длиннее. Одно-два целых
+    /// длинных имени бывают и там (Казань 2024: 6 против 1). Где длинных больше, имена напечатаны целиком, и
+    /// «Федерация плавания г. Мурманск» — не обрывок «…г. Мурманской обл.» (Казань 2026: 2 против 27).
+    /// </summary>
+    public static bool FileCutsNames(IEnumerable<string?> clubNames)
+    {
+        var lengths = clubNames.Select(n => n?.Trim() ?? "").Distinct(StringComparer.Ordinal).Select(n => n.Length).ToList();
+        return lengths.Count(l => l == PrintedNameLimit) > lengths.Count(l => l > PrintedNameLimit);
+    }
+
+    /// <summary>
+    /// <paramref name="cut"/> — первые <see cref="PrintedNameLimit"/> знаков имени <paramref name="full"/> с точностью
+    /// до оформления. Сокращение на обрыве («…волна" СП» от «СПб») не раскрыть, поэтому сверяем и без раскрытия.
+    /// </summary>
+    public static bool IsTruncationOf(string? cut, string? full)
+    {
+        if (cut?.Trim().Length != PrintedNameLimit) return false;
+        cut = CutTownRx().Replace(cut.Trim(), "");
+        return IsPrefix(KeyOf(cut), KeyOf(full)) || IsPrefix(KeyOf(cut, expand: false), KeyOf(full, expand: false));
+
+        static bool IsPrefix(string? a, string? b) =>
+            a != null && b != null && b.Length > a.Length && b.StartsWith(a, StringComparison.Ordinal);
     }
 
     /// <summary>Ключ сравнения; null — в имени нет кириллицы.</summary>
-    public static string? KeyOf(string? name)
+    public static string? KeyOf(string? name) => KeyOf(name, expand: true);
+
+    private static string? KeyOf(string? name, bool expand)
     {
         if (string.IsNullOrWhiteSpace(name) || !CyrillicRx().IsMatch(name)) return null;
 
@@ -51,10 +96,13 @@ public sealed partial class CyrillicClubNameIndex
         s = WithoutLegalForm(s);
         s = DistrictTownRx().Replace(s, " ");
         s = TownRx().Replace(s, " ");
-        s = PetersburgRx().Replace(s, "санкт-петербург");
-        s = NizhnyRx().Replace(s, "нижний новгород");
-        s = VelikyRx().Replace(s, "великий новгород");
-        s = DistrictRx().Replace(s, "района");
+        if (expand)
+        {
+            s = PetersburgRx().Replace(s, "санкт-петербург");
+            s = NizhnyRx().Replace(s, "нижний новгород");
+            s = VelikyRx().Replace(s, "великий новгород");
+            s = DistrictRx().Replace(s, "района");
+        }
 
         var key = new StringBuilder(s.Length);
         foreach (var ch in s)
@@ -103,6 +151,10 @@ public sealed partial class CyrillicClubNameIndex
     /// <summary>«г. Тула», «г.Тула» и опечатка «г,Санкт-Петербург».</summary>
     [GeneratedRegex(@"(?<!\w)г\s*[.,]")]
     private static partial Regex TownRx();
+
+    /// <summary>«г» или «г.», на котором имя оборвалось.</summary>
+    [GeneratedRegex(@"[\s,]г\.?$")]
+    private static partial Regex CutTownRx();
 
     [GeneratedRegex(@"(?<!\w)спб(?!\w)")]
     private static partial Regex PetersburgRx();

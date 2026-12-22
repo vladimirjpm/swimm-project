@@ -144,6 +144,19 @@ public class ClubDedupServiceTests
         Assert.Equal(new[] { a.Id, c.Id }, sure.Select(x => x.DuplicateId).Order());
     }
 
+    [Fact] // Р145: резал ли протокол имена, по базе не видно — пару решает человек
+    public async Task TruncatedName_IsOfferedAsDoubtful_FullNameIsCanonical()
+    {
+        await using var db = CreateDb(nameof(TruncatedName_IsOfferedAsDoubtful_FullNameIsCanonical));
+        var full = new Club { Name = "СШОР \"Академия спорта\" Воскресенск" };
+        var cut = new Club { Name = "СШОР \"Академия спорта\" Воскрес" };
+        db.AddRange(cut, full);
+        await db.SaveChangesAsync();
+
+        var pair = Assert.Single((await new ClubDedupService(db).FindCandidatesAsync()).Candidates);
+        Assert.Equal(("truncated", false, full.Id, cut.Id), (pair.Heuristic, pair.Sure, pair.CanonicalId, pair.DuplicateId));
+    }
+
     // ── Эвристика name-en: латинское Name = NameEn ивритского клуба ──────────
 
     [Fact]
