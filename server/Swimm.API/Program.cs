@@ -180,8 +180,15 @@ if (backgroundJobsEnabled)
     builder.Services.AddHostedService<Swimm.API.BackgroundServices.LogligBatchBackgroundService>();
     // Сверка смены клуба пловца с loglig (Р98): суточно + сразу после импорта (по сигналу).
     builder.Services.AddHostedService<Swimm.API.BackgroundServices.SwimmerClubCheckBackgroundService>();
-    // Документы внешних источников (source-docs, 20.12.2026): архив swim4you → журнал → PDF в папку Azure.
-    // Выключена настройкой SourceDocsEnabled; запись в папку — под входом Влада, поэтому ProdAdmin, не прод.
+}
+
+// swim4you: календарь (source-calendar) и документы (source-docs) — прод-расписание под SourceDocsOnProd:Enabled
+// (22.12.2026), иначе ProdAdmin; та же одна точка запуска, что у забора. Обе — в одном процессе: пауза между
+// запросами к источнику общая (SourceRequestGate). Выключатели — SourceCalendarEnabled и SourceDocsEnabled.
+var sourceDocsScheduleEnabled = HostingMode.SourceDocsScheduleEnabled(builder.Configuration, builder.Environment);
+if (sourceDocsScheduleEnabled)
+{
+    builder.Services.AddHostedService<Swimm.API.BackgroundServices.SourceCalendarBackgroundService>();
     builder.Services.AddHostedService<Swimm.API.BackgroundServices.SourceDocsBackgroundService>();
 }
 
@@ -870,6 +877,8 @@ app.MapGet("/api/client-config",
         "Проверка источников рекордов по расписанию (records-check + проба ожидающих): {Here}; автопрогон всех стран по пробе: {AutoRun}.",
         recordsCheckHosting.RunsSchedule ? "ВКЛ в этом процессе" : "выкл в этом процессе",
         recordsCheckHosting.RunsCountryRuns ? "ВКЛ" : "выкл");
+    modeLog.LogInformation("Задачи swim4you по расписанию (source-calendar + source-docs): {Here}.",
+        sourceDocsScheduleEnabled ? "ВКЛ в этом процессе" : "выкл в этом процессе");
     if (app.Environment.IsProdAdmin() && backgroundJobsEnabled && !discoveryScheduleEnabled)
         modeLog.LogInformation(
             "ProdAdmin: discovery и start-list по расписанию идут с ПРОДА (AutoPull:Enabled в appsettings.Production.json, Р-6) — здесь только кнопки и CLI.");

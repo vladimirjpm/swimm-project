@@ -214,6 +214,46 @@ public class HostingModeTests
         Assert.True(HostingMode.ProdRecordsCheckEnabled(Path.Combine(RepoRoot(), "server", "Swimm.API")));
     }
 
+    // ── swim4you (source-calendar + source-docs): один флаг на обе задачи (22.12.2026) ──
+
+    [Fact]
+    public void SourceDocs_RunsInExactlyOnePlace()
+    {
+        // Без флага — как раньше: ProdAdmin да, прод и разработка нет.
+        Assert.False(HostingMode.SourceDocsScheduleEnabled(Config(("BackgroundJobs:Enabled", "false")), Production));
+        Assert.False(HostingMode.SourceDocsScheduleEnabled(Config(), Development));
+
+        var dir = Directory.CreateTempSubdirectory("utest-sourcedocs-");
+        try
+        {
+            var env = new Env(HostingMode.ProdAdminEnvironment) { ContentRootPath = dir.FullName };
+            var cfg = Config(("BackgroundJobs:Enabled", "true"));
+            Assert.True(HostingMode.SourceDocsScheduleEnabled(cfg, env));
+
+            // Включили на проде — ProdAdmin своё расписание снимает, чужие флаги не задеты.
+            File.WriteAllText(Path.Combine(dir.FullName, HostingMode.ProductionSettingsFile),
+                """{ "SourceDocsOnProd": { "Enabled": true } }""");
+            Assert.False(HostingMode.SourceDocsScheduleEnabled(cfg, env));
+            Assert.True(HostingMode.RecordsCheckScheduleEnabled(cfg, env));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ProductionConfig_RunsSourceDocs_WithManagedIdentity()
+    {
+        var api = Path.Combine(RepoRoot(), "server", "Swimm.API");
+        var cfg = new ConfigurationBuilder().AddJsonFile(Path.Combine(api, "appsettings.Production.json")).Build();
+
+        Assert.True(HostingMode.SourceDocsScheduleEnabled(cfg, Production));
+        Assert.True(HostingMode.ProdSourceDocsEnabled(api));
+        Assert.Equal("https://swimhubinbox.blob.core.windows.net", cfg["SourceDocs:BlobAccountUrl"]);
+        Assert.True(cfg.GetValue<bool>("SourceDocs:ManagedIdentity"));
+    }
+
     [Fact]
     public void ProdAdmin_ReadsProdAutoPullFromProductionFile()
     {

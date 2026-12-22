@@ -229,6 +229,9 @@ public static class DependencyInjection
         });
         services.AddScoped<ISourceArchiveClient, Services.Sources.Swim4YouArchiveClient>();
         services.AddSingleton<ISourceDocumentStore, Services.Sources.SourceDocumentStore>();
+        // Одна очередь запросов к источнику на обе его задачи — синглтон.
+        services.AddSingleton(sp => new Services.Sources.SourceRequestGate(sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        services.AddScoped<ISourceCalendarService, Services.Sources.SourceCalendarService>();
         services.AddScoped<ISourceDocsService, Services.Sources.SourceDocsService>();
         services.AddScoped<ISourceDocsCardService, Services.Sources.SourceDocsCardService>();
         services.AddScoped<IClubOverviewRepository, ClubOverviewRepository>();

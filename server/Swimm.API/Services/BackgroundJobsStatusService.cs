@@ -225,11 +225,16 @@ public sealed class BackgroundJobsStatusService(
     /// <summary>Что делает задача и как часто фон смотрит журнал (IdleCheck сервиса).</summary>
     private static readonly Dictionary<string, (string Title, string Service, string What, string Tick, string? SettingsExtra)> ScheduleInfo = new()
     {
-        [JobNames.Discovery] = ("Входящие isr.org.il", "CompetitionDiscoveryBackgroundService",
+        [JobNames.Discovery] = ("Календарь isr.org.il", "CompetitionDiscoveryBackgroundService",
             "Забирает список стартов текущего сезона с isr.org.il (competitions.asp) во «Входящие» " +
             "(Sys_DiscoveredCompetitions): новые старты, переносы дат, пропавшие из списка. Кнопка " +
             "«Проверить сейчас» в /Admin/Competitions и --discovery-sync пишут сюда же.",
             "5 мин", null),
+        [JobNames.SourceCalendar] = ("Календарь swim4you", "SourceCalendarBackgroundService",
+            "Читает календарь swim4you.ru/events (один запрос): новые старты и переносы дат → Sys_SourceCompetitions, " +
+            "серии — по SourceDocsCalendarFilter. Файлы не качает: документы этих стартов берёт задача «Документы swim4you». " +
+            "Пауза между запросами к источнику у обеих задач общая. Руками: CLI --source-calendar-run [--dry-run].",
+            "15 мин", Swimm.Application.Sources.SourceDocRules.CalendarFilterKey),
         [JobNames.StartList] = ("Стартовые протоколы", "CompetitionDiscoveryBackgroundService (второй проход)",
             "Забирает стартовый протокол (CompetitionEntries) будущих стартов в окне StartListDaysAhead. " +
             "Интервал — шаг тика; кого смотреть в тик, решает правило по близости старта (П3): дальние " +
@@ -285,12 +290,12 @@ public sealed class BackgroundJobsStatusService(
             "только если loglig показывает новый; остальные ждут с причиной на дашборде («Club changes»). " +
             "Сразу после импорта сверяет новых кандидатов (в истории — «после импорта»), раз в сутки — всех ждущих.",
             "15 мин или сигнал импорта", null),
-        [JobNames.SourceDocs] = ("Документы внешних источников", "SourceDocsBackgroundService",
+        [JobNames.SourceDocs] = ("Документы swim4you", "SourceDocsBackgroundService",
             "Читает архив источника (первый — swim4you.ru/results, один запрос) в Sys_SourceCompetitions / " +
             "Sys_SourceDocuments и качает итоговые протоколы (PDF) в папку Azure: inbox/RUS/<дата>_swim4you_<ключ>/" +
             "final-protocol.pdf. Берёт только соревнования по SourceDocsFilter; одно соревнование — не чаще раза в " +
             "SourceDocsCompetitionGapHours; за прогон не больше SourceDocsPerRun файлов с паузой SourceDocsRequestGapMs. " +
-            "Скачанное заново не качает. Будущие старты: раз в сутки календарь swim4you.ru/events по SourceDocsCalendarFilter; " +
+            "Скачанное заново не качает. Будущие старты заносит задача «Календарь swim4you»; " +
             "страница старта (регламент, положение, заявочный протокол) — сразу, раз в неделю, за 3 дня, за 1 день и утром дня старта. Нужна роль Storage Blob Data Contributor. " +
             "Внос: при SourceDocsImportEnabled скачанные протоколы (серии из SourceDocsImportFilter) сама вносит в базу (не больше SourceDocsImportPerRun за " +
             "прогон); разобранный не чисто не вносит и помечает «не внесён» с причиной. " +
@@ -425,6 +430,9 @@ public sealed class BackgroundJobsStatusService(
             // Своя служба, но та же точка запуска (Program.cs, discoveryScheduleEnabled).
             or JobNames.Loglig2053Probe;
 
+    /// <summary>Задачи swim4you — прод-расписание под <c>SourceDocsOnProd:Enabled</c>.</summary>
+    private static bool IsSourceJob(string name) => name is JobNames.SourceCalendar or JobNames.SourceDocs;
+
     /// <summary>
     /// Где идёт задача и что видно отсюда. У discovery/start-list (П2, prod-auto-pull-plan §4.2) три
     /// случая: здесь прод-расписание (AutoPull:Enabled), здесь по-старому (ProdAdmin, флаг на проде
@@ -444,6 +452,19 @@ public sealed class BackgroundJobsStatusService(
             if (environment.IsProdAdmin() && HostingMode.ProdRecordsCheckEnabled(environment.ContentRootPath))
                 return (false, true, "не запущена — работает на ПРОДЕ (RecordsCheckOnProd:Enabled в appsettings.Production.json); " +
                                      "здесь журнал прод-базы, кнопка «Проверить сейчас» и автопрогон всех стран по пробе");
+            return (false, false, "не запущена — фоновые расписания выключены (BackgroundJobs:Enabled)");
+        }
+
+        // swim4you: календарь и документы — прод-расписание со своим общим флагом (22.12.2026).
+        if (IsSourceJob(job.Name))
+        {
+            var runsHere = HostingMode.SourceDocsScheduleEnabled(configuration, environment);
+            if (runsHere)
+                return (true, false, HostingMode.SourceDocsOnProdEnabled(configuration)
+                    ? "запущена — прод-расписание (SourceDocsOnProd:Enabled)" : "запущена");
+            if (environment.IsProdAdmin() && HostingMode.ProdSourceDocsEnabled(environment.ContentRootPath))
+                return (false, true, "не запущена — работает на ПРОДЕ (SourceDocsOnProd:Enabled в appsettings.Production.json); " +
+                                     "здесь журнал прод-базы и CLI");
             return (false, false, "не запущена — фоновые расписания выключены (BackgroundJobs:Enabled)");
         }
 
@@ -551,7 +572,7 @@ public sealed class BackgroundJobsStatusService(
             Active = s.Active,
             Failed = s.Failed,
             NextDueAt = s.NextDueAt,
-            Status = watching ? $"на проде (AutoPull:Enabled): {s.Status}" : s.Status,
+            Status = watching ? $"на проде ({(IsSourceJob(job.Name) ? HostingMode.SourceDocsOnProdEnabledKey : HostingMode.AutoPullEnabledKey)}): {s.Status}" : s.Status,
             Alert = s.Alert,
             Monitor = new JobMonitorExtras
             {
@@ -589,7 +610,6 @@ public sealed class BackgroundJobsStatusService(
                            SettingValue(Swimm.Application.Sources.SourceDocRules.EventDocsPerRunKey),
                            SettingValue(Swimm.Application.Sources.SourceDocRules.EventDocsGapKey),
                            SettingValue(Swimm.Application.Sources.SourceDocRules.EventDocKindsKey),
-                           SettingValue(Swimm.Application.Sources.SourceDocRules.CalendarFilterKey),
                            SettingValue(Swimm.Application.Sources.SourceDocRules.ImportFilterKey)]
                         : Array.Empty<JobSettingValue>(),
                 ],

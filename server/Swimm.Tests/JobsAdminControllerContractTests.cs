@@ -33,7 +33,7 @@ public class JobsAdminControllerContractTests
         var infra = new JobsInfraState(true, false, 0, 0, true, Now, null, bridge);
         JobCard[] cards =
         [
-            new(JobNames.Discovery, "Входящие isr.org.il", JobKinds.Schedule, "svc", "что", new JobBadge("работает", "success"), [], [], null)
+            new(JobNames.Discovery, "Календарь isr.org.il", JobKinds.Schedule, "svc", "что", new JobBadge("работает", "success"), [], [], null)
             {
                 Active = true, Status = "ок 1 ч назад",
                 Monitor = new JobMonitorExtras

@@ -119,9 +119,9 @@
 - Порты по умению «архив документов» (§1.2): `ISourceArchiveClient` (список + скачивание файла),
   `ISourceDocumentStore` (склад с записью), `ISourceDocsService` (прогон). Второй источник —
   вторая реализация `ISourceArchiveClient`; прогон сейчас берёт одну (обход нескольких — когда появится).
-- Задача `source-docs` (`SourceDocsBackgroundService`, ProdAdmin), параметры `SourceDocs*` в
+- Задача `source-docs` (`SourceDocsBackgroundService`; с 22.12.2026 идёт на проде, календарь — отдельная задача `source-calendar`), параметры `SourceDocs*` в
   `/Admin/Settings`, CLI `--source-docs-run [--dry-run]`. Правила и раскладка папки —
-  [../admin-pages/jobs.md](../admin-pages/jobs.md), «Документы внешних источников».
+  [../admin-pages/jobs.md](../admin-pages/jobs.md), «Документы swim4you».
 - Общую очередь `OutboundPaceGate` не трогали: она про loglig; у источника своя пауза
   (`SourceDocsRequestGapMs`). Перенос темпа «на источник» — И5.
 

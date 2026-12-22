@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Dtos;
@@ -225,6 +226,15 @@ public class SourceDocsTests
             (job.EnabledKey, job.EnabledDefault, job.IntervalKey, job.DefaultIntervalHours));
     }
 
+    [Fact]
+    public void CalendarJob_OncePerDay_NextToIsraeliCalendar()
+    {
+        var job = JobNames.Get(JobNames.SourceCalendar);
+        Assert.Equal(("SourceCalendarEnabled", true, "SourceCalendarIntervalHours", 24),
+            (job.EnabledKey, job.EnabledDefault, job.IntervalKey, job.DefaultIntervalHours));
+        Assert.Equal([JobNames.Discovery, JobNames.SourceCalendar], JobNames.All.Take(2).Select(j => j.Name));
+    }
+
     // ── Прогон ─────────────────────────────────────────────────────────────────
 
     private sealed class FakeClient : ISourceArchiveClient
@@ -382,13 +392,20 @@ public class SourceDocsTests
     {
         public FakeReader Reader { get; } = new();
         public FakeImporter Importer { get; } = new();
+        public SourceRequestGate Gate { get; } = new(TimeProvider.System);
+
+        public async Task<SourceCalendarReport> CalendarAsync(bool dryRun = false)
+        {
+            await using var db = Db(DbName);
+            return await new SourceCalendarService(db, Client, Settings, Clock, Gate).RunAsync(dryRun, CancellationToken.None);
+        }
 
         public async Task<SourceDocsReport> RunAsync(bool dryRun = false, bool retryFailedImports = false)
         {
             await using var db = Db(DbName);
             var scopes = new ServiceCollection().AddSingleton<IImportService>(Importer).BuildServiceProvider()
                 .GetRequiredService<IServiceScopeFactory>();
-            return await new SourceDocsService(db, Client, Store, Settings, Clock, Reader, scopes)
+            return await new SourceDocsService(db, Client, Store, Settings, Clock, Reader, scopes, Gate)
                 .RunAsync(dryRun, CancellationToken.None, retryFailedImports);
         }
     }
@@ -703,6 +720,17 @@ public class SourceDocsTests
 
         var ownContainer = Store((SourceDocumentStore.BlobAccountUrlKey, "https://x.blob.core.windows.net"), (SourceDocumentStore.ContainerKey, "docs"));
         Assert.Equal("https://x.blob.core.windows.net/docs", ownContainer.Describe);
+    }
+
+    [Fact]
+    public void Store_Credential_ManagedIdentityOnProd_AzLoginOtherwise()
+    {
+        static IConfiguration Cfg(params (string Key, string? Value)[] c) => new ConfigurationBuilder()
+            .AddInMemoryCollection(c.Select(x => new KeyValuePair<string, string?>(x.Key, x.Value))).Build();
+
+        Assert.IsType<Azure.Identity.AzureCliCredential>(SourceDocumentStore.Credential(Cfg()));
+        Assert.IsType<Azure.Identity.ManagedIdentityCredential>(
+            SourceDocumentStore.Credential(Cfg((SourceDocumentStore.ManagedIdentityKey, "true"))));
     }
 
     // ── Карточка дашборда ──────────────────────────────────────────────────────
@@ -1192,24 +1220,25 @@ public class SourceDocsTests
     }
 
     [Fact]
-    public async Task Calendar_FutureStart_JournaledWithDocuments_CalendarReadOnceADay()
+    public async Task Calendar_JournalsFutureStart_DocsJobTakesItsDocuments()
     {
         var w = CalendarWorld();
 
-        var first = await w.RunAsync();
+        // Календарь файлов не качает и страниц событий не читает, документы не читают календарь.
+        var calendar = await w.CalendarAsync();
+        Assert.Equal((3, 1, 1, 0), (calendar.Listed, calendar.Matched, calendar.Added, calendar.Moved));
+        Assert.Equal("источник swim4you: в календаре 3, наших 1 (новых 1, перенесено 0)", SourceDocRules.CalendarSummary(calendar));
+        Assert.Empty(w.Client.PageReads);
+        Assert.Equal(0, w.Client.ListCalls);
 
-        Assert.Equal((3, 1, 1), (first.CalendarListed, first.CalendarMatched, first.CalendarNew));
-        Assert.Contains("календарь: в списке 3, наших 1 (новых 1)", SourceDocRules.Summary(first));
+        var first = await w.RunAsync();
+        Assert.Equal((1, 1), (first.EventPages, first.EventDocsDownloaded));
         Assert.Contains($"RUS/20270206_swim4you_{KazanKey}/docs/regulations_reglament-sorevnovanij.pdf", w.Store.Saved.Keys);
 
         w.Clock.Now = T0.AddHours(1);
         var second = await w.RunAsync();
-        Assert.Equal((0, 0), (second.CalendarListed, second.EventPages));
+        Assert.Equal(0, second.EventPages);
         Assert.Equal(1, w.Client.CalendarCalls);
-
-        w.Clock.Now = T0.AddHours(24);
-        await w.RunAsync();
-        Assert.Equal(2, w.Client.CalendarCalls);
 
         await using var db = Db(w.DbName);
         // Lenex у будущего старта не проверен: «нет» сейчас отложило бы проверку после старта на месяц.
@@ -1221,6 +1250,7 @@ public class SourceDocsTests
     public async Task Calendar_NewRegulationBeforeStart_IsDownloadedNextToOld()
     {
         var w = CalendarWorld();
+        await w.CalendarAsync();
         await w.RunAsync();
         const string reg2 = "https://storage.yandexcloud.net/s4y-v3/20/reg2.pdf";
         w.Client.EventPages[KazanPage] = [new SourceArchiveDocument(reg2, "Регламент соревнований", SourceDocKinds.Regulations)];
@@ -1239,6 +1269,7 @@ public class SourceDocsTests
     {
         var w = CalendarWorld();
         w.Settings.Values[SourceDocRules.ImportEnabledKey] = true;
+        await w.CalendarAsync();
         await w.RunAsync();
         // Прошлые этапы серии в архиве есть, но их не берём: в журнале только старт из календаря.
         w.Client.Entries =
@@ -1261,17 +1292,17 @@ public class SourceDocsTests
     }
 
     [Fact]
-    public async Task Calendar_Fails_RunGoesOnWithPreviousList_ReasonInSummary()
+    public async Task Calendar_Fails_DocsGoOnWithPreviousList()
     {
         var w = CalendarWorld();
+        await w.CalendarAsync();
         await w.RunAsync();
         w.Client.CalendarFailWith = "HTTP 503";
 
         w.Clock.Now = new DateTime(2027, 2, 3, 3, 30, 0, DateTimeKind.Utc);
+        Assert.Equal("HTTP 503", (await Assert.ThrowsAsync<HttpRequestException>(() => w.CalendarAsync())).Message);
         var report = await w.RunAsync();
 
-        Assert.Equal("HTTP 503", report.CalendarError);
-        Assert.Contains("календарь не прочитан: HTTP 503", SourceDocRules.Summary(report));
         Assert.Equal(1, report.EventPages); // Казань известна по прошлому чтению — проверка за 3 дня состоялась
     }
 
@@ -1296,10 +1327,12 @@ public class SourceDocsTests
     {
         var w = CalendarWorld();
         w.Client.Calendar.Add(Entry("mad-wave-classic-2027-moskva-2-etap", new DateOnly(2027, 3, 6)));
+        await w.CalendarAsync();
         await w.RunAsync();
         w.Client.Calendar.RemoveAt(0);
 
         w.Clock.Now = new DateTime(2027, 2, 3, 3, 30, 0, DateTimeKind.Utc);
+        await w.CalendarAsync();
         await w.RunAsync();
 
         Assert.Single(w.Client.PageReads, KazanPage);
@@ -1311,8 +1344,96 @@ public class SourceDocsTests
         var w = CalendarWorld(perRun: 1);
         w.Client.Calendar.Insert(0, Entry("mad-wave-challenge-2027-ruza", new DateOnly(2027, 11, 27)));
 
+        await w.CalendarAsync();
         await w.RunAsync();
 
         Assert.Equal([KazanPage], w.Client.PageReads);
+    }
+
+    [Fact]
+    public async Task Calendar_MovedStart_IsReported_AndDateUpdated()
+    {
+        var w = CalendarWorld();
+        await w.CalendarAsync();
+        w.Client.Calendar[0] = Entry(KazanKey, new DateOnly(2027, 2, 13));
+
+        var report = await w.CalendarAsync();
+
+        Assert.Equal((1, 0, 1), (report.Matched, report.Added, report.Moved));
+        Assert.Contains(report.Lines, l => l.StartsWith("старт перенесён"));
+        await using var db = Db(w.DbName);
+        Assert.Equal(new DateOnly(2027, 2, 13), (await db.SourceCompetitions.SingleAsync()).DateStart);
+    }
+
+    [Fact]
+    public async Task Calendar_DryRun_WritesNothing_AndEmptyCalendarThrows()
+    {
+        var w = CalendarWorld();
+        Assert.Equal(1, (await w.CalendarAsync(dryRun: true)).Added);
+        await using (var db = Db(w.DbName)) Assert.Empty(await db.SourceCompetitions.ToListAsync());
+
+        w.Client.Calendar = [];
+        await Assert.ThrowsAsync<InvalidOperationException>(() => w.CalendarAsync());
+    }
+
+    [Fact]
+    public async Task Calendar_StartAlreadyInArchive_IsLeftToDocsJob()
+    {
+        var w = CalendarWorld(perRun: 0);
+        w.Client.Entries = [Entry(KazanKey, new DateOnly(2027, 2, 6), (UrlA, SourceDocKinds.FinalProtocol))];
+        w.Clock.Now = new DateTime(2027, 2, 7, 18, 0, 0, DateTimeKind.Utc);
+        await w.RunAsync();
+        w.Client.Calendar = [Entry(KazanKey, new DateOnly(2027, 2, 8))];
+
+        Assert.Equal((0, 0, 0), await w.CalendarAsync() is var r ? (r.Matched, r.Added, r.Moved) : default);
+
+        await using var db = Db(w.DbName);
+        Assert.Equal(new DateOnly(2027, 2, 6), (await db.SourceCompetitions.SingleAsync()).DateStart);
+    }
+
+    // ── Общая очередь запросов двух задач ──────────────────────────────────────
+
+    [Fact]
+    public async Task Gate_ParallelCallers_OneAtATime_PauseAfterPreviousEnds()
+    {
+        var gate = new SourceRequestGate(TimeProvider.System);
+        var gap = TimeSpan.FromMilliseconds(200);
+        var spans = new System.Collections.Concurrent.ConcurrentBag<(long Start, long End)>();
+        Task<int> Call() => gate.RunAsync(gap, async () =>
+        {
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            await Task.Delay(100);
+            spans.Add((start, System.Diagnostics.Stopwatch.GetTimestamp()));
+            return 0;
+        }, CancellationToken.None);
+
+        await Task.WhenAll(Call(), Call(), Call());
+
+        var ordered = spans.OrderBy(s => s.Start).ToList();
+        for (var i = 1; i < ordered.Count; i++)
+            Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(ordered[i - 1].End, ordered[i].Start) >= gap - TimeSpan.FromMilliseconds(20));
+    }
+
+    [Fact]
+    public async Task Gate_FailedRequest_ReleasesTurn_AndKeepsPause()
+    {
+        var gate = new SourceRequestGate(TimeProvider.System);
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            gate.RunAsync<int>(TimeSpan.Zero, () => throw new HttpRequestException("HTTP 503"), CancellationToken.None));
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(7, await gate.RunAsync(TimeSpan.FromMilliseconds(200), () => Task.FromResult(7), CancellationToken.None));
+        Assert.True(watch.ElapsedMilliseconds >= 170);
+    }
+
+    [Fact]
+    public async Task Gate_IsSharedByCalendarAndDocs()
+    {
+        // Календарь только что сходил к источнику — документы ждут свою паузу, хотя это их первый запрос.
+        var w = CalendarWorld(perRun: 0);
+        await w.CalendarAsync();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await w.RunAsync();
+        Assert.True(watch.ElapsedMilliseconds >= SourceDocRules.MinRequestGapMs - 50);
     }
 }

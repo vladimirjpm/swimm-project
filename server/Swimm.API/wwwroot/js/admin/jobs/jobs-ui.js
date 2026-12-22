@@ -240,7 +240,7 @@
     };
     M.intervalText = j => (j.intervalSeconds ? `раз в ${M.human(j.intervalSeconds)}` : '');
 
-    // Подпись для aria-label плитки/дорожки: «Входящие isr.org.il — в норме, 6 ч назад».
+    // Подпись для aria-label плитки/дорожки: «Календарь isr.org.il — в норме, 6 ч назад».
     M.ariaJob = (j, nowMs) => `${j.title} — ${M.st(j.status).word}, ${M.mainLine(j, nowMs)}. Открыть подробности`;
 
     // Пустое состояние одной строкой — без рамок с нулями.

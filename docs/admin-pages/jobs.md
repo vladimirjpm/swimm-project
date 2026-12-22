@@ -29,6 +29,7 @@
 |---|---|---|
 | **Расписания** — сами ходят наружу по таймеру | `discovery`, `start-list`, `results-auto` (П5, режим `ResultsAutoMode`, см. ниже) (`CompetitionDiscoveryBackgroundService`), `loglig-verify`, `loglig-batch`, `records-check` (`RecordsCheckBackgroundService`, 16.11.2026: проверка источников рекордов — дифф и журнал `Sys_RecordSourceChecks`, Apply НЕ делает), `swimmer-club-check` (`SwimmerClubCheckBackgroundService`, 18.11.2026, Р98: сверка кандидатов на смену клуба пловца с loglig — см. ниже) | журнал `Sys_JobRuns` (пора ли) + история `Sys_JobRunLog` (что сделали) |
 | **Прод-расписание забора** (П2, 20.11.2026) — `discovery`, `start-list` и `results-auto` (П5) под `AutoPull:Enabled`; той же точкой запуска — `loglig-2053-probe` (своя служба `Loglig2053ProbeBackgroundService`, 16.12.2026, см. «Проба темпа :2053») | те же карточки, что в строке «Расписания» | флаг ВЫКЛ, пока не пройдена проба сети П0 — задачи идут из ProdAdmin, как раньше. Включён в `appsettings.Production.json` → служба на проде, а ProdAdmin (читает тот же файл) свою не заводит и карточка «следит» за прод-журналом: факт «работает на ПРОДЕ», статус «на проде (AutoPull:Enabled): …», просрочка и сбой видны. См. «Прод-расписание забора» ниже |
+| **Прод-расписание swim4you** (22.12.2026) — `source-calendar` и `source-docs` под `SourceDocsOnProd:Enabled` | те же карточки, что в строке «Расписания» | правило одной точки запуска — `HostingMode.SourceDocsScheduleEnabled`: включён в `appsettings.Production.json` → идут на проде, ProdAdmin своё расписание снимает и следит за прод-журналом; выключен → ProdAdmin. См. «Календарь swim4you» и «Документы swim4you» ниже |
 | **Прод-расписание** — идёт с ПРОДА круглосуточно | `training-reminders` (`TrainingReminderBackgroundService`, напоминания о тренировках через Web Push, [web-push-reminders-plan.md](../plans/web-push-reminders-plan.md)) | тот же журнал; флаг свой — `PushReminders:Enabled` (true только на проде). Тик 5 мин: каждый сдвигает «последний тик» (`IJobRunStore.RecordStateAsync`), строку истории пишет только тик, который что-то отправил или упал. В ProdAdmin карточка «следит» за прод-джобом: тик старше 35 мин — «молчит» (жёлтая) |
 | **Очереди** — исполняют то, что поставила админка | импорт (`ImportBackgroundService`), рекорды по странам (`RecordCountryRunBackgroundService`), проверка пар клубов в loglig (`ClubPairLogligCheckBackgroundService`, 19.11.2026, Р112 — см. ниже) | снимок очереди в памяти + их собственные таблицы: `Sys_ImportHistory`, журнал свежести рекордов `Sys_RecordSourceChecks` (`worldrecords-countries`); у проверки пар — только память процесса (ответы loglig — в `Sys_SwimmerLogligClubs`) |
 | **Служебные** | пинг БД (`DbPingBackgroundService`), отставание от прода (`DataSyncCheckBackgroundService`, только Development), мост кэша (`CacheBridgeListener`), стартовый лист из папки Azure (`InboxStartListImportBackgroundService`, `inbox-start-list`, 20.12.2026 — спит до сигнала: отчёт друга или запрос статуса; [azure-inbox-plan.md §4-тер](../plans/azure-inbox-plan.md)) | память процесса: `DbStatusService.LastPing`, `IDataSyncStatus.Current`, `ICacheBridgeStatus.State()`; у листа из папки — журнал `Sys_InboxFiles` (последние 5 файлов, из ProdAdmin видно занесённое на проде) |
@@ -349,7 +350,7 @@ loglig-verify, loglig-batch); ручная работа из админки не
 
 ## Попап «что изменилось» (discovery)
 
-В истории панели деталей «Входящие isr.org.il» дата прогона с подробностями (`hasDetails`) — кнопка
+В истории панели деталей «Календарь isr.org.il» (`discovery`, до 22.12.2026 — «Входящие isr.org.il») дата прогона с подробностями (`hasDetails`) — кнопка
 (пунктирное подчёркивание): открывает окно `<dialog id="run-changes">` — его наполняет
 `jobs-detail.js` из `GET /api/admin/jobs/runs/{id}` (`discoveryChanges`). У прогонов без подробностей и у
 старых строк (до миграции) дата обычным текстом.
@@ -958,7 +959,24 @@ null — нет), `discoveryChanges` (только discovery: готовый в�
 - Правила — `Loglig2053Table`, `Loglig2053Rows`, `Loglig2053BudgetRules.Decide`; план —
   `docs/plans/loglig-week-budget-plan.md` §15.
 
-## Документы внешних источников (`source-docs`, 20.12.2026)
+## Календарь swim4you (`source-calendar`, 22.12.2026)
+
+Выделена из `source-docs` (решение Влада 22.12.2026). На странице стоит сразу под «Календарём isr.org.il».
+
+- **Что делает.** Один запрос `https://swim4you.ru/events` → новые старты и переносы дат в
+  `Sys_SourceCompetitions`: серии из `SourceDocsCalendarFilter`, будущие и прошедшие не больше 30 дней назад.
+  Файлов не качает. Старт, который уже есть в архиве, не трогает — его карточку ведёт `source-docs`.
+- **Настройки.** `SourceCalendarEnabled` (**true**), `SourceCalendarIntervalHours` (**24**).
+- **Пауза между запросами к swim4you — общая с `source-docs`:** `SourceRequestGate`, один на процесс. Запросы
+  двух задач идут строго по одному, следующий — через паузу после конца предыдущего. Перед календарём пауза
+  `SourceDocsEventDocsGapMs` (минута). Поэтому обе задачи всегда идут в одном процессе, флаг у них один.
+- **Сбой отдельный.** Календарь не прочитался или в нём 0 стартов (вёрстка) — неудачный прогон этой задачи,
+  повтор через час; документы идут дальше по прошлому списку.
+- **Руками:** `--source-calendar-run [--dry-run]`.
+- **Итог строкой:** «источник swim4you: в календаре 120, наших 3 (новых 1, перенесено 0)».
+- Код: `SourceCalendarBackgroundService`, порт `ISourceCalendarService`, реализация `SourceCalendarService`.
+
+## Документы swim4you (`source-docs`, 20.12.2026; до 22.12.2026 — «Документы внешних источников»)
 
 Зачем: складывать в папку Azure итоговые протоколы (PDF) с сайтов кроме loglig. Первый источник —
 архив `https://swim4you.ru/results` (ключ `swim4you`, страна `RUS`). Решение Влада 20.12.2026: пока
@@ -998,7 +1016,7 @@ null — нет), `discoveryChanges` (только discovery: готовый в�
   переводит его в JSON импорта, дальше — обычный `IImportService` (тот же, что у loglig). Название
   соревнования — `Title` из журнала источника (в PDF шапка — картинка); страна, год рождения,
   возраст, разряды, очки серии — по правилам Р142 (`docs/data-integrity.md`).
-  ⚠ **Пишет в базу, где идёт задача: в ProdAdmin это прод.**
+  ⚠ **Пишет в базу, где идёт задача: на проде и в ProdAdmin это прод.**
   Итог — в строке документа: `ImportStatus` (`imported` / `failed`, пусто — не пробовали),
   `ImportAttemptAt`, `ImportedRows`, `ImportError`.
   - **Не вносится** (`failed` с причиной): протокол разобран не чисто — есть непонятые строки,
@@ -1011,9 +1029,8 @@ null — нет), `discoveryChanges` (только discovery: готовый в�
   - Склад не прочитался (нет входа в Azure) — строка не трогается, повтор в следующий прогон.
   - `--dry-run` файл читает и разбирает, печатает «внесла бы: … строк N, дней M» или причину
     отказа; в базу не пишет. Так можно посмотреть на проде, что внесётся, до включения.
-- **Календарь будущих стартов (22.12.2026, решение Влада: «как у loglig», три серии).** Раз в сутки
-  задача читает `https://swim4you.ru/events` (один запрос, `Swim4YouCalendarParser`) и заносит старты
-  по `SourceDocsCalendarFilter` в `Sys_SourceCompetitions`: будущие и прошедшие не больше 30 дней назад.
+- **Календарь будущих стартов (22.12.2026, решение Влада: «как у loglig», три серии).** Старты
+  заносит задача `source-calendar` (раздел выше); здесь — их документы.
   - **Отдельный фильтр, а не `SourceDocsFilter`:** тот отбирает архив, и новая серия в нём — это вся её
     история с 2013 года. Старт из календаря узнаётся в архиве по журналу, его протокол качается как обычно;
     старт этих серий не старше 30 дней берётся из архива и без журнала (задача долго не работала).
@@ -1022,13 +1039,10 @@ null — нет), `discoveryChanges` (только discovery: готовый в�
     же прогоне. После старта 30 дней — раз в `SourceDocsCompetitionGapHours`. ⚠ Точность — шаг задачи
     (`SourceDocsIntervalHours`; на проде 1).
   - **Новая редакция документа** — новая ссылка: качается рядом со старой («-2» в имени), старая строка
-    `gone`; в строках прогона «документы изменились: …». Перенос даты — «старт перенесён: …».
-  - **Старт пропал из календаря** — дальше не проверяется. Отметка чтения календаря — самый поздний
-    `LastSeenAt` строк, которых нет в архиве; отдельной колонки нет.
-  - **Календарь не прочитался** (или 0 стартов — вёрстка) — прогон идёт по прошлому списку, в итоге
-    «календарь не прочитан: причина», повтор в следующий прогон.
+    `gone`; в строках прогона «документы изменились: …».
+  - **Старт пропал из календаря** — дальше не проверяется. Последнее чтение календаря — самый поздний
+    `LastSeenAt` строк без документов архива; отдельной колонки нет.
   - Лимит запросов тратится сначала на старты, ближайшие к сегодняшнему дню.
-  - `SourceDocsEventDocsPerRun` = 0 выключает и календарь. Чтение календаря в этот лимит не входит.
 - **Вносятся только серии из `SourceDocsImportFilter`** (умолчание `mad-wave-challenge`); у остальных
   протокол скачивается и ждёт на складе. Серию добавляют после `--dry-run` без отказов читалки.
 - **Документы со страницы соревнования (21.12.2026, решение Влада).** Кроме итогового протокола
@@ -1061,25 +1075,29 @@ null — нет), `discoveryChanges` (только discovery: готовый в�
 - **Настройки** (`/Admin/Settings`; в блоке «Параметры» карточки задачи правятся `SourceDocsEnabled`,
   `SourceDocsIntervalHours`, `SourceDocsPerRun`, `SourceDocsImportEnabled`, `SourceDocsImportPerRun`,
   `SourceDocsEventDocsPerRun`, `SourceDocsEventDocsGapMs`, `SourceDocsEventDocKinds`,
-  `SourceDocsCalendarFilter`, `SourceDocsImportFilter`):
+  `SourceDocsImportFilter`; `SourceDocsCalendarFilter` — в карточке календаря):
   `SourceDocsImportEnabled` (**false**), `SourceDocsImportPerRun`
   (**1**; на запросы к источнику не влияет — внос читает со склада), `SourceDocsEnabled` (умолчание **false**),
   `SourceDocsIntervalHours` (**24** — как часто читается список), `SourceDocsCompetitionGapHours`
   (**24**, 1–8760), `SourceDocsPerRun` (**5**, 1–100), `SourceDocsRequestGapMs` (**3000**, 500–60000),
   `SourceDocsFilter` (**mad-wave-challenge**; части адреса события через запятую, `*` — все).
-- **Где идёт.** Служба `SourceDocsBackgroundService` под `BackgroundJobs:Enabled` — то есть в
-  ProdAdmin; на проде и в разработке нет. Запись в папку идёт под входом Влада (`az login`,
-  `AzureCliCredential` — не `DefaultAzureCredential`: тот вне Azure падает на поиске управляемой
-  идентичности, первый прогон 20.12.2026 так потерял 10 файлов). ⚠ Нужна роль **Storage Blob Data
-  Contributor** на `swimhubinbox` (выдана Владу 20.12.2026): Owner хранилища писать блобы не даёт, с
+- **Где идёт** (22.12.2026). На проде — `SourceDocsOnProd:Enabled` в `appsettings.Production.json`; ProdAdmin
+  читает тот же файл и своё расписание снимает (`HostingMode.SourceDocsScheduleEnabled`). Выключать только там,
+  `false` одной строкой, — тогда задачи вернутся в ProdAdmin. Ручной прогон из CLI берёт ту же заявку
+  `Sys_JobRuns`, что расписание: задача уже идёт — CLI не стартует. ⚠ CLI, прерванный Ctrl+C, оставляет
+  заявку — расписание простоит до 2 часов.
+- **Вход в папку.** На проде — идентичность приложения (`SourceDocs:ManagedIdentity` = true), на машине
+  Влада — `az login` (`AzureCliCredential` — не `DefaultAzureCredential`: тот вне Azure падает на поиске управляемой
+  идентичности, первый прогон 20.12.2026 так потерял 10 файлов). ⚠ Обоим нужна роль **Storage Blob Data
+  Contributor** на `swimhubinbox` (Владу выдана 20.12.2026): Owner хранилища писать блобы не даёт, с
   Reader каждый файл станет `failed` с 403. Адрес склада — СВОЙ ключ задачи
   `SourceDocs:BlobAccountUrl` (+ `SourceDocs:Container`, пусто — `inbox`), задан в
-  `appsettings.ProdAdmin.json` (решение Влада 20.12.2026). Не `Inbox:BlobAccountUrl`: общий ключ включил бы
+  `appsettings.ProdAdmin.json` и `appsettings.Production.json` (решение Влада 20.12.2026). Не `Inbox:BlobAccountUrl`: общий ключ включил бы
   в ProdAdmin и обход входящих. Ключ пуст — «склад не задан», прогон в сеть не ходит.
   Куда пишет склад, видно в «Фактах» карточки задачи на этой странице (строка «Склад»; жёлтая, если
   задача включена, а склад не задан) и в блоке дашборда.
 - **Руками.** `dotnet run --project server/Swimm.API -- --source-docs-run [--dry-run] [--retry-import]`:
-  `--dry-run` — запрос списка (и календаря, если пора), печать «скачала бы» и «проверила бы Lenex» (сами проверки не
+  `--dry-run` — запрос списка, печать «скачала бы» и «проверила бы Lenex» (сами проверки не
   идут), в базу и в папку ничего не пишется.
   Без Azure — `SourceDocs__LocalFolder=<папка>`: файлы лягут на диск той же раскладкой.
 - **Итог строкой:** «источник swim4you: в списке 178, по фильтру 47 (новых 47); пора 47, скачано 5,

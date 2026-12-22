@@ -71,8 +71,9 @@ public class AdminSettingsServiceTests
         // + SourceDocsEventDocsPerRun/EventDocsGapMs/EventDocKinds (документы со страницы соревнования, 21.12.2026)
         // + SourceDocsCalendarFilter/SourceDocsImportFilter (календарь будущих стартов, внос по сериям, 22.12.2026)
         // + InboxFirstTasks (закрепить задания «что качать» первыми, 22.12.2026)
+        // + SourceCalendarEnabled/SourceCalendarIntervalHours (календарь swim4you — своя задача, 22.12.2026)
         // + ReadApiBotConcurrentPerClient/Total/WaitSeconds (одновременные запросы ботов, 22.12.2026)
-        Assert.Equal(107, all.Count);
+        Assert.Equal(109, all.Count);
         Assert.True(svc.Update("InboxFirstTasks", "grid16015, comp16923.RESULTS"));
         Assert.False(svc.Update("InboxFirstTasks", "grid-16015.html"));
         Assert.True(svc.Update("InboxFirstTasks", ""));
