@@ -1,0 +1,346 @@
+{
+  "note": null,
+  "sets": [
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 300,
+          "text": "(50 חת' + 25 כלב + 50 חתירה + 25 חתירה ידיים ישרות) X2 ברצף",
+          "intensity": null,
+          "per_level": null
+        },
+        {
+          "reps": 1,
+          "distance": 200,
+          "text": "שנורקל+פולי (25 תחושת מים + 25 ידיים חזה + 50 חתירה איכותי) X2",
+          "intensity": null,
+          "per_level": null
+        },
+        {
+          "reps": 1,
+          "distance": 100,
+          "text": "חתירה כפות הפוכות",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": null,
+      "repeat": 1,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 3,
+          "distance": 100,
+          "text": "חתירה",
+          "intensity": "2V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :15",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 4,
+          "distance": 50,
+          "text": "מתגבר",
+          "intensity": "1-4V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :20",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 2,
+          "distance": 100,
+          "text": "חתירה היפוקסי: נשימה כל 25 3 – 5 – 3 – 7",
+          "intensity": "1V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :15",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 6,
+          "distance": 50,
+          "text": "2-2V + 1-4V, כפול 2. אפשר סגנון",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :30",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "קל",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": "זומרס שנורקל",
+      "repeat": 1,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 3,
+          "distance": 100,
+          "text": "25 רוטציה ידיים בצידי הגוף + 50 יד אחת שניה בצידי הגוף + 25 מלא העברה איטית",
+          "intensity": null,
+          "per_level": {
+            "36": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :15",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :15",
+              "reps": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "זומרס כפות",
+      "repeat": 2,
+      "level_ids": [
+        37,
+        38
+      ],
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 100,
+          "text": "חתירה",
+          "intensity": "2V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :20",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "חתירה",
+          "intensity": "3V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :30",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "25 מהר + 25 לאט",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": "זומרס כפות",
+      "repeat": 1,
+      "level_ids": [
+        39,
+        36
+      ],
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 100,
+          "text": "חתירה",
+          "intensity": "2V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :20",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :20",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "חתירה",
+          "intensity": "3V",
+          "per_level": {
+            "36": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "37": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "38": {
+              "send_off": "rest :30",
+              "reps": null
+            },
+            "39": {
+              "send_off": "rest :30",
+              "reps": null
+            }
+          }
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "25 מהר + 25 לאט",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    },
+    {
+      "title": "תוספת לתחרותיים",
+      "repeat": 1,
+      "level_ids": null,
+      "lines": [
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "15 מהר בלי נשימה + 35 קל",
+          "intensity": null,
+          "per_level": null
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "25 מהר נשימה אחת + 25 קל",
+          "intensity": null,
+          "per_level": null
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "35 מהר עם 3 נשימות + 15 קל",
+          "intensity": null,
+          "per_level": null
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "קל",
+          "intensity": null,
+          "per_level": null
+        },
+        {
+          "reps": 1,
+          "distance": 50,
+          "text": "אופציה 😊",
+          "intensity": null,
+          "per_level": null
+        }
+      ]
+    }
+  ]
+}
