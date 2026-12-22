@@ -1,9 +1,11 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Caching.Memory;
 using Swimm.Application.Dtos;
 using Swimm.Domain.Entities;
 using Swimm.Infrastructure.Data;
 using Swimm.Infrastructure.Repositories;
+using Swimm.Infrastructure.Services;
 using Xunit;
 
 namespace Swimm.Tests;
@@ -717,6 +719,39 @@ public class ClubPublicRepositoryTests
         var card = await repo.GetSeasonBestAsync(club.Id, poolType: null, season: null);
 
         Assert.Equal("2020/21", card.SeasonNotice?.PendingLabel);
+    }
+
+    /// <summary>
+    /// Лидеры сезона — одна запись кэша на ВСЕ клубы: второй клуб в базу за заплывами не ходит,
+    /// но видит только свои слоты (инцидент 22.12.2026 — робот обходом клубов занял все соединения).
+    /// </summary>
+    [Fact]
+    public async Task SeasonBest_LeadersBuiltOnceForAllClubs_EachClubSeesOwnSlots()
+    {
+        using var db = CreateDb(nameof(SeasonBest_LeadersBuiltOnceForAllClubs_EachClubSeesOwnSlots));
+        var a = new Club { Name = "A" };
+        var b = new Club { Name = "B" };
+        var comp = new Competition { Name = "Champ", Date = "2026-01-10", PoolType = "25m" };
+        var date = new DateTime(2026, 1, 10);
+        db.Add(FreestyleStyle());
+        db.AddRange(
+            Swim(comp, a, MakeSwimmer(a, "A", "One", 2012), date, 60_000, "100"),
+            Swim(comp, b, MakeSwimmer(b, "B", "One", 2012), date, 61_000, "100"),
+            Swim(comp, b, MakeSwimmer(b, "B", "Two", 2012), date, 30_000, "50"));
+        await db.SaveChangesAsync();
+
+        var cache = new MemoryCacheService(new MemoryCache(new MemoryCacheOptions()));
+        var repo = new ClubPublicRepository(db, new FakeShowcaseSeasonProvider(2025), cache);
+
+        var first = await repo.GetSeasonBestAsync(a.Id, null, 2025);
+        // Заплывов в базе больше нет: ответ второго клуба может прийти только из общей записи.
+        db.RemoveRange(await db.Results.AsTracking().ToListAsync());
+        await db.SaveChangesAsync();
+        var second = await repo.GetSeasonBestAsync(b.Id, null, 2025);
+
+        Assert.Equal("100", Assert.Single(first.Data).Distance);
+        Assert.Equal("50", Assert.Single(second.Data).Distance);
+        Assert.Equal(1, second.Meets);
     }
 
     [Fact]
