@@ -768,8 +768,6 @@ public partial class ResultRepository
         OverviewData data, ResultFilter filter, List<PointRuleClubs> rules)
     {
         var ladder = await LoadAgeBandLadderAsync();
-        if (ladder.Count == 0) return [];
-
         var all = OverviewClubRows(data).Select(x => x.Row).ToList();
         var contextPoints = await LoadContextClubPointsAsync(rules, all, data.HomeCountryId);
         var relayBirthYears = data.RelayMembers
@@ -804,6 +802,7 @@ public partial class ResultRepository
                     SeriesPoints = r.SeriesPoints,
                     IsRelay = r.RelayId != null,
                     RelayId = r.RelayId,
+                    EventCategory = r.EventCategory,
                     BirthYear = r.BirthYear,
                     IsMasters = c.IsMasters,
                     RuleId = c.PointRuleClubsId,

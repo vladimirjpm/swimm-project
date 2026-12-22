@@ -66,8 +66,12 @@ public partial class ResultRepository : IResultRepository
             .Select(ResultMapping.ToDto)
             .ToListAsync();
 
-        await ApplyClubPointsAsync(items);
-        await ApplyAgeBandsAsync(items);
+        if (items.Count > 0)
+        {
+            var rules = new ResultPointRules(await LoadClubRulesAsync(), await HomeCountry.IdAsync(_db.Countries));
+            await ApplyClubPointsAsync(items, rules);
+            await ApplyAgeBandsAsync(items, rules);
+        }
         // Вложенная запись на соревнование: её метки наследует и страница.
         await ApplyRecordMarksAsync(items, filter);
 
@@ -276,6 +280,7 @@ public partial class ResultRepository : IResultRepository
                 SeriesPoints = r.SeriesPoints,
                 IsRelay = r.RelayId != null,
                 RelayId = r.RelayId,
+                EventCategory = r.EventCategory,
                 BirthYear = r.Swimmer.BirthYear,
                 IsMasters = r.Competition.IsMasters,
                 RuleId = r.Competition.PointRuleClubsId,
@@ -293,9 +298,16 @@ public partial class ResultRepository : IResultRepository
         // Срез по возрастной категории (?ageBand=): строки отбираются ДО подсчёта, места и очки
         // строк те же, что в общем зачёте, — сумма категорий равна общему зачёту.
         if (!string.IsNullOrWhiteSpace(filter.AgeBand))
-            rows = await FilterRowsByAgeBandAsync(rows, filter.AgeBand.Trim());
+            rows = await FilterRowsByAgeBandAsync(rows, rules, filter.AgeBand.Trim());
 
         var summary = BuildClubSummary(rows, rules, contextPoints, filter.Combined);
+        // Группа, где очков не дают вовсе (Россия, младшие возраста): порядок — по медалям,
+        // иначе клубы стояли бы по алфавиту.
+        if (!string.IsNullOrWhiteSpace(filter.AgeBand) && summary.All(c => c.Points == 0))
+            summary = summary
+                .OrderByDescending(c => c.Gold).ThenByDescending(c => c.Silver).ThenByDescending(c => c.Bronze)
+                .ThenBy(c => c.Club)
+                .ToList();
         await ApplyFormerClubNamesAsync(summary);
         return summary;
     }
@@ -324,6 +336,8 @@ public partial class ResultRepository : IResultRepository
         public bool IsRelay { get; init; }
         /// <summary>Эстафета строки — по её ногам считается возрастная категория (старший).</summary>
         public int? RelayId { get; init; }
+        /// <summary>Категория из протокола — возрастная группа у зачёта «сумма очков пловцов».</summary>
+        public string? EventCategory { get; init; }
         /// <summary>Год рождения владельца строки; 0 — неизвестен.</summary>
         public int BirthYear { get; init; }
         public bool IsMasters { get; init; }
@@ -1105,15 +1119,11 @@ public partial class ResultRepository : IResultRepository
     /// шкала правила это JOIN на Entries, тянуть его в SQL-проекцию каждой строки незачем.
     /// Даты берём из DTO (строка dd/MM/yyyy) — того же источника, что видит клиент.
     /// </summary>
-    private async Task ApplyClubPointsAsync(List<ResultDto> items)
+    private async Task ApplyClubPointsAsync(List<ResultDto> items, ResultPointRules pointRules)
     {
         if (items.Count == 0) return;
 
-        var rules = await _db.PointRulesClubs.AsNoTracking()
-            .Include(r => r.Entries)
-            .ToListAsync();
-        // Страна соревнования для подбора правила: не задана — своя (HomeCountry).
-        var homeCountryId = await HomeCountry.IdAsync(_db.Countries);
+        var (rules, homeCountryId) = pointRules;
 
         // Правило «по заплыву целиком» (схема Красного моря): на странице протокола видна лишь
         // часть заплыва, поэтому очки таких соревнований считаются по ним целиком.
@@ -1135,9 +1145,7 @@ public partial class ResultRepository : IResultRepository
 
         foreach (var item in items)
         {
-            var date = ParseCompetitionDate(item.Date);
-            var rule = CompetitionRuleResolver.Resolve(rules, item.PointRuleClubsId, item.IsMasters, date,
-                HomeCountry.Effective(item.CompetitionCountryId, homeCountryId));
+            var rule = pointRules.For(item);
 
             if (PointRulesClubsScoring.NeedsContext(rule))
             {
@@ -1159,6 +1167,17 @@ public partial class ResultRepository : IResultRepository
                 : PointRulesClubsScoring.RelayPointsFor(
                     rule, item.CombinedPlace, item.TimeFail, item.IsRelay);
         }
+    }
+
+    /// <summary>
+    /// Правила очков и своя страна — одни на страницу результатов: по ним считаются и очки
+    /// строки, и её возрастная категория. Страна соревнования не задана — своя (HomeCountry).
+    /// </summary>
+    private sealed record ResultPointRules(List<PointRuleClubs> Rules, int? HomeCountryId)
+    {
+        public PointRuleClubs? For(ResultDto item) => CompetitionRuleResolver.Resolve(
+            Rules, item.PointRuleClubsId, item.IsMasters, ParseCompetitionDate(item.Date),
+            HomeCountry.Effective(item.CompetitionCountryId, HomeCountryId));
     }
 
     /// <summary>Дата соревнования из DTO (dd/MM/yyyy). Неразобранная — сегодня: правило по дате

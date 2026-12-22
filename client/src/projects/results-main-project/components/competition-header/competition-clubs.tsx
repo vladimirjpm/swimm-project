@@ -12,7 +12,7 @@ import { unofficialRuleNote } from '../../../components/mix/club-points-scale/cl
 import UI_ThemeSegment from '../../../components/mix/theme-segment/theme-segment';
 import ClubSwimmerSheet from './club-swimmer-sheet';
 import ClubAgeBandSwitch from './club-age-bands/club-age-band-switch';
-import { effectiveBand, inBand, readBandParam, withBandParam } from './club-age-bands/club-age-band-model';
+import { effectiveBand, inBand, isBandWithoutPoints, readBandParam, withBandParam } from './club-age-bands/club-age-band-model';
 
 // Таб Clubs: клубный зачёт источника (/api/club-summary, фаза 3.4) + drill-down по клубу:
 // клик по строке → панель клуба справа (пловцы + разбор очков из загруженных результатов)
@@ -247,6 +247,11 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
             rules={pointsRules} mismatchNote={mismatchNote} unofficial={unofficial} officialMismatch={officialMismatch}
           />
         </div>
+        {isBandWithoutPoints(ageBands, band) && clubs.length > 0 && (
+          <div className="mb-2 text-[12px] font-semibold" style={{ color: 'var(--theme-mode-text-secondary)' }}>
+            No points are awarded in this age group — clubs are listed by medals.
+          </div>
+        )}
         {clubs.length === 0 ? (
           <div className="py-6 text-center text-[12.5px] font-semibold" style={{ color: 'var(--theme-mode-text-muted)' }}>
             No club data for this competition.

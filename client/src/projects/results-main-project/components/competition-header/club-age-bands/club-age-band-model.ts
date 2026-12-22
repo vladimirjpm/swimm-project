@@ -6,6 +6,8 @@
 /** Минимум, что модели нужно от кнопки (`ClubAgeBand` overview). */
 export interface AgeBandOption {
   key: string;
+  /** Категория даёт клубные очки; нет поля — даёт (у лестницы других кнопок не бывает). */
+  has_points?: boolean;
 }
 
 /** Чтение ?band= (null — нет). */
@@ -30,6 +32,19 @@ export function withBandParam(href: string, band: string | null): string {
 export function effectiveBand(bands: readonly AgeBandOption[] | undefined, band: string | null): string | null {
   if (!band || !bands || bands.length === 0) return null;
   return bands.some((b) => b.key === band) ? band : null;
+}
+
+/**
+ * Нужны ли бейджи «даёт очки»: только когда в ряду есть и категории без очков (российские
+ * старты). Иначе бейдж стоял бы на каждой кнопке и ничего не различал.
+ */
+export function showsPointsBadge(bands: readonly AgeBandOption[]): boolean {
+  return bands.some((b) => b.has_points === false) && bands.some((b) => b.has_points !== false);
+}
+
+/** Выбрана категория, где клубных очков не дают (таблица — по медалям). */
+export function isBandWithoutPoints(bands: readonly AgeBandOption[], band: string | null): boolean {
+  return band != null && bands.some((b) => b.key === band && b.has_points === false);
 }
 
 /** Строка результата в категории: «All» (null) — любая; иначе только с тем же `age_band`. */

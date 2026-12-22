@@ -1,3 +1,4 @@
+using System.Globalization;
 using Swimm.Domain;
 
 namespace Swimm.Application.AgeBands;
@@ -14,6 +15,10 @@ namespace Swimm.Application.AgeBands;
 /// всех ног; иначе полосы нет — эстафета видна только в «All».</item>
 /// <item>Год рождения неизвестен — полосы нет.</item>
 /// </list>
+/// Исключение — страна, чьё правило складывает очки пловцов из протокола
+/// (<c>ClubScoringMethods.SwimmerPoints</c>, Россия; просьба Влада 22.12.2026): там группу строки
+/// печатает сам протокол, по ней он и начисляет очки, — см. <see cref="ProtocolBand"/>.
+///
 /// Полоса — срез «сколько очков клуб набрал пловцами этого возраста»: места и очки строки не
 /// пересчитываются, поэтому сумма полос равна общему зачёту (минус строки без полосы).
 ///
@@ -23,6 +28,32 @@ public static class AgeBandRule
 {
     /// <summary>Ног в эстафете: меньше — состав неполный, возраст команды не угадываем.</summary>
     public const int RelayLegs = 4;
+
+    /// <summary>Приставка категории смешанной эстафеты (<c>mix-12-13</c>).</summary>
+    private const string MixPrefix = "mix-";
+
+    /// <summary>
+    /// Возрастная группа, напечатанная в протоколе (<c>Results.EventCategory</c>): «12-13» → 12–13,
+    /// «9» → 9, эстафета «mix-12-13» — та же группа 12–13. У стартов группы разные (12–13 в 2026
+    /// году, 11–13 в 2025), поэтому список нигде не записан. null — категория не возрастная.
+    /// </summary>
+    public static AgeBand? ProtocolBand(string? eventCategory)
+    {
+        var text = eventCategory?.Trim() ?? "";
+        if (text.StartsWith(MixPrefix, StringComparison.OrdinalIgnoreCase)) text = text[MixPrefix.Length..];
+
+        var parts = text.Split('-');
+        if (parts.Length > 2 || !TryAge(parts[0], out var min)) return null;
+        var max = min;
+        if (parts.Length == 2 && (!TryAge(parts[1], out max) || max < min)) return null;
+
+        return min == max
+            ? new AgeBand($"{min}", $"{min}", min, max)
+            : new AgeBand($"{min}-{max}", $"{min}–{max}", min, max);
+    }
+
+    private static bool TryAge(string text, out int age) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out age) && age is > 0 and < 120;
 
     /// <summary>Лестница по возрастанию низа полосы — порядок кнопок и разбора.</summary>
     public static IReadOnlyList<AgeBand> Ladder(IEnumerable<AgeBand> bands) =>

@@ -58,6 +58,7 @@ public partial class ResultRepository
         public string Gender { get; set; } = "";
         public string AgeGroup { get; init; } = "";
         public string EventStyleAge { get; init; } = "";
+        public string? EventCategory { get; init; }
         public DateTime CompetitionDate { get; init; }
         public int? Position { get; init; }
         public int? CombinedPlace { get; init; }
@@ -151,6 +152,7 @@ public partial class ResultRepository
                 Gender = r.Gender,
                 AgeGroup = r.AgeGroup,
                 EventStyleAge = r.EventStyleAge,
+                EventCategory = r.EventCategory,
                 CompetitionDate = r.CompetitionDate,
                 Position = r.Position,
                 CombinedPlace = r.CombinedPlace,
