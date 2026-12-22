@@ -256,4 +256,22 @@ public class InboxDownloadRulesTests
         Assert.DoesNotContain("неполный", What(Seeded(0)));
         Assert.Contains("прежний неполный", What(Seeded(0) with { LastPullStatus = "partial" }));
     }
+
+    [Fact]
+    public void First_tasks_setting_lifts_only_listed_and_existing()
+    {
+        InboxTaskDto Page(string id) => new(id, "heat_grid", 0, "", "", "", null, null, Statuses.ToDownload, null, null);
+        string[] Ids(string? first) => InboxStatusRules.BuildAll([Comp(0, regulation: true)], Today, Utc(10),
+            pages: [Page("grid1"), Page("grid2")], firstTasks: first).Tasks.Select(t => t.Priority + " " + t.Id).ToArray();
+
+        var usual = Ids(null);
+        Assert.EndsWith("grid1", usual[^2]);
+        Assert.EndsWith("grid2", usual[^1]);
+        Assert.True(usual.Length > 2);
+        Assert.Equal(usual, Ids(""));
+        Assert.Equal(usual, Ids("grid99"));
+        var pinned = Ids("GRID2");
+        Assert.Equal("1 grid2", pinned[0]);
+        Assert.Equal(usual.Where(x => !x.EndsWith("grid2")).Select(x => x[x.IndexOf(' ')..]), pinned[1..].Select(x => x[x.IndexOf(' ')..]));
+    }
 }

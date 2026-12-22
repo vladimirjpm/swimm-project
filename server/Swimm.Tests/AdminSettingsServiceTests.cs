@@ -70,7 +70,11 @@ public class AdminSettingsServiceTests
         // + SourceDocsImportEnabled/SourceDocsImportPerRun (автоматический внос протоколов источников, 21.12.2026)
         // + SourceDocsEventDocsPerRun/EventDocsGapMs/EventDocKinds (документы со страницы соревнования, 21.12.2026)
         // + SourceDocsCalendarFilter/SourceDocsImportFilter (календарь будущих стартов, внос по сериям, 22.12.2026)
-        Assert.Equal(103, all.Count);
+        // + InboxFirstTasks (закрепить задания «что качать» первыми, 22.12.2026)
+        Assert.Equal(104, all.Count);
+        Assert.True(svc.Update("InboxFirstTasks", "grid16015, comp16923.RESULTS"));
+        Assert.False(svc.Update("InboxFirstTasks", "grid-16015.html"));
+        Assert.True(svc.Update("InboxFirstTasks", ""));
         Assert.Equal("false", svc.Get("Loglig2053ProbeOnly")!.Value);
         Assert.Equal(("false", "3"), (svc.Get("Loglig2053ProbeEnabled")!.Value, svc.Get("Loglig2053ProbeIntervalHours")!.Value));
         Assert.Equal("neutral", svc.Get("Loglig2053ProbeUserAgent")!.Value);
