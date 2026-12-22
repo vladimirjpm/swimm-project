@@ -217,6 +217,35 @@ public static class ReadApiRules
     /// <summary>Разных пловцов или соревнований за час, после которых бот сразу на ступени 2.</summary>
     public const int BotDiversityPerHour = 30;
 
+    // ---- Одновременные запросы ботов (ReadApiBotGate; решение Влада 22.12.2026) ----
+
+    /// <summary>Параметр /Admin/Settings: одновременных запросов одного бота.</summary>
+    public const string BotConcurrentPerClientKey = "ReadApiBotConcurrentPerClient";
+
+    /// <summary>Параметр /Admin/Settings: одновременных запросов всех ботов вместе.</summary>
+    public const string BotConcurrentTotalKey = "ReadApiBotConcurrentTotal";
+
+    /// <summary>Параметр /Admin/Settings: сколько секунд лишний запрос бота ждёт места до 429.</summary>
+    public const string BotConcurrentWaitKey = "ReadApiBotConcurrentWaitSeconds";
+
+    /// <summary>Одновременных запросов одного бота (число Влада).</summary>
+    public const int BotConcurrentPerClient = 2;
+
+    /// <summary>Одновременных запросов всех ботов: бот ходит и с нескольких адресов.</summary>
+    public const int BotConcurrentTotal = 4;
+
+    /// <summary>Сколько секунд ждать места.</summary>
+    public const int BotConcurrentWaitSeconds = 15;
+
+    /// <summary>Потолок ожидания: App Service рвёт запрос на 230-й секунде, а ждущий держит соединение.</summary>
+    public const int BotConcurrentMaxWaitSeconds = 60;
+
+    /// <summary>Сколько запросов одного бота может ждать места; сверх — сразу 429.</summary>
+    public const int BotMaxWaitingPerClient = 32;
+
+    /// <summary>Сколько запросов ботов может ждать всего.</summary>
+    public const int BotMaxWaitingTotal = 200;
+
     /// <summary>
     /// Страниц (HTML) за минуту, после которых клиент — робот, как бы он ни назвался. Считаются только страницы:
     /// одна страница сама шлёт до <see cref="HeaviestPagePerMinute"/> запросов API, а переходы внутри сайта HTML не

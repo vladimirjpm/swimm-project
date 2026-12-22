@@ -760,6 +760,12 @@ public class ReadApiDegradeTests
         Assert.False(settings.Update(ReadApiRules.BotStage1Key, "0"));
         Assert.False(settings.Update(ReadApiRules.PagePacePerMinuteKey, "100001"));
         Assert.False(settings.Update(ReadApiRules.BotLimitsKey, "yes"));
+        Assert.Equal((2, 4, 15), (settings.GetValue(ReadApiRules.BotConcurrentPerClientKey, 0),
+            settings.GetValue(ReadApiRules.BotConcurrentTotalKey, 0), settings.GetValue(ReadApiRules.BotConcurrentWaitKey, 0)));
+        Assert.False(settings.Update(ReadApiRules.BotConcurrentPerClientKey, "0"));
+        Assert.False(settings.Update(ReadApiRules.BotConcurrentTotalKey, "1001"));
+        Assert.False(settings.Update(ReadApiRules.BotConcurrentWaitKey, "61"));
+        Assert.True(settings.Update(ReadApiRules.BotConcurrentWaitKey, "60"));
     }
 
     [Theory]
