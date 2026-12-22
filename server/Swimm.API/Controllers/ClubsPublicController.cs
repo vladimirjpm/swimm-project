@@ -2,6 +2,7 @@
 using Swimm.API.Http;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Constants;
+using Swimm.Application.Dtos;
 
 namespace Swimm.API.Controllers;
 
@@ -38,6 +39,14 @@ public class ClubsPublicController : ControllerBase
     private const int DefaultGridSeasons = 3;
     private const int MaxGridSeasons = 20;
     private static readonly TimeSpan PayloadTtl = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Сколько обзоров клубов СЧИТАЕТСЯ одновременно на весь процесс. Обзор — десяток запросов к
+    /// базе; робот, открывший 20 клубов разом, занял 22.12.2026 все соединения (лимит базы — 50 на
+    /// всех). Остальные ждут, соединения не держа. Готовых ответов из кэша лимит не касается.
+    /// </summary>
+    public const int MaxConcurrentOverviews = 3;
+    private static readonly SemaphoreSlim OverviewGate = new(MaxConcurrentOverviews, MaxConcurrentOverviews);
 
     public ClubsPublicController(
         IClubPublicRepository clubs, IClubOverviewRepository overview, ICacheService cache)
@@ -77,8 +86,26 @@ public class ClubsPublicController : ControllerBase
 
         return await ClubJson(resolvedId.Value,
             $"overview:{season?.ToString() ?? "all"}:{group ?? "all"}:{gridSeasons}:{standingCompetitionId?.ToString() ?? "auto"}",
-            () => _overview.GetOverviewAsync(
-                resolvedId.Value, id, season, group, gridSeasons, standingCompetitionId));
+            () => BuildOverviewAsync(
+                resolvedId.Value, id, season, group, gridSeasons, standingCompetitionId,
+                HttpContext.RequestAborted));
+    }
+
+    /// <summary>Обзор под <see cref="OverviewGate"/>; ушедший посетитель очередь не держит.</summary>
+    private async Task<ClubOverviewDto?> BuildOverviewAsync(
+        int resolvedId, int id, int? season, string? group, int gridSeasons, int? standingCompetitionId,
+        CancellationToken ct)
+    {
+        await OverviewGate.WaitAsync(ct);
+        try
+        {
+            return await _overview.GetOverviewAsync(
+                resolvedId, id, season, group, gridSeasons, standingCompetitionId);
+        }
+        finally
+        {
+            OverviewGate.Release();
+        }
     }
 
     /// <summary>Ростер клуба: пагинация + фильтры пол/возраст/сезон.</summary>

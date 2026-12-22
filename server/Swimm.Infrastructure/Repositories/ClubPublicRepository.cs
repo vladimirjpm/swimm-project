@@ -24,10 +24,24 @@ public class ClubPublicRepository : IClubPublicRepository
     /// </summary>
     private readonly IShowcaseSeasonProvider _showcase;
 
+    /// <summary>Кэш лидеров сезона (<see cref="SeasonLeadersAsync"/>); null — без кэша (тесты).</summary>
+    private readonly ICacheService? _cache;
+
+    /// <summary>Как у таблицы season best страны: сброс всё равно по меткам таблиц.</summary>
+    private static readonly TimeSpan LeadersTtl = TimeSpan.FromHours(24);
+
+    /// <summary>Без кэша — для тестов, которые проверяют сам расчёт.</summary>
     public ClubPublicRepository(SwimmReadDbContext read, IShowcaseSeasonProvider showcase)
+        : this(read, showcase, null)
+    {
+    }
+
+    /// <summary>Рабочий конструктор (DI): лидеры сезона — одна запись кэша на все клубы.</summary>
+    public ClubPublicRepository(SwimmReadDbContext read, IShowcaseSeasonProvider showcase, ICacheService? cache)
     {
         _read = read;
         _showcase = showcase;
+        _cache = cache;
     }
 
     public async Task<int?> ResolveClubIdAsync(int clubId)
@@ -307,6 +321,33 @@ public class ClubPublicRepository : IClubPublicRepository
     private async Task<(List<LeaderRow> Leaders, int Meets)> LeadersAsync(
         int resolvedClubId, string? poolType, DateTime start, DateTime endExclusive, int seasonYear)
     {
+        var season = await SeasonLeadersAsync(poolType, start, endExclusive, seasonYear);
+        // Только те слоты, где лидер — пловец этого клуба.
+        return (season.Leaders.Where(x => x.Row.ClubId == resolvedClubId).ToList(), season.Meets);
+    }
+
+    /// <summary>
+    /// Лидеры страны по всем слотам окна. От клуба не зависят, поэтому считаются один раз и лежат
+    /// в кэше: расчёт поднимает все заплывы сезона (~70 тысяч строк), и 22.12.2026 обход клубов
+    /// роботом, где каждый обзор считал их заново, занял все соединения прод-базы.
+    /// Параллельные промахи ждут одну сборку (<see cref="ICacheService"/>).
+    /// </summary>
+    private async Task<SeasonLeaders> SeasonLeadersAsync(
+        string? poolType, DateTime start, DateTime endExclusive, int seasonYear)
+    {
+        var pool = string.IsNullOrWhiteSpace(poolType) ? null : poolType;
+        if (_cache is null) return await BuildSeasonLeadersAsync(pool, start, endExclusive, seasonYear);
+
+        return await _cache.GetOrCreateAsync(
+            $"club-season-leaders:{seasonYear}:{pool ?? "all"}:{start:yyyyMMdd}-{endExclusive:yyyyMMdd}",
+            () => BuildSeasonLeadersAsync(pool, start, endExclusive, seasonYear),
+            LeadersTtl,
+            CacheTags.ClubPages);
+    }
+
+    private async Task<SeasonLeaders> BuildSeasonLeadersAsync(
+        string? poolType, DateTime start, DateTime endExclusive, int seasonYear)
+    {
         var query = _read.Results.AsNoTracking()
             .Where(r => r.TimeMillisecond != null
                         && !r.TimeFail
@@ -321,8 +362,8 @@ public class ClubPublicRepository : IClubPublicRepository
         if (!string.IsNullOrWhiteSpace(poolType))
             query = query.Where(r => (r.Competition.WaterKind == WaterKinds.OpenWater ? WaterKinds.OpenWater : r.Competition.PoolType) == poolType);
 
-        // Возраст нужен на строку, поэтому лидеров считаем в памяти: за сезон это ~16 тысяч
-        // заплывов по всем клубам — приемлемо, ответ кэшируется.
+        // Возраст нужен на строку, поэтому лидеров считаем в памяти: за сезон это ~70 тысяч
+        // заплывов по всем клубам — приемлемо только один раз на сезон, см. SeasonLeadersAsync.
         var rows = await query
             .Select(r => new SeasonBestRow(
                 r.Style.Name,
@@ -361,11 +402,9 @@ public class ClubPublicRepository : IClubPublicRepository
                 .OrderBy(x => x.Row.TimeMillisecond)
                 .ThenBy(x => x.Row.CompetitionDate)
                 .First())
-            // …и только те слоты, где лидер — пловец этого клуба.
-            .Where(x => x.Row.ClubId == resolvedClubId)
             .ToList();
 
-        return (leaders, meets);
+        return new SeasonLeaders(leaders, meets);
     }
 
     private sealed record SeasonBestRow(
@@ -374,7 +413,13 @@ public class ClubPublicRepository : IClubPublicRepository
         string SwimmerNameEn, string CompetitionName, string Date, DateTime CompetitionDate,
         int InternationalPoints, int? BirthYear);
 
-    private sealed record LeaderRow(SeasonBestRow Row, (string Key, string Label, int Order) Age);
+    /// <summary>Лидеры всех клубов и число стартов в расчёте. Общая запись кэша — не менять.</summary>
+    private sealed record SeasonLeaders(IReadOnlyList<LeaderRow> Leaders, int Meets);
+
+    private sealed record LeaderRow(SeasonBestRow Row, AgeBand Age);
+
+    /// <summary>Возрастная ступень. Record, а не кортеж: кортеж в кэш не кладут (CacheValueRules).</summary>
+    private sealed record AgeBand(string Key, string Label, int Order);
 
     /// <summary>
     /// Возрастная ступень — по устройству таблиц федерации: до 18 включительно каждый год
@@ -385,15 +430,15 @@ public class ClubPublicRepository : IClubPublicRepository
     /// такие заплывы уходят в ступень «n/a» и стоят последними, а не выкидываются: иначе
     /// лучшее время могло бы молча исчезнуть из карточки.
     /// </summary>
-    private static (string Key, string Label, int Order) AgeBucket(int? seasonAge)
+    private static AgeBand AgeBucket(int? seasonAge)
     {
-        if (seasonAge is not int age) return ("n/a", "age n/a", 999);
+        if (seasonAge is not int age) return new AgeBand("n/a", "age n/a", 999);
 
-        if (age <= 18) return (age.ToString(), $"age {age}", age);
-        if (age <= 24) return ("adults", "adults", 100);
+        if (age <= 18) return new AgeBand(age.ToString(), $"age {age}", age);
+        if (age <= 24) return new AgeBand("adults", "adults", 100);
 
         var from = (age - 25) / 5 * 5 + 25;
-        return ($"{from}-{from + 4}", $"masters {from}-{from + 4}", 100 + from);
+        return new AgeBand($"{from}-{from + 4}", $"masters {from}-{from + 4}", 100 + from);
     }
 
     /// <summary>Порядок категорий в стене: сперва абсолютные, потом возрастные, потом мастерс.</summary>
