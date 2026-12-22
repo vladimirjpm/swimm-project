@@ -53,6 +53,7 @@ public static class ResultMapping
         // (ResultRepository.ApplyClubPoints) — правил единицы, страница максимум 500 строк.
         PointRuleClubsId = r.Competition.PointRuleClubsId,
         CompetitionCountryId = r.Competition.CountryId,
+        CompetitionCountry = r.Competition.Country != null ? r.Competition.Country.CountryCode : null,
         SeriesPoints = r.SeriesPoints,
         IsBestResult = r.IsBestResult,
         BestTimeMs = r.BestTimeMs,

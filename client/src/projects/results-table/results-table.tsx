@@ -21,6 +21,9 @@ import { TOP_N_POSITIONS } from '../../utils/constants/filter-constants';
 import HelperSwimmer from '../../utils/helpers/helper-swimmer';
 import { applyCombinedPositions } from '../../utils/helpers/recalculate-positions';
 import NormativeAgeRecords from './components/normative-age-records';
+import NationalRecordsCard from './components/national-records-card';
+import { HOME_REGION } from '../../utils/constants/home-region';
+import { competitionRegion } from '../../utils/helpers/competition-region';
 import NormativeMastersRecords from './components/normative-masters-records';
 import '../components/mix/text-effect/text-effect.css';
 import { useResultsLoadMode } from '../../hooks/useResultsLoadMode';
@@ -405,7 +408,12 @@ function ResultsTable() {
   const poolTypeDisplay = showPoolType ? 'all' : (firstResult?.pool_type ?? filters.pool_type);
   // Эталон для бейджа SB: вся сезонная таблица одним запросом (как справочник рекордов).
   // Сезон — тот же, что у карточки Season best, то есть сезон открытого протокола.
-  const seasonBestReady = useSeasonBestTable(competitionSeason);
+  // Чьи рекорды показывать — по стране СОРЕВНОВАНИЯ (Р142 п. 7), а не по HOME_REGION. На чужом
+  // старте нет ни израильских рекордов, ни Season best, ни бейджа SB: таблица сезона собрана
+  // только по израильским стартам, и совпавшее время получило бы бейдж чужой страны.
+  const region = competitionRegion(selectedSource.country, displayResults, HOME_REGION);
+  const isHomeMeet = region === HOME_REGION;
+  const seasonBestReady = useSeasonBestTable(isHomeMeet ? competitionSeason : null);
 // Функция обновления фильтров
   // Клик по имени в строке → ещё и попап пловца (tableFilterUpdate).
   const updateFilter = (newFilter: Partial<typeof filters>) => {
@@ -459,7 +467,16 @@ function ResultsTable() {
             короткого бассейна. */}
         {/* Открытая вода: бассейновую полосу рекордов и season best не рисуем вовсе — при пустом
             срезе бассейн считался 'all', и на странице моря висели рекорды 50 м вольным. */}
-        {!isMastersSource && !isOpenWaterSource && (
+        {!isHomeMeet && !isOpenWaterSource && (
+          <NationalRecordsCard
+            region={region}
+            gender={filters.gender}
+            poolType={poolTypeDisplay}
+            styleName={filters.style_name}
+            styleLen={filters.style_len}
+          />
+        )}
+        {isHomeMeet && !isMastersSource && !isOpenWaterSource && (
           <NormativeAgeRecords
             gender={filters.gender}
             poolType={poolTypeDisplay}
@@ -469,7 +486,7 @@ function ResultsTable() {
             season={competitionSeason}
           />
         )}
-        {isMastersSource && !isOpenWaterSource && (
+        {isHomeMeet && isMastersSource && !isOpenWaterSource && (
           <NormativeMastersRecords
             gender={filters.gender}
             poolType={poolTypeDisplay}

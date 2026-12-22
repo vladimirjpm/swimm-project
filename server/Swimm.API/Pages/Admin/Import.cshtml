@@ -448,6 +448,27 @@
                     </button>
                 </div>
             </div>
+
+            <div class="admin-card p-4 records-source-card" data-source="rus-junior">
+                <div class="text-2xl mb-1">🇷🇺</div>
+                <div class="font-semibold text-admin-text mb-1">Russia Junior Records</div>
+                <div class="text-xs text-admin-text-muted mb-2">russwimming.ru · HTML-страница (девушки ≤17, юноши ≤18), авто</div>
+                <div class="text-xs text-admin-text-muted mb-3">Обновлено: <span class="rs-status" data-source="rus-junior">—</span></div>
+                <div class="text-[11px] text-admin-text-muted mb-2">Проверено: <span class="rs-checked" data-source="rus-junior">—</span></div>
+                <div class="flex gap-2 mb-2">
+                    <button class="admin-btn admin-btn-ghost flex-1 text-xs rs-fetch-btn" data-source="rus-junior" data-pool-primary="50m">⬇ Fetch</button>
+                    <button class="admin-btn admin-btn-ghost flex-1 text-xs rs-file-toggle" data-source="rus-junior">📁 Файл</button>
+                </div>
+                <div class="rs-file-panel hidden space-y-2 mt-2" data-source="rus-junior">
+                    <div>
+                        <label class="block text-[10px] text-admin-text-muted mb-0.5">Сохранённая страница (все вкладки — внутри файла)</label>
+                        <input type="file" accept=".html,.htm" class="admin-input w-full text-xs rs-file-primary">
+                    </div>
+                    <button class="admin-btn admin-btn-primary w-full text-xs rs-parse-files-btn" data-source="rus-junior" data-pool-primary="50m">
+                        Разобрать файл
+                    </button>
+                </div>
+            </div>
         </div>
 
         <!-- ================================================================ -->

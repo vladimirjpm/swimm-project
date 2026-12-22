@@ -22,7 +22,7 @@ public class Record
     };
 
     /// <summary>Категории: open — абсолютный рекорд; age — по одному возрасту ("10"…"18");
-    /// junior — юниорские (формат AgeKey определится с данными, напр. "U17");
+    /// junior — юниорские, AgeKey — полоса ("14-17" у мировых; "0-17" = «до 17» у России);
     /// masters — по возрастным группам ("25-29"…"80-84").</summary>
     public static readonly IReadOnlySet<string> Categories = new HashSet<string>
     {

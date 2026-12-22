@@ -275,6 +275,15 @@ public class ResultDto
     public int? CompetitionCountryId { get; set; }
 
     /// <summary>
+    /// Страна СОРЕВНОВАНИЯ (alpha-3); null — не задана, значит своя, и в ответ поле не пишется.
+    /// Не путать с <see cref="Country"/> — там страна пловца, и иностранец на израильском старте
+    /// увёл бы плашку рекордов в чужую страну.
+    /// </summary>
+    [JsonPropertyName("competition_country")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CompetitionCountry { get; set; }
+
+    /// <summary>
     /// Очки пловца, напечатанные в протоколе (личный зачёт серии, российские протоколы).
     /// Наружу не отдаётся: по ним сервер считает <c>club_points</c>, когда у соревнования нет
     /// правила клубных очков (неофициальный зачёт — сумма очков пловцов).

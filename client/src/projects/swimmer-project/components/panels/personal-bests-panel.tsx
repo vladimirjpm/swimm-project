@@ -6,6 +6,7 @@ import type { RecordKind } from '../../../components/mix/record-badge/record-bad
 import { routes } from '../../../../utils/routes';
 import { genderLabel } from '../../../../utils/helpers/helper-gender';
 import { peerGroupLabel } from '../../../../utils/helpers/season-helper';
+import { recordBandLabel } from '../../../../utils/helpers/record-band';
 import { timeToMs } from '../../../../utils/helpers/recalculate-positions';
 import type { SwimmerPersonalBest } from '../../use-swimmer-page';
 import type { SwimmerHeldRecord } from '../../use-swimmer-profile';
@@ -25,7 +26,7 @@ const recordKindOf = (category: string): RecordKind =>
  */
 function recordScope(r: SwimmerHeldRecord): string {
   const region = r.regionType === 'country' ? r.regionCode : r.regionType;
-  const step = r.ageKey ? `${r.category} ${r.ageKey}` : r.category;
+  const step = r.ageKey ? `${r.category} ${recordBandLabel(r.ageKey)}` : r.category;
   return `${region} · ${step}`;
 }
 
@@ -255,6 +256,8 @@ function HeldRecordsSection({
         <UI_RecordsChecked
           // Источники считает общий хелпер: тот же список показывают стена клуба и попапы.
           sources={recordSources(records.map((r) => ({
+            regionType: r.regionType,
+            regionCode: r.regionCode,
             category: r.category,
             worldKind: r.worldRecord?.kind === 'junior' ? 'junior' : r.worldRecord ? 'masters' : null,
           })))}

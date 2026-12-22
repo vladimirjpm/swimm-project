@@ -70,7 +70,7 @@ public class RecordApplyAllTests
     }
 
     /// <summary>
-    /// Пять источников. worldrecords: 23.55 → 23.19 (если <paramref name="worldChanges"/>);
+    /// Все источники <c>RecordSources.Order</c>. worldrecords: 23.55 → 23.19 (если <paramref name="worldChanges"/>);
     /// isrorg-age: 26.10 → 26.00; остальные совпадают с базой. Часы тикают на каждый вызов,
     /// чтобы порядок <c>AppliedAt</c> был виден.
     /// </summary>
@@ -82,7 +82,8 @@ public class RecordApplyAllTests
             Stored("world", "", "masters", "25-29", "24.00"),
             Stored("world", "", "junior", "14-17", "24.00"),
             Stored("country", "ISR", "age", "15", "26.10"),
-            Stored("country", "ISR", "masters", "25-29", "27.00"));
+            Stored("country", "ISR", "masters", "25-29", "27.00"),
+            Stored("country", "RUS", "junior", "0-17", "24.87"));
         await db.SaveChangesAsync();
 
         var providers = new[]
@@ -92,6 +93,7 @@ public class RecordApplyAllTests
             new FakeProvider(RecordSources.WaJunior, Row("world", "", "junior", "14-17", "24.00")),
             new FakeProvider(RecordSources.IsrOrgAge, Row("country", "ISR", "age", "15", "26.00")),
             new FakeProvider(RecordSources.IsrOrgMasters, Row("country", "ISR", "masters", "25-29", "27.00")),
+            new FakeProvider(RecordSources.RusJunior, Row("country", "RUS", "junior", "0-17", "24.87")),
         };
 
         var tick = 0;
@@ -122,6 +124,7 @@ public class RecordApplyAllTests
         Assert.Equal(["nothing", "nothing"], result.Sources.Skip(1).Take(2).Select(x => x.Outcome));
         Assert.Equal("applied", result.Sources[3].Outcome);       // isrorg-age
         Assert.Equal("nothing", result.Sources[4].Outcome);
+        Assert.Equal("nothing", result.Sources[5].Outcome);       // rus-junior
 
         Assert.Equal("23.19", await TimeOf(s.Db, "world", "open"));
         Assert.Equal("26.00", await TimeOf(s.Db, "country", "age"));

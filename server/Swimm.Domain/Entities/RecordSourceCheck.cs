@@ -16,7 +16,7 @@ public class RecordSourceCheck
 {
     public long Id { get; set; }
 
-    /// <summary>Ключ провайдера: <c>worldrecords</c>, <c>wa-masters</c>, <c>wa-junior</c>, <c>isrorg-*</c>.</summary>
+    /// <summary>Ключ провайдера: <c>worldrecords</c>, <c>wa-masters</c>, <c>wa-junior</c>, <c>isrorg-*</c>, <c>rus-junior</c>.</summary>
     public string Source { get; set; } = string.Empty;
 
     /// <summary>Когда сходили в источник (UTC).</summary>

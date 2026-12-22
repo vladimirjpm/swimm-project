@@ -14,6 +14,8 @@ export type CompetitionSource = {
   date: string; // dd/MM/yyyy
   date_end?: string | null;
   pool_type: string;
+  /** Страна соревнования (alpha-3); пусто — своя либо дни события в разных странах. */
+  country?: string;
   /** Канонический таб; null — только «All» + кастомные табы по categories. */
   category: 'kids8_11' | 'young11_14' | 'juniors' | 'adults' | 'masters' | null;
   /** Полное членство — сырые Category.Key из БД (включая кастомные, напр. result-maccabiah). */
