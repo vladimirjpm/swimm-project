@@ -43,7 +43,7 @@ public class ClubDedupService(SwimmDbContext db, IClubPairLogligService? loglig 
 
     private static bool HasHebrew(string s) => s.Any(c => c is >= 'א' and <= 'ת');
 
-    private sealed record ClubInfo(int Id, string Name, string NameEn, int ResultCount);
+    private sealed record ClubInfo(int Id, string Name, string NameEn, int ResultCount, int? CountryId);
 
     public async Task<ClubDedupReport> FindCandidatesAsync(CancellationToken ct = default)
     {
@@ -57,7 +57,7 @@ public class ClubDedupService(SwimmDbContext db, IClubPairLogligService? loglig 
             // предлагать их в кандидаты — значит склеивать пустышку второй раз.
             .Where(c => !c.Name.StartsWith("SYNTH") && !c.IsPseudo && c.Name.Trim() != ""
                         && c.MergedIntoId == null)
-            .Select(c => new { c.Id, c.Name, c.NameEn })
+            .Select(c => new { c.Id, c.Name, c.NameEn, c.CountryId })
             .ToListAsync(ct);
         var realClubIds = rawClubs.Select(c => c.Id).ToList();
 
@@ -69,7 +69,7 @@ public class ClubDedupService(SwimmDbContext db, IClubPairLogligService? loglig 
             .ToDictionary(x => x.ClubId, x => x.N);
 
         var clubs = rawClubs
-            .Select(c => new ClubInfo(c.Id, c.Name, c.NameEn, resultCounts.GetValueOrDefault(c.Id)))
+            .Select(c => new ClubInfo(c.Id, c.Name, c.NameEn, resultCounts.GetValueOrDefault(c.Id), c.CountryId))
             .ToList();
 
         var report = new ClubDedupReport { RealClubs = clubs.Count };
@@ -109,6 +109,21 @@ public class ClubDedupService(SwimmDbContext db, IClubPairLogligService? loglig 
                 heuristic, sharedSwimmers, sure));
         }
 
+        // ── 00. ТО ЖЕ имя кириллицей в другом оформлении → sure ───────────
+        // Р143 (22.12.2026): «СШ "Олимп" г. Тула» / «г.Тула» / «Тула». Ключ и импорт — одни на всех
+        // (CyrillicClubNameIndex): что импорт счёл бы одним клубом, то и предлагаем склеить. Только внутри
+        // страны. Идёт раньше same-name: ключ шире, и группа целиком собирается в один канон.
+        foreach (var group in real
+                     .Select(c => (Club: c, Key: CyrillicClubNameIndex.KeyOf(c.Name)))
+                     .Where(x => x.Key != null)
+                     .GroupBy(x => (x.Club.CountryId, x.Key), x => x.Club)
+                     .Where(g => g.Count() > 1))
+        {
+            var ordered = group.OrderByDescending(c => c.ResultCount).ThenBy(c => c.Id).ToList();
+            foreach (var dup in ordered.Skip(1))
+                Add(ordered[0], dup, "spelling", 0, sure: true);
+        }
+
         // ── 0. ОДИНАКОВОЕ имя у разных Id → sure ──────────────────────────
         // Самый очевидный дубль, а находился до 2026-08-01 только случайно: эвристика
         // суффикса требует хвоста, а левенштейн совпадающие имена явно пропускает
@@ -124,7 +139,7 @@ public class ClubDedupService(SwimmDbContext db, IClubPairLogligService? loglig 
         // ни здесь (разные строки), ни левенштейном (после Normalize они равны → continue).
         // Normalize сводит гереш/апостроф, финальные буквы, регистр и пробелы — это не
         // «похожие» имена, а одно и то же имя в разной записи, так что уверенность sure.
-        foreach (var group in real.GroupBy(c => SwimmerDedupService.Normalize(c.Name)).Where(g => g.Count() > 1))
+        foreach (var group in real.Where(c => !dupUsed.Contains(c.Id)).GroupBy(c => SwimmerDedupService.Normalize(c.Name)).Where(g => g.Count() > 1))
         {
             var ordered = group
                 .OrderByDescending(c => c.ResultCount)

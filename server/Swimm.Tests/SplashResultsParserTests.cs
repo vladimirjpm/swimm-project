@@ -39,6 +39,24 @@ public class SplashResultsParserTests
         ]);
 
     [Fact]
+    public void ReactionGluedToTeam_IsNotPartOfClubName()
+    {
+        var meet = Parse([
+            L(755, C(28, "Дистанция 1"), C(236, "Девочки, 50m Баттерфляй"), C(476, "Девушки 11-12 лет")),
+            L(743, C(28, "25.01.2020"), C(509, "Результаты")),
+            Header2020,
+            L(704, C(37, "1."), C(50, "ПЕРВАЯ Анна"), C(183, "2008"), C(215, "II"),
+                C(242, "СШОР по плаванию г. Тестоград+0,69"), C(469, "31.81", bold: true), C(533, "60,00")),
+            .. Footer,
+        ]);
+
+        var r = Assert.Single(Assert.Single(meet.Events).Results);
+        Assert.Equal("СШОР по плаванию г. Тестоград", r.Team);
+        Assert.Equal(0.69m, r.ReactionTime);
+        Assert.Equal(3181, r.TimeCentis);
+    }
+
+    [Fact]
     public void Event_Header_Footer_AndPlainRow()
     {
         var meet = Parse([

@@ -1,0 +1,65 @@
+using Swimm.Application.Mapping;
+using Xunit;
+
+namespace Swimm.Tests;
+
+/// <summary>Одно имя клуба в разном оформлении — один ключ (Р143 в docs/data-integrity.md).</summary>
+public class CyrillicClubNameIndexTests
+{
+    [Theory]
+    [InlineData("СШ \"Олимп\" г. Тула", "СШ \"Олимп\" г.Тула")]
+    [InlineData("СШ \"Олимп\" г. Тула", "СШ \"Олимп\", г.Тула")]
+    [InlineData("СШ \"Олимп\" г. Тула", "СШ «Олимп» Тула")]
+    [InlineData("КСШОР № 1 г.Тверь", "КСШОР №1 Тверь")]
+    [InlineData("СШОР \"Олимп\", г. о. Фрязино", "СШОР \"Олимп\" г. Фрязино")]
+    [InlineData("СШОР \"Ижора\" г. СПб", "СШОР \"Ижора\", г.Санкт-Петербург")]
+    [InlineData("СК \"Олимп\", г,Санкт-Петербург", "СК \"Олимп\" г.СПб")]
+    [InlineData("СШ \"Нижегородец\" г. Н-Н", "СШ \"Нижегородец\" г. Нижний Новгород")]
+    [InlineData("НОСШОР \"Дельфин\" г.Н.Новгород", "НОСШОР \"Дельфин\" Н. Новгород")]
+    [InlineData("МКСШОР \"Запад\" отд. Семерка г. Москва", "МКСШОР \"Запад\" отд. \"Семёрка\" Москва")]
+    [InlineData("СШОР Кировского района г.Пермь", "СШОР Кировского р-на г. Пермь")]
+    public void SameClub_DifferentSpelling_SameKey(string a, string b) =>
+        Assert.Equal(CyrillicClubNameIndex.KeyOf(a), CyrillicClubNameIndex.KeyOf(b));
+
+    [Theory]
+    [InlineData("СШ г. Тверь", "КСШОР №1 г. Тверь")]
+    [InlineData("СШОР \"Олимп\" Обнинск", "СШОР \"Олимп\" Фрязино")]
+    [InlineData("СШОР № 1 Воронеж", "СШОР № 6 Воронеж")]
+    [InlineData("ЦСКА г. Москва", "ЦСКА г. Одинцово")]
+    [InlineData("СШОР \"Академия спорта\"", "СШОР \"Академия спорта\" Воскресенск")]
+    [InlineData("МАП отд. \"Южный\" г.Москва", "МАП отд. \"Ховрино\" г.Москва")]
+    public void DifferentClubs_DifferentKeys(string a, string b) =>
+        Assert.NotEqual(CyrillicClubNameIndex.KeyOf(a), CyrillicClubNameIndex.KeyOf(b));
+
+    [Theory]
+    [InlineData("הפועל ירושלים")]
+    [InlineData("Maccabi Haifa")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void NoCyrillic_NoKey(string? name) => Assert.Null(CyrillicClubNameIndex.KeyOf(name));
+
+    [Fact]
+    public void Tombstone_LeadsToLiveClub_PseudoIsIgnored()
+    {
+        var index = new CyrillicClubNameIndex([
+            new(1, "СШ \"Олимп\" г. Тула", "", MergedIntoId: 3, IsPseudo: false),
+            new(3, "Олимп Тула", "", null, false),
+            new(4, "Россия", "", null, IsPseudo: true),
+        ]);
+
+        Assert.Equal(3, index.Find("СШ \"Олимп\" Тула"));
+        Assert.Null(index.Find("Россия"));
+    }
+
+    [Fact]
+    public void LiveNamesake_BeatsTombstone()
+    {
+        var index = new CyrillicClubNameIndex([
+            new(1, "СШ г.Тула", "", MergedIntoId: 2, IsPseudo: false),
+            new(2, "СШОР г.Тула", "", null, false),
+            new(5, "СШ г. Тула", "", null, false),
+        ]);
+
+        Assert.Equal(5, index.Find("СШ, г.Тула"));
+    }
+}
