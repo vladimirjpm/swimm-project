@@ -36,7 +36,7 @@ public static class InboxDownloadRules
         public const string ToDownload = "to_download";
         /// <summary>Лежит в папке соревнования (папка не прочитана — есть в базе): качать не нужно.</summary>
         public const string Downloaded = "downloaded";
-        /// <summary>Есть, но неполный — нужен свежий файл.</summary>
+        /// <summary>Есть, но неполный или мог устареть — нужен свежий файл.</summary>
         public const string Redownload = "redownload";
     }
 
@@ -90,6 +90,12 @@ public static class InboxDownloadRules
                         f.StartListAttempts, today, morning);
                 if (status == Statuses.ToDownload && !InboxAttemptRules.Due(check, now)) status = Statuses.Waiting;
             }
+            // Лист есть, но посев могли поменять: накануне и в дни соревнования просим свежий раз в день.
+            else if (status == Statuses.Downloaded && StartListRefreshDue(f, startListState, protocolState, today, now))
+            {
+                status = Statuses.Redownload;
+                check = StartListRefreshCheck(f, today);
+            }
             // Причина отказа видна, пока лежащий файл не заменён и лист всё ещё нужен.
             var rejected = status == Statuses.Downloaded ? null : f.StartListRejected;
             files[StartListAll] = new InboxFileDto(LogligUrls.StartListAll(l), StartListFile, status, counts, check, rejected);
@@ -133,6 +139,33 @@ public static class InboxDownloadRules
 
         return files;
     }
+
+    /// <summary>
+    /// Стартовый лист пора скачать заново (Влад, 22.12.2026): посев меняют и накануне, и в дни соревнования
+    /// (16923: за двое суток 26 новых заявок и 359 перестановок), а лежащий файл сам об этом не скажет.
+    /// Раз в день, с утра (конец тихих часов), от кануна старта до последнего дня. Не просим, если сегодня лист
+    /// уже занесён, сегодня уже была попытка (с любым итогом) или результаты затянуты целиком.
+    /// Лист в папке, которого ещё нет в базе, сюда не входит: он только что положен и ждёт занесения.
+    /// </summary>
+    private static bool StartListRefreshDue(
+        InboxStatusFacts f, string startListState, string protocolState, DateOnly today, DateTime nowUtc)
+    {
+        if (startListState != StartListStates.Have || f.Cancelled) return false;
+        if (today < f.Start.AddDays(-1) || today > f.End) return false;
+        if (protocolState is not (ProtocolStates.AfterStart or ProtocolStates.Today or ProtocolStates.Partial)) return false;
+
+        if (Local(nowUtc).Hour < f.Sweep.QuietToLocalHour) return false;
+        if (f.LastPullStatus == "ok" && f.LastPullAt is { } pulled
+            && DateOnly.FromDateTime(Local(pulled)) >= today) return false;
+
+        return InboxAttemptRules.Due(StartListRefreshCheck(f, today), nowUtc);
+    }
+
+    private static InboxCheckDto StartListRefreshCheck(InboxStatusFacts f, DateOnly today) =>
+        InboxAttemptRules.Build(
+            InboxTaskRules.StartListRefreshChecksPerDay, f.StartListAttempts, today, f.Sweep.QuietToLocalHour);
+
+    private static DateTime Local(DateTime utc) => IsraelTime.ToLocal(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
 
     /// <summary>
     /// Блок попыток файла, который ещё нужен, и поправка статуса: попытки на сегодня выбраны или пауза после

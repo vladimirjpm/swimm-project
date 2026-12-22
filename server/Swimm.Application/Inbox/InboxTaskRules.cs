@@ -50,6 +50,9 @@ public static class InboxTaskRules
     public const int LogligIdChecksPerDay = 1;
     public const int ResultsChecksPerDay = 2;
 
+    /// <summary>Стартовый лист, который уже есть, накануне и в дни соревнования просим заново раз в день.</summary>
+    public const int StartListRefreshChecksPerDay = 1;
+
     private static readonly string[] FileKeys =
         [InboxDownloadRules.StartListAll, InboxDownloadRules.Regulation, InboxDownloadRules.Results, LogligIdKey];
 
@@ -128,6 +131,10 @@ public static class InboxTaskRules
         return InboxAttemptRules.Build(LogligIdChecksPerDay, f.LogligIdAttempts, today, f.Sweep.QuietToLocalHour);
     }
 
+    /// <summary>Лист просим заново из-за возможных перестановок, а не потому, что прежний забор неполный.</summary>
+    private static bool StartListRefresh(InboxStatusFacts f, InboxFileDto file) =>
+        file.Status == InboxDownloadRules.Statuses.Redownload && f.LastPullStatus != "partial";
+
     /// <summary>Список «делать сейчас» в порядке выполнения.</summary>
     public static IReadOnlyList<InboxTaskDto> Build(
         IEnumerable<(InboxStatusFacts Facts, InboxCompetitionStatusDto Status)> competitions,
@@ -150,10 +157,13 @@ public static class InboxTaskRules
                     InboxDownloadRules.Regulation when today >= f.Start =>
                         (3, Kinds.Regulation, "Таканон — скачать ещё раз перед результатами"),
                     InboxDownloadRules.Regulation => (1, Kinds.Regulation, "Таканон"),
+                    InboxDownloadRules.StartListAll when StartListRefresh(f, file) =>
+                        (2, Kinds.StartList, "Стартовый лист (все дни одним PDF) — скачать ещё раз: посев могли поменять"),
                     InboxDownloadRules.StartListAll => (2, Kinds.StartList, "Стартовый лист (все дни одним PDF)"),
                     _ => (4, Kinds.Results, "Результаты (PDF)"),
                 };
-                if (file.Status == InboxDownloadRules.Statuses.Redownload && key != InboxDownloadRules.Regulation)
+                if (file.Status == InboxDownloadRules.Statuses.Redownload && key != InboxDownloadRules.Regulation
+                    && !(key == InboxDownloadRules.StartListAll && StartListRefresh(f, file)))
                     what += " — прежний неполный, нужен свежий";
                 if (file.Rejected is { } rejected) what += " — файл в папке не подошёл: " + rejected;
                 // У таканона номера документа может не быть — тогда даём страницу соревнования с кнопкой «תקנון».
