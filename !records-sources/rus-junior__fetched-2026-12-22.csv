@@ -1,0 +1,91 @@
+RegionType,RegionCode,Category,AgeKey,Gender,PoolType,Style,Distance,Time,HolderName,Club,HolderCountry,RecordDate
+country,RUS,junior,0-17,female,25m,backstroke,100m,57.26,Степанова Милана,,RUS,23/11/2025
+country,RUS,junior,0-17,female,25m,backstroke,200m,02:03.84,Степанова Милана,,RUS,19/12/2025
+country,RUS,junior,0-17,female,25m,backstroke,50m,26.29,Маслова София,,RUS,05/12/2026
+country,RUS,junior,0-17,female,25m,breaststroke,100m,01:04.25,Чикунова Евгения,,RUS,03/11/2021
+country,RUS,junior,0-17,female,25m,breaststroke,200m,02:16.88,Чикунова Евгения,,RUS,05/11/2021
+country,RUS,junior,0-17,female,25m,breaststroke,50m,29.62,Гилязова Ралина,,RUS,12/11/2025
+country,RUS,junior,0-17,female,25m,butterfly,100m,56.84,Сабитова Александра,,RUS,22/12/2017
+country,RUS,junior,0-17,female,25m,butterfly,200m,02:05.97,Маркова Анастасия,,RUS,17/12/2021
+country,RUS,junior,0-17,female,25m,butterfly,50m,25.66,Осетрова Мария,,RUS,22/11/2025
+country,RUS,junior,0-17,female,25m,freestyle,100m,52.86,Кузнецова Александра,,RUS,20/12/2024
+country,RUS,junior,0-17,female,25m,freestyle,1500m,15:37.07,Мишарина Ксения,,RUS,04/12/2026
+country,RUS,junior,0-17,female,25m,freestyle,200m,01:54.37,Степанова Милана,,RUS,09/11/2025
+country,RUS,junior,0-17,female,25m,freestyle,400m,03:59.00,Мишарина Ксения,,RUS,01/12/2026
+country,RUS,junior,0-17,female,25m,freestyle,4X100m,03:40.35,"Садовникова Евгения, Мудрова Елизавета, Серкова Анна, Сорокина Ксения",Воронежская область,RUS,03/12/2026
+country,RUS,junior,0-17,female,25m,freestyle,4X200m,07:59.82,"Садовникова Евгения, Быканова Екатерина, Серкова Анна, Сорокина Ксения",Воронежская область,RUS,04/12/2026
+country,RUS,junior,0-17,female,25m,freestyle,4X50m,01:38.70,"Захарова Алиса, Малаева Василиса, Кирейцева Анна, Полещук Мария",Москва,RUS,29/11/2024
+country,RUS,junior,0-17,female,25m,freestyle,50m,24.15,Насретдинова Розалия,,RUS,15/12/2013
+country,RUS,junior,0-17,female,25m,freestyle,800m,08:13.99,Мишарина Ксения,,RUS,02/12/2026
+country,RUS,junior,0-17,female,25m,individual_medley,100m,59.20,Гилязова Ралина,,RUS,10/11/2025
+country,RUS,junior,0-17,female,25m,individual_medley,200m,02:09.38,Сорокина Анастасия,,RUS,20/11/2021
+country,RUS,junior,0-17,female,25m,individual_medley,400m,04:31.29,Сорокина Анастасия,,RUS,16/11/2021
+country,RUS,junior,0-17,female,25m,individual_medley,4X100m,03:57.50,"Колобродова Александра, Едапина Арина, Хвесюк Варвара, Полещук Мария",Москва,RUS,12/11/2025
+country,RUS,junior,0-17,female,25m,individual_medley,4X50m,01:48.91,"Колобродова Александра, Едапина Арина, Хвесюк Варвара, Полещук Мария",Москва,RUS,07/12/2025
+country,RUS,junior,0-17,female,50m,backstroke,100m,59.46,Васькина Дарья,,RUS,12/04/2019
+country,RUS,junior,0-17,female,50m,backstroke,200m,02:08.02,Устинова Дарья К.,,RUS,14/05/2014
+country,RUS,junior,0-17,female,50m,backstroke,50m,27.51,Васькина Дарья,,RUS,25/07/2019
+country,RUS,junior,0-17,female,50m,breaststroke,100m,01:05.90,Чикунова Евгения,,RUS,27/07/2021
+country,RUS,junior,0-17,female,50m,breaststroke,200m,02:20.57,Чикунова Евгения,,RUS,29/07/2021
+country,RUS,junior,0-17,female,50m,breaststroke,50m,30.40,Богомолова Елена,,RUS,25/04/2022
+country,RUS,junior,0-17,female,50m,butterfly,100m,57.96,Сабитова Александра,,RUS,04/04/2021
+country,RUS,junior,0-17,female,50m,butterfly,200m,02:07.67,Фокина Серафима,,RUS,20/08/2025
+country,RUS,junior,0-17,female,50m,butterfly,50m,25.79,Осетрова Мария,,RUS,16/04/2025
+country,RUS,junior,0-17,female,50m,freestyle,100m,54.06,Манохина Кира,,RUS,12/08/2026
+country,RUS,junior,0-17,female,50m,freestyle,1500m,16:03.42,Мишарина Ксения,,RUS,17/04/2026
+country,RUS,junior,0-17,female,50m,freestyle,200m,01:57.10,Мишарина Ксения,,RUS,10/08/2026
+country,RUS,junior,0-17,female,50m,freestyle,400m,04:05.16,Дьякова Софья,,RUS,26/07/2024
+country,RUS,junior,0-17,female,50m,freestyle,4X100m,03:37.87,"Манохина Кира, Полещук Мария, Захарова Алиса, Степанова Милана",Сборная России,RUS,23/08/2025
+country,RUS,junior,0-17,female,50m,freestyle,4X200m,07:57.34,"Мишарина Ксения, Дьякова Софья, Брыканова Арина, Сорокина Ксения",Сборная России,RUS,09/07/2026
+country,RUS,junior,0-17,female,50m,freestyle,50m,24.87,Татаринова Дарья,,RUS,11/07/2021
+country,RUS,junior,0-17,female,50m,freestyle,800m,08:24.93,Дьякова Софья,,RUS,14/04/2025
+country,RUS,junior,0-17,female,50m,individual_medley,200m,02:12.60,Блинова Виктория,,RUS,20/04/2026
+country,RUS,junior,0-17,female,50m,individual_medley,400m,04:38.48,Блинова Виктория,,RUS,21/04/2026
+country,RUS,junior,0-17,female,50m,individual_medley,4X100m,04:00.30,"Васькина Дарья, Чикунова Евгения, Сабитова Александра, Никонова Екатерина",Сборная России,RUS,25/08/2019
+country,RUS,junior,0-18,male,25m,backstroke,100m,48.76,Лифинцев Мирон,,RUS,11/12/2024
+country,RUS,junior,0-18,male,25m,backstroke,200m,01:48.02,Колесников Климент,,RUS,22/11/2017
+country,RUS,junior,0-18,male,25m,backstroke,50m,22.47,Лифинцев Мирон,,RUS,13/12/2024
+country,RUS,junior,0-18,male,25m,breaststroke,100m,57.61,Чупков Антон,,RUS,09/11/2015
+country,RUS,junior,0-18,male,25m,breaststroke,200m,02:03.57,Чупков Антон,,RUS,10/11/2015
+country,RUS,junior,0-18,male,25m,breaststroke,50m,26.24,Троценко Максим,,RUS,25/11/2022
+country,RUS,junior,0-18,male,25m,butterfly,100m,50.12,Минаков Андрей,,RUS,22/12/2020
+country,RUS,junior,0-18,male,25m,butterfly,200m,01:53.10,Пахомов Даниил,,RUS,12/11/2015
+country,RUS,junior,0-18,male,25m,butterfly,50m,22.34,Минаков Андрей,,RUS,18/12/2020
+country,RUS,junior,0-18,male,25m,freestyle,100m,45.78,Прошин Егор,,RUS,01/12/2026
+country,RUS,junior,0-18,male,25m,freestyle,1500m,14:30.17,Мартынычев Кирилл,,RUS,19/12/2020
+country,RUS,junior,0-18,male,25m,freestyle,200m,01:41.41,Щербаков Михаил,,RUS,04/12/2026
+country,RUS,junior,0-18,male,25m,freestyle,400m,03:33.50,Вековищев Григорий,,RUS,03/12/2026
+country,RUS,junior,0-18,male,25m,freestyle,4X100m,03:11.72,"Нестеров Матвей, Баранов Егор, Старовойтов Максим, Гурьев Аркадий",Москва,RUS,03/12/2026
+country,RUS,junior,0-18,male,25m,freestyle,4X200m,07:02.25,"Бондаренко Родион, Гусев Максим, Ямшанов Илья, Миляев Матвей",Санкт-Петербург,RUS,05/12/2026
+country,RUS,junior,0-18,male,25m,freestyle,4X50m,01:26.37,"Назаренко Александр, Жидков Роман, Зуев Вячеслав, Захариков Илья",Сборная России,RUS,20/12/2024
+country,RUS,junior,0-18,male,25m,freestyle,50m,20.70,Седов Евгений,,RUS,06/12/2014
+country,RUS,junior,0-18,male,25m,freestyle,800m,07:38.29,Вековищев Григорий,,RUS,17/10/2026
+country,RUS,junior,0-18,male,25m,individual_medley,100m,50.63,Колесников Климент,,RUS,14/12/2018
+country,RUS,junior,0-18,male,25m,individual_medley,200m,01:52.21,Щербаков Михаил,,RUS,20/12/2025
+country,RUS,junior,0-18,male,25m,individual_medley,400m,03:56.47,Бородин Илья,,RUS,20/12/2021
+country,RUS,junior,0-18,male,25m,individual_medley,4X100m,03:29.98,"Новиков Иван, Грабко Алексей, Аксанов Иван, Миляев Матвей",Санкт-Петербург,RUS,06/12/2026
+country,RUS,junior,0-18,male,25m,individual_medley,4X50m,01:34.99,"Прошин Егор, Тимофеев Глеб, Жидков Роман, Захариков Илья",Сборная России,RUS,21/12/2024
+country,RUS,junior,0-18,male,50m,backstroke,100m,52.08,Лифинцев Мирон,,RUS,28/07/2024
+country,RUS,junior,0-18,male,50m,backstroke,200m,01:55.14,Колесников Климент,,RUS,28/07/2017
+country,RUS,junior,0-18,male,50m,backstroke,50m,24.00,Колесников Климент,,RUS,04/08/2018
+country,RUS,junior,0-18,male,50m,breaststroke,100m,59.97,Герасименко Владислав,,RUS,21/08/2019
+country,RUS,junior,0-18,male,50m,breaststroke,200m,02:09.64,Чупков Антон,,RUS,06/08/2015
+country,RUS,junior,0-18,male,50m,breaststroke,50m,27.15,Троценко Максим,,RUS,23/07/2022
+country,RUS,junior,0-18,male,50m,butterfly,100m,50.83,Минаков Андрей,,RUS,27/07/2019
+country,RUS,junior,0-18,male,50m,butterfly,200m,01:56.50,Клименищев Вадим,,RUS,30/10/2020
+country,RUS,junior,0-18,male,50m,butterfly,50m,23.05,Минаков Андрей,,RUS,28/10/2020
+country,RUS,junior,0-18,male,50m,freestyle,100m,47.57,Минаков Андрей,,RUS,30/10/2020
+country,RUS,junior,0-18,male,50m,freestyle,1500m,14:59.56,Дружинин Илья,,RUS,12/08/2016
+country,RUS,junior,0-18,male,50m,freestyle,200m,01:43.90,Изотов Данила,,RUS,28/07/2009
+country,RUS,junior,0-18,male,50m,freestyle,400m,03:44.58,Вековищев Григорий,,RUS,12/07/2026
+country,RUS,junior,0-18,male,50m,freestyle,4X100m,03:12.75,"Торопкин Богдан, Прошин Егор, Миляев Матвей, Щербаков Михаил",Сборная России,RUS,07/07/2026
+country,RUS,junior,0-18,male,50m,freestyle,4X200m,07:09.16,"Торопкин Богдан, Щербаков Михаил, Вишняков Савелий, Вековищев Григорий",Сборная России,RUS,11/07/2026
+country,RUS,junior,0-18,male,50m,freestyle,50m,22.06,Седов Евгений,,RUS,14/07/2013
+country,RUS,junior,0-18,male,50m,freestyle,800m,07:48.05,Сибирцев Илья,,RUS,22/08/2019
+country,RUS,junior,0-18,male,50m,individual_medley,200m,01:56.16,Щербаков Михаил,,RUS,16/08/2026
+country,RUS,junior,0-18,male,50m,individual_medley,400m,04:10.02,Бородин Илья,,RUS,23/05/2021
+country,RUS,junior,0-18,male,50m,individual_medley,4X100m,03:33.19,"Зуев Николай, Герасименко Владислав, Минаков Андрей, Щёголев Александр",Сборная России,RUS,25/08/2019
+country,RUS,junior,0-18,mixed,25m,freestyle,4X50m,01:32.10,"Курганский Павел, Мальцев Антон, Кузнецова Александра, Полещук Мария",Сборная России,RUS,01/12/2023
+country,RUS,junior,0-18,mixed,25m,individual_medley,4X50m,01:41.23,"Колобродова Александра, Писецкий Даниил, Прошин Егор, Полещук Мария",Москва,RUS,08/12/2025
+country,RUS,junior,0-18,mixed,50m,freestyle,4X100m,03:23.96,"Прошин Егор, Щербаков Михаил, Сорокина Ксения, Манохина Кира",Сборная России,RUS,08/07/2026
+country,RUS,junior,0-18,mixed,50m,individual_medley,4X100m,03:46.48,"Яковлев Георгий, Плотников Олег, Фокина Серафима, Манохина Кира",Сборная России,RUS,20/08/2025

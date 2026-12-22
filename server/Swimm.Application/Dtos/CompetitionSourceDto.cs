@@ -30,6 +30,12 @@ public sealed class CompetitionSourceDto
     [JsonPropertyName("pool_type")]
     public string PoolType { get; init; } = string.Empty;
 
+    /// <summary>Страна соревнования (alpha-3); пусто — не задана, то есть своя (CountryScope).
+    /// У события с днями разных стран — тоже пусто: одной страны у него нет. По ней клиент выбирает,
+    /// чьи рекорды показать над таблицей результатов.</summary>
+    [JsonPropertyName("country")]
+    public string Country { get; init; } = string.Empty;
+
     [JsonPropertyName("is_masters")]
     public bool IsMasters { get; init; }
 

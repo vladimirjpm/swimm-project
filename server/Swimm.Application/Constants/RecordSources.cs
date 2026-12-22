@@ -8,7 +8,8 @@ namespace Swimm.Application.Constants;
 /// World Aquatics и федерация, и последним обязан писать федеральный — иначе израильские
 /// рекорды откатятся к устаревшим значениям WA. Мировые источники (<c>wa-masters</c>,
 /// <c>wa-junior</c>) владеют своими осями единолично и стоят рядом с WA по здравому смыслу
-/// «сначала мир, потом федерация».
+/// «сначала мир, потом федерация». <c>rus-junior</c> (юношеские рекорды России) — тоже
+/// единоличный владелец своей оси, <c>country/RUS/junior</c>; стоит последним.
 /// </summary>
 public static class RecordSources
 {
@@ -17,6 +18,7 @@ public static class RecordSources
     public const string WaJunior = "wa-junior";
     public const string IsrOrgAge = "isrorg-age";
     public const string IsrOrgMasters = "isrorg-masters";
+    public const string RusJunior = "rus-junior";
 
     /// <summary>
     /// Прогон «национальные рекорды по странам» (кнопка «Прогнать все страны», 11.1.2).
@@ -31,7 +33,7 @@ public static class RecordSources
     public const string WorldRecordsCountries = "worldrecords-countries";
 
     public static readonly IReadOnlyList<string> Order =
-        [WorldRecords, WaMasters, WaJunior, IsrOrgAge, IsrOrgMasters];
+        [WorldRecords, WaMasters, WaJunior, IsrOrgAge, IsrOrgMasters, RusJunior];
 
     /// <summary>
     /// Что показывать в свежести: провайдеры плюс прогон по странам. Отдельно от

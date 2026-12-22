@@ -18,3 +18,5 @@ server/db/*.sh text eol=lf
 \!records-sources/SHA256SUMS.txt text eol=lf
 \!records-sources/README.md text eol=lf
 \!records-sources/*.pdf binary
+# HTML-страница источника лежит байт в байт: в ней смешаны CRLF и LF, нормализация сломала бы сумму.
+\!records-sources/*.html binary

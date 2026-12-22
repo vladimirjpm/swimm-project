@@ -54,7 +54,8 @@ CSV — наша интерпретация, PDF — первоисточник.
 ```
 
 - **источник** — ключ `IRecordSourceProvider`: `wa-masters`, `wa-junior`, `isrorg-masters`,
-  `isrorg-age`, `worldrecords`. У `wa-junior` сырьё — JSON (`wa-junior-<пол>-<бассейн>`), даты
+  `isrorg-age`, `rus-junior`, `worldrecords`. У `rus-junior` сырьё — HTML-страница, одна на все
+  бассейны; даты справочника на ней нет. У `wa-junior` сырьё — JSON (`wa-junior-<пол>-<бассейн>`), даты
   справочника у источника нет, поэтому `__source-` в имени нет.
 - **бассейн** — `lcm`/`50m` длинная, `scm`/`25m` короткая. У CSV его нет: провайдер тянет оба
   файла разом, и выгрузка у него одна на источник.
@@ -96,6 +97,7 @@ dotnet run --project server/Swimm.API -- --records-dump <источник> <пу
 |---|---|
 | `wa-masters-lcm` / `wa-masters-scm` | страница-оглавление [worldaquatics.com/masters/records](https://www.worldaquatics.com/masters/records) → «Masters World Records - LCM/SCM». Прямой адрес содержит дату и GUID и протухает при каждом обновлении |
 | `wa-junior-{f,m}-{lcm,scm}` (`.json`) | JSON-эндпоинт страницы [worldaquatics.com/swimming/records](https://www.worldaquatics.com/swimming/records) (Record Type = World Junior): `api.worldaquatics.com/fina/records/SW?recordCode=WJ&gender=F\|M&pool=LCM\|SCM`. Сырые ответы, по файлу на пол×бассейн (J0, 21.09.2026). ⚠ XLSX-отчёт `/fina/records/report?recordCode=WJ` не годится — 504 |
+| `rus-junior` (`.html`) | страница [russwimming.ru/records/junior](https://russwimming.ru/records/junior/), все пять вкладок в одном файле |
 | `isrorg-age-25m` / `isrorg-age-50m` | страница [«שיאי ישראל»](https://isr.org.il/data.asp?id=1013), ссылки «שיאי ישראל בוגרים ונוער» |
 | `isrorg-masters-50m` | та же страница, ссылка «שיאי מאסטרס: בריכת 50 מטר» |
 | `isrorg-masters-25m` | **со страницы не резолвится**: ссылка «שיאי מאסטרס: בריכת 25 מטר» ведёт на файл длинной воды и не-мастерс (И-15). Адрес найден через архив Wayback и прописан вручную в `RecordsImport:IsrOrgMastersRecordsUrl25m` |
@@ -151,6 +153,12 @@ dotnet run --project server/Swimm.API -- --records-dump <источник> <пу
 | `wa-masters` | 1095 | справочник от 01.12.2026; строка 1500 в/с жен. 35–39 (16:11.55) применена отдельно после проверки |
 | `wa-junior` | 82 | 200 к/п жен. 50 м вернулась к 2:06.56 — источник снял нератифицированный результат |
 | `isrorg-age` | 985 | короткая вода — файл от 06.12.2026; длинная не менялась (17.09.2026) |
+
+**Образец 22.12.2026** (не боевой прогон: в базу прода ещё не применялся):
+
+| источник | строк | примечание |
+|---|---|---|
+| `rus-junior` | 90 | юношеские рекорды России, ось `country/RUS/junior`; страница и разобранный CSV |
 
 `worldrecords` PDF не имеет: у него источник — API World Aquatics (до 16.11.2026 XLSX-отчёты,
 с 16.11 — JSON, И-67), а не публикуемый файл.

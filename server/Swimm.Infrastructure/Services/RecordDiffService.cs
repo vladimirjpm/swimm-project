@@ -33,6 +33,7 @@ public class RecordDiffService : IRecordDiffService
         ("isrorg-masters", "masters", "country"),
         ("wa-masters", "masters", "world"),
         ("wa-junior", "junior", "world"),
+        ("rus-junior", "junior", "country"),
     };
 
     /// <summary>Сколько живёт дифф превью в админке, если вызывающий не попросил другого.</summary>

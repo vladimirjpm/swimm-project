@@ -80,10 +80,11 @@ internal static class RecordsCli
         // владелец world/masters — ни с кем ключами упсерта не спорит, поэтому его место в списке
         // определяется только здравым смыслом «сначала мир, потом федерация».
         // wa-junior — туда же и по той же причине: единственный владелец world/junior.
+        // rus-junior — единственный владелец country/RUS/junior, стоит последним.
         string[] order = [.. Swimm.Application.Constants.RecordSources.Order];
 
         // --source <ключ> — один источник из списка. Безопасно только для однохозяйной оси
-        // (wa-masters, wa-junior): у country/ISR/open два владельца (И-13), и прогон одного
+        // (wa-masters, wa-junior, rus-junior): у country/ISR/open два владельца (И-13), и прогон одного
         // worldrecords без федерации откатит израильские рекорды — поэтому тут предупреждение.
         var onlyIdx = Array.IndexOf(args, "--source");
         if (onlyIdx >= 0)
@@ -176,7 +177,7 @@ internal static class RecordsCli
         var dumpIdx = Array.IndexOf(args, "--records-dump") + 1;
         if (dumpIdx + 1 >= args.Length)
         {
-            Console.Error.WriteLine("Usage: dotnet run -- --records-dump <worldrecords|wa-masters|wa-junior|isrorg-age|isrorg-masters> <файл.csv>");
+            Console.Error.WriteLine("Usage: dotnet run -- --records-dump <worldrecords|wa-masters|wa-junior|isrorg-age|isrorg-masters|rus-junior> <файл.csv>");
             Environment.Exit(1);
             return;
         }

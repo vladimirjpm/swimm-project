@@ -177,8 +177,8 @@ public static class RecordPlausibility
     ///
     /// Остальные слоты однохозяйные: <c>world/open</c> пишет только <c>worldrecords</c>,
     /// <c>world/masters</c> — <c>wa-masters</c>, <c>world/junior</c> — <c>wa-junior</c>,
-    /// <c>age</c> — только <c>isrorg-age</c>, <c>country/masters</c> — только <c>isrorg-masters</c>
-    /// (<c>RecordDiffService.SourceScopes</c>), и там замедление означает дефект источника.
+    /// <c>age</c> — только <c>isrorg-age</c>, <c>country/masters</c> — только <c>isrorg-masters</c>,
+    /// <c>country/junior</c> — только <c>rus-junior</c> (<c>RecordDiffService.SourceScopes</c>), и там замедление означает дефект источника.
     /// </summary>
     /// Публичный — им же журнал проверок (records-freshness-plan) не считает такие строки
     /// «изменениями, ждущими Apply»: у worldrecords их десятки при КАЖДОЙ проверке.

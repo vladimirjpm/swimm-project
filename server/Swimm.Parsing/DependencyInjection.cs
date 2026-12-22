@@ -88,6 +88,7 @@ public static class DependencyInjection
         services.AddSingleton<IRecordSourceProvider, IsrOrgMastersRecordsSourceProvider>();
         services.AddSingleton<IRecordSourceProvider, WaMastersRecordsSourceProvider>();
         services.AddSingleton<IRecordSourceProvider, WaJuniorRecordsSourceProvider>();
+        services.AddSingleton<IRecordSourceProvider, RusJuniorRecordsSourceProvider>();
 
         return services;
     }

@@ -47,7 +47,8 @@ export interface RegionRecordsState {
 
 export function useRegionRecords(
   region: string,
-  category: string,
+  /** null — все категории региона одним запросом (карточка рекордов чужой страны). */
+  category: string | null,
   enabled: boolean,
 ): RegionRecordsState {
   const [state, setState] = useState<RegionRecordsState>({ data: null, loading: false, error: null });
@@ -58,7 +59,7 @@ export function useRegionRecords(
     let cancelled = false;
     setState((s) => ({ ...s, loading: true, error: null }));
 
-    const query = new URLSearchParams({ region, category }).toString();
+    const query = new URLSearchParams(category ? { region, category } : { region }).toString();
     fetch(`/api/records?${query}`)
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);

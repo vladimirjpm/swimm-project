@@ -647,6 +647,7 @@
         'wa-junior': 'World Junior Records',
         'isrorg-age': 'Age Records',
         'isrorg-masters': 'Masters Records',
+        'rus-junior': 'Russia Junior Records',
         // Не источник, а прогон по странам: дифф у него такой же, показывается тем же блоком.
         countries: 'Прогон по странам',
     };
@@ -941,7 +942,7 @@
             const source = btn.dataset.source;
             const panel = document.querySelector(`.rs-file-panel[data-source="${source}"]`);
             const primary = panel.querySelector('.rs-file-primary').files[0];
-            const secondary = panel.querySelector('.rs-file-secondary').files[0];
+            const secondary = panel.querySelector('.rs-file-secondary')?.files[0];
             if (!primary) { toast('Нужен минимум основной файл'); return; }
             runRecordsFetch(source, primary, secondary, btn.dataset.poolPrimary, btn);
         });

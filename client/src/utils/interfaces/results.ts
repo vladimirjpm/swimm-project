@@ -10,6 +10,9 @@ export interface ResultWrap {
     /** Курс источника из /api/competitions (`25m` | `50m` | `openwater`). Известен ДО результатов —
      *  по нему Swims открытой воды открывается без бассейнового умолчания «freestyle · 50m». */
     course?: string;
+    /** Страна соревнования из /api/competitions (alpha-3); пусто — своя. Не задано (группа, прямая
+     *  ссылка вне списка) — определяется по строкам, см. `competitionRegion`. */
+    country?: string;
   }
   
   /** Поле `record` строки /api/results: класс — как у `UI_RecordBadge`, scope — ступень («13», «45-49»). */
@@ -22,7 +25,10 @@ export interface ResultWrap {
     /** DB id заплыва — есть только у данных с /api/results, на статике отсутствует. */
     id?: number;
     /*group data*/
+    /** Страна ПЛОВЦА (флаг), не соревнования. */
     country: string;
+    /** Страна соревнования (alpha-3); нет поля — не задана, то есть своя. */
+    competition_country?: string | null;
     competition: string;
     is_masters?:boolean;
     is_award?:boolean;

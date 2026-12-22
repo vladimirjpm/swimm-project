@@ -629,6 +629,7 @@
         { key: 'wa-junior',      label: 'World Junior (worldaquatics)', pool: '50m' },
         { key: 'isrorg-age',     label: 'Age (isr.org.il)', pool: '25m' },
         { key: 'isrorg-masters', label: 'Masters (isr.org.il)', pool: '50m' },
+        { key: 'rus-junior',     label: 'Russia Junior (russwimming.ru)', pool: '50m' },
     ];
     let recCheck = { status: 'idle', src: {}, total: 0 };
 

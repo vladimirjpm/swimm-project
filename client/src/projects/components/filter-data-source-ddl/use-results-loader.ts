@@ -106,6 +106,7 @@ export const useResultsLoader = (canLoadResults: boolean) => {
           sourceParams,
           day_dates: src.day_dates,
           course: src.pool_type,
+          country: src.country,
         },
         // Фильтр правим уже здесь: отложенную страницу 1 дотянет paged-эффект ниже — по этим фильтрам.
         ...(isOpenWater(src.pool_type) ? { filterSelected: filtersForSource(src, filters) } : {}),
@@ -159,6 +160,7 @@ export const useResultsLoader = (canLoadResults: boolean) => {
           sourceParams,
           day_dates: src.day_dates,
           course: src.pool_type,
+          country: src.country,
         },
         showCombineAllResults: showCombine,
         resultsPaging: paging,

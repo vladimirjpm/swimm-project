@@ -1,6 +1,7 @@
 import React from 'react';
 import './record-badge.css';
 import { recordBadgeStep } from './record-badge-step';
+import { recordBandLabel } from '../../../../utils/helpers/record-band';
 
 /**
  * Бейдж рекорда: «NR» (национальный), «WR» (мировой), «REC·AGE» (возрастная ступень),
@@ -76,13 +77,13 @@ const UI_RecordBadge: React.FC<Props> = ({
   return (
     <span
       className={`rec-badge rec-badge--${kind}${isNew ? ' rec-badge--new' : ''} ${className}`.trim()}
-      title={scope ? `${title} — ${scope}` : title}
+      title={scope ? `${title} — ${recordBandLabel(scope)}` : title}
     >
       {isNew && <span className="rec-badge__star" aria-hidden="true">★</span>}
       {isHolder && <span className="rec-badge__prefix">HOLDER</span>}
       {LABEL[kind]}
       {SUFFIX[kind] && <span className="rec-badge__suffix">{SUFFIX[kind]}</span>}
-      {step && <span className="rec-badge__step">{step}</span>}
+      {step && <span className="rec-badge__step">{recordBandLabel(step)}</span>}
     </span>
   );
 };

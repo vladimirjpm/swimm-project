@@ -104,6 +104,20 @@ public class CountryFilterTests
         Assert.DoesNotContain(result, s => s.Kind == "competition" && s.Name == "USA Open");
     }
 
+    /// <summary>По стране источника клиент выбирает, чьи рекорды показать над результатами.</summary>
+    [Fact]
+    public async Task GetSources_CarriesCompetitionCountry_MixedEventHasNone()
+    {
+        await using var db = await SeedSourcesAsync(nameof(GetSources_CarriesCompetitionCountry_MixedEventHasNone));
+        var repo = new ResultRepository(db, NoCache());
+
+        var result = await repo.GetSourcesAsync();
+
+        Assert.Equal("ISR", result.Single(s => s.Name == "Israel Open").Country);
+        Assert.Equal("USA", result.Single(s => s.Name == "USA Open").Country);
+        Assert.Equal("", result.Single(s => s.Kind == "event").Country);
+    }
+
     [Fact]
     public async Task GetSources_ForeignCountry_ReturnsEmpty()
     {

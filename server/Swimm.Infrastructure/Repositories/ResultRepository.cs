@@ -741,6 +741,8 @@ public partial class ResultRepository : IResultRepository
                 Date = Fmt(e.StartDate),
                 DateEnd = e.EndDate != e.StartDate ? Fmt(e.EndDate) : null,
                 PoolType = e.PoolType ?? "",
+                // Одна страна у всех дней — она; дни разных стран — пусто (своя).
+                Country = e.DayCountries.Distinct().Count() == 1 ? e.DayCountries[0] : "",
                 IsMasters = e.IsMasters,
                 IsAward = e.IsAward,
                 IsChampionship = e.IsChampionship,
@@ -768,6 +770,7 @@ public partial class ResultRepository : IResultRepository
                 Name = c.Name,
                 Date = c.Date,
                 PoolType = c.PoolType,
+                Country = c.Country,
                 IsMasters = c.IsMasters,
                 IsAward = c.IsAward,
                 IsChampionship = c.IsChampionship,

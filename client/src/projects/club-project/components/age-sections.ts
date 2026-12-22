@@ -11,20 +11,23 @@
  * иначе ступень «возраст неизвестен» вылезает в начало при обычной сортировке по убыванию.
  */
 
+import { recordBandLabel } from '../../../utils/helpers/record-band';
+
 /** Числовой ранг ступени: чем больше, тем выше в списке. */
 export function ageRank(ageKey: string, category?: string): number {
   if (category === 'open' || !ageKey) return 1000;   // абсолютный рекорд — над возрастами
   if (ageKey === 'n/a') return -1;                   // возраст неизвестен — в самый конец
   if (ageKey === 'adults') return 19;                // 19-24 одной ступенью
-  const m = ageKey.match(/^(\d+)/);                  // «45-49» → 45, «16» → 16
+  const m = ageKey.match(/^(?:0-)?(\d+)/);                  // «45-49» → 45, «16» → 16, «0-17» → 17
   return m ? Number(m[1]) : 0;
 }
 
-/** Подпись секции: «Open», «Masters 45-49», «Adults», «Age 16», «Age unknown». */
+/** Подпись секции: «Open», «Masters 45-49», «Juniors ≤17», «Adults», «Age 16», «Age unknown». */
 export function ageSectionLabel(ageKey: string, category?: string): string {
   if (category === 'open' || !ageKey) return 'Open';
   if (ageKey === 'n/a') return 'Age unknown';
   if (ageKey === 'adults') return 'Adults';
+  if (category === 'junior') return `Juniors ${recordBandLabel(ageKey)}`;
   if (ageKey.includes('-')) return `Masters ${ageKey}`;
   return `Age ${ageKey}`;
 }
