@@ -74,4 +74,34 @@ public class CyrillicClubNameIndexTests
 
         Assert.Equal(5, index.Find("СШ, г.Тула"));
     }
+
+    [Theory] // Р145: протокол печатает не больше 30 знаков
+    [InlineData("СШОР \"Академия спорта\" Воскрес", "СШОР \"Академия спорта\" Воскресенск")]
+    [InlineData("СШОР по ВВС \"Невская волна\" СП", "СШОР по ВВС \"Невская волна\", г.СПб")]
+    [InlineData("СШ \"Русский медведь\" г. Серпух", "МБУ СШ \"Русский медведь\" Серпухов")]
+    public void TruncatedName_FindsFullOne(string cut, string full) =>
+        Assert.Equal(1, IndexOf(full).FindTruncated(cut));
+
+    [Fact]
+    public void FileCutsNames_OnlyWhenNothingIsLonger()
+    {
+        const string cut = "Федерация плавания г. Мурманск";
+        Assert.True(CyrillicClubNameIndex.FileCutsNames([cut, "ЦСКА", null]));
+        Assert.False(CyrillicClubNameIndex.FileCutsNames([cut, "СШ \"Спартак-Орехово\" г.Орехово-Зуево"]));
+        Assert.False(CyrillicClubNameIndex.FileCutsNames(["ЦСКА"]));
+    }
+
+    [Fact]
+    public void TruncatedName_TwoCandidates_NotGuessed() =>
+        Assert.Null(IndexOf("СШОР \"Академия спорта\" Воскресенск", "СШОР \"Академия спорта\" Воскресенское")
+            .FindTruncated("СШОР \"Академия спорта\" Воскрес"));
+
+    [Theory] // короче 30 знаков — имя напечатано целиком, продолжение значит другой клуб
+    [InlineData("СШОР \"Академия спорта\"")]
+    [InlineData("СШ \"Академия спорта\" Воскрес")]
+    public void ShorterName_IsNotTruncated(string name) =>
+        Assert.Null(IndexOf("СШОР \"Академия спорта\" Воскресенск").FindTruncated(name));
+
+    private static CyrillicClubNameIndex IndexOf(params string[] names) =>
+        new(names.Select((n, i) => new ClubAliasClub(i + 1, n, null, null, false)));
 }
