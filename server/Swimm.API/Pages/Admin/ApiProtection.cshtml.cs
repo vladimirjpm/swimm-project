@@ -14,7 +14,8 @@ public sealed record ApiProtectionIpQuotaRow(string Rule, int? Limit, int Used, 
 /// Читаются так же, как в <c>ReadApiDegrade</c>: число ≤ 0 — умолчание кода.
 /// </summary>
 public sealed record ApiProtectionLive(
-    bool Bots, int BotStage1, int BotStage2, int BotStage3, int BotDiversity, bool Pace, int PacePerMinute)
+    bool Bots, int BotStage1, int BotStage2, int BotStage3, int BotDiversity, bool Pace, int PacePerMinute,
+    int BotConcurrent = 0, int BotConcurrentTotal = 0, int BotWaitSeconds = 0)
 {
     public static ApiProtectionLive Read(ISettingsService settings)
     {
@@ -26,7 +27,10 @@ public sealed record ApiProtectionLive(
             N(ReadApiRules.BotStage3Key, ReadApiRules.BotStage3PerHour),
             N(ReadApiRules.BotDiversityKey, ReadApiRules.BotDiversityPerHour),
             settings.GetValue(ReadApiRules.PagePaceStage2Key, true),
-            N(ReadApiRules.PagePacePerMinuteKey, ReadApiRules.PagePacePerMinute));
+            N(ReadApiRules.PagePacePerMinuteKey, ReadApiRules.PagePacePerMinute),
+            N(ReadApiRules.BotConcurrentPerClientKey, ReadApiRules.BotConcurrentPerClient),
+            N(ReadApiRules.BotConcurrentTotalKey, ReadApiRules.BotConcurrentTotal),
+            N(ReadApiRules.BotConcurrentWaitKey, ReadApiRules.BotConcurrentWaitSeconds));
     }
 }
 

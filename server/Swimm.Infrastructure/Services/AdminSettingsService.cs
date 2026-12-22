@@ -166,6 +166,15 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             new(ReadApiRules.BotDiversityKey, ReadApiRules.BotDiversityPerHour.ToString(), "int", "livesite",
                 "Потолок бота по разнообразию: столько разных пловцов ИЛИ соревнований за час — сразу ступень 2 " +
                 "до конца часа, 1..100000"),
+            // Одновременные запросы ботов (ReadApiBotGate; решение Влада 22.12.2026). Выключатель — ReadApiBotLimits.
+            new(ReadApiRules.BotConcurrentPerClientKey, ReadApiRules.BotConcurrentPerClient.ToString(), "int", "livesite",
+                "Сколько запросов одного бота сайт выполняет одновременно, 1..1000. Лишние ждут места, не дождались — 429. " +
+                "Проверенных Googlebot и Bingbot не касается"),
+            new(ReadApiRules.BotConcurrentTotalKey, ReadApiRules.BotConcurrentTotal.ToString(), "int", "livesite",
+                "Сколько запросов всех ботов вместе сайт выполняет одновременно, 1..1000: каждый может занять " +
+                "подключение к базе, а бот ходит и с нескольких адресов"),
+            new(ReadApiRules.BotConcurrentWaitKey, ReadApiRules.BotConcurrentWaitSeconds.ToString(), "int", "livesite",
+                $"Сколько секунд лишний запрос бота ждёт места, прежде чем получить 429, 1..{ReadApiRules.BotConcurrentMaxWaitSeconds}"),
             new(ReadApiRules.PagePaceStage2Key, "true", "bool", "livesite",
                 "Защита API, «робот под видом браузера»: клиент, открывший за минуту столько страниц (порог ниже), " +
                 "получает ступень 2 — задержку и ответы без наших выводов — до конца часа, как бы он ни назвался. " +
@@ -689,6 +698,12 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
                 or ReadApiRules.BotStage1Key or ReadApiRules.BotStage2Key or ReadApiRules.BotStage3Key
                 or ReadApiRules.BotDiversityKey or ReadApiRules.PagePacePerMinuteKey
             && int.Parse(newValue) is < 1 or > 100_000)
+            return false;
+        if (key is ReadApiRules.BotConcurrentPerClientKey or ReadApiRules.BotConcurrentTotalKey
+            && int.Parse(newValue) is < 1 or > 1000)
+            return false;
+        if (key == ReadApiRules.BotConcurrentWaitKey
+            && int.Parse(newValue) is < 1 or > ReadApiRules.BotConcurrentMaxWaitSeconds)
             return false;
         if (key == OutboundPaceRules.BlockPauseKey && !OutboundPaceRules.IsValidBlockPause(int.Parse(newValue)))
             return false;
