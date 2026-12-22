@@ -76,6 +76,9 @@ ProdAdmin (`Sys_Loglig2053Counts`). Обязательные (SL, регламе
 `ReadApiBotLimits` (с 18.12.2026, дефолт **true**) / `ReadApiBotStage1PerHour` (**60**) / `ReadApiBotStage2PerHour`
 (**120**) / `ReadApiBotStage3PerHour` (**300**) / `ReadApiBotDiversityPerHour` (**30**), scope livesite — свой потолок
 для клиентов, назвавшихся роботом (curl, ClaudeBot, GPTBot…; проверенных Googlebot и Bingbot не касается).
+`ReadApiBotConcurrentPerClient` (**2**, 1..1000) / `ReadApiBotConcurrentTotal` (**4**, 1..1000) /
+`ReadApiBotConcurrentWaitSeconds` (**15**, 1..60), 22.12.2026 — сколько запросов одного бота и всех ботов сайт выполняет
+одновременно и сколько лишний ждёт места до 429. Выключатель — тот же `ReadApiBotLimits`.
 `ReadApiPagePaceStage2` (**true**) / `ReadApiPagePacePerMinute` (**20**) — «робот под видом браузера»: столько
 страниц (HTML) за минуту с одного клиента — ступень 2 до конца часа. Действуют без перезапуска (план защиты, §З3д).
 `ReadApiBotKeepSeoBody` (**true**, 21.12.2026) — назвавшемуся роботом на ступени 2 HTML-страница отдаётся с SEO-телом,
