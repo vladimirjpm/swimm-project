@@ -197,4 +197,63 @@ public class InboxDownloadRulesTests
         Assert.Contains("\"check\":{\"checksPerDay\":2,\"attemptsToday\":0,\"lastCheckedAt\":null,\"nextCheckAt\":null}", json);
         Assert.DoesNotContain("\"check\"", JsonSerializer.Serialize(Sl(Comp(2, entries: 300), Utc(10)), new JsonSerializerOptions(JsonSerializerDefaults.Web)));
     }
+
+    /// <summary>Лист занесён вчера; старт через <paramref name="startOffset"/> дней, длится <paramref name="days"/>.</summary>
+    private static InboxStatusFacts Seeded(int startOffset, int days = 1) =>
+        Comp(startOffset, entries: 3132, pullStatus: "ok", folder: [StartListAll]) with
+        {
+            End = Today.AddDays(startOffset + days - 1), LastPullAt = Utc(8).AddDays(-1),
+        };
+
+    [Theory]
+    [InlineData(2, 5, false)]  // за 2 дня — рано
+    [InlineData(1, 5, true)]   // канун
+    [InlineData(0, 5, true)]   // первый день
+    [InlineData(-4, 5, true)]  // последний день
+    [InlineData(-5, 5, false)] // закончилось
+    public void SL_is_asked_again_from_the_eve_to_the_last_day(int startOffset, int days, bool again)
+    {
+        var sl = Sl(Seeded(startOffset, days), Utc(10));
+        Assert.Equal(again ? Statuses.Redownload : Statuses.Downloaded, sl.Status);
+        Assert.Equal(again ? new InboxCheckDto(1, 0, null, null) : null, sl.Check);
+    }
+
+    [Fact]
+    public void SL_refresh_is_once_a_day_and_not_before_morning()
+    {
+        // 05:59 по Израилю — ещё рано, 06:00 — пора.
+        Assert.Equal(Statuses.Downloaded, Sl(Seeded(0), Utc(3, 59)).Status);
+        Assert.Equal(Statuses.Redownload, Sl(Seeded(0), Utc(4)).Status);
+
+        // Сегодня уже занесён или уже пробовали — до завтра не просим; вчерашняя попытка не мешает.
+        Assert.Equal(Statuses.Downloaded, Sl(Seeded(0) with { LastPullAt = Utc(7) }, Utc(20)).Status);
+        var at = new DateTimeOffset(2026, 12, 18, 9, 0, 0, Il);
+        Assert.Equal(Statuses.Downloaded, Sl(Seeded(0) with { StartListAttempts = new InboxAttempts(at, Today, 1) }, Utc(20)).Status);
+        Assert.Equal(Statuses.Redownload,
+            Sl(Seeded(0) with { StartListAttempts = new InboxAttempts(at.AddDays(-1), Today.AddDays(-1), 1) }, Utc(10)).Status);
+
+        // Сегодняшний забор сорвался — свежего листа нет, просим.
+        Assert.Equal(Statuses.Redownload, Sl(Seeded(0) with { LastPullStatus = "error", LastPullAt = Utc(7) }, Utc(10)).Status);
+        // Лист в папке, но ещё не занесён — ждём занесения, а не качаем второй раз.
+        Assert.Equal(Statuses.Downloaded, Sl(Comp(0, folder: [StartListAll]), Utc(10)).Status);
+    }
+
+    [Fact]
+    public void SL_refresh_stops_when_results_are_in_or_cancelled()
+    {
+        Assert.Equal(Statuses.Downloaded, Sl(Seeded(0) with { ProtocolPulled = true }, Utc(10)).Status);
+        Assert.Equal(Statuses.Redownload, Sl(Seeded(0, 5) with { ProtocolPulled = true, ProtocolPartial = true }, Utc(10)).Status);
+        Assert.Equal(Statuses.Downloaded, Sl(Seeded(0) with { Cancelled = true }, Utc(10)).Status);
+    }
+
+    [Fact]
+    public void SL_refresh_task_says_why()
+    {
+        string What(InboxStatusFacts f) => InboxStatusRules.BuildAll([f], Today, Utc(10)).Tasks
+            .Single(t => t.Id == "comp16923.SL_ALL").What;
+
+        Assert.Contains("посев могли поменять", What(Seeded(0)));
+        Assert.DoesNotContain("неполный", What(Seeded(0)));
+        Assert.Contains("прежний неполный", What(Seeded(0) with { LastPullStatus = "partial" }));
+    }
 }
