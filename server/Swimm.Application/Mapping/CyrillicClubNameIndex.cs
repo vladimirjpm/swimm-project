@@ -8,9 +8,9 @@ namespace Swimm.Application.Mapping;
 /// docs/data-integrity.md). Организатор пишет город в каждом протоколе по-своему: «СШ "Олимп" г. Тула»,
 /// «г.Тула», «, г.Тула», «СШ "Олимп" Тула» — по точному имени это четыре клуба.
 ///
-/// Ключ снимает только ОФОРМЛЕНИЕ: регистр, кавычки, пробелы, знаки, «ё», «г.» / «г.о.» перед городом
+/// Ключ снимает только ОФОРМЛЕНИЕ: регистр, кавычки, пробелы, знаки, «ё», «г.» / «г.о.» перед городом,
 /// общепринятые сокращения городов (СПб, Н-Н) и форму учреждения в начале («МБУ ДО СШ №18 Уфа» —
-/// «СШ №18 г. Уфа»). Других слов не выбрасывает и опечатки не угадывает: «СШ г. Тверь» и
+/// «СШ №18 г. Уфа»), а латинскую букву внутри русского слова читает как русскую. Других слов не выбрасывает и опечатки не угадывает: «СШ г. Тверь» и
 /// «КСШОР №1 г. Тверь», «СШОР "Олимп" Обнинск» и «СШОР "Олимп" Фрязино» остаются разными клубами.
 /// Имя без кириллицы ключа не имеет — израильских клубов правило не касается.
 /// </summary>
@@ -46,7 +46,7 @@ public sealed partial class CyrillicClubNameIndex
     {
         if (string.IsNullOrWhiteSpace(name) || !CyrillicRx().IsMatch(name)) return null;
 
-        var s = name.ToLowerInvariant().Replace('ё', 'е');
+        var s = MixedWordRx().Replace(name, m => WithCyrillicLetters(m.Value)).ToLowerInvariant().Replace('ё', 'е');
         s = GluedReactionRx().Replace(s, "");
         s = WithoutLegalForm(s);
         s = DistrictTownRx().Replace(s, " ");
@@ -62,8 +62,15 @@ public sealed partial class CyrillicClubNameIndex
         return key.Length > 0 ? key.ToString() : null;
     }
 
+    private const string LatinLookalikes = "ABCEHKMOPTXYaceopxy";
+    private const string CyrillicLetters = "АВСЕНКМОРТХУасеорху";
+
+    /// <summary>«CШОР» с латинской «C» — «СШОР». Целиком латинские слова (KOLOS) сюда не попадают.</summary>
+    private static string WithCyrillicLetters(string word) => string.Concat(word.Select(ch =>
+        LatinLookalikes.IndexOf(ch) is >= 0 and var i ? CyrillicLetters[i] : ch));
+
     /// <summary>
-    /// Без «МБУ», «МАУ», «МКУ», «МУ», «МАОУ», «ДО» в начале. Если остаётся одно слово без номера («МАУ ДО Кострома»),
+    /// Без «МБУ», «МАУ», «МКУ», «МУ», «МАОУ», «МБОУ», «ДО» в начале. Если остаётся одно слово без номера («МАУ ДО Кострома»),
     /// форму не снимаем: одного города мало, чтобы узнать клуб.
     /// </summary>
     private static string WithoutLegalForm(string name)
@@ -72,8 +79,12 @@ public sealed partial class CyrillicClubNameIndex
         return WordRx().Count(TownRx().Replace(rest, " ")) >= 2 ? rest : name;
     }
 
-    [GeneratedRegex(@"^\W*(?:(?:маоу|мбу|мау|мку|му)(?!\w)\W*)?(?:до(?!\w)\W*)?")]
+    [GeneratedRegex(@"^\W*(?:(?:маоу|мбоу|мбу|мау|мку|му)(?!\w)\W*)?(?:до(?!\w)\W*)?")]
     private static partial Regex LegalFormRx();
+
+    /// <summary>Слово, где есть и кириллица, и латиница.</summary>
+    [GeneratedRegex(@"(?=\w*\p{IsCyrillic})(?=\w*[A-Za-z])\w+")]
+    private static partial Regex MixedWordRx();
 
     [GeneratedRegex(@"\w+")]
     private static partial Regex WordRx();
