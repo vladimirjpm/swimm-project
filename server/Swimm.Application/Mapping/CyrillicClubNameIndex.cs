@@ -1,0 +1,89 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Swimm.Application.Mapping;
+
+/// <summary>
+/// Импорт узнаёт клуб, записанный кириллицей чуть иначе (решение Влада 22.12.2026, Р143 в
+/// docs/data-integrity.md). Организатор пишет город в каждом протоколе по-своему: «СШ "Олимп" г. Тула»,
+/// «г.Тула», «, г.Тула», «СШ "Олимп" Тула» — по точному имени это четыре клуба.
+///
+/// Ключ снимает только ОФОРМЛЕНИЕ: регистр, кавычки, пробелы, знаки, «ё», «г.» / «г.о.» перед городом
+/// и общепринятые сокращения городов (СПб, Н-Н). Слова не выбрасывает и опечатки не угадывает: «СШ г. Тверь» и
+/// «КСШОР №1 г. Тверь», «СШОР "Олимп" Обнинск» и «СШОР "Олимп" Фрязино» остаются разными клубами.
+/// Имя без кириллицы ключа не имеет — израильских клубов правило не касается.
+/// </summary>
+public sealed partial class CyrillicClubNameIndex
+{
+    private readonly Dictionary<string, int> _byKey = new(StringComparer.Ordinal);
+
+    /// <param name="clubs">Клубы страны протокола, вместе с надгробиями склеенных: их имена ведут в живой клуб.</param>
+    public CyrillicClubNameIndex(IEnumerable<ClubAliasClub> clubs)
+    {
+        var list = clubs.OrderBy(c => c.Id).ToList();
+        var mergedInto = list.ToDictionary(c => c.Id, c => c.MergedIntoId);
+        var pseudo = list.Where(c => c.IsPseudo).Select(c => c.Id).ToHashSet();
+
+        // Живые — первыми: тёзка-живой клуб важнее надгробия.
+        foreach (var c in list.OrderBy(c => c.MergedIntoId is null ? 0 : 1))
+            if (ClubMergeChains.FinalOf(c.Id, mergedInto) is int live && !pseudo.Contains(live))
+                Add(c.Name, live);
+    }
+
+    /// <summary>Клуб, чьё имя отличается только оформлением. null — такого нет или имя не кириллицей.</summary>
+    public int? Find(string? name) =>
+        KeyOf(name) is { } key && _byKey.TryGetValue(key, out var id) ? id : null;
+
+    /// <summary>Клуб, заведённый этим же импортом: следующая строка файла может написать его иначе.</summary>
+    public void Add(string? name, int clubId)
+    {
+        if (KeyOf(name) is { } key) _byKey.TryAdd(key, clubId);
+    }
+
+    /// <summary>Ключ сравнения; null — в имени нет кириллицы.</summary>
+    public static string? KeyOf(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || !CyrillicRx().IsMatch(name)) return null;
+
+        var s = name.ToLowerInvariant().Replace('ё', 'е');
+        s = GluedReactionRx().Replace(s, "");
+        s = DistrictTownRx().Replace(s, " ");
+        s = TownRx().Replace(s, " ");
+        s = PetersburgRx().Replace(s, "санкт-петербург");
+        s = NizhnyRx().Replace(s, "нижний новгород");
+        s = VelikyRx().Replace(s, "великий новгород");
+        s = DistrictRx().Replace(s, "района");
+
+        var key = new StringBuilder(s.Length);
+        foreach (var ch in s)
+            if (char.IsLetterOrDigit(ch)) key.Append(ch);
+        return key.Length > 0 ? key.ToString() : null;
+    }
+
+    [GeneratedRegex(@"\p{IsCyrillic}")]
+    private static partial Regex CyrillicRx();
+
+    /// <summary>Время реакции, приклеенное старой читалкой: «г. Кемерово+0,69».</summary>
+    [GeneratedRegex(@"[+-]\d,\d{2}$")]
+    private static partial Regex GluedReactionRx();
+
+    /// <summary>«г.о. Фрязино», «г. о. Фрязино» — городской округ.</summary>
+    [GeneratedRegex(@"(?<!\w)г\s*\.\s*о\s*\.")]
+    private static partial Regex DistrictTownRx();
+
+    /// <summary>«г. Тула», «г.Тула» и опечатка «г,Санкт-Петербург».</summary>
+    [GeneratedRegex(@"(?<!\w)г\s*[.,]")]
+    private static partial Regex TownRx();
+
+    [GeneratedRegex(@"(?<!\w)спб(?!\w)")]
+    private static partial Regex PetersburgRx();
+
+    [GeneratedRegex(@"(?<!\w)н\s*-\s*н(?!\w)|(?<!\w)н\s*\.\s*новгород(?!\w)")]
+    private static partial Regex NizhnyRx();
+
+    [GeneratedRegex(@"(?<!\w)в\s*\.\s*новгород(?!\w)")]
+    private static partial Regex VelikyRx();
+
+    [GeneratedRegex(@"(?<!\w)р-на(?!\w)")]
+    private static partial Regex DistrictRx();
+}

@@ -445,6 +445,12 @@ public sealed partial class SplashResultsParser
             }
         }
         r.Team = SplashPageReader.Squeeze(string.Join(' ', team));
+        // Длинная команда упирается в колонку R.T., и реакция печатается вплотную: «г. Кемерово+0,69».
+        if (GluedReactionRx().Match(r.Team) is { Success: true } glued)
+        {
+            r.Team = r.Team[..glued.Index].TrimEnd();
+            r.ReactionTime = decimal.Parse(glued.Value.Replace(',', '.'), NumberStyles.Number | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        }
 
         ReadTail(s, page, line, col, r, (rank, record) =>
         {
@@ -833,6 +839,9 @@ public sealed partial class SplashResultsParser
 
     [GeneratedRegex(@"^[+-]\d{1,2},\d{2}$")]
     private static partial Regex ReactionRx();
+
+    [GeneratedRegex(@"(?<=\S)\s?[+-]\d,\d{2}$")]
+    private static partial Regex GluedReactionRx();
 
     [GeneratedRegex(@"^(?:РС|RC)?[Il]{1,2}$")]
     private static partial Regex RomanHeadRx();

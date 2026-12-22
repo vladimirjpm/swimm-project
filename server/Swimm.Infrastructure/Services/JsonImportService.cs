@@ -216,6 +216,8 @@ public class JsonImportService : IImportService
         private Dictionary<string, int?> clubNameIdCache = null!;
         // Старые названия: прежние (ClubNames) и надгробий склеенных — строится при первом промахе.
         private ClubAliasIndex? clubAliases;
+        // Кириллические имена без оформления (Р143) — по стране протокола, тоже при первом промахе.
+        private Dictionary<int, CyrillicClubNameIndex> cyrillicClubs = null!;
         private ImportSwimmerResolver swimmers = null!;
         private Dictionary<string, Category> categoryCache = null!;
         private Dictionary<int, int> categoryNextOrder = null!;
@@ -312,7 +314,7 @@ public class JsonImportService : IImportService
             {
                 await AttachToEventAsync();
 
-                foreach (var (item, idx) in items.Select((r, i) => (r, i)))
+                foreach (var (item, idx) in RowsInDayOrder())
                 {
                     if (await ImportRowAsync(item, idx) is { } aborted) return aborted;
                 }
@@ -532,6 +534,7 @@ public class JsonImportService : IImportService
                 clubCache.TryAdd($"{c.Name}|{c.NameEn}", c);
             clubNameIdCache = new Dictionary<string, int?>();
             clubAliases = null;
+            cyrillicClubs = new Dictionary<int, CyrillicClubNameIndex>();
 
             // Swimmers: tracked — EnrichSwimmerFromResult modifies them, changes saved in batch.
             // Пловцы: строка протокола → карточка (точный ключ, фоллбеки, страж тёзок И-11) —
@@ -634,6 +637,20 @@ public class JsonImportService : IImportService
                 .Where(c => c.EventId == targetEvent!.Id)
                 .MaxAsync(c => (int?)c.DayNumber) ?? 0;
             nextDayNumber = maxDay + 1;
+        }
+
+        /// <summary>
+        /// Строки в порядке дней события: номер дня (и Id дня) выдаётся по первой встрече даты, а файл
+        /// бывает не по порядку — протокол Рузы 2025 начинается со второго дня, и 7 декабря стало днём 1.
+        /// Внутри дня порядок файла сохраняется, номер строки в сообщениях — исходный. Вне события — как в файле.
+        /// </summary>
+        private IEnumerable<(ResultJsonItem Item, int Idx)> RowsInDayOrder()
+        {
+            var rows = items.Select((r, i) => (Item: r, Idx: i));
+            return targetEvent is null
+                ? rows
+                : rows.OrderBy(r => DateOnly.TryParseExact(r.Item.Date, "dd/MM/yyyy", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var day) ? day : DateOnly.MaxValue);
         }
 
         private async Task<ImportResult?> ImportRowAsync(ResultJsonItem item, int idx)
@@ -976,6 +993,19 @@ public class JsonImportService : IImportService
                     }
                 }
 
+                // То же имя кириллицей, но оформленное иначе («г. Тула» / «г.Тула» / «Тула»), — тот же клуб (Р143).
+                CyrillicClubNameIndex? cyrillic = null;
+                if (club == null && country is { } clubCountry && CyrillicClubNameIndex.KeyOf(clubName) != null)
+                {
+                    if (!cyrillicClubs.TryGetValue(clubCountry.Id, out cyrillic))
+                        cyrillicClubs[clubCountry.Id] = cyrillic = await LoadCyrillicClubsAsync(clubCountry.Id);
+                    if (cyrillic.Find(clubName) is int sameClubId)
+                    {
+                        club = await _db.Clubs.AsNoTracking().FirstAsync(c => c.Id == sameClubId);
+                        diagnosticLog.Add($"Club by spelling: '{clubName}' → #{club.Id} '{club.Name}'");
+                    }
+                }
+
                 if (club == null)
                 {
                     club = new Club { Name = clubName, NameEn = clubNameEn, CountryId = country?.Id };
@@ -996,6 +1026,7 @@ public class JsonImportService : IImportService
 
                     _db.Clubs.Add(club);
                     await _db.SaveChangesAsync();
+                    if (!club.IsPseudo) cyrillic?.Add(clubName, club.Id);
                 }
                 clubCache[clubKey] = club;
             }
@@ -1013,6 +1044,12 @@ public class JsonImportService : IImportService
                 .ToListAsync();
             return new ClubAliasIndex(clubs, names);
         }
+
+        private async Task<CyrillicClubNameIndex> LoadCyrillicClubsAsync(int countryId) =>
+            new(await _db.Clubs.AsNoTracking()
+                .Where(c => c.CountryId == countryId)
+                .Select(c => new ClubAliasClub(c.Id, c.Name, c.NameEn, c.MergedIntoId, c.IsPseudo))
+                .ToListAsync());
 
         // 5. Swimmer — ImportSwimmerResolver: поиск карточки, новая карточка, страж тёзок.
         private async Task ResolveSwimmerAsync(ResultJsonItem item)

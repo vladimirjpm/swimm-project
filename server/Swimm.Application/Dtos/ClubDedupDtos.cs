@@ -10,7 +10,7 @@ public sealed record ClubDedupCandidate(
     string DuplicateName,
     string? DuplicateNameEn,
     int DuplicateResults,
-    /// <summary>same-name (одно имя у разных Id, после Normalize) | suffix (мусорный хвост
+    /// <summary>spelling (то же имя кириллицей в другом оформлении, Р143) | same-name (одно имя у разных Id, после Normalize) | suffix (мусорный хвост
     /// парсера) | name-en (латинское Name = NameEn ивритского клуба) | word-order (те же слова в другом порядке) |
     /// swimmers (пересечение пловцов) | levenshtein.</summary>
     string Heuristic,

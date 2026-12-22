@@ -114,6 +114,36 @@ public class ClubDedupServiceTests
         Assert.Equal(apostrophe.Id, cand.DuplicateId);
     }
 
+    // ── Эвристика spelling: то же имя кириллицей, другое оформление (Р143) ──
+
+    [Fact]
+    public async Task SpellingHeuristic_CollapsesIntoOneCanonical_WithinCountryOnly()
+    {
+        await using var db = CreateDb(nameof(SpellingHeuristic_CollapsesIntoOneCanonical_WithinCountryOnly));
+        var rus = new Country { CountryCode = "RUS", CountryName = "Russia" };
+        var kaz = new Country { CountryCode = "KAZ", CountryName = "Kazakhstan" };
+        db.AddRange(rus, kaz);
+        await db.SaveChangesAsync();
+        var a = new Club { Name = "СШ \"Олимп\" г. Тула", CountryId = rus.Id };
+        var b = new Club { Name = "СШ \"Олимп\", г.Тула", CountryId = rus.Id };
+        var c = new Club { Name = "СШ «Олимп» Тула", CountryId = rus.Id };
+        var foreign = new Club { Name = "СШ \"Олимп\" Тула", CountryId = kaz.Id };
+        var other = new Club { Name = "СШ \"Олимп\" г. Орёл", CountryId = rus.Id };
+        var comp = NewCompetition();
+        var style = new Style { Name = "Freestyle" };
+        var s = new Swimmer { LastName = "A", FirstName = "A", BirthYear = 2010 };
+        db.AddRange(a, b, c, foreign, other, comp, style, s);
+        db.Results.Add(NewResult(s, b, comp, style));
+        await db.SaveChangesAsync();
+
+        var sure = (await new ClubDedupService(db).FindCandidatesAsync()).Candidates
+            .Where(x => x.Heuristic == "spelling").ToList();
+
+        Assert.All(sure, x => Assert.True(x.Sure));
+        Assert.All(sure, x => Assert.Equal(b.Id, x.CanonicalId));
+        Assert.Equal(new[] { a.Id, c.Id }, sure.Select(x => x.DuplicateId).Order());
+    }
+
     // ── Эвристика name-en: латинское Name = NameEn ивритского клуба ──────────
 
     [Fact]

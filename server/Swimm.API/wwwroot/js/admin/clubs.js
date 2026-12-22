@@ -32,6 +32,7 @@
 
     function heuristicLabel(c) {
         switch (c.heuristic) {
+            case 'spelling': return 'Другое написание города или кавычек';
             case 'same-name': return 'Одинаковое имя';
             case 'name-en': return 'Имя = английское имя клуба';
             case 'suffix': return 'Мусорный хвост';

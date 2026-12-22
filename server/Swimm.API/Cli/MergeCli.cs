@@ -17,14 +17,16 @@ internal static class MergeCli
         var merge = scope.ServiceProvider.GetRequiredService<IClubMergeService>();
 
         var report = await dedup.FindCandidatesAsync();
+        // --spelling — вместо одинаковых имён взять «то же имя в другом оформлении» (кириллица, Р143).
+        var heuristic = args.Contains("--spelling") ? "spelling" : "same-name";
         var pairs = report.Candidates
-            .Where(c => c.Heuristic == "same-name")
+            .Where(c => c.Heuristic == heuristic)
             .Select(c => new ClubMergePair(c.CanonicalId, c.DuplicateId))
             .ToList();
 
-        Console.WriteLine($"Пар с одинаковым именем: {pairs.Count}");
-        foreach (var c in report.Candidates.Where(c => c.Heuristic == "same-name"))
-            Console.WriteLine($"  #{c.CanonicalId} «{c.CanonicalName}» ({c.CanonicalResults}) ← #{c.DuplicateId} ({c.DuplicateResults})");
+        Console.WriteLine($"Пар ({heuristic}): {pairs.Count}");
+        foreach (var c in report.Candidates.Where(c => c.Heuristic == heuristic))
+            Console.WriteLine($"  #{c.CanonicalId} «{c.CanonicalName}» ({c.CanonicalResults}) ← #{c.DuplicateId} «{c.DuplicateName}» ({c.DuplicateResults})");
 
         if (pairs.Count == 0) return;
 
