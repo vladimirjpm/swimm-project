@@ -30,9 +30,10 @@
       ]
     },
     {
-      "title": null,
+      "title": "מרכזי",
       "repeat": 1,
       "level_ids": null,
+      "main": true,
       "lines": [
         {
           "reps": 3,
@@ -140,9 +141,10 @@
       ]
     },
     {
-      "title": "זומרס שנורקל",
+      "title": "מרכזי · זומרס שנורקל",
       "repeat": 1,
       "level_ids": null,
+      "main": true,
       "lines": [
         {
           "reps": 3,
@@ -171,12 +173,13 @@
       ]
     },
     {
-      "title": "זומרס כפות",
+      "title": "מרכזי · זומרס כפות",
       "repeat": 2,
       "level_ids": [
         37,
         38
       ],
+      "main": true,
       "lines": [
         {
           "reps": 1,
@@ -236,12 +239,13 @@
       ]
     },
     {
-      "title": "זומרס כפות",
+      "title": "מרכזי · זומרס כפות",
       "repeat": 1,
       "level_ids": [
         39,
         36
       ],
+      "main": true,
       "lines": [
         {
           "reps": 1,
