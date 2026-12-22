@@ -3,9 +3,26 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { effectiveBand, inBand, readBandParam, withBandParam } from './club-age-band-model.ts';
+import {
+  effectiveBand, inBand, isBandWithoutPoints, readBandParam, showsPointsBadge, withBandParam,
+} from './club-age-band-model.ts';
 
 const BANDS = [{ key: 'results-youth-team' }, { key: 'results-masters' }];
+
+const RUS = [{ key: '10-11', has_points: false }, { key: '12-13', has_points: true }];
+
+test('бейдж очков — только если в ряду есть и категории без очков', () => {
+  assert.equal(showsPointsBadge(RUS), true);
+  assert.equal(showsPointsBadge(BANDS), false);
+  assert.equal(showsPointsBadge([RUS[0]]), false);
+});
+
+test('категория без очков узнаётся по has_points, «All» — нет', () => {
+  assert.equal(isBandWithoutPoints(RUS, '10-11'), true);
+  assert.equal(isBandWithoutPoints(RUS, '12-13'), false);
+  assert.equal(isBandWithoutPoints(RUS, null), false);
+  assert.equal(isBandWithoutPoints(BANDS, 'results-masters'), false);
+});
 
 test('?band= читается и пишется, остальные параметры на месте', () => {
   assert.equal(readBandParam('?tab=clubs&band=results-masters'), 'results-masters');

@@ -289,10 +289,12 @@ export interface StartListSource {
 export interface ClubAgeBand {
   /** Ключ категории (`results-youth-team`); он же `age_band` строки результата. */
   key: string;
-  /** Подпись кнопки: «≤10», «11–14», «Masters 25+». */
+  /** Подпись кнопки: «≤10», «11–14», «Masters 25+»; у российских стартов — группа протокола. */
   label: string;
   min_age: number;
   max_age: number | null;
+  /** В категории есть клубные очки. false — только у групп протокола (Россия, младшие). */
+  has_points?: boolean;
 }
 
 export interface CompetitionOverview {

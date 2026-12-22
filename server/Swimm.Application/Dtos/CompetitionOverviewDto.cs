@@ -100,6 +100,8 @@ public sealed class CompetitionOverviewDto
     /// <c>/api/club-summary?ageBand=&lt;key&gt;</c>): категории, у которых в выборке есть заплывы
     /// с очками, в порядке лестницы. Пусто — разбивки у соревнования нет (категорий с очками
     /// меньше двух: детская лига одного возраста, чистый мастерс). Правило — <c>AgeBandRule</c>.
+    /// У зачёта «сумма очков пловцов» (Россия) — все группы протокола, и без очков тоже
+    /// (<see cref="ClubAgeBandDto.HasPoints"/>).
     /// </summary>
     [JsonPropertyName("club_age_bands")] public IReadOnlyList<ClubAgeBandDto> ClubAgeBands { get; init; } = [];
 
@@ -332,6 +334,11 @@ public sealed class ClubAgeBandDto
     [JsonPropertyName("min_age")] public int MinAge { get; init; }
     /// <summary>Верх полосы из Categories; null — открыта сверху.</summary>
     [JsonPropertyName("max_age")] public int? MaxAge { get; init; }
+    /// <summary>
+    /// В категории есть заплывы с клубными очками. false бывает только у групп протокола
+    /// (Россия): младшие плывут за медали, очков им протокол не даёт.
+    /// </summary>
+    [JsonPropertyName("has_points")] public bool HasPoints { get; init; } = true;
 }
 
 public sealed class OverviewOfficialAwardDto

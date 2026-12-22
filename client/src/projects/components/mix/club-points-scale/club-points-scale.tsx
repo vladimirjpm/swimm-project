@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { rootActions, useAppDispatch } from '../../../../store/store';
 import { Enums } from '../../../../utils/interfaces/enums';
 import type {
   ClubPointsRule, CompetitionMismatchNote,
 } from '../../../results-main-project/components/competition-header/types';
+import UI_InfoPopup from '../../info-popup/info-popup';
 import { clubPointsScaleLabel, isSwimmerPointsRule, unofficialScaleNote } from './club-points-scale-model';
 
 /**
@@ -32,34 +33,33 @@ interface Props {
   buttonClassName?: string;
 }
 
+/** Объяснение способа «сумма очков пловцов» — `src/content/popups/club-points-swimmers/{en,ru,he}.md`. */
+const SWIMMER_POINTS_CONTENT = 'popups/club-points-swimmers';
+
 export default function UI_ClubPointsScale({
   rules, mismatchNote = null, unofficial = false, officialMismatch = false, buttonClassName,
 }: Props) {
   const dispatch = useAppDispatch();
+  const [infoOpen, setInfoOpen] = useState(false);
   const label = clubPointsScaleLabel(rules);
   if (!rules || rules.length === 0 || !label) return null;
 
   const unofficialNote = unofficial ? unofficialScaleNote(rules) : null;
 
-  // Сумма очков пловцов из протокола: шкалы нет — попап «Points system» показать нечего,
-  // остаётся подпись способа (пояснение правила — в title и на чипе «Unofficial»).
-  if (rules.length === 1 && isSwimmerPointsRule(rules[0])) {
-    return (
-      <span
-        className="text-[11.5px] font-semibold"
-        style={{ color: 'var(--theme-mode-text-muted)' }}
-        title={unofficialNote ?? undefined}
-      >
-        {label}
-      </span>
-    );
-  }
-  const open = () =>
+  // Сумма очков пловцов из протокола: шкалы в правиле нет, поэтому вместо общего попапа
+  // шкалы — объяснение способа текстом (22.12.2026).
+  const swimmerPoints = rules.length === 1 && isSwimmerPointsRule(rules[0]);
+  const open = () => {
+    if (swimmerPoints) {
+      setInfoOpen(true);
+      return;
+    }
     dispatch(rootActions.updateState({
       isPopup: true,
       popUpType: Enums.PopupType.clubPoints,
       popUpObj: { rules, mismatchNote, unofficialNote },
     }));
+  };
 
   return (
     <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
@@ -79,6 +79,9 @@ export default function UI_ClubPointsScale({
       >
         {label}
       </span>
+      {swimmerPoints && (
+        <UI_InfoPopup open={infoOpen} onClose={() => setInfoOpen(false)} contentKey={SWIMMER_POINTS_CONTENT} />
+      )}
       {officialMismatch && (
         <button
           type="button"

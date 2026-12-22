@@ -10,6 +10,25 @@ namespace Swimm.Tests;
 /// </summary>
 public class AgeBandRuleTests
 {
+    [Theory]
+    [InlineData("12-13", "12-13", "12–13", 12, 13)]
+    [InlineData("mix-12-13", "12-13", "12–13", 12, 13)]
+    [InlineData("mix-9", "9", "9", 9, 9)]
+    [InlineData(" 9 ", "9", "9", 9, 9)]
+    public void ProtocolBand_ReadsPrintedGroup(string category, string key, string label, int min, int max) =>
+        Assert.Equal(new AgeBand(key, label, min, max), AgeBandRule.ProtocolBand(category));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("open")]
+    [InlineData("mix")]
+    [InlineData("13-12")]
+    [InlineData("10-11-12")]
+    [InlineData("25+")]
+    public void ProtocolBand_NotAnAge_IsNull(string? category) =>
+        Assert.Null(AgeBandRule.ProtocolBand(category));
+
     private static readonly IReadOnlyList<AgeBand> Ladder = AgeBandRule.Ladder(
     [
         new("results-masters", "Masters", 25, null),
