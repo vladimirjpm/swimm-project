@@ -441,6 +441,9 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
                 "Документы источников: какие документы страницы события качать, через запятую: regulations " +
                 "(регламент), statute (положение), entry-list (заявочный протокол), timing (тайминг дня), " +
                 "event-other (прочее: тренировки, документы на присвоение). Остальные только в журнале"),
+            new(Swimm.Application.Inbox.InboxTaskRules.FirstTasksKey, "", "string", "admin",
+                "«Что качать»: какие задания поднять на первое место, id через запятую (grid16015, comp16923.RESULTS). " +
+                "Разово: задание выполнено — из списка уходит, порядок остальных не меняется. Пусто — обычный порядок"),
             // Проба темпа loglig.com:2053 (задача loglig-2053-probe, 16.12.2026) — прод-расписание (AutoPull:Enabled).
             new(JobNames.Loglig2053ProbeEnabledKey, "false", "bool", "admin",
                 "Проба темпа loglig.com:2053: раз в Loglig2053ProbeIntervalHours ОДИН запрос к корню :2053 и запись исхода " +
@@ -658,6 +661,9 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
         if (key is Swimm.Application.Sources.SourceDocRules.FilterKey or Swimm.Application.Sources.SourceDocRules.CalendarFilterKey
                 or Swimm.Application.Sources.SourceDocRules.ImportFilterKey
             && !Swimm.Application.Sources.SourceDocRules.IsValidFilter(newValue))
+            return false;
+        if (key == Swimm.Application.Inbox.InboxTaskRules.FirstTasksKey
+            && !Swimm.Application.Inbox.InboxTaskRules.IsValidFirstTasks(newValue))
             return false;
         if (key == LogligLevels.SettingKey && !LogligLevels.IsValid(newValue))
             return false;

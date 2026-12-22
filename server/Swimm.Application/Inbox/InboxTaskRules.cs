@@ -45,6 +45,9 @@ public static class InboxTaskRules
     /// <summary>Ключ задания «найти loglig-id» в id (<c>comp16922.LOGLIG_ID</c>); файла у него нет.</summary>
     public const string LogligIdKey = "LOGLIG_ID";
 
+    /// <summary>Настройка: id заданий через запятую, которые разово поднять на первое место (Влад, 22.12.2026).</summary>
+    public const string FirstTasksKey = "InboxFirstTasks";
+
     /// <summary>Таканон и поиск loglig-id просим раз в день, результаты — два раза.</summary>
     public const int RegulationChecksPerDay = 1;
     public const int LogligIdChecksPerDay = 1;
@@ -131,6 +134,15 @@ public static class InboxTaskRules
         return InboxAttemptRules.Build(LogligIdChecksPerDay, f.LogligIdAttempts, today, f.Sweep.QuietToLocalHour);
     }
 
+    /// <summary>Годится ли значение <see cref="FirstTasksKey"/>: пусто или id заданий через запятую.</summary>
+    public static bool IsValidFirstTasks(string? value) => Split(value).All(id => Parse(id) is not null);
+
+    private static List<string> FirstIds(string? value) =>
+        Split(value).Select(id => Parse(id)?.Id).OfType<string>().Distinct().ToList();
+
+    private static string[] Split(string? value) =>
+        (value ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
     /// <summary>Лист просим заново из-за возможных перестановок, а не потому, что прежний забор неполный.</summary>
     private static bool StartListRefresh(InboxStatusFacts f, InboxFileDto file) =>
         file.Status == InboxDownloadRules.Statuses.Redownload && f.LastPullStatus != "partial";
@@ -138,7 +150,8 @@ public static class InboxTaskRules
     /// <summary>Список «делать сейчас» в порядке выполнения.</summary>
     public static IReadOnlyList<InboxTaskDto> Build(
         IEnumerable<(InboxStatusFacts Facts, InboxCompetitionStatusDto Status)> competitions,
-        IReadOnlyList<InboxCardDto> cards, DateOnly today, DateTime nowUtc, IReadOnlyList<InboxTaskDto>? pages = null)
+        IReadOnlyList<InboxCardDto> cards, DateOnly today, DateTime nowUtc, IReadOnlyList<InboxTaskDto>? pages = null,
+        string? firstTasks = null)
     {
         var found = new List<(int Group, DateOnly Start, int CompId, InboxTaskDto Task)>();
         foreach (var (f, c) in competitions)
@@ -182,6 +195,12 @@ public static class InboxTaskRules
 
         // Страницы loglig для id пловцов — последними: это догон, на сегодняшние старты он не влияет.
         if (pages is not null) tasks.AddRange(pages);
+
+        // Закреплённые — наверх, в порядке настройки; остальные порядка не меняют (сортировка устойчива).
+        // Задания, которого сейчас нет (сделано, ждёт), закрепление не создаёт.
+        var first = FirstIds(firstTasks);
+        if (first.Count > 0)
+            tasks = tasks.OrderBy(t => first.IndexOf(t.Id) is var at and >= 0 ? at : int.MaxValue).ToList();
 
         for (var i = 0; i < tasks.Count; i++) tasks[i] = tasks[i] with { Priority = i + 1 };
         return tasks;
