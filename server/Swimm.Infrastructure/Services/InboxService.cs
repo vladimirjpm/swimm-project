@@ -89,7 +89,8 @@ public sealed class InboxService : IInboxService
             .ToListAsync(ct);
         var cards = _cards is null ? [] : await _cards.GetCardsAsync(blobs, today, nowUtc, ct);
         var pages = await PageTasksAsync(blobs, today, nowUtc, ct);
-        if (discovered.Count == 0) return InboxStatusRules.BuildAll([], today, nowUtc, cards, pages);
+        var firstTasks = _settings?.GetValue(InboxTaskRules.FirstTasksKey, "");
+        if (discovered.Count == 0) return InboxStatusRules.BuildAll([], today, nowUtc, cards, pages, firstTasks);
 
         var ids = discovered.Select(d => d.OrgCompId).ToList();
 
@@ -215,7 +216,7 @@ public sealed class InboxService : IInboxService
             };
         });
 
-        return InboxStatusRules.BuildAll(facts, today, nowUtc, cards, pages);
+        return InboxStatusRules.BuildAll(facts, today, nowUtc, cards, pages, firstTasks);
     }
 
     /// <summary>Задания «страницы loglig»; их сбой статус не роняет — остальное важнее.</summary>

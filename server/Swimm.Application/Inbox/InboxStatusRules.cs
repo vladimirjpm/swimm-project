@@ -134,7 +134,8 @@ public static class InboxStatusRules
     /// (<see cref="IsComplete"/>), не показываем.
     /// </summary>
     public static InboxStatusDto BuildAll(IEnumerable<InboxStatusFacts> facts, DateOnly today, DateTime nowUtc,
-        IReadOnlyList<InboxCardDto>? cards = null, IReadOnlyList<InboxTaskDto>? pages = null)
+        IReadOnlyList<InboxCardDto>? cards = null, IReadOnlyList<InboxTaskDto>? pages = null,
+        string? firstTasks = null)
     {
         var (from, to) = Window(today);
         cards ??= [];
@@ -152,7 +153,7 @@ public static class InboxStatusRules
             To = to,
             Competitions = built.Select(x => x.Status).ToList(),
             Cards = cards,
-            Tasks = InboxTaskRules.Build(built, cards, today, nowUtc, pages),
+            Tasks = InboxTaskRules.Build(built, cards, today, nowUtc, pages, firstTasks),
         };
     }
 
