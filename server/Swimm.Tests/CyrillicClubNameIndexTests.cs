@@ -24,6 +24,8 @@ public class CyrillicClubNameIndexTests
     [InlineData("МУ СШОР № 4 Ярославль", "СШОР № 4 г. Ярославль")]
     [InlineData("МАОУ ДО СШ Радий Н. Новгород", "СШ \"Радий\" Н. Новгород")]
     [InlineData("МКУ ДО \"СШ \"Лидер\" Иркутск", "СШ \"Лидер\" г. Иркутск")]
+    [InlineData("МБОУ \"Лицей № 34\" Мытищи", "Лицей №34, Мытищи")]
+    [InlineData("\u0043ШОР №1, Курган", "СШОР №1 г. Курган")] // первая буква латинская
     public void SameClub_DifferentSpelling_SameKey(string a, string b) =>
         Assert.Equal(CyrillicClubNameIndex.KeyOf(a), CyrillicClubNameIndex.KeyOf(b));
 
@@ -37,6 +39,7 @@ public class CyrillicClubNameIndexTests
     [InlineData("МАУ ДО Кострома", "г.Кострома")]
     [InlineData("МУОР г. Москва", "ОР г. Москва")]
     [InlineData("МБУ ДО СШ №5 Шахты", "МБУ ДО СШ №18 Шахты")]
+    [InlineData("KOLOS Team Тюмень", "КОЛОС Team Тюмень")] // целиком латинское слово не переводим
     public void DifferentClubs_DifferentKeys(string a, string b) =>
         Assert.NotEqual(CyrillicClubNameIndex.KeyOf(a), CyrillicClubNameIndex.KeyOf(b));
 

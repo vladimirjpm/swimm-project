@@ -73,7 +73,7 @@ dotnet run --project server/Swimm.API -- --flatten-club-merges             # з�
 ивритского), `suffix` (мусорный хвост парсера), **`word-order`** (те же слова в другом
 порядке), `swimmers` (пересечение пловцов), `levenshtein` (опечатка).
 «Уверенные» — `spelling`, `same-name`, `name-en` и `suffix`; `word-order`, `swimmers`, `levenshtein` — «спорные».
-`--merge-same-name-clubs` льёт только `same-name`, с флагом `--spelling` — только `spelling` (без `--apply` — план); `name-en` склеивается со страницы.
+`--merge-same-name-clubs` льёт только `same-name`, с флагом `--spelling` — только `spelling` (без `--apply` — план); `name-en` склеивается со страницы. Пары, выбранные человеком, — `--merge-clubs <файл>` (строки `канон,дубль`; без `--apply` — план).
 
 - `spelling` (с 22.12.2026, Р143): «СШ "Олимп" г. Тула», «г.Тула», «, г.Тула» и «Тула» — один клуб;
   форма учреждения в начале («МБУ ДО») не в счёт.

@@ -37,6 +37,7 @@ internal static class CliCommands
         (args => args.Contains("--check-data"), DataChecksCli.CheckDataAsync),
         (args => args.Contains("--fix-en-names"), DataChecksCli.FixEnglishNamesAsync),
         (args => args.Contains("--merge-same-name-clubs"), MergeCli.MergeSameNameClubsAsync),
+        (args => args.Contains("--merge-clubs"), MergeCli.MergeClubsAsync),
         (args => args.Contains("--delete-empty-clubs"), MergeCli.DeleteEmptyClubsAsync),
         (args => args.Contains("--flatten-club-merges"), MergeCli.FlattenClubMergesAsync),
         (args => args.Contains("--attach-splits"), LogligCli.AttachSplitsAsync),
