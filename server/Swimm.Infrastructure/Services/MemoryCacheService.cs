@@ -448,6 +448,13 @@ public class MemoryCacheService : ICacheService, ICacheDiagnostics
         return keys;
     }
 
+    public bool HasLive(Func<string, bool> key)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return _index.Any(e => key(e.Key) && e.Value.ExpiresAt > now
+            && !e.Value.Tokens.Values.Any(t => t.IsCancellationRequested));
+    }
+
     /// <summary>Записать сброс в журнал; null — пустой сброс по меткам, его только посчитали.</summary>
     private CacheInvalidationEvent? Record(string reason, IReadOnlyCollection<string> tags, bool all, List<string> victims)
     {

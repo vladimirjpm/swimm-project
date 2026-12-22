@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using OpenTelemetry;
 using Swimm.API.Telemetry;
+using Swimm.Application.Abstractions;
 
 namespace Swimm.API.Hosting.Warmup;
 
@@ -19,14 +20,17 @@ namespace Swimm.API.Hosting.Warmup;
 /// (иначе редирект на https) и <see cref="RequestSource.WarmupHeader"/> — в телеметрии они помечены
 /// <c>swimm.source=warmup</c> и в p95 посетителей не входят. Свои исходящие спаны HttpClient подавлены.
 /// Итог — строкой в журнал: Information (в Azure не уходит), а если что-то не прошло — Warning.
-/// Карточки на /Admin/Jobs нет намеренно: это не служба по расписанию, а разовый шаг старта на проде.
+/// После списка служба остаётся следить за лидерами сезона (<see cref="SeasonLeadersKeeper"/>): импорт их сбросил —
+/// открывает <see cref="WarmupPaths.SeasonLeaders"/> снова, чтобы расчёт не ждал посетитель.
+/// Карточки на /Admin/Jobs нет намеренно: это не служба по расписанию, наружу она не ходит.
 /// </summary>
 internal sealed class StartupWarmupService(
     IServer server,
     IHostApplicationLifetime lifetime,
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
-    ILogger<StartupWarmupService> logger) : BackgroundService
+    ILogger<StartupWarmupService> logger,
+    ICacheDiagnostics? cache = null) : BackgroundService
 {
     public const string HttpClientName = "warmup";
     private static readonly TimeSpan PerRequestTimeout = TimeSpan.FromSeconds(60);
@@ -65,6 +69,31 @@ internal sealed class StartupWarmupService(
                 failed.Count, paths.Length, total.ElapsedMilliseconds, string.Join("; ", failed));
         else
             logger.LogInformation("Прогрев после старта: {Total} адресов за {Ms} мс", paths.Length, total.ElapsedMilliseconds);
+
+        if (cache is not null) await KeepSeasonLeadersAsync(client, baseUri, host, cache, stoppingToken);
+    }
+
+    /// <summary>Возвращает лидеров сезона в кэш после сброса, пока процесс жив.</summary>
+    private async Task KeepSeasonLeadersAsync(HttpClient client, Uri baseUri, string? host, ICacheDiagnostics cache, CancellationToken ct)
+    {
+        var keeper = new SeasonLeadersKeeper();
+        var warned = false;
+        using var timer = new PeriodicTimer(SeasonLeadersKeeper.PollEvery);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                if (!keeper.ShouldWarm(cache.HasLive(SeasonLeadersKeeper.IsLeadersKey), DateTimeOffset.UtcNow)) continue;
+                var sw = Stopwatch.StartNew();
+                var outcome = await SendAsync(client, baseUri, WarmupPaths.SeasonLeaders, host, ct);
+                if (outcome is null)
+                    logger.LogInformation("Прогрев лидеров сезона после сброса кэша: {Ms} мс", sw.ElapsedMilliseconds);
+                else if (!warned) // лежащая база — не повод предупреждать каждые две минуты
+                    logger.LogWarning("Прогрев лидеров сезона после сброса кэша не прошёл: {Outcome}", outcome);
+                warned = outcome is not null;
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
     }
 
     /// <summary>null — прошёл; иначе — что случилось (код 404, 5xx или исключение).</summary>
