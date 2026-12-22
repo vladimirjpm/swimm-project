@@ -19,6 +19,12 @@ public interface ICacheDiagnostics
     IReadOnlyList<CacheEntryInfo> Snapshot();
 
     /// <summary>
+    /// Есть ли живая запись с таким ключом. Дешевле <see cref="Snapshot"/>: размеров не меряет. Нужно прогреву,
+    /// который возвращает сброшенных лидеров сезона.
+    /// </summary>
+    bool HasLive(Func<string, bool> key);
+
+    /// <summary>
     /// Журнал сбросов (docs/plans/cache-row-precision-plan.md, К4б.1): кто что сбросил и какие
     /// записи это выкинуло, плюс счётчики «кого выкидывают» с запуска процесса. Им меряют,
     /// окупается ли точность сброса, и принимают её вживую. У каждого экземпляра сервера свой.

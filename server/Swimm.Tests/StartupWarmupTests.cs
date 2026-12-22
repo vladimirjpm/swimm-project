@@ -3,10 +3,12 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Swimm.API.Hosting.Warmup;
 using Swimm.API.Telemetry;
+using Swimm.Infrastructure.Services;
 using Xunit;
 
 namespace Swimm.Tests;
@@ -94,6 +96,44 @@ public class StartupWarmupTests
             StartupWarmupService.LoopbackBase(["https://+:8443", "http://+:8080"])?.ToString());
         Assert.Null(StartupWarmupService.LoopbackBase(["https://+:8443"]));
         Assert.Null(StartupWarmupService.LoopbackBase(null));
+    }
+
+    [Fact]
+    public void Keeper_WarmsAfterThePause_AndNotTooOften()
+    {
+        var keeper = new SeasonLeadersKeeper();
+        var t = new DateTimeOffset(2026, 12, 22, 12, 0, 0, TimeSpan.Zero);
+        bool At(int seconds, bool present) => keeper.ShouldWarm(present, t.AddSeconds(seconds));
+
+        Assert.False(At(0, true));
+        Assert.False(At(15, false));   // только что сбросили
+        Assert.False(At(30, true));    // посетитель посчитал сам — отсчёт заново
+        Assert.False(At(45, false));
+        Assert.True(At(75, false));
+        Assert.False(At(90, false));   // прогрев не лёг в кэш — не чаще раза в две минуты
+        Assert.False(At(180, false));
+        Assert.True(At(195, false));
+    }
+
+    [Theory]
+    [InlineData("club-season-leaders:2025:all:20250901-20260901", true)]
+    [InlineData("club-season-leaders:2025:25m:20250901-20260901", false)] // запись фильтра бассейна обзору не служит
+    [InlineData("http:clubs:506:overview:all:all:3:auto", false)]
+    public void Keeper_KnowsItsKey(string key, bool expected) =>
+        Assert.Equal(expected, SeasonLeadersKeeper.IsLeadersKey(key));
+
+    [Fact]
+    public async Task HasLive_SeesTheEntryUntilItIsReset()
+    {
+        var cache = new MemoryCacheService(new MemoryCache(new MemoryCacheOptions()));
+        await cache.SetAsync("club-season-leaders:2025:all:x", "v", TimeSpan.FromHours(1), "table:Results");
+        Assert.True(cache.HasLive(SeasonLeadersKeeper.IsLeadersKey));
+        await cache.InvalidateTagsAsync("table:Results");
+        Assert.False(cache.HasLive(SeasonLeadersKeeper.IsLeadersKey));
+
+        await cache.SetAsync("club-season-leaders:2025:all:x", "v", TimeSpan.FromHours(1));
+        await cache.InvalidateAllAsync("импорт");
+        Assert.False(cache.HasLive(SeasonLeadersKeeper.IsLeadersKey));
     }
 
     [Fact]
