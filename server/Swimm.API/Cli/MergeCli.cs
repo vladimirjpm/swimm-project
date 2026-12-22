@@ -40,6 +40,57 @@ internal static class MergeCli
         return;
     }
 
+    // Склейка клубов по списку, который выбрал человек (эвристики такие пары не находят):
+    //   dotnet run -- --merge-clubs <pairs.csv> [--apply]
+    // CSV: строки "canonicalId,duplicateId" (пустые и # -комментарии пропускаются). Без --apply — dry-run.
+    internal static async Task MergeClubsAsync(WebApplication app, string[] args)
+    {
+        var pairs = ReadPairs(args, "--merge-clubs")?.Select(p => new ClubMergePair(p.Canonical, p.Duplicate)).ToList();
+        if (pairs is null) return;
+
+        using var scope = app.Services.CreateScope();
+        var merge = scope.ServiceProvider.GetRequiredService<IClubMergeService>();
+        var apply = args.Contains("--apply");
+        var report = await merge.MergeAsync(pairs, dryRun: !apply);
+        Console.WriteLine(apply
+            ? "=== ПРИМЕНЕНО ==="
+            : "=== DRY-RUN: план склейки, БД не изменена (добавь --apply для применения) ===");
+        foreach (var p in report.Pairs)
+        {
+            Console.WriteLine($"[{p.Status}] canonical {p.CanonicalId} ← duplicate {p.DuplicateId}");
+            foreach (var a in p.Actions) Console.WriteLine($"    {a}");
+            foreach (var c in p.Conflicts) Console.WriteLine($"    !! {c}");
+        }
+    }
+
+    /// <summary>Пары "canonicalId,duplicateId" из CSV после флага; null — файл не указан или строка кривая (код выхода 1).</summary>
+    private static List<(int Canonical, int Duplicate)>? ReadPairs(string[] args, string flag)
+    {
+        var csvIndex = Array.IndexOf(args, flag) + 1;
+        if (csvIndex >= args.Length || args[csvIndex].StartsWith("--"))
+        {
+            Console.Error.WriteLine($"Usage: dotnet run -- {flag} <pairs.csv> [--apply]");
+            Environment.Exit(1);
+            return null;
+        }
+
+        var pairs = new List<(int, int)>();
+        foreach (var line in File.ReadLines(args[csvIndex]))
+        {
+            var trimmed = line.Trim();
+            if (trimmed.Length == 0 || trimmed.StartsWith('#')) continue;
+            var parts = trimmed.Split(',', StringSplitOptions.TrimEntries);
+            if (parts.Length != 2 || !int.TryParse(parts[0], out var canon) || !int.TryParse(parts[1], out var dup))
+            {
+                Console.Error.WriteLine($"Некорректная строка CSV: «{line}» (ожидается canonicalId,duplicateId)");
+                Environment.Exit(1);
+                return null;
+            }
+            pairs.Add((canon, dup));
+        }
+        return pairs;
+    }
+
     // Разовый догон цепочек склеек клубов (план swimmer-club-change §5, Н4):
     //   dotnet run -- --flatten-club-merges --dry-run   план: какое надгробие куда перевесить
     //   dotnet run -- --flatten-club-merges             записать
@@ -87,28 +138,8 @@ internal static class MergeCli
     // Без --apply — dry-run: печатает план, БД не меняется.
     internal static async Task MergeSwimmersAsync(WebApplication app, string[] args)
     {
-        var csvIndex = Array.IndexOf(args, "--merge-swimmers") + 1;
-        if (csvIndex >= args.Length || args[csvIndex].StartsWith("--"))
-        {
-            Console.Error.WriteLine("Usage: dotnet run -- --merge-swimmers <pairs.csv> [--apply]");
-            Environment.Exit(1);
-            return;
-        }
-
-        var mergePairs = new List<Swimm.Application.Dtos.SwimmerMergePair>();
-        foreach (var line in File.ReadLines(args[csvIndex]))
-        {
-            var trimmed = line.Trim();
-            if (trimmed.Length == 0 || trimmed.StartsWith('#')) continue;
-            var parts = trimmed.Split(',', StringSplitOptions.TrimEntries);
-            if (parts.Length != 2 || !int.TryParse(parts[0], out var canon) || !int.TryParse(parts[1], out var dup))
-            {
-                Console.Error.WriteLine($"Некорректная строка CSV: «{line}» (ожидается canonicalId,duplicateId)");
-                Environment.Exit(1);
-                return;
-            }
-            mergePairs.Add(new Swimm.Application.Dtos.SwimmerMergePair(canon, dup));
-        }
+        var mergePairs = ReadPairs(args, "--merge-swimmers")?.Select(p => new SwimmerMergePair(p.Canonical, p.Duplicate)).ToList();
+        if (mergePairs is null) return;
 
         using var scope = app.Services.CreateScope();
         var merge = scope.ServiceProvider.GetRequiredService<ISwimmerMergeService>();
