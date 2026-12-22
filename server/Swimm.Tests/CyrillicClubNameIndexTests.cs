@@ -18,6 +18,12 @@ public class CyrillicClubNameIndexTests
     [InlineData("НОСШОР \"Дельфин\" г.Н.Новгород", "НОСШОР \"Дельфин\" Н. Новгород")]
     [InlineData("МКСШОР \"Запад\" отд. Семерка г. Москва", "МКСШОР \"Запад\" отд. \"Семёрка\" Москва")]
     [InlineData("СШОР Кировского района г.Пермь", "СШОР Кировского р-на г. Пермь")]
+    [InlineData("МАУ ДО СШ \"Олимпия\" Кирово-Чепецк", "СШ \"Олимпия\" г. Кирово-Чепецк")]
+    [InlineData("МБУ ДО СШ №18 Уфа", "СШ №18 г. Уфа")]
+    [InlineData("МБУ ДО \"СШ № 3\" Чита", "СШ № 3, г.Чита")]
+    [InlineData("МУ СШОР № 4 Ярославль", "СШОР № 4 г. Ярославль")]
+    [InlineData("МАОУ ДО СШ Радий Н. Новгород", "СШ \"Радий\" Н. Новгород")]
+    [InlineData("МКУ ДО \"СШ \"Лидер\" Иркутск", "СШ \"Лидер\" г. Иркутск")]
     public void SameClub_DifferentSpelling_SameKey(string a, string b) =>
         Assert.Equal(CyrillicClubNameIndex.KeyOf(a), CyrillicClubNameIndex.KeyOf(b));
 
@@ -28,6 +34,9 @@ public class CyrillicClubNameIndexTests
     [InlineData("ЦСКА г. Москва", "ЦСКА г. Одинцово")]
     [InlineData("СШОР \"Академия спорта\"", "СШОР \"Академия спорта\" Воскресенск")]
     [InlineData("МАП отд. \"Южный\" г.Москва", "МАП отд. \"Ховрино\" г.Москва")]
+    [InlineData("МАУ ДО Кострома", "г.Кострома")]
+    [InlineData("МУОР г. Москва", "ОР г. Москва")]
+    [InlineData("МБУ ДО СШ №5 Шахты", "МБУ ДО СШ №18 Шахты")]
     public void DifferentClubs_DifferentKeys(string a, string b) =>
         Assert.NotEqual(CyrillicClubNameIndex.KeyOf(a), CyrillicClubNameIndex.KeyOf(b));
 
