@@ -67,7 +67,7 @@ internal sealed class StartupWarmupService(
             logger.LogInformation("Прогрев после старта: {Total} адресов за {Ms} мс", paths.Length, total.ElapsedMilliseconds);
     }
 
-    /// <summary>null — прошёл; иначе — что случилось (код 5xx или исключение).</summary>
+    /// <summary>null — прошёл; иначе — что случилось (код 404, 5xx или исключение).</summary>
     private static async Task<string?> SendAsync(HttpClient client, Uri baseUri, string path, string? host, CancellationToken ct)
     {
         try
@@ -77,7 +77,7 @@ internal sealed class StartupWarmupService(
             request.Headers.Add("X-Forwarded-Proto", "https");
             request.Headers.Add(RequestSource.WarmupHeader, "1");
             using var response = await client.SendAsync(request, ct);
-            return (int)response.StatusCode >= 500 ? ((int)response.StatusCode).ToString() : null;
+            return (int)response.StatusCode is 404 or >= 500 ? ((int)response.StatusCode).ToString() : null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
