@@ -399,8 +399,14 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
                 "Забор документов внешних источников (первый — архив swim4you.ru): true — фоновый джоб раз в " +
                 "SourceDocsIntervalHours читает список соревнований источника в Sys_SourceCompetitions / " +
                 "Sys_SourceDocuments и качает итоговые протоколы (PDF) в папку Azure (контейнер inbox, RUS/…). " +
-                "Ничего не импортирует. Нужна роль Storage Blob Data Contributor на хранилище. Работает только " +
-                "там, где включены фоновые расписания (ProdAdmin)"),
+                "Нужна роль Storage Blob Data Contributor на хранилище. Идёт на проде (SourceDocsOnProd:Enabled " +
+                "в appsettings.Production.json), иначе — в ProdAdmin"),
+            new(JobNames.SourceCalendarEnabledKey, "true", "bool", "admin",
+                "Календарь swim4you: true — фоновый джоб раз в SourceCalendarIntervalHours читает swim4you.ru/events " +
+                "(один запрос) и заносит новые старты и переносы дат в Sys_SourceCompetitions. Файлы не качает — это " +
+                "SourceDocsEnabled. Пауза между запросами к источнику у них общая. Идёт там же, где документы"),
+            new(JobNames.SourceCalendarIntervalKey, "24", "int", "admin",
+                "Шаг календаря swim4you в часах (минимум 1)"),
             new(JobNames.SourceDocsIntervalKey, "24", "int", "admin",
                 "Шаг забора документов источников в часах (минимум 1): как часто читается список источника"),
             new(Swimm.Application.Sources.SourceDocRules.CompetitionGapKey, "24", "int", "admin",
@@ -415,7 +421,7 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
                 "(mad-wave-challenge,mad-wave-classic), * — все. Остальные в журнал не попадают"),
             new(Swimm.Application.Sources.SourceDocRules.CalendarFilterKey, Swimm.Application.Sources.SourceDocRules.DefaultCalendarFilter, "string", "admin",
                 "Документы источников: какие БУДУЩИЕ старты брать из календаря источника — части адреса события " +
-                "через запятую, * — все. Календарь читается раз в сутки; страница старта — сразу, раз в неделю, " +
+                "через запятую, * — все. Календарь читает задача «Календарь swim4you»; страница старта — сразу, раз в неделю, " +
                 "за 3 дня, за 1 день и утром дня старта. Историю серии не качает (её отбирает SourceDocsFilter)"),
             new(Swimm.Application.Sources.SourceDocRules.ImportFilterKey, Swimm.Application.Sources.SourceDocRules.DefaultImportFilter, "string", "admin",
                 "Документы источников: у каких соревнований протокол ВНОСИТЬ в базу (части адреса через запятую, " +
@@ -423,7 +429,7 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             new(Swimm.Application.Sources.SourceDocRules.ImportEnabledKey, "false", "bool", "admin",
                 "Документы источников: true — после скачивания задача сама ВНОСИТ итоговые протоколы в базу " +
                 "(читает PDF со склада, разбирает, импортирует как соревнование страны источника). Пишет в ту базу, " +
-                "где идёт задача: в ProdAdmin это прод. Протокол, разобранный не чисто, не вносится и помечается " +
+                "где идёт задача: на проде и в ProdAdmin это прод. Протокол, разобранный не чисто, не вносится и помечается " +
                 "«не внесён» с причиной; сам повторно не пробуется"),
             new(Swimm.Application.Sources.SourceDocRules.ImportPerRunKey, "1", "int", "admin",
                 "Документы источников: сколько протоколов внести за один прогон (1–20). Остальные ждут следующего. " +
@@ -435,7 +441,7 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
                 "папки соревнования"),
             new(Swimm.Application.Sources.SourceDocRules.EventDocsGapKey, "60000", "int", "admin",
                 "Документы источников: пауза перед КАЖДЫМ запросом за документами события (страница или " +
-                "файл), мс (1000–600000). По умолчанию минута. Прогон длится «запросов × пауза»"),
+                "файл) и перед календарём, мс (1000–600000). По умолчанию минута. Прогон длится «запросов × пауза»"),
             new(Swimm.Application.Sources.SourceDocRules.EventDocKindsKey,
                 Swimm.Application.Sources.SourceDocRules.DefaultEventDocKinds, "string", "admin",
                 "Документы источников: какие документы страницы события качать, через запятую: regulations " +

@@ -16,9 +16,9 @@ namespace Swimm.Infrastructure.Services.Sources;
 /// <item>Список источника (один запрос) → <c>Sys_SourceCompetitions</c> / <c>Sys_SourceDocuments</c>:
 ///   новые строки, обновлённые подписи, пропавшие ссылки — <c>gone</c>. Берём только соревнования
 ///   по фильтру <c>SourceDocsFilter</c>.</item>
-/// <item>Календарь источника раз в сутки (<see cref="ReadCalendarAsync"/>): будущие старты по
-///   <c>SourceDocsCalendarFilter</c> → те же <c>Sys_SourceCompetitions</c>. Их документы — регламент,
-///   положение, заявочный протокол — берёт шаг страниц событий по датам старта, а протокол придёт из архива.</item>
+/// <item>Будущие старты в те же <c>Sys_SourceCompetitions</c> заносит соседняя задача <c>source-calendar</c>
+///   (<see cref="SourceCalendarService"/>); здесь — только их документы: регламент, положение, заявочный
+///   протокол берёт шаг страниц событий по датам старта, а итоговый протокол придёт из архива.</item>
 /// <item>Lenex: у соревнований, где файл ещё не найден, проверяем адрес <c>results.lxf</c> рядом с
 ///   онлайн-результатами (HEAD, без скачивания) — не больше <c>LenexChecksPerRun</c> проверок за прогон,
 ///   «нет» перепроверяется через <c>LenexRecheckDays</c>. Итог — <c>Sys_SourceCompetitions.LenexStatus</c>;
@@ -35,6 +35,7 @@ namespace Swimm.Infrastructure.Services.Sources;
 /// </list>
 /// Сбой одного файла — строка <c>failed</c> с причиной, прогон идёт дальше; повтор — когда
 /// соревнованию снова пора. Скачанное заново не качается: смена файла у источника — это новая ссылка.
+/// Каждый запрос к источнику — через <see cref="SourceRequestGate"/>: пауза общая с задачей <c>source-calendar</c>.
 /// </summary>
 public sealed class SourceDocsService : ISourceDocsService
 {
@@ -49,11 +50,14 @@ public sealed class SourceDocsService : ISourceDocsService
     private readonly TimeProvider _time;
     private readonly ISourceProtocolReader _reader;
     private readonly IServiceScopeFactory _scopes;
+    private readonly SourceRequestGate _gate;
 
     public SourceDocsService(
         SwimmDbContext db, ISourceArchiveClient client, ISourceDocumentStore store,
-        ISettingsService settings, TimeProvider time, ISourceProtocolReader reader, IServiceScopeFactory scopes)
+        ISettingsService settings, TimeProvider time, ISourceProtocolReader reader, IServiceScopeFactory scopes,
+        SourceRequestGate gate)
     {
+        _gate = gate;
         _reader = reader;
         _scopes = scopes;
         _db = db;
@@ -78,7 +82,7 @@ public sealed class SourceDocsService : ISourceDocsService
             _settings.GetValue(SourceDocRules.RequestGapKey, SourceDocRules.DefaultRequestGapMs),
             SourceDocRules.MinRequestGapMs, SourceDocRules.MaxRequestGapMs));
 
-        var entries = await _client.ListAsync(ct);
+        var entries = await _gate.RunAsync(requestGap, () => _client.ListAsync(ct), ct);
         if (entries.Count == 0)
             throw new InvalidOperationException($"Источник {source}: в списке 0 соревнований — похоже, вёрстка страницы поменялась.");
 
@@ -111,7 +115,7 @@ public sealed class SourceDocsService : ISourceDocsService
         if (!dryRun) await _db.SaveChangesAsync(ct);
 
         var archived = entries.Select(e => e.ExternalKey).ToHashSet(StringComparer.Ordinal);
-        var calendar = await ReadCalendarAsync(known, archived, calendarFilter, now, dryRun, lines, ct);
+        var upcoming = Upcoming(known.Values, archived, calendarFilter);
 
         // Lenex — только у соревнований архива: у будущего онлайн-результатов ещё нет, и «нет» отложило бы проверку на месяц.
         var (lenexChecked, lenexFound) = await CheckLenexAsync(competitions, now, requestGap, dryRun, lines, ct);
@@ -139,8 +143,7 @@ public sealed class SourceDocsService : ISourceDocsService
                     continue;
                 }
 
-                await Task.Delay(requestGap, _time, ct);
-                if (await DownloadAsync(doc, path, ct)) downloaded++;
+                if (await DownloadAsync(doc, path, requestGap, ct)) downloaded++;
                 else failed++;
                 lines.Add(doc.Status == SourceDocStatuses.Downloaded
                     ? $"скачано: {path} ({doc.Size} байт)"
@@ -155,81 +158,35 @@ public sealed class SourceDocsService : ISourceDocsService
                       - (dryRun ? downloaded : 0);
 
         var importFilter = _settings.GetValue(SourceDocRules.ImportFilterKey, SourceDocRules.DefaultImportFilter);
-        var eventDocs = await PullEventDocsAsync([.. competitions, .. calendar.Upcoming], gapHours, dryRun, lines, ct);
+        var eventDocs = await PullEventDocsAsync([.. competitions, .. upcoming], gapHours, dryRun, lines, ct);
         var (imported, importFailed, importWaiting) = await ImportAsync(
             competitions.Where(c => SourceDocRules.MatchesFilter(c.ExternalKey, importFilter)).ToList(), dryRun, retryFailedImports, lines, ct);
         return new SourceDocsReport(source, entries.Count, matched.Count, added, due.Count, downloaded, failed, waiting, lines,
             LenexChecked: lenexChecked, LenexFound: lenexFound,
             Imported: imported, ImportFailed: importFailed, ImportWaiting: importWaiting,
             EventPages: eventDocs.Pages, EventDocsDownloaded: eventDocs.Downloaded,
-            EventDocsFailed: eventDocs.Failed, EventDocsWaiting: eventDocs.Waiting,
-            CalendarListed: calendar.Listed, CalendarMatched: calendar.Matched, CalendarNew: calendar.Added, CalendarError: calendar.Error);
+            EventDocsFailed: eventDocs.Failed, EventDocsWaiting: eventDocs.Waiting);
     }
 
-    private sealed record CalendarRead(
-        IReadOnlyList<SourceCompetition> Upcoming, int Listed = 0, int Matched = 0, int Added = 0, string? Error = null);
-
     /// <summary>
-    /// Старты, которых ещё нет в архиве. Календарь читается раз в сутки
-    /// (<see cref="SourceDocRules.IsCalendarDue"/>), между чтениями — строки последнего чтения из журнала:
-    /// старт, пропавший из календаря (отменён), дальше не проверяем. Не прочитался — прогон идёт дальше
-    /// по прошлому списку, причина в итоге, повтор в следующий прогон. Нужен только ради документов
-    /// событий: они выключены (<c>SourceDocsEventDocsPerRun</c> = 0) — не читаем.
+    /// Старты календаря, которых ещё нет в архиве, — из журнала: их пишет задача <c>source-calendar</c>
+    /// (<see cref="SourceCalendarService"/>). Берём строки последнего чтения календаря: старт, пропавший из него
+    /// (отменён), дальше не проверяем. Строка с документами архива — не календарная, даже если карточка
+    /// из архива исчезла: её отметку ставили мы, и последним чтением календаря она не считается.
     /// </summary>
-    private async Task<CalendarRead> ReadCalendarAsync(
-        Dictionary<string, SourceCompetition> known, HashSet<string> archived, string? filter, DateTime now,
-        bool dryRun, List<string> lines, CancellationToken ct)
+    private static List<SourceCompetition> Upcoming(
+        IEnumerable<SourceCompetition> known, HashSet<string> archived, string? filter)
     {
-        if (_settings.GetValue(SourceDocRules.EventDocsPerRunKey, SourceDocRules.DefaultEventDocsPerRun) <= 0)
-            return new CalendarRead([]);
-
-        var rows = known.Values.Where(c => !archived.Contains(c.ExternalKey)).ToList();
-        DateTime? lastRead = rows.Count == 0 ? null : rows.Max(c => c.LastSeenAt);
-        var previous = rows.Where(c => c.LastSeenAt == lastRead && SourceDocRules.MatchesFilter(c.ExternalKey, filter)).ToList();
-        if (!SourceDocRules.IsCalendarDue(lastRead, now)) return new CalendarRead(previous);
-
-        IReadOnlyList<SourceArchiveEntry> listed;
-        try
-        {
-            await Task.Delay(EventDocsGap(), _time, ct);
-            listed = await _client.ListCalendarAsync(ct);
-            if (listed.Count == 0) throw new InvalidOperationException("0 стартов — похоже, вёрстка страницы поменялась");
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return new CalendarRead(previous, Error: ex.Message);
-        }
-
-        var upcoming = new List<SourceCompetition>();
-        var added = 0;
-        foreach (var entry in listed.Where(e => !archived.Contains(e.ExternalKey)
-                                                && SourceDocRules.IsCalendarEntryWanted(e, filter, now)))
-        {
-            if (!known.TryGetValue(entry.ExternalKey, out var competition))
-            {
-                competition = new SourceCompetition { SourceKey = _client.SourceKey, ExternalKey = entry.ExternalKey, FirstSeenAt = now };
-                if (!dryRun) _db.SourceCompetitions.Add(competition);
-                added++;
-                lines.Add($"новый старт в календаре: {entry.Title}, {entry.DateLabel}");
-            }
-            else if (competition.DateStart != entry.DateStart)
-            {
-                lines.Add($"старт перенесён: {entry.Title} — было {competition.DateLabel}, стало {entry.DateLabel}");
-            }
-            ApplyCard(competition, entry, now);
-            upcoming.Add(competition);
-        }
-        if (!dryRun) await _db.SaveChangesAsync(ct);
-        return new CalendarRead(upcoming, listed.Count, upcoming.Count, added);
+        var rows = known.Where(c => !archived.Contains(c.ExternalKey)
+                                    && !SourceDocRules.IsFromArchive(c.Documents.Select(d => d.Kind))).ToList();
+        if (rows.Count == 0) return [];
+        var lastRead = rows.Max(c => c.LastSeenAt);
+        return rows.Where(c => c.LastSeenAt == lastRead && SourceDocRules.MatchesFilter(c.ExternalKey, filter)).ToList();
     }
 
     /// <summary>Пауза перед запросом календаря, страницы события или её файла.</summary>
-    private TimeSpan EventDocsGap() => TimeSpan.FromMilliseconds(Clamp(
-        _settings.GetValue(SourceDocRules.EventDocsGapKey, SourceDocRules.DefaultEventDocsGapMs),
+    internal static TimeSpan EventDocsGap(ISettingsService settings) => TimeSpan.FromMilliseconds(Clamp(
+        settings.GetValue(SourceDocRules.EventDocsGapKey, SourceDocRules.DefaultEventDocsGapMs),
         SourceDocRules.MinEventDocsGapMs, SourceDocRules.MaxEventDocsGapMs));
 
     /// <summary>
@@ -246,7 +203,7 @@ public sealed class SourceDocsService : ISourceDocsService
         var budget = Clamp(_settings.GetValue(SourceDocRules.EventDocsPerRunKey, SourceDocRules.DefaultEventDocsPerRun),
             SourceDocRules.MinEventDocsPerRun, SourceDocRules.MaxEventDocsPerRun);
         if (budget == 0) return (0, 0, 0, 0);
-        var gap = EventDocsGap();
+        var gap = EventDocsGap(_settings);
         var kinds = SourceDocRules.ParseEventDocKinds(
             _settings.GetValue(SourceDocRules.EventDocKindsKey, SourceDocRules.DefaultEventDocKinds));
         var source = _client.SourceKey;
@@ -271,10 +228,10 @@ public sealed class SourceDocsService : ISourceDocsService
                 }
                 else
                 {
-                    await Task.Delay(gap, _time, ct);
                     try
                     {
-                        var found = await _client.ListEventDocumentsAsync(competition.EventUrl!, ct);
+                        var found = await _gate.RunAsync(gap,
+                            () => _client.ListEventDocumentsAsync(competition.EventUrl!, ct), ct);
                         var now = _time.GetUtcNow().UtcDateTime;
                         var firstRead = competition.EventPageCheckedAt is null;
                         var (appeared, removed) = ApplyEventDocuments(competition, found, now);
@@ -323,8 +280,7 @@ public sealed class SourceDocsService : ISourceDocsService
 
                 if (requests >= budget) break;
                 requests++;
-                await Task.Delay(gap, _time, ct);
-                if (await DownloadAsync(doc, path, ct)) downloaded++;
+                if (await DownloadAsync(doc, path, gap, ct)) downloaded++;
                 else failed++;
                 lines.Add(doc.Status == SourceDocStatuses.Downloaded
                     ? $"скачано: {path} ({doc.Size} байт)"
@@ -580,10 +536,9 @@ public sealed class SourceDocsService : ISourceDocsService
                 continue;
             }
 
-            await Task.Delay(requestGap, _time, ct);
             try
             {
-                var exists = await _client.ExistsAsync(url, ct);
+                var exists = await _gate.RunAsync(requestGap, () => _client.ExistsAsync(url, ct), ct);
                 competition.LenexCheckedAt = _time.GetUtcNow().UtcDateTime;
                 if (!exists)
                 {
@@ -623,9 +578,9 @@ public sealed class SourceDocsService : ISourceDocsService
             competition.Documents.Where(d => d.Kind == SourceDocKinds.Lenex).Select(d => (d.Status, d.BlobPath)));
 
     /// <summary>Поля самого соревнования из карточки архива или календаря (без документов).</summary>
-    private void ApplyCard(SourceCompetition competition, SourceArchiveEntry entry, DateTime now)
+    internal static void ApplyCard(SourceCompetition competition, SourceArchiveEntry entry, string country, DateTime now)
     {
-        competition.Country = _client.Country;
+        competition.Country = country;
         competition.Title = Clip(entry.Title, 300)!;
         competition.City = Clip(entry.City, 200);
         competition.DateLabel = Clip(entry.DateLabel, 100);
@@ -637,7 +592,7 @@ public sealed class SourceDocsService : ISourceDocsService
     /// <summary>Перенести карточку архива в строку соревнования и её документы.</summary>
     private void Apply(SourceCompetition competition, SourceArchiveEntry entry, DateTime now)
     {
-        ApplyCard(competition, entry, now);
+        ApplyCard(competition, entry, _client.Country, now);
 
         var live = new HashSet<string>(StringComparer.Ordinal);
         foreach (var link in entry.Documents)
@@ -671,13 +626,13 @@ public sealed class SourceDocsService : ISourceDocsService
     }
 
     /// <summary>Скачать, проверить, положить на склад, записать итог в строку. true — скачано.</summary>
-    private async Task<bool> DownloadAsync(SourceDocument doc, string path, CancellationToken ct)
+    private async Task<bool> DownloadAsync(SourceDocument doc, string path, TimeSpan gap, CancellationToken ct)
     {
         doc.Attempts++;
         doc.LastAttemptAt = _time.GetUtcNow().UtcDateTime;
         try
         {
-            var file = await _client.DownloadAsync(doc.Url, SourceDocRules.MaxFileBytes, ct);
+            var file = await _gate.RunAsync(gap, () => _client.DownloadAsync(doc.Url, SourceDocRules.MaxFileBytes, ct), ct);
             var isLenex = doc.Kind == SourceDocKinds.Lenex;
             if (isLenex && !SourceDocRules.LooksLikeZip(file.Content))
                 throw new InvalidOperationException("не Lenex (zip) по сигнатуре");

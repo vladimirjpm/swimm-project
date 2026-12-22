@@ -78,6 +78,19 @@ public static class JobNames
     /// </summary>
     public const string SourceDocs = "source-docs";
 
+    /// <summary>
+    /// Календарь внешнего источника (решение Влада 22.12.2026, выделена из <see cref="SourceDocs"/>): раз в сутки
+    /// один запрос swim4you.ru/events — новые старты и переносы дат в <c>Sys_SourceCompetitions</c>.
+    /// Пауза между запросами к источнику — общая с <see cref="SourceDocs"/>.
+    /// </summary>
+    public const string SourceCalendar = "source-calendar";
+
+    /// <summary>Включатель календаря источника — ключ Admin/Settings.</summary>
+    public const string SourceCalendarEnabledKey = "SourceCalendarEnabled";
+
+    /// <summary>Шаг календаря источника в часах — ключ Admin/Settings.</summary>
+    public const string SourceCalendarIntervalKey = "SourceCalendarIntervalHours";
+
     /// <summary>Включатель забора документов источников — ключ Admin/Settings.</summary>
     public const string SourceDocsEnabledKey = "SourceDocsEnabled";
 
@@ -100,6 +113,9 @@ public static class JobNames
     public static readonly IReadOnlyList<JobDefinition> All =
     [
         new(Discovery, "DiscoveryEnabled", false, "DiscoveryIntervalHours", 24),
+        // Календарь swim4you (22.12.2026) — рядом с израильским. Включена по умолчанию: один запрос в сутки,
+        // раньше шла внутри source-docs; без неё документы будущих стартов не появятся.
+        new(SourceCalendar, SourceCalendarEnabledKey, true, SourceCalendarIntervalKey, 24),
         // П3 (prod-auto-pull-plan §4.3, Р-4): свой интервал — это ШАГ обхода, а не частота
         // старта. Кого смотреть в тик, решает StartListSweepRules по близости старта (раз в
         // сутки … каждые 3 ч), поэтому шаг 3 ч; был общим с discovery (С10, решение 5) — сутки.
@@ -126,7 +142,7 @@ public static class JobNames
         // Проба темпа :2053 (16.12.2026): выключена по умолчанию — включает Влад, когда пора мерить; шаг 3 ч для начала.
         new(Loglig2053Probe, Loglig2053ProbeEnabledKey, false, Loglig2053ProbeIntervalKey, 3),
         // Документы источников (20.12.2026): выключена по умолчанию — включает Влад, когда у папки Azure
-        // есть право записи. Шаг 24 ч: архив источника меняется раз в недели.
+        // есть право записи. Умолчание 24 ч; на проде раз в час (проверки по дате старта).
         new(SourceDocs, SourceDocsEnabledKey, false, SourceDocsIntervalKey, 24),
     ];
 
@@ -268,6 +284,9 @@ public static class JobRunSummaries
 
     /// <summary>Документы источников одной строкой — <see cref="Sources.SourceDocRules.Summary"/>.</summary>
     public static string SourceDocs(Sources.SourceDocsReport r) => Sources.SourceDocRules.Summary(r);
+
+    /// <summary>Календарь источника одной строкой — <see cref="Sources.SourceDocRules.CalendarSummary"/>.</summary>
+    public static string SourceCalendar(Sources.SourceCalendarReport r) => Sources.SourceDocRules.CalendarSummary(r);
 
     public static string LogligBatch(LogligBatchReport r, int perRun) =>
         r.Skipped is { } skipped ? $"лимит {perRun}: {skipped}" :

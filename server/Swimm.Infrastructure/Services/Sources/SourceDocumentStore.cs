@@ -1,3 +1,4 @@
+using Azure.Core;
 using Azure.Identity;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
@@ -13,10 +14,11 @@ namespace Swimm.Infrastructure.Services.Sources;
 ///   Azure не нужен);</item>
 /// <item>иначе <c>SourceDocs:BlobAccountUrl</c> (свой ключ задачи: общий с входящими <c>Inbox:BlobAccountUrl</c>
 ///   включил бы в ProdAdmin и их обход) — тот же контейнер <c>inbox</c>, что у входящих
-///   (docs/plans/azure-inbox-plan.md §1), доступ — вход Влада <c>az login</c> (<see cref="AzureCliCredential"/>):
-///   задача идёт только в ProdAdmin, на его машине. <see cref="DefaultAzureCredential"/> здесь не годится —
+///   (docs/plans/azure-inbox-plan.md §1). Вход: на проде (<c>SourceDocs:ManagedIdentity</c> = true) — управляемая
+///   идентичность приложения, на машине Влада — его <c>az login</c> (<see cref="AzureCliCredential"/>).
+///   <see cref="DefaultAzureCredential"/> здесь не годится —
 ///   вне Azure он падает на поиске управляемой идентичности и до <c>az login</c> не доходит (первый прогон
-///   20.12.2026: все файлы <c>failed</c>). ⚠ Нужна роль <b>Storage Blob Data Contributor</b>: Owner хранилища
+///   20.12.2026: все файлы <c>failed</c>). ⚠ Обоим нужна роль <b>Storage Blob Data Contributor</b>: Owner хранилища
 ///   писать блобы не даёт, с Reader запись ответит 403.</item>
 /// </list>
 /// Ни того, ни другого — <see cref="IsConfigured"/> = false, задача не качает.
@@ -30,6 +32,9 @@ public sealed class SourceDocumentStore : ISourceDocumentStore
 
     /// <summary>Контейнер; пусто — <c>inbox</c>.</summary>
     public const string ContainerKey = "SourceDocs:Container";
+
+    /// <summary>true — входить управляемой идентичностью приложения (прод), иначе — <c>az login</c>.</summary>
+    public const string ManagedIdentityKey = "SourceDocs:ManagedIdentity";
 
     private readonly string? _localFolder;
     private readonly Lazy<BlobContainerClient>? _container;
@@ -55,9 +60,13 @@ public sealed class SourceDocumentStore : ISourceDocumentStore
 
         Describe = $"{accountUrl}/{containerName}";
         _container = new Lazy<BlobContainerClient>(() =>
-            new BlobContainerClient(new Uri($"{accountUrl}/{containerName}"),
-                new AzureCliCredential(new AzureCliCredentialOptions { ProcessTimeout = TimeSpan.FromSeconds(30) })));
+            new BlobContainerClient(new Uri($"{accountUrl}/{containerName}"), Credential(configuration)));
     }
+
+    internal static TokenCredential Credential(IConfiguration configuration) =>
+        configuration.GetValue(ManagedIdentityKey, false)
+            ? new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned)
+            : new AzureCliCredential(new AzureCliCredentialOptions { ProcessTimeout = TimeSpan.FromSeconds(30) });
 
     public bool IsConfigured => _localFolder is not null || _container is not null;
 

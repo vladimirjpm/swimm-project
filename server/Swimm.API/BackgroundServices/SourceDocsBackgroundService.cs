@@ -7,8 +7,8 @@ namespace Swimm.API.BackgroundServices;
 /// Документы внешних источников (задача <c>source-docs</c>, docs/plans/data-sources-plan.md §5, решение Влада
 /// 20.12.2026): раз в <c>SourceDocsIntervalHours</c> (умолчание 24 ч) — <see cref="ISourceDocsService.RunAsync"/>:
 /// список источника в журнал и скачивание ждущих итоговых протоколов в папку Azure. Выключена по умолчанию
-/// (<c>SourceDocsEnabled</c>). Идёт там, где фоновые расписания (ProdAdmin): запись в папку — под входом Влада
-/// (<c>az login</c>), у прод-приложения роль только на чтение.
+/// (<c>SourceDocsEnabled</c>). Идёт на проде (<c>SourceDocsOnProd:Enabled</c>), иначе в ProdAdmin —
+/// <c>HostingMode.SourceDocsScheduleEnabled</c>. Будущие старты заносит <see cref="SourceCalendarBackgroundService"/>.
 /// Сбой отдельного файла — строка <c>failed</c> в журнале документов, прогон успешен; упавший список источника —
 /// неудачный прогон, повтор через час (<see cref="JobSchedule.RetryAfterFailure"/>).
 /// </summary>

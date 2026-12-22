@@ -151,15 +151,12 @@ public static class SourceDocRules
     public const string ImportFilterKey = "SourceDocsImportFilter";
     public const string DefaultImportFilter = "mad-wave-challenge";
 
-    /// <summary>Как часто читать календарь источника, часов: старты появляются за месяцы.</summary>
-    public const int CalendarGapHours = 24;
-
     /// <summary>
-    /// Календарь пора читать. <paramref name="lastReadAt"/> — самый поздний <c>LastSeenAt</c> среди строк,
-    /// которых нет в архиве: их обновляет только календарь, поэтому отдельная отметка не нужна.
+    /// Соревнование уже в архиве источника: есть хоть один документ не со страницы события. Его карточку ведёт
+    /// <c>source-docs</c>, остальные (будущие старты) — <c>source-calendar</c>.
     /// </summary>
-    public static bool IsCalendarDue(DateTime? lastReadAt, DateTime nowUtc) =>
-        lastReadAt is not { } at || nowUtc - at >= TimeSpan.FromHours(CalendarGapHours);
+    public static bool IsFromArchive(IEnumerable<string> documentKinds) =>
+        documentKinds.Any(k => !SourceDocKinds.IsEventPageKind(k));
 
     /// <summary>Старт из календаря берём: подходит под фильтр, дата известна и не старше <see cref="EventPageFreshDays"/> дней.</summary>
     public static bool IsCalendarEntryWanted(SourceArchiveEntry entry, string? filter, DateTime nowUtc) =>
@@ -423,11 +420,13 @@ public static class SourceDocRules
             ? $"; внос: внесено {r.Imported}, не внесено {r.ImportFailed}, ждут {r.ImportWaiting}" : "";
         var eventDocs = r.EventPages + r.EventDocsDownloaded + r.EventDocsFailed + r.EventDocsWaiting > 0
             ? $"; документы событий: страниц {r.EventPages}, скачано {r.EventDocsDownloaded}, ошибок {r.EventDocsFailed}, ждут {r.EventDocsWaiting}" : "";
-        var calendar = r.CalendarError is { } error ? $"; календарь не прочитан: {error}"
-            : r.CalendarListed > 0 ? $"; календарь: в списке {r.CalendarListed}, наших {r.CalendarMatched} (новых {r.CalendarNew})" : "";
         return $"источник {r.SourceKey}: в списке {r.Listed}, по фильтру {r.Matched} (новых {r.NewCompetitions}); " +
-               $"пора {r.DueCompetitions}, скачано {r.Downloaded}, ошибок {r.Failed}, ждут {r.Waiting}{calendar}{lenex}{eventDocs}{import}";
+               $"пора {r.DueCompetitions}, скачано {r.Downloaded}, ошибок {r.Failed}, ждут {r.Waiting}{lenex}{eventDocs}{import}";
     }
+
+    /// <summary>«источник swim4you: в календаре 120, наших 3 (новых 1, перенесено 0)».</summary>
+    public static string CalendarSummary(SourceCalendarReport r) =>
+        $"источник {r.SourceKey}: в календаре {r.Listed}, наших {r.Matched} (новых {r.Added}, перенесено {r.Moved})";
 }
 
 /// <summary>
@@ -440,14 +439,18 @@ public static class SourceDocRules
 /// (все три — нули, пока внос выключен). <paramref name="EventPages"/> — прочитано страниц событий,
 /// <paramref name="EventDocsDownloaded"/> / <paramref name="EventDocsFailed"/> — документов событий
 /// легло на склад (скачано или найдено там) и не скачалось, <paramref name="EventDocsWaiting"/> —
-/// ещё ждут (страниц непрочитанных + файлов нескачанных). <paramref name="CalendarListed"/> — стартов в
-/// календаре источника (0 — в этом прогоне не читали), <paramref name="CalendarMatched"/> — подошло,
-/// <paramref name="CalendarNew"/> — из них новых, <paramref name="CalendarError"/> — почему не прочитан.
+/// ещё ждут (страниц непрочитанных + файлов нескачанных).
 /// </summary>
 public sealed record SourceDocsReport(
     string SourceKey, int Listed, int Matched, int NewCompetitions, int DueCompetitions,
     int Downloaded, int Failed, int Waiting, IReadOnlyList<string> Lines, string? Skipped = null,
     int LenexChecked = 0, int LenexFound = 0,
     int Imported = 0, int ImportFailed = 0, int ImportWaiting = 0,
-    int EventPages = 0, int EventDocsDownloaded = 0, int EventDocsFailed = 0, int EventDocsWaiting = 0,
-    int CalendarListed = 0, int CalendarMatched = 0, int CalendarNew = 0, string? CalendarError = null);
+    int EventPages = 0, int EventDocsDownloaded = 0, int EventDocsFailed = 0, int EventDocsWaiting = 0);
+
+/// <summary>
+/// Итог прогона задачи <c>source-calendar</c>: стартов в календаре источника, из них наших (по фильтру, ещё не
+/// в архиве), новых и перенесённых на другую дату.
+/// </summary>
+public sealed record SourceCalendarReport(
+    string SourceKey, int Listed, int Matched, int Added, int Moved, IReadOnlyList<string> Lines);

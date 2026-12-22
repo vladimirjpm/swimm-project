@@ -19,6 +19,8 @@ internal static class SourceDocsCli
     {
         var dryRun = args.Contains("--dry-run");
         using var scope = app.Services.CreateScope();
+        await using var claim = await JobClaim.TakeAsync(scope.ServiceProvider, JobNames.SourceDocs, dryRun);
+        if (claim is null) return;
         var startedAt = DateTime.UtcNow;
         var report = await scope.ServiceProvider.GetRequiredService<ISourceDocsService>().RunAsync(dryRun, CancellationToken.None, retryFailedImports: args.Contains("--retry-import"));
         foreach (var line in report.Lines) Console.WriteLine(line);
@@ -30,5 +32,47 @@ internal static class SourceDocsCli
             await scope.ServiceProvider.GetRequiredService<IJobRunStore>().AppendLogAsync(
                 new JobRunRecord(JobNames.SourceDocs, JobTriggers.Cli, startedAt, DateTime.UtcNow, Success: true, summary, null, null),
                 CancellationToken.None);
+    }
+
+    // Календарь источника (задача source-calendar): один запрос, новые старты и переносы дат в журнал.
+    //   dotnet run -- --source-calendar-run [--dry-run]
+    internal static async Task RunCalendarAsync(WebApplication app, string[] args)
+    {
+        var dryRun = args.Contains("--dry-run");
+        using var scope = app.Services.CreateScope();
+        await using var claim = await JobClaim.TakeAsync(scope.ServiceProvider, JobNames.SourceCalendar, dryRun);
+        if (claim is null) return;
+        var startedAt = DateTime.UtcNow;
+        var report = await scope.ServiceProvider.GetRequiredService<ISourceCalendarService>().RunAsync(dryRun, CancellationToken.None);
+        foreach (var line in report.Lines) Console.WriteLine(line);
+        var summary = JobRunSummaries.SourceCalendar(report);
+        Console.WriteLine(summary + (dryRun ? " (пробный прогон — ничего не записано)" : ""));
+        if (!dryRun)
+            await scope.ServiceProvider.GetRequiredService<IJobRunStore>().AppendLogAsync(
+                new JobRunRecord(JobNames.SourceCalendar, JobTriggers.Cli, startedAt, DateTime.UtcNow, Success: true, summary, null, null),
+                CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Заявка на задачу (замок П1) на время ручного прогона: расписание на проде ту же задачу не начнёт, а
+    /// если она уже идёт — ручной прогон не стартует. Пробному прогону заявка не нужна.
+    /// </summary>
+    private sealed class JobClaim(IJobRunStore? store, string name, string owner) : IAsyncDisposable
+    {
+        public static async Task<JobClaim?> TakeAsync(IServiceProvider sp, string name, bool dryRun)
+        {
+            var owner = BackgroundServices.JobClaimOwner.Of(sp.GetRequiredService<IHostEnvironment>());
+            if (dryRun) return new JobClaim(null, name, owner);
+            var store = sp.GetRequiredService<IJobRunStore>();
+            var claim = await store.TryClaimAsync(name, owner, JobSchedule.ClaimStaleAfter, CancellationToken.None);
+            if (claim.Taken) return new JobClaim(store, name, owner);
+            Console.WriteLine($"Задача {name} уже идёт: {claim.HeldBy ?? "другой процесс"} с {claim.HeldSince:u}. Повтори позже.");
+            return null;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (store is not null) await store.ReleaseClaimAsync(name, owner, CancellationToken.None);
+        }
     }
 }

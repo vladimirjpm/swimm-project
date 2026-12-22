@@ -127,6 +127,28 @@ public static class HostingMode
             env.IsProdAdmin(),
             env.IsProdAdmin() && ProdRecordsCheckEnabled(env.ContentRootPath));
 
+    public const string SourceDocsOnProdEnabledKey = "SourceDocsOnProd:Enabled";
+
+    /// <summary>
+    /// ПРОД-РАСПИСАНИЕ swim4you (решение Влада 22.12.2026): <c>source-calendar</c> и <c>source-docs</c> идут с
+    /// прода круглосуточно, а не из ProdAdmin. По умолчанию ВЫКЛЮЧЕНО везде; включает строка в
+    /// <c>appsettings.Production.json</c>. Флаг один на обе: пауза между запросами общая в памяти процесса.
+    /// </summary>
+    public static bool SourceDocsOnProdEnabled(IConfiguration config) =>
+        config.GetValue(SourceDocsOnProdEnabledKey, false);
+
+    /// <summary>Идут ли задачи swim4you с ПРОДА — тот же файл и та же причина, что у <see cref="ProdAutoPullEnabled"/>.</summary>
+    public static bool ProdSourceDocsEnabled(string contentRootPath) =>
+        ProductionFlag(contentRootPath, SourceDocsOnProdEnabled);
+
+    /// <summary>Идут ли в ЭТОМ процессе задачи swim4you — правило одной точки запуска, как у <see cref="RecordsCheckScheduleEnabled"/>.</summary>
+    public static bool SourceDocsScheduleEnabled(IConfiguration config, IHostEnvironment env) =>
+        DiscoveryScheduleEnabled(
+            BackgroundJobsEnabled(config, env),
+            SourceDocsOnProdEnabled(config),
+            env.IsProdAdmin(),
+            env.IsProdAdmin() && ProdSourceDocsEnabled(env.ContentRootPath));
+
     /// <summary>
     /// Идёт ли в ЭТОМ процессе расписание <c>discovery</c> + <c>start-list</c>
     /// (<c>CompetitionDiscoveryBackgroundService</c>). Чистое правило — тестируется без хоста:

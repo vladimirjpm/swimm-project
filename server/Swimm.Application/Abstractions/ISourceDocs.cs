@@ -94,6 +94,16 @@ public interface ISourceDocsService
 }
 
 /// <summary>
+/// Задача <c>source-calendar</c>: прочитать календарь источника (один запрос) и занести будущие старты и переносы
+/// дат в <c>Sys_SourceCompetitions</c>. Календарь не прочитался — исключение с причиной.
+/// </summary>
+public interface ISourceCalendarService
+{
+    /// <param name="dryRun">Прочитать и показать, в базу не писать.</param>
+    Task<SourceCalendarReport> RunAsync(bool dryRun, CancellationToken ct);
+}
+
+/// <summary>
 /// Карточка «Документы источников» дашборда /Admin: счёт итоговых протоколов по статусам, последний
 /// прогон задачи <c>source-docs</c>, последние неудачи и скачанные. Только чтение, в сеть не ходит.
 /// </summary>
