@@ -60,11 +60,15 @@ public sealed partial class CyrillicClubNameIndex
     }
 
     /// <summary>
-    /// Файл режет имена: самое длинное — ровно <see cref="PrintedNameLimit"/> знаков. Есть длиннее — имена напечатаны
-    /// целиком, и «Федерация плавания г. Мурманск» там не обрывок «…г. Мурманской обл.».
+    /// Файл режет имена: ровно в <see cref="PrintedNameLimit"/> знаков их больше, чем длиннее. Одно-два целых
+    /// длинных имени бывают и там (Казань 2024: 6 против 1). Где длинных больше, имена напечатаны целиком, и
+    /// «Федерация плавания г. Мурманск» — не обрывок «…г. Мурманской обл.» (Казань 2026: 2 против 27).
     /// </summary>
-    public static bool FileCutsNames(IEnumerable<string?> clubNames) =>
-        clubNames.Max(n => n?.Trim().Length ?? 0) == PrintedNameLimit;
+    public static bool FileCutsNames(IEnumerable<string?> clubNames)
+    {
+        var lengths = clubNames.Select(n => n?.Trim() ?? "").Distinct(StringComparer.Ordinal).Select(n => n.Length).ToList();
+        return lengths.Count(l => l == PrintedNameLimit) > lengths.Count(l => l > PrintedNameLimit);
+    }
 
     /// <summary>
     /// <paramref name="cut"/> — первые <see cref="PrintedNameLimit"/> знаков имени <paramref name="full"/> с точностью

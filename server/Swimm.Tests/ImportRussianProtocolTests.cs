@@ -61,7 +61,7 @@ public class ImportRussianProtocolTests
             await db.Clubs.OrderBy(c => c.Id).Select(c => c.Name).ToListAsync());
     }
 
-    [Theory] // Р145: обрывок узнаётся, только если протокол режет имена, — то есть длиннее 30 знаков в файле нет
+    [Theory] // Р145: обрывок узнаётся, только если протокол режет имена: в 30 знаков их больше, чем длиннее
     [InlineData("ЦСКА", 2)]
     [InlineData("Общеобразовательная шк. №1 г. Нефтегорск", 3)]
     public async Task ClubNameCutByProtocol_IsFoundByPrefix(string otherClub, int clubs)

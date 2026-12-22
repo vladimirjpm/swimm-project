@@ -83,11 +83,13 @@ public class CyrillicClubNameIndexTests
         Assert.Equal(1, IndexOf(full).FindTruncated(cut));
 
     [Fact]
-    public void FileCutsNames_OnlyWhenNothingIsLonger()
+    public void FileCutsNames_WhenLongerNamesAreFewer()
     {
         const string cut = "Федерация плавания г. Мурманск";
         Assert.True(CyrillicClubNameIndex.FileCutsNames([cut, "ЦСКА", null]));
-        Assert.False(CyrillicClubNameIndex.FileCutsNames([cut, "СШ \"Спартак-Орехово\" г.Орехово-Зуево"]));
+        const string longer = "СШ \"Спартак-Орехово\" г.Орехово-Зуево";
+        Assert.True(CyrillicClubNameIndex.FileCutsNames([cut, "СШОР \"Академия спорта\" Воскрес", longer, longer]));
+        Assert.False(CyrillicClubNameIndex.FileCutsNames([cut, cut, longer]));
         Assert.False(CyrillicClubNameIndex.FileCutsNames(["ЦСКА"]));
     }
 
