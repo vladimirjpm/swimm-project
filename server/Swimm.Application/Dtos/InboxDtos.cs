@@ -75,6 +75,23 @@ public sealed record InboxStatusFacts
     /// </summary>
     public string? StartListRejected { get; init; }
 
+    /// <summary>Дни с результатами в базе; <see cref="SplitsDays"/> — из них с промежуточными (<c>InboxDailyRules</c>).</summary>
+    public IReadOnlySet<DateOnly> PulledDays { get; init; } = new HashSet<DateOnly>();
+    public IReadOnlySet<DateOnly> SplitsDays { get; init; } = new HashSet<DateOnly>();
+
+    /// <summary>Когда (UTC) в папку положены <c>results.pdf</c> и <c>results-splits.pdf</c>; null — файла нет.</summary>
+    public DateTime? ResultsFileAt { get; init; }
+    public DateTime? SplitsFileAt { get; init; }
+
+    /// <summary>Попытки скачать PDF с промежуточными — из журнала отчётов.</summary>
+    public InboxAttempts? SplitsAttempts { get; init; }
+
+    /// <summary>Ключи разовых образцов (<c>InboxSampleRules</c>), уже лежащих в папке; null — папка не прочитана.</summary>
+    public IReadOnlySet<string>? SamplesInFolder { get; init; }
+
+    /// <summary>Попытки скачать образцы из журнала отчётов: ключ образца → попытки.</summary>
+    public IReadOnlyDictionary<string, InboxAttempts?> SampleAttempts { get; init; } = new Dictionary<string, InboxAttempts?>();
+
     /// <summary>
     /// За сколько дней до старта служба start-list уровня 1 берётся за соревнование (настройка
     /// <c>StartListL1WindowDays</c>, умолчание 3). Раньше стартовый лист и таканон в <c>files</c> — <c>waiting</c>.
@@ -154,7 +171,7 @@ public sealed record InboxStatusDto
 
 /// <summary>
 /// Задание из списка <c>tasks</c>: <paramref name="Id"/> — его шлют в отчёте; <paramref name="Kind"/> —
-/// <c>regulation</c> | <c>start_list</c> | <c>results</c> | <c>card</c> | <c>loglig_id</c>; <paramref name="Priority"/> —
+/// <c>regulation</c> | <c>start_list</c> | <c>results</c> | <c>card</c> | <c>loglig_id</c> | <c>sample</c>; <paramref name="Priority"/> —
 /// номер по порядку с 1; <paramref name="Title"/> — соревнование или пловец; <paramref name="What"/> — что сделать, словами;
 /// <paramref name="Url"/> — откуда качать; <paramref name="Folder"/> + <paramref name="Filename"/> — куда положить
 /// (у <c>loglig_id</c> файла нет); <paramref name="Status"/> — <c>to_download</c> | <c>redownload</c>.

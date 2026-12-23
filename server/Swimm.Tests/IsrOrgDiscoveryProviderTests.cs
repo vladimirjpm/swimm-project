@@ -71,6 +71,21 @@ public class IsrOrgDiscoveryProviderTests
     }
 
     [Fact]
+    public void ParseDetails_NewSwimmingCompetitionIframe_LogligId()
+    {
+        // 22.12.2026: у 16923 iframe сменился на /Swimming/Competition/{id}, у остальных прежний.
+        const string oldUrl = "https://loglig.com:2053/LeagueTable/AthleticsDisciplines/14561";
+        var html = Fixture("isrorg-comp-16812-multiday.html");
+        Assert.Contains(oldUrl, html);
+
+        var d = IsrOrgDiscoveryProvider.ParseDetails(
+            html.Replace(oldUrl, "https://loglig.com:2053/Swimming/Competition/16174"));
+
+        Assert.Equal(16174, d.LogligId);
+        Assert.Equal(5, d.DayCount);
+    }
+
+    [Fact]
     public void ParseDetails_MultiDay_FiveDayTabs()
     {
         var d = IsrOrgDiscoveryProvider.ParseDetails(Fixture("isrorg-comp-16812-multiday.html"));

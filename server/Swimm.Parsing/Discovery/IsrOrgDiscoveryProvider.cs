@@ -279,7 +279,9 @@ public partial class IsrOrgDiscoveryProvider : ICompetitionDiscoveryProvider
     [GeneratedRegex("""AthleticsDisciplineResults(?:ByHeat)?/(\d+)""")]
     private static partial Regex EventResultsIdRx();
 
-    [GeneratedRegex("""LeagueTable/AthleticsDisciplines/(\d+)""")]
+    /// <summary>loglig-id из iframe на comp.asp. Адресов два: прежний LeagueTable/AthleticsDisciplines
+    /// и новый Swimming/Competition (с 22.12.2026, compID 16923); федерация отдаёт оба.</summary>
+    [GeneratedRegex("""loglig\.com(?::\d+)?/(?:LeagueTable/AthleticsDisciplines|Swimming/Competition)/(\d+)""", RegexOptions.IgnoreCase)]
     private static partial Regex LogligRx();
 
     [GeneratedRegex("""href="#day-\d+""")]

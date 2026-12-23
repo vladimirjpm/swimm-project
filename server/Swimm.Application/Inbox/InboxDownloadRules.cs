@@ -28,6 +28,8 @@ public static class InboxDownloadRules
     public const string StartListAll = "SL_ALL";
     public const string Regulation = "REGULATION";
     public const string Results = "RESULTS";
+    /// <summary>Результаты с промежуточными, один PDF на соревнование; только у многодневных (<see cref="InboxDailyRules"/>).</summary>
+    public const string ResultsSplits = "RESULTS_SPLITS";
 
     public static class Statuses
     {
@@ -44,6 +46,7 @@ public static class InboxDownloadRules
     /// <summary>Регламент кладут как <c>takanon.pdf</c>; старое имя <c>regulation.pdf</c> тоже узнаём.</summary>
     public const string RegulationFile = "takanon.pdf";
     public const string ResultsFile = "results.pdf";
+    public const string ResultsSplitsFile = "results-splits.pdf";
 
     /// <summary>Ключ файла по имени в папке; null — имя не из наших (служебное, чужое).</summary>
     public static string? KeyOf(string? fileName) => fileName?.Trim().ToLowerInvariant() switch
@@ -51,6 +54,7 @@ public static class InboxDownloadRules
         StartListFile => StartListAll,
         RegulationFile or "regulation.pdf" => Regulation,
         ResultsFile => Results,
+        ResultsSplitsFile => ResultsSplits,
         _ => null,
     };
 
@@ -130,11 +134,23 @@ public static class InboxDownloadRules
         };
         if (results is not null)
         {
-            var status = ByFolder(f, Results, results);
+            // Многодневное: PDF растёт каждый день — решает свежесть файла, а не то, что он лежит.
+            var daily = InboxDailyRules.IsMultiDay(f) && protocolState != ProtocolStates.Have;
+            var status = daily ? InboxDailyRules.ResultsStatus(f, now) : ByFolder(f, Results, results);
             InboxCheckDto? check = null;
             if (status is Statuses.ToDownload or Statuses.Redownload)
                 check = Gate(ref status, InboxTaskRules.ResultsChecksPerDay, f.ResultsAttempts, f, today, now, null);
             files[Results] = new InboxFileDto(LogligUrls.ResultsPdf(l), ResultsFile, status, null, check);
+
+            if (daily)
+            {
+                var splits = InboxDailyRules.SplitsStatus(f, now);
+                InboxCheckDto? splitsCheck = null;
+                if (splits is Statuses.ToDownload or Statuses.Redownload)
+                    splitsCheck = Gate(ref splits, InboxTaskRules.ResultsChecksPerDay, f.SplitsAttempts, f, today, now, null);
+                files[ResultsSplits] = new InboxFileDto(
+                    LogligUrls.ResultsPdf(l, splits: true), ResultsSplitsFile, splits, null, splitsCheck);
+            }
         }
 
         return files;

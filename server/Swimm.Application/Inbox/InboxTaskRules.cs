@@ -15,7 +15,7 @@ namespace Swimm.Application.Inbox;
 /// <c>cards</c>, поэтому отмена или перенос соревнования учитываются сами.
 ///
 /// Порядок (Влад, 19.12.2026): таканон — первым (он есть всегда), затем стартовый лист, перед результатами
-/// таканон ещё раз, результаты, карточки пловцов, в конце — страницы loglig для id пловцов
+/// таканон ещё раз, результаты, разовые образцы (<see cref="InboxSampleRules"/>), карточки пловцов, в конце — страницы loglig для id пловцов
 /// (<see cref="InboxPageRules"/>). Внутри группы — ближайший старт первым.
 /// Чистые функции, без I/O.
 /// </summary>
@@ -33,6 +33,8 @@ public static class InboxTaskRules
         public const string HeatGrid = "heat_grid";
         /// <summary>Страница результатов одной дисциплины loglig — из неё берутся id игроков (<see cref="InboxPageRules"/>).</summary>
         public const string HeatPage = "heat_page";
+        /// <summary>Разовый образец PDF для разбора формата (<see cref="InboxSampleRules"/>).</summary>
+        public const string Sample = "sample";
     }
 
     public static class Results
@@ -57,7 +59,9 @@ public static class InboxTaskRules
     public const int StartListRefreshChecksPerDay = 1;
 
     private static readonly string[] FileKeys =
-        [InboxDownloadRules.StartListAll, InboxDownloadRules.Regulation, InboxDownloadRules.Results, LogligIdKey];
+        [InboxDownloadRules.StartListAll, InboxDownloadRules.Regulation, InboxDownloadRules.Results,
+            InboxDownloadRules.ResultsSplits, LogligIdKey,
+            .. InboxSampleRules.All.Select(s => s.Key).Distinct()];
 
     private static readonly Regex CompRx = new(@"^comp(\d{1,9})\.([A-Z_]{2,20})$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex CardRx = new(@"^card(\d{1,9})$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -162,6 +166,12 @@ public static class InboxTaskRules
                     "Найти соревнование на loglig и сообщить его id в отчёте (logligId)",
                     c.IsrUrl, null, null, InboxDownloadRules.Statuses.ToDownload, f.OrgCompId, null, idCheck)));
 
+            foreach (var (sample, check) in InboxSampleRules.Due(f, today, nowUtc))
+                found.Add((5, f.Start, f.OrgCompId, new InboxTaskDto(
+                    FileId(f.OrgCompId, sample.Key), Kinds.Sample, 0, c.Name, sample.What,
+                    sample.Url(f.LogligId!.Value), c.Folder, sample.Filename, InboxDownloadRules.Statuses.ToDownload,
+                    f.OrgCompId, f.LogligId, check)));
+
             foreach (var (key, file) in c.Files)
             {
                 if (file.Status is not (InboxDownloadRules.Statuses.ToDownload or InboxDownloadRules.Statuses.Redownload)) continue;
@@ -173,9 +183,14 @@ public static class InboxTaskRules
                     InboxDownloadRules.StartListAll when StartListRefresh(f, file) =>
                         (2, Kinds.StartList, "Стартовый лист (все дни одним PDF) — скачать ещё раз: посев могли поменять"),
                     InboxDownloadRules.StartListAll => (2, Kinds.StartList, "Стартовый лист (все дни одним PDF)"),
+                    InboxDownloadRules.ResultsSplits => (4, Kinds.Results, "Результаты с промежуточными (PDF)"),
                     _ => (4, Kinds.Results, "Результаты (PDF)"),
                 };
-                if (file.Status == InboxDownloadRules.Statuses.Redownload && key != InboxDownloadRules.Regulation
+                // Многодневное: файл просим каждый вечер, один и тот же PDF кладут поверх прежнего.
+                var evening = kind == Kinds.Results && InboxDailyRules.IsMultiDay(f) ? InboxDailyRules.LastEvening(f, nowUtc) : null;
+                if (evening is { } day)
+                    what += string.Create(CultureInfo.InvariantCulture, $" — свежий, после вечера {day:dd.MM}; положить поверх прежнего");
+                if (evening is null && file.Status == InboxDownloadRules.Statuses.Redownload && key != InboxDownloadRules.Regulation
                     && !(key == InboxDownloadRules.StartListAll && StartListRefresh(f, file)))
                     what += " — прежний неполный, нужен свежий";
                 if (file.Rejected is { } rejected) what += " — файл в папке не подошёл: " + rejected;

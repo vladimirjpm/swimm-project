@@ -34,8 +34,8 @@ public static class LogligUrls
     /// PDF результатов всего соревнования — кнопка «Res». Обычный порт loglig.com, НЕ :2053: блок :2053 его не
     /// закрывает. Язык loglig берёт из куки <c>_culture</c>, параметр <paramref name="culture"/> он игнорирует.
     /// </summary>
-    public static string ResultsPdf(int logligId, string culture = "he-IL") =>
+    public static string ResultsPdf(int logligId, string culture = "he-IL", bool splits = false, bool byHeat = false) =>
         "https://loglig.com/Leagues/ExportSwimmingCompetitionResults?competitionId="
         + logligId.ToString(CultureInfo.InvariantCulture)
-        + "&culture=" + culture + "&isSplitResults=false&isByHeat=false";
+        + "&culture=" + culture + "&isSplitResults=" + (splits ? "true" : "false") + "&isByHeat=" + (byHeat ? "true" : "false");
 }
