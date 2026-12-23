@@ -234,6 +234,8 @@ builder.Services.AddSingleton(sp => new ReadApiDegrade(
 builder.Services.AddSingleton(sp => new ReadApiBotGate(
     ReadApiDegradeOptions.FromConfiguration(builder.Configuration), sp.GetRequiredService<ReadApiWatch>(),
     sp.GetRequiredService<SearchBotVerifier>(), TimeProvider.System, sp.GetRequiredService<ISettingsService>()));
+// Сколько обзоров клубов считается разом — число из /Admin/Settings.
+builder.Services.AddSingleton(sp => new ClubOverviewGate(sp.GetRequiredService<ISettingsService>()));
 // Свой суточный лимит на адрес (З3г): список «адрес=лимит» — /Admin/Settings, счёт суток — Sys_ReadApiIpQuotaCounts
 // (служба пишет пачкой и подтягивает при старте; без флагов — наружу не ходит).
 builder.Services.AddSingleton(sp => new ReadApiIpQuota(sp.GetRequiredService<ISettingsService>(),

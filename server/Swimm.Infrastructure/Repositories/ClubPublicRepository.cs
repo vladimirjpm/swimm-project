@@ -339,7 +339,7 @@ public class ClubPublicRepository : IClubPublicRepository
         if (_cache is null) return await BuildSeasonLeadersAsync(pool, start, endExclusive, seasonYear);
 
         return await _cache.GetOrCreateAsync(
-            $"{CacheKeys.ClubSeasonLeaders}{seasonYear}:{pool ?? "all"}:{start:yyyyMMdd}-{endExclusive:yyyyMMdd}",
+            CacheKeys.ClubSeasonLeadersKey(seasonYear, pool, start, endExclusive),
             () => BuildSeasonLeadersAsync(pool, start, endExclusive, seasonYear),
             LeadersTtl,
             CacheTags.ClubPages);

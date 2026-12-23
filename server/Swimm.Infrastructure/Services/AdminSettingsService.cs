@@ -175,6 +175,9 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
                 "подключение к базе, а бот ходит и с нескольких адресов"),
             new(ReadApiRules.BotConcurrentWaitKey, ReadApiRules.BotConcurrentWaitSeconds.ToString(), "int", "livesite",
                 $"Сколько секунд лишний запрос бота ждёт места, прежде чем получить 429, 1..{ReadApiRules.BotConcurrentMaxWaitSeconds}"),
+            new(ReadApiRules.ClubOverviewConcurrentKey, ReadApiRules.ClubOverviewConcurrent.ToString(), "int", "livesite",
+                "Сколько обзоров клубов (страница клуба) сайт считает одновременно, 1..1000. Обзор — десяток запросов " +
+                "к базе; лишние расчёты ждут очереди. Касается всех посетителей; готовых ответов из кэша не касается"),
             new(ReadApiRules.PagePaceStage2Key, "true", "bool", "livesite",
                 "Защита API, «робот под видом браузера»: клиент, открывший за минуту столько страниц (порог ниже), " +
                 "получает ступень 2 — задержку и ответы без наших выводов — до конца часа, как бы он ни назвался. " +
@@ -700,6 +703,7 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             && int.Parse(newValue) is < 1 or > 100_000)
             return false;
         if (key is ReadApiRules.BotConcurrentPerClientKey or ReadApiRules.BotConcurrentTotalKey
+                or ReadApiRules.ClubOverviewConcurrentKey
             && int.Parse(newValue) is < 1 or > 1000)
             return false;
         if (key == ReadApiRules.BotConcurrentWaitKey
