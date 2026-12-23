@@ -122,6 +122,14 @@ public class StartupWarmupTests
     public void Keeper_KnowsItsKey(string key, bool expected) =>
         Assert.Equal(expected, SeasonLeadersKeeper.IsLeadersKey(key));
 
+    /// <summary>Ключ собирает тот же <c>CacheKeys</c>, что его узнаёт: формат поменяли — прогрев не ослеп.</summary>
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("25m", false)]
+    public void Keeper_KnowsTheKeyTheRepositoryBuilds(string? pool, bool expected) =>
+        Assert.Equal(expected, SeasonLeadersKeeper.IsLeadersKey(Swimm.Application.Constants.CacheKeys.ClubSeasonLeadersKey(
+            2025, pool, new DateTime(2025, 9, 1), new DateTime(2026, 9, 1))));
+
     [Fact]
     public async Task HasLive_SeesTheEntryUntilItIsReset()
     {

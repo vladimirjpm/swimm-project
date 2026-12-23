@@ -246,6 +246,14 @@ public static class ReadApiRules
     /// <summary>Сколько запросов ботов может ждать всего.</summary>
     public const int BotMaxWaitingTotal = 200;
 
+    // ---- Одновременные расчёты обзора клуба (ClubOverviewGate) ----
+
+    /// <summary>Параметр /Admin/Settings: сколько обзоров клубов считается одновременно.</summary>
+    public const string ClubOverviewConcurrentKey = "ClubOverviewConcurrent";
+
+    /// <summary>Обзоров клубов разом: каждый — десяток запросов к базе, а подключений у неё ~35 на всех.</summary>
+    public const int ClubOverviewConcurrent = 3;
+
     /// <summary>
     /// Страниц (HTML) за минуту, после которых клиент — робот, как бы он ни назвался. Считаются только страницы:
     /// одна страница сама шлёт до <see cref="HeaviestPagePerMinute"/> запросов API, а переходы внутри сайта HTML не

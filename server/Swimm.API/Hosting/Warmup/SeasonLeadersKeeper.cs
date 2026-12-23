@@ -27,7 +27,7 @@ internal sealed class SeasonLeadersKeeper
 
     /// <summary>Запись, которую берут обзор клуба и season best без фильтра бассейна.</summary>
     public static bool IsLeadersKey(string key) =>
-        key.StartsWith(CacheKeys.ClubSeasonLeaders, StringComparison.Ordinal) && key.Contains(":all:", StringComparison.Ordinal);
+        CacheKeys.IsClubSeasonLeadersAllPools(key);
 
     /// <summary>true — греть сейчас (и считать, что прогрев начат).</summary>
     public bool ShouldWarm(bool present, DateTimeOffset now)

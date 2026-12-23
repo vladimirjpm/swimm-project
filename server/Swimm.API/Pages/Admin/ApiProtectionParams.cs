@@ -54,6 +54,8 @@ public static class ApiProtectionParams
                 "Одновременных запросов всех ботов вместе"),
             new(ReadApiRules.BotConcurrentWaitKey, true, N(ReadApiRules.BotConcurrentWaitSeconds), Cur(ReadApiRules.BotConcurrentWaitKey),
                 "Сколько секунд лишний запрос бота ждёт места до 429"),
+            new(ReadApiRules.ClubOverviewConcurrentKey, true, N(ReadApiRules.ClubOverviewConcurrent), Cur(ReadApiRules.ClubOverviewConcurrentKey),
+                "Сколько обзоров клубов считается одновременно (для всех посетителей); лишние ждут очереди"),
             new(ReadApiRules.PagePaceStage2Key, true, "true", Cur(ReadApiRules.PagePaceStage2Key),
                 "Ступень 2 по темпу: открыл за минуту много страниц — робот, как бы ни назвался. false — темп не проверяется"),
             new(ReadApiRules.PagePacePerMinuteKey, true, N(ReadApiRules.PagePacePerMinute), Cur(ReadApiRules.PagePacePerMinuteKey),

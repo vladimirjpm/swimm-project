@@ -351,6 +351,18 @@ export function cubeAction(meet: CalendarMeet, today: string): { kind: MeetStatu
 }
 
 /**
+ * Вторая кнопка куба «Startlist» — у идущей многодневки, где часть дней уже с протоколами: кнопка
+ * статуса занята результатами, а стартлист нужен на оставшиеся дни (решение Влада 23.12.2026).
+ * Адрес — таб Start list страницы соревнования; null — второй кнопки нет.
+ */
+export function cubeStartListHref(meet: CalendarMeet, today: string): string | null {
+  if (meet.status !== 'in_progress' || !meet.has_start_list || meet.end < today) return null;
+  if (meet.kind === 'event') return `${routes.results()}?eventId=${meet.id}&tab=startlist`;
+  if (meet.kind === 'competition') return `${routes.competition(meet.id)}?tab=startlist`;
+  return null;
+}
+
+/**
  * Текстовое действие куба — только там, где нет кнопки статуса (`cubeAction` → null): перенос
  * ведёт на страницу федерации «Details ↗»; cancelled без ссылки — null.
  */

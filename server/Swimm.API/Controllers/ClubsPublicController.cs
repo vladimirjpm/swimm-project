@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Swimm.API.Hosting;
 using Swimm.API.Http;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Constants;
@@ -29,6 +30,7 @@ public class ClubsPublicController : ControllerBase
     private readonly IClubPublicRepository _clubs;
     private readonly IClubOverviewRepository _overview;
     private readonly ICacheService _cache;
+    private readonly ClubOverviewGate _overviewGate;
 
     /// <summary>
     /// <c>no-cache</c> (ревалидация по ETag перед каждым использованием), а не <c>max-age</c>:
@@ -40,20 +42,14 @@ public class ClubsPublicController : ControllerBase
     private const int MaxGridSeasons = 20;
     private static readonly TimeSpan PayloadTtl = TimeSpan.FromMinutes(5);
 
-    /// <summary>
-    /// Сколько обзоров клубов СЧИТАЕТСЯ одновременно на весь процесс. Обзор — десяток запросов к
-    /// базе; робот, открывший 20 клубов разом, занял 22.12.2026 все соединения (лимит базы — 50 на
-    /// всех). Остальные ждут, соединения не держа. Готовых ответов из кэша лимит не касается.
-    /// </summary>
-    public const int MaxConcurrentOverviews = 3;
-    private static readonly SemaphoreSlim OverviewGate = new(MaxConcurrentOverviews, MaxConcurrentOverviews);
-
     public ClubsPublicController(
-        IClubPublicRepository clubs, IClubOverviewRepository overview, ICacheService cache)
+        IClubPublicRepository clubs, IClubOverviewRepository overview, ICacheService cache,
+        ClubOverviewGate overviewGate)
     {
         _clubs = clubs;
         _overview = overview;
         _cache = cache;
+        _overviewGate = overviewGate;
     }
 
     /// <summary>
@@ -86,26 +82,11 @@ public class ClubsPublicController : ControllerBase
 
         return await ClubJson(resolvedId.Value,
             $"overview:{season?.ToString() ?? "all"}:{group ?? "all"}:{gridSeasons}:{standingCompetitionId?.ToString() ?? "auto"}",
-            () => BuildOverviewAsync(
-                resolvedId.Value, id, season, group, gridSeasons, standingCompetitionId,
+            // Считается не больше N обзоров разом (ClubOverviewGate); ответ из кэша очереди не ждёт.
+            () => _overviewGate.RunAsync(
+                () => _overview.GetOverviewAsync(
+                    resolvedId.Value, id, season, group, gridSeasons, standingCompetitionId),
                 HttpContext.RequestAborted));
-    }
-
-    /// <summary>Обзор под <see cref="OverviewGate"/>; ушедший посетитель очередь не держит.</summary>
-    private async Task<ClubOverviewDto?> BuildOverviewAsync(
-        int resolvedId, int id, int? season, string? group, int gridSeasons, int? standingCompetitionId,
-        CancellationToken ct)
-    {
-        await OverviewGate.WaitAsync(ct);
-        try
-        {
-            return await _overview.GetOverviewAsync(
-                resolvedId, id, season, group, gridSeasons, standingCompetitionId);
-        }
-        finally
-        {
-            OverviewGate.Release();
-        }
     }
 
     /// <summary>Ростер клуба: пагинация + фильтры пол/возраст/сезон.</summary>

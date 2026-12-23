@@ -4,6 +4,7 @@ import {
   actionLabel,
   champMark,
   cubeAction,
+  cubeStartListHref,
   dateRangeLabel,
   dateTile,
   isWideCube,
@@ -20,6 +21,8 @@ import UI_PartialResultsChip from '../../components/mix/partial-results-chip/par
 /*
  * Куб соревнования: дата-плитка + имя + мета + кнопка статуса (10c: Results / Startlist / Results
  * soon / Startlist not yet — `cubeAction`, `StatusButton`). Весь куб — ссылка, кнопка — её визуал.
+ * Исключение — идущая многодневка со стартлистом (`cubeStartListHref`): кнопок две, Results и Startlist, у
+ * каждой свой адрес, поэтому куб — `div`, а ссылки — тело и обе кнопки по отдельности.
  * Варианты: обычный; чемпионат (золото, бейдж/метка справа); многодневка с протоколами (в
  * процессе или целиком) — на 2 колонки с полосой дней; Cancelled — приглушён и не ссылка; Postponed — ссылка на
  * СТАРОЙ дате с тегом переноса.
@@ -81,6 +84,8 @@ function MeetCube({ meet, today }: { meet: CalendarMeet; today: string }) {
   const cancelled = meet.status === 'cancelled';
   const link = meetLink(meet);
   const wide = isWideCube(meet);
+  // Вторая кнопка — только рядом с кнопкой результатов и у куба с внутренней ссылкой.
+  const startListHref = status && link && !link.external ? cubeStartListHref(meet, today) : null;
 
   const className = `cc-focus flex flex-col overflow-hidden rounded-[14px] border border-[var(--t-border-2)] text-inherit no-underline shadow-[var(--t-shadow)] backdrop-blur-[14px] lg:min-h-[180px] ${
     mark ? 'cc-cube--champ' : link ? 'bg-[var(--t-surface)] hover:bg-[var(--t-nested)]' : 'bg-[var(--t-surface)]'
@@ -111,7 +116,11 @@ function MeetCube({ meet, today }: { meet: CalendarMeet; today: string }) {
         )}
       </span>
 
-      <span className="flex flex-1 flex-col gap-[6px] px-[10px] pb-3 pt-[10px] lg:px-[14px] lg:pb-[14px] lg:pt-3">
+      <span
+        className={`flex flex-1 flex-col gap-[6px] px-[10px] pt-[10px] lg:px-[14px] lg:pt-3 ${
+          startListHref ? 'pb-[6px]' : 'pb-3 lg:pb-[14px]'
+        }`}
+      >
         <span
           dir="auto"
           className="cc-clamp2 text-left text-[13px] font-semibold leading-[1.35] lg:text-[14px] text-[var(--t-text)]"
@@ -147,11 +156,31 @@ function MeetCube({ meet, today }: { meet: CalendarMeet; today: string }) {
               {action && <span className="text-[12px] font-semibold text-[var(--t-accent-text)]">{action}</span>}
             </span>
           )}
-          {status && <StatusButton kind={status.kind} label={status.label} />}
+          {status && !startListHref && <StatusButton kind={status.kind} label={status.label} />}
         </span>
       </span>
     </>
   );
+
+  // Две кнопки — две ссылки: вложить их в ссылку-куб нельзя, поэтому куб здесь не <a>.
+  if (startListHref && link && status) {
+    const label = `${meet.name}, ${dateRangeLabel(meet)}`;
+    return (
+      <div className={className}>
+        <a href={link.href} aria-label={label} className="cc-focus flex flex-1 flex-col text-inherit no-underline">
+          {body}
+        </a>
+        <span className="grid grid-cols-2 gap-[6px] px-[10px] pb-3 lg:px-[14px] lg:pb-[14px]">
+          <a href={link.href} aria-label={`${label} — ${status.label}`} className="cc-focus rounded-[8px] no-underline">
+            <StatusButton kind={status.kind} label={status.label} />
+          </a>
+          <a href={startListHref} aria-label={`${label} — start list`} className="cc-focus rounded-[8px] no-underline">
+            <StatusButton kind="startlist" label="Startlist" />
+          </a>
+        </span>
+      </div>
+    );
+  }
 
   // Без ссылки (cancelled, перенос без страницы федерации) — не <a>: открывать нечего.
   if (!link) {
