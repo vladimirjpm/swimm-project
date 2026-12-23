@@ -150,6 +150,38 @@ export function showEveningPending(
   return day.date.slice(0, 10) >= today;
 }
 
+/** Перерыв между сессиями, минут — чистый, после того как предыдущее событие доплыло. */
+const SESSION_BREAK_MINUTES = 90;
+
+/** Сколько метров плывёт один заплыв события: «100» → 100, «4X50» → 200. */
+function swimMetres(distance: string): number {
+  return distance.split(/x/i).reduce((m, part) => m * (parseInt(part, 10) || 1), 1);
+}
+
+/**
+ * Начало второй сессии дня (мс); null — день идёт одной сессией. Ищем по ВСЕЙ программе дня, а
+ * не по заплывам плана: у «моих» между двумя стартами легко выходит три часа и без перерыва.
+ *
+ * Длинные события вычитаем (≈1 с на метр, грубо, с запасом): шесть заплывов 800 м идут больше
+ * часа, и это не перерыв (16923, 25.12: между началами двух событий 66 минут).
+ */
+export function secondSessionStart(events: readonly StartListEvent[]): number | null {
+  let end: number | null = null;
+  for (const e of sortEvents([...events])) {
+    if (!e.start_at) continue;
+    const start = Date.parse(e.start_at);
+    if (Number.isNaN(start)) continue;
+    if (end != null && start - end >= SESSION_BREAK_MINUTES * 60_000) return start;
+    end = Math.max(end ?? 0, start + swimMetres(e.distance) * e.heats * 1000);
+  }
+  return null;
+}
+
+/** «Evening session», а если вторая сессия начинается до 16:00 — «Afternoon session». */
+export function secondSessionLabel(startMs: number): string {
+  return new Date(startMs).getHours() >= 16 ? 'Evening session' : 'Afternoon session';
+}
+
 /** Строка ленты зума 1 (макет §4.1): «≈HH:MM · #номер · дистанция + стиль · категория». */
 export function eventLineLabel(e: StartListEvent): string {
   const num = e.event_number != null ? `#${e.event_number}` : '#—';

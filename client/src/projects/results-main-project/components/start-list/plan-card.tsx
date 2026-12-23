@@ -4,7 +4,8 @@ import RefreshBar from './refresh-bar';
 import SwimRowD3 from './swim-row-d3';
 import { useStartListProgrammes } from './use-start-list';
 import {
-  WARM_UP_LEAD_MINUTES, arriveByWarmUp, dayLabel, formatApproxTime, formatExactTime, showEveningPending,
+  WARM_UP_LEAD_MINUTES, arriveByWarmUp, dayLabel, formatApproxTime, formatExactTime,
+  secondSessionLabel, secondSessionStart, showEveningPending,
 } from './start-list-helpers';
 import { useAuth } from '../../../../hooks/useAuth';
 import { firstSwimOfDay, groupPlanRows } from './plan-model';
@@ -100,6 +101,18 @@ export default function PlanCard({
   const dayRows = useMemo(() => groupPlanRows(sessionSwims), [sessionSwims]);
   const first = day ? firstSwimOfDay(sessionSwims, day) : null;
 
+  // Утро и вечер делим перфорацией (Влад, 23.12.2026), только когда «мои» плывут и там и там.
+  // Заплыв без времени остаётся в конце, как и стоял.
+  const parts = useMemo(() => {
+    const at = programmeDay ? secondSessionStart(programmeDay.events) : null;
+    if (at == null) return [{ label: null, rows: dayRows }];
+    const isFirst = (r: typeof dayRows[number]) => r.startAt != null && Date.parse(r.startAt) < at;
+    const morning = dayRows.filter(isFirst);
+    const later = dayRows.filter((r) => !isFirst(r));
+    if (morning.length === 0 || !later.some((r) => r.startAt != null)) return [{ label: null, rows: dayRows }];
+    return [{ label: 'Morning session', rows: morning }, { label: secondSessionLabel(at), rows: later }];
+  }, [dayRows, programmeDay]);
+
   // Один выбранный — его имя стоит в чипе состава, и в строках его повторять незачем
   // (правило хендоффа: освободившееся место ничем не заполнять).
   const singleSwimmer = plan.swimmer_ids.length === 1 && plan.club_ids.length === 0;
@@ -185,30 +198,36 @@ export default function PlanCard({
           )}
         </div>
 
-        {/* Перфорация + полукруги по краям, как на билете. Цвет полукругов — фон СТРАНИЦЫ
-            (`--theme-mode-page-bg`), а не `--deep-page-bg`: билет лежит на карточке
-            соревнования, и «вырез» должен совпадать с тем, что под ним. */}
-        <div className="relative" style={{ borderTop: '2px dashed var(--theme-personal-border)' }}>
-          <span className="absolute -left-[9px] -top-[9px] h-[18px] w-[18px] rounded-full" style={{ background: 'var(--theme-mode-page-bg)', borderRight: '1px solid var(--theme-personal-border)' }} />
-          <span className="absolute -right-[9px] -top-[9px] h-[18px] w-[18px] rounded-full" style={{ background: 'var(--theme-mode-page-bg)', borderLeft: '1px solid var(--theme-personal-border)' }} />
-        </div>
-
-        <div className="p-3">
-          {loading && sessionSwims.length === 0 && <div className="py-4 text-center text-sm opacity-60">Loading…</div>}
-          {!loading && sessionSwims.length === 0 && (
-            <div className="py-4 text-center text-sm opacity-60">Nothing on this day.</div>
-          )}
-          {dayRows.map((row) => (
-            <SwimRowD3
-              key={row.key}
-              row={row}
-              // Выбран ровно один пловец — его имя стоит в чипе состава; в строках его
-              // не повторяем (правило хендоффа: освободившееся место ничем не заполнять).
-              showNames={!singleSwimmer || row.entries.length > 1}
-              onClick={() => onOpenHeat(row.orgCompId, row.orgDisciplineId, row.heat)}
-            />
-          ))}
-        </div>
+        {/* Перед каждой сессией — перфорация; у дня без вечера она одна, под hero. */}
+        {parts.map((part, i) => (
+          <React.Fragment key={part.label ?? i}>
+            <Perforation />
+            <div className="p-3">
+              {part.label && (
+                <div
+                  className="mb-2 px-1 text-[11px] font-black uppercase tracking-[.09em]"
+                  style={{ color: 'var(--theme-personal-accent)' }}
+                >
+                  {part.label}
+                </div>
+              )}
+              {loading && sessionSwims.length === 0 && <div className="py-4 text-center text-sm opacity-60">Loading…</div>}
+              {!loading && sessionSwims.length === 0 && (
+                <div className="py-4 text-center text-sm opacity-60">Nothing on this day.</div>
+              )}
+              {part.rows.map((row) => (
+                <SwimRowD3
+                  key={row.key}
+                  row={row}
+                  // Выбран ровно один пловец — его имя стоит в чипе состава; в строках его
+                  // не повторяем (правило хендоффа: освободившееся место ничем не заполнять).
+                  showNames={!singleSwimmer || row.entries.length > 1}
+                  onClick={() => onOpenHeat(row.orgCompId, row.orgDisciplineId, row.heat)}
+                />
+              ))}
+            </div>
+          </React.Fragment>
+        ))}
       </div>
 
       {showEveningPending(programmeDay) && (
@@ -220,6 +239,22 @@ export default function PlanCard({
         Times are approximate — heats run 20–40 min off schedule.
       </p>
       <RefreshBar updatedAt={updatedAt} onRefresh={refresh} />
+    </div>
+  );
+}
+
+/**
+ * Перфорация + полукруги по краям, как на билете. Цвет полукругов — фон СТРАНИЦЫ
+ * (`--theme-mode-page-bg`), а не `--deep-page-bg`: билет лежит на карточке соревнования, и
+ * «вырез» должен совпадать с тем, что под ним.
+ */
+function Perforation() {
+  const hole = 'absolute -top-[9px] h-[18px] w-[18px] rounded-full';
+  const edge = '1px solid var(--theme-personal-border)';
+  return (
+    <div className="relative" style={{ borderTop: '2px dashed var(--theme-personal-border)' }}>
+      <span className={`${hole} -left-[9px]`} style={{ background: 'var(--theme-mode-page-bg)', borderRight: edge }} />
+      <span className={`${hole} -right-[9px]`} style={{ background: 'var(--theme-mode-page-bg)', borderLeft: edge }} />
     </div>
   );
 }
