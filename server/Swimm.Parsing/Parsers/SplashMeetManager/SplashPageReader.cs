@@ -16,8 +16,11 @@ public sealed record SplashLine(double Y, IReadOnlyList<SplashCell> Cells)
     public string Text => SplashPageReader.Squeeze(string.Join(' ', Cells.Select(c => c.Text)));
 }
 
-/// <summary>Страница: строки сверху вниз.</summary>
-public sealed record SplashPage(int Number, IReadOnlyList<SplashLine> Lines);
+/// <summary>Страница: строки сверху вниз. Notes — что при чтении страницы не удалось проверить.</summary>
+public sealed record SplashPage(int Number, IReadOnlyList<SplashLine> Lines)
+{
+    public IReadOnlyList<SplashNote> Notes { get; init; } = [];
+}
 
 /// <summary>
 /// PDF Splash Meet Manager → страницы из строк и ячеек.
@@ -91,10 +94,13 @@ internal static class SplashPageReader
         }
         var columnStarts = counts.Where(kv => kv.Value >= ColumnStartMinCount).Select(kv => kv.Key).ToHashSet();
 
-        var result = new List<SplashPage>(pages.Count);
-        for (var p = 0; p < runsByPage.Count; p++)
-            result.Add(new SplashPage(p + 1, Lines(Cells(runsByPage[p], columnStarts))));
-        return result;
+        // Ячейки ещё в порядке печати — после раскладки по строкам колонку-абзац уже не узнать.
+        var cellsByPage = runsByPage.Select(runs => Cells(runs, columnStarts)).ToList();
+        var notes = SplashFlowedColumns.Repair(cellsByPage).ToLookup(n => n.Page);
+
+        return cellsByPage
+            .Select((cells, p) => new SplashPage(p + 1, Lines(cells)) { Notes = notes[p + 1].ToList() })
+            .ToList();
     }
 
     private static int ColumnKey(double x) => (int)Math.Round(x * 10);

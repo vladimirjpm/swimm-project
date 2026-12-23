@@ -50,6 +50,7 @@ public sealed partial class SplashResultsParser
         var state = new State { Meet = { PageCount = pages.Count } };
         foreach (var page in pages)
         {
+            state.Meet.Warnings.AddRange(page.Notes);
             var lines = SplitFooter(page, state.Meet);
             for (var i = 0; i < lines.Count; i++)
                 ReadLine(state, page.Number, lines, i);
