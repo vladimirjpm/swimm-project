@@ -159,6 +159,23 @@ public class SplashImportMapperTests
     }
 
     [Fact]
+    public void SwimOff_IsExtraHeat_SeparateFromPrelim_NoNotes()
+    {
+        // Двое поделили 8-е место в отборе и переплыли за дорожку в финале — две строки за один день.
+        var prelim = Event(round: "Предварительный");
+        prelim.Results.Add(Swim(8, "28.92"));
+        var swimOff = Event(round: "Предварительный (переплыв)");
+        swimOff.Results.Add(Swim(1, "28.69"));
+
+        var file = Map(prelim, swimOff);
+
+        Assert.Empty(file.Notes); // замечание переводчика не даёт внести весь протокол
+        Assert.Equal(["prelim", "prelim"], file.Rows.Select(r => r.Round));
+        Assert.Equal(["prelim", "extra"], file.Rows.Select(r => r.HeatType));
+        Assert.Equal("28.69", file.Rows[1].Time);
+    }
+
+    [Fact]
     public void UnknownStroke_IsReported_SeriesPointsCarried()
     {
         var ev = Event(stroke: "Ныряние");
