@@ -114,6 +114,7 @@ public sealed class InboxService : IInboxService
             .Select(c => new
             {
                 c.Id,
+                c.EventId,
                 c.OrgCompId,
                 EventOrgCompId = c.Event != null ? c.Event.OrgCompId : null,
                 HasResults = _db.Results.Any(r => r.CompetitionId == c.Id),
@@ -135,6 +136,9 @@ public sealed class InboxService : IInboxService
                 siteDay.TryAdd(x, d.Id);
             }
         }
+
+        var eventDays = await PulledDaysAsync(
+            days.Select(d => (d.Id, d.EventId, d.OrgCompId, d.EventOrgCompId)).ToList(), ct);
 
         // Сохранённый разбор регламента (Р139): без него results-auto строку не затягивает.
         var regulations = await _db.CompetitionMeetInfos.AsNoTracking()
@@ -159,6 +163,8 @@ public sealed class InboxService : IInboxService
             InboxTaskRules.Attempts(journal[InboxTaskRules.FileId(compId, key)].Select(a => a.AttemptedAt));
 
         var folders = FolderFiles(blobs);
+        var samples = blobs?.Where(b => b.Size > 0).Select(b => InboxSampleRules.Of(b.Path)).OfType<InboxSampleRules.Sample>()
+            .ToLookup(s => s.OrgCompId, s => s.Key);
         var sheets = await StartListFilesAsync(blobs, ct);
         // Страховка к отчёту друга: лист лежит, а эта версия ещё не занесена — будим занесение (И2).
         if (sheets.Any(s => s.Value.Pending && discovered.Any(d => d.OrgCompId == s.Key
@@ -172,13 +178,16 @@ public sealed class InboxService : IInboxService
         {
             pulls.TryGetValue(d.OrgCompId, out var pull);
             regulations.TryGetValue(d.OrgCompId, out var regulation);
+            var start = DateOnly.FromDateTime(d.DateStart);
+            var end = DateOnly.FromDateTime(d.DateEnd);
+            var inBase = eventDays.GetValueOrDefault(d.OrgCompId) ?? PulledDays.None;
             return new InboxStatusFacts
             {
                 OrgCompId = d.OrgCompId,
                 Name = d.Name,
                 Venue = d.Venue,
-                Start = DateOnly.FromDateTime(d.DateStart),
-                End = DateOnly.FromDateTime(d.DateEnd),
+                Start = start,
+                End = end,
                 LogligId = d.LogligId,
                 Cancelled = d.Missing,
                 Entries = entries.GetValueOrDefault(d.OrgCompId),
@@ -188,7 +197,15 @@ public sealed class InboxService : IInboxService
                 LogligParticipants = d.LogligParticipants,
                 // «Импортировано» во «Входящих» — тоже затянут (день мог уйти под другим штампом).
                 ProtocolPulled = pulled.Contains(d.OrgCompId) || d.Status == DiscoveredCompetitionStatus.Imported,
-                ProtocolPartial = partial.Contains(d.OrgCompId),
+                // Занесены не все дни многодневки — тоже неполный: иначе после первого дня она ушла бы из списка.
+                ProtocolPartial = partial.Contains(d.OrgCompId)
+                    || (d.Status != DiscoveredCompetitionStatus.Imported
+                        && InboxDailyRules.DaysMissing(start, end, inBase.Days, inBase.Accepted)),
+                PulledDays = inBase.Days,
+                SplitsDays = inBase.Splits,
+                ResultsFileAt = FileAt(blobs, d.OrgCompId, InboxDownloadRules.Results),
+                SplitsFileAt = FileAt(blobs, d.OrgCompId, InboxDownloadRules.ResultsSplits),
+                SplitsAttempts = Journal(d.OrgCompId, InboxDownloadRules.ResultsSplits),
                 EmptySource = d.Empty,
                 RegulationSaved = regulation is not null,
                 RegulationSource = regulation?.RegulationSource,
@@ -212,6 +229,9 @@ public sealed class InboxService : IInboxService
                     .OrderByDescending(a => a.AttemptedAt).FirstOrDefault()?.Url,
                 FolderFiles = folders is null ? null
                     : folders.TryGetValue(d.OrgCompId, out var inFolder) ? inFolder : EmptyFolder,
+                SamplesInFolder = samples?[d.OrgCompId].ToHashSet(),
+                SampleAttempts = InboxSampleRules.All.Where(s => s.OrgCompId == d.OrgCompId)
+                    .ToDictionary(s => s.Key, s => Journal(d.OrgCompId, s.Key)),
                 StartListRejected = sheets.TryGetValue(d.OrgCompId, out var sheet) ? sheet.Rejected : null,
             };
         });
@@ -321,6 +341,58 @@ public sealed class InboxService : IInboxService
     }
 
     private static readonly HashSet<string> EmptyFolder = [];
+
+    /// <summary>Дни соревнования в базе: с результатами, с промежуточными, принято ли «других дней не будет».</summary>
+    private sealed record PulledDays(HashSet<DateOnly> Days, HashSet<DateOnly> Splits, bool Accepted)
+    {
+        public static readonly PulledDays None = new([], [], false);
+    }
+
+    /// <summary>
+    /// compID → его дни в базе. Штамп compID стоит только у первого дня (или у события), поэтому берём и соседние
+    /// дни того же события; дни с ДРУГИМ compID не считаем — у окружных протоколов одного события они чужие.
+    /// </summary>
+    private async Task<Dictionary<int, PulledDays>> PulledDaysAsync(
+        IReadOnlyList<(int Id, int? EventId, int? OrgCompId, int? EventOrgCompId)> stamped, CancellationToken ct)
+    {
+        var result = new Dictionary<int, PulledDays>();
+        if (stamped.Count == 0) return result;
+        var ids = stamped.Select(s => s.Id).ToList();
+        var eventIds = stamped.Where(s => s.EventId != null).Select(s => s.EventId!.Value).Distinct().ToList();
+        var rows = await _db.Competitions.AsNoTracking()
+            .Where(c => ids.Contains(c.Id) || (c.EventId != null && eventIds.Contains(c.EventId.Value)))
+            .Select(c => new
+            {
+                c.Id, c.EventId, c.OrgCompId, c.Date, c.HasSplits,
+                HasResults = _db.Results.Any(r => r.CompetitionId == c.Id),
+                Accepted = c.PartialResultsEn == null && c.PartialResultsAcceptedAt != null,
+            })
+            .ToListAsync(ct);
+        foreach (var s in stamped)
+        {
+            foreach (var compId in new[] { s.OrgCompId, s.EventOrgCompId }.OfType<int>().Distinct())
+            {
+                if (!result.TryGetValue(compId, out var days)) days = new PulledDays([], [], false);
+                foreach (var r in rows.Where(r => (r.Id == s.Id || (s.EventId != null && r.EventId == s.EventId))
+                                                  && (r.OrgCompId is null || r.OrgCompId == compId)))
+                {
+                    if (r.Accepted) days = days with { Accepted = true };
+                    if (!r.HasResults || !DateOnly.TryParseExact(r.Date, "dd/MM/yyyy",
+                            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date)) continue;
+                    days.Days.Add(date);
+                    if (r.HasSplits) days.Splits.Add(date);
+                }
+                result[compId] = days;
+            }
+        }
+        return result;
+    }
+
+    /// <summary>Когда файл <paramref name="key"/> положен в папку соревнования (свежайший, если папок две); null — его нет.</summary>
+    private static DateTime? FileAt(IReadOnlyList<InboxBlob>? blobs, int compId, string key) =>
+        blobs?.Where(b => b.Size > 0 && InboxPathRules.Parse(b.Path) is { } p
+                          && p.OrgCompId == compId && InboxDownloadRules.KeyOf(p.FileName) == key)
+            .Select(b => (DateTime?)b.LastModifiedUtc).Max();
 
     /// <summary>
     /// Что лежит в папках соревнований прямо сейчас: compID из имени папки → ключи файлов. Читаем само
