@@ -549,6 +549,7 @@ public class JsonImportService : IImportService
             swimmers.NoteFileNames(items.SelectMany(i =>
                 (i.RelaySwimmers ?? []).Select(l => (l.LastName, l.FirstName, l.BirthYear))
                     .Prepend((i.LastName, i.FirstName, i.BirthYear))));
+            swimmers.NoteFileDates(items.Select(i => i.Date));
 
             // Categories: Key → Category (для привязки соревнований к категориям на импорте).
             categoryCache = new Dictionary<string, Category>(StringComparer.OrdinalIgnoreCase);
@@ -1062,7 +1063,7 @@ public class JsonImportService : IImportService
         // 5. Swimmer — ImportSwimmerResolver: поиск карточки, новая карточка, страж тёзок.
         private async Task ResolveSwimmerAsync(ResultJsonItem item)
         {
-            (swimmer, swimmerKeyEn) = await swimmers.ResolveAsync(item, club, competition.Id);
+            (swimmer, swimmerKeyEn) = await swimmers.ResolveAsync(item, club, competition.Id, competition.EventId);
 
             // Дополнение данных спортсмена из результата (Gender, ClubId, CountryId)
             EnrichSwimmerFromResult(swimmer, item.EventStyleGender, club, country);

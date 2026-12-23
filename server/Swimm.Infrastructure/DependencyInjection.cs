@@ -317,6 +317,7 @@ public static class DependencyInjection
         services.AddScoped<IDataCheck, EmptyClubCheck>();
         services.AddScoped<IDataCheck, MergedClubStillUsedCheck>();
         services.AddScoped<IDataCheck, SwimmerTwoClubsInCompetitionCheck>();
+        services.AddScoped<IDataCheck, SwimmerTwoClubsInEventCheck>();
         services.AddScoped<IDataCheck, SwimmerEnglishNameCheck>();
         services.AddScoped<IDataCheck, SwimmerTwoLogligPlayersCheck>();
         services.AddScoped<IDataCheck, CompetitionWithoutClubPointRuleCheck>();

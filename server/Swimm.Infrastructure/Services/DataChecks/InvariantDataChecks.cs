@@ -418,3 +418,66 @@ public sealed class PlaceWithoutTimeCheck(SwimmDbContext db) : IDataCheck
             .ToList());
     }
 }
+
+/// <summary>
+/// Тот же вопрос, что у <see cref="SwimmerTwoClubsInCompetitionCheck"/>, но по РАЗНЫМ дням одного события
+/// (Р146): каждый день многодневки — отдельное соревнование, и тёзка, плывший в другой день, туда не попадал.
+/// Предупреждение, а не ошибка: тот же признак даёт клуб, напечатанный в разные дни по-разному.
+/// </summary>
+public sealed class SwimmerTwoClubsInEventCheck(SwimmDbContext db) : IDataCheck
+{
+    public string Id => "swimmers.two-clubs-in-event";
+    public string Title => "Пловец за разные клубы в разные дни события";
+    public string Description =>
+        "В многодневном событии у пловца результаты за разные клубы в разные дни. Либо это два тёзки "
+        + "одного года рождения в одной карточке (разделить, сверяясь с протоколом), либо один клуб "
+        + "записан двумя названиями (склеить клубы).";
+    public DataCheckSeverity Severity => DataCheckSeverity.Warning;
+
+    public async Task<DataCheckOutcome> RunAsync(CancellationToken ct = default)
+    {
+        var rows = await db.Results.AsNoTracking()
+            .Where(r => r.RelayId == null && r.Competition.EventId != null && !r.Club.IsPseudo
+                        && r.Club.Name != SwimmerTwoClubsInCompetitionCheck.NoClubName)
+            .Select(r => new
+            {
+                r.SwimmerId,
+                EventId = r.Competition.EventId!.Value,
+                r.CompetitionId,
+                ClubId = r.Club.MergedIntoId ?? r.ClubId,
+            })
+            .Distinct()
+            .ToListAsync(ct);
+
+        // Два клуба в ОДИН день — находка соседней проверки (ошибка), второй раз её не показываем.
+        var bad = rows
+            .GroupBy(x => new { x.SwimmerId, x.EventId })
+            .Where(g => g.Select(x => x.ClubId).Distinct().Count() > 1
+                        && g.GroupBy(x => x.CompetitionId).All(d => d.Select(x => x.ClubId).Distinct().Count() == 1))
+            .OrderBy(g => g.Key.SwimmerId).ThenBy(g => g.Key.EventId)
+            .Select(g => (g.Key.SwimmerId, g.Key.EventId, ClubIds: g.Select(x => x.ClubId).Distinct().ToList()))
+            .ToList();
+        if (bad.Count == 0) return DataCheckOutcome.Empty;
+
+        var shown = bad.Take(50).ToList();
+        var swimmerIds = shown.Select(b => b.SwimmerId).ToHashSet();
+        var eventIds = shown.Select(b => b.EventId).ToHashSet();
+        var clubIds = shown.SelectMany(b => b.ClubIds).ToHashSet();
+        var swimmers = await db.Swimmers.AsNoTracking().Where(s => swimmerIds.Contains(s.Id))
+            .ToDictionaryAsync(s => s.Id, s => $"{(s.LastName + " " + s.FirstName).Trim()} ({s.BirthYear})", ct);
+        var events = await db.CompetitionEvents.AsNoTracking().Where(e => eventIds.Contains(e.Id))
+            .ToDictionaryAsync(e => e.Id, e => e.Name, ct);
+        var clubs = await db.Clubs.AsNoTracking().Where(c => clubIds.Contains(c.Id))
+            .ToDictionaryAsync(c => c.Id, c => c.Name, ct);
+
+        return new DataCheckOutcome(bad.Count, shown
+            .Select(b => new DataCheckItem(
+                "Swimmer", b.SwimmerId,
+                $"{swimmers.GetValueOrDefault(b.SwimmerId)}: "
+                + string.Join(" | ", b.ClubIds.Select(c => clubs.GetValueOrDefault(c)).OrderBy(n => n, StringComparer.Ordinal)),
+                events.GetValueOrDefault(b.EventId) ?? string.Empty,
+                $"/Admin/Swimmers?club={b.SwimmerId}",
+                PublicRoutes.Swimmer(b.SwimmerId)))
+            .ToList());
+    }
+}
