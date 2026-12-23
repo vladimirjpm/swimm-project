@@ -8,6 +8,7 @@ import UI_SeasonNotice from '../../components/mix/season-notice/season-notice';
 import type { ShowcaseSeasonNotice } from '../../../utils/helpers/season-helper';
 import UI_GenderAgeTable, { GenderAgeEntry, GenderAgeRow } from '../../components/mix/gender-age-table/gender-age-table';
 import { timeToMs } from '../../../utils/helpers/recalculate-positions';
+import { beatenHere, BeatenHere, BeatenRecordSource } from '../beaten-here';
 
 interface AgeRecord {
   time: string;
@@ -25,12 +26,23 @@ interface AgeRecord {
 }
 
 /** AgeRecord → строка единой таблицы UI_GenderAgeTable (значение = время, дата = record_date). */
-function recordToEntry(r: AgeRecord): GenderAgeEntry {
+function recordToEntry(r: AgeRecord, beaten: BeatenHere | null): GenderAgeEntry {
   return {
     firstName: r.name, club: r.club, value: r.time, date: r.record_date,
     quality: r.issue_reason ? { kind: 'record', reason: r.issue_reason } : null,
     note: holderNote(r),
+    beatenHere: beaten,
   };
+}
+
+/** Побит ли рекорд ступени на открытом соревновании (для строки «Beaten here»). */
+type BeatenLookup = (gender: 'male' | 'female', age: string, record: AgeRecord) => BeatenHere | null;
+
+/** Ячейка таблицы: рекорд ступени вместе со строкой «Beaten here»; нет рекорда — пусто. */
+function recordCell(
+  gender: 'male' | 'female', age: string, record: AgeRecord | undefined, beatenOf: BeatenLookup,
+): GenderAgeEntry | undefined {
+  return record ? recordToEntry(record, beatenOf(gender, age, record)) : undefined;
 }
 
 /**
@@ -65,6 +77,10 @@ interface NormativeAgeRecordsProps {
    * Берётся от даты открытого протокола: страница чаще всего про прошедший старт.
    */
   season?: number | null;
+  /** New records открытого соревнования (Overview); нет — строки «Beaten here» не будет. */
+  newRecords?: readonly BeatenRecordSource[];
+  /** Раунд заплыва по id результата — для подписи «prelim» / «final». */
+  roundByResultId?: ReadonlyMap<number, string | null | undefined>;
 }
 
 /**
@@ -121,11 +137,12 @@ function ageKeysOf(
 function ageRowsOf(
   maleData: Record<string, AgeRecord> | null,
   femaleData: Record<string, AgeRecord> | null,
+  beatenOf: BeatenLookup,
 ): GenderAgeRow[] {
   return ageKeysOf(maleData, femaleData).map(a => ({
     age: `${a}y`,
-    male: maleData?.[a] ? recordToEntry(maleData[a]) : undefined,
-    female: femaleData?.[a] ? recordToEntry(femaleData[a]) : undefined,
+    male: recordCell('male', a, maleData?.[a], beatenOf),
+    female: recordCell('female', a, femaleData?.[a], beatenOf),
   }));
 }
 
@@ -279,7 +296,7 @@ function renderTabbedCard(
 }
 
 /** Одиночный возраст — та же таблица UI_GenderAgeTable (одна строка), в простой карточке. */
-function renderSingleAgeCard(ageLabel: string, male?: AgeRecord, female?: AgeRecord) {
+function renderSingleAgeCard(row: GenderAgeRow) {
   return (
     <div className={`${CARD_SURFACE} border border-[#e9edf3] dark:border-[#28344a] rounded-2xl mb-4 p-3.5 sm:p-5`} style={CARD_SHADOW}>
       <div className="mb-3 flex items-center gap-2">
@@ -287,7 +304,7 @@ function renderSingleAgeCard(ageLabel: string, male?: AgeRecord, female?: AgeRec
         <span className="text-[13.5px] sm:text-[16px] font-extrabold text-[#1a1a1a] dark:text-[#dbe8fb]">{`${HOME_REGION} Age Records`}</span>
       </div>
       <UI_GenderAgeTable
-        rows={[{ age: ageLabel, male: male ? recordToEntry(male) : undefined, female: female ? recordToEntry(female) : undefined }]}
+        rows={[row]}
         showDate
         menLabel="♂ MAN"
         womenLabel="♀ WOMAN"
@@ -308,6 +325,7 @@ function renderManyAges(
   femaleData: Record<string, AgeRecord> | null,
   isOpen: boolean,
   onToggle: () => void,
+  beatenOf: BeatenLookup,
 ) {
   const ages = ageKeysOf(maleData, femaleData);
   if (ages.length === 0) return null;
@@ -345,7 +363,7 @@ function renderManyAges(
       {isOpen && (
         <div className="border-t border-[#eef1f6] dark:border-[#232b3a] px-3.5 sm:px-5 pt-3 sm:pt-4 pb-3 sm:pb-4">
           <UI_GenderAgeTable
-            rows={ageRowsOf(maleData, femaleData)}
+            rows={ageRowsOf(maleData, femaleData, beatenOf)}
             showDate
             menLabel="♂ MAN"
             womenLabel="♀ WOMAN"
@@ -359,7 +377,12 @@ function renderManyAges(
   );
 }
 
-function NormativeAgeRecords({ gender, poolType, styleName, styleLen, age, season }: NormativeAgeRecordsProps) {
+const NO_RECORDS: readonly BeatenRecordSource[] = [];
+const NO_ROUNDS: ReadonlyMap<number, string> = new Map();
+
+function NormativeAgeRecords({
+  gender, poolType, styleName, styleLen, age, season, newRecords = NO_RECORDS, roundByResultId = NO_ROUNDS,
+}: NormativeAgeRecordsProps) {
   const [isOpen, setIsOpen] = useState(false);
   // null — карточка свёрнута. При многих возрастах она такая по умолчанию (решение Влада
   // 2026-08-23): раскрытая таблица на десяток ступеней занимает пол-экрана над результатами,
@@ -389,15 +412,22 @@ function NormativeAgeRecords({ gender, poolType, styleName, styleLen, age, seaso
     if (d) distanceByGender[gk] = d;
   });
 
+  // Бассейн 'all' — в источнике оба курса, а New records свой курс не называют: не угадываем.
+  const beatenOf: BeatenLookup = (g, stepAge, record) => (poolType === 'all'
+    ? null
+    : beatenHere(
+      newRecords, { gender: g, styleName, styleLen, age: stepAge, currentTime: record.time }, roundByResultId,
+    ));
+
   // Есть season best → заголовок карточки заменяется панелью табов; сворачивания нет
   // (открыт всегда ровно один таб). Нет — всё как раньше.
   const recordRows: GenderAgeRow[] = (isSingleAge && resolvedAge)
     ? [{
         age: `${resolvedAge}y`,
-        male: distanceByGender.male?.[resolvedAge] ? recordToEntry(distanceByGender.male[resolvedAge]) : undefined,
-        female: distanceByGender.female?.[resolvedAge] ? recordToEntry(distanceByGender.female[resolvedAge]) : undefined,
+        male: recordCell('male', resolvedAge, distanceByGender.male?.[resolvedAge], beatenOf),
+        female: recordCell('female', resolvedAge, distanceByGender.female?.[resolvedAge], beatenOf),
       }]
-    : ageRowsOf(distanceByGender.male ?? null, distanceByGender.female ?? null);
+    : ageRowsOf(distanceByGender.male ?? null, distanceByGender.female ?? null, beatenOf);
 
   // У КАЖДОГО таба свои ступени: справочник федерации ведётся с 10 лет, а наши восьми- и
   // девятилетние плавают — season best честно начинается с 8. Подгонять таблицы друг под
@@ -441,17 +471,15 @@ function NormativeAgeRecords({ gender, poolType, styleName, styleLen, age, seaso
 
   let rendered: React.ReactNode = null;
   if (isSingleAge && resolvedAge) {
-    const maleRecord = distanceByGender.male?.[resolvedAge];
-    const femaleRecord = distanceByGender.female?.[resolvedAge];
-    rendered = (maleRecord || femaleRecord)
-      ? renderSingleAgeCard(`${resolvedAge}y`, maleRecord, femaleRecord)
-      : null;
+    const [row] = recordRows;
+    rendered = (row.male || row.female) ? renderSingleAgeCard(row) : null;
   } else {
     rendered = renderManyAges(
       distanceByGender.male ?? null,
       distanceByGender.female ?? null,
       isOpen,
       () => setIsOpen(v => !v),
+      beatenOf,
     );
   }
 
