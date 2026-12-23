@@ -74,7 +74,11 @@ public class AdminSettingsServiceTests
         // + SourceCalendarEnabled/SourceCalendarIntervalHours (календарь swim4you — своя задача, 22.12.2026)
         // + ReadApiBotConcurrentPerClient/Total/WaitSeconds (одновременные запросы ботов, 22.12.2026)
         // + ClubOverviewConcurrent (сколько обзоров клубов считается разом, 23.12.2026)
-        Assert.Equal(110, all.Count);
+        // + StartListEveningProgramme (вечерняя программа до посева финалов, 23.12.2026)
+        Assert.Equal(111, all.Count);
+        Assert.True(svc.Update("StartListEveningProgramme", "16923/2026-12-24: 814 17:07 50 breaststroke male"));
+        Assert.False(svc.Update("StartListEveningProgramme", "16923/2026-12-24: 814 17:07 50 brass male"));
+        Assert.True(svc.Update("StartListEveningProgramme", ""));
         Assert.True(svc.Update("InboxFirstTasks", "grid16015, comp16923.RESULTS"));
         Assert.False(svc.Update("InboxFirstTasks", "grid-16015.html"));
         Assert.True(svc.Update("InboxFirstTasks", ""));

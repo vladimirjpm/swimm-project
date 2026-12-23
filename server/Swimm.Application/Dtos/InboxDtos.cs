@@ -104,6 +104,9 @@ public sealed record InboxStatusFacts
     /// <summary>Попытки скачать стартовый лист из <c>links.json</c> папки; null — файла или полей нет.</summary>
     public InboxAttempts? StartListAttempts { get; init; }
 
+    /// <summary>Дни, где предварительные уже расставлены, а вечерних финалов ещё нет (<c>StartListEveningRules</c>).</summary>
+    public IReadOnlySet<DateOnly> FinalsPendingDays { get; init; } = new HashSet<DateOnly>();
+
     /// <summary>Попытки по таканону, результатам и поиску loglig-id — из журнала отчётов (<c>Sys_InboxAttempts</c>).</summary>
     public InboxAttempts? RegulationAttempts { get; init; }
     public InboxAttempts? ResultsAttempts { get; init; }

@@ -239,6 +239,34 @@ public class InboxDownloadRulesTests
     }
 
     [Fact]
+    public void SL_is_asked_once_more_from_16_when_evening_finals_are_missing()
+    {
+        // 18.12, зима: 16:00 по Израилю = 14:00 UTC. Утром лист скачан и занесён, финалов в нём нет.
+        var morning = new DateTimeOffset(2026, 12, 18, 10, 30, 0, Il);
+        var f = Seeded(0, 5) with
+        {
+            LastPullAt = morning.UtcDateTime, StartListAttempts = new InboxAttempts(morning, Today, 1),
+            FinalsPendingDays = new HashSet<DateOnly> { Today },
+        };
+        Assert.Equal(Statuses.Downloaded, Sl(f, Utc(13, 59)).Status);
+        var due = Sl(f, Utc(14));
+        Assert.Equal(Statuses.Redownload, due.Status);
+        Assert.Equal(new InboxCheckDto(2, 1, morning, null), due.Check);
+        Assert.Contains("вечерние финалы", InboxStatusRules.BuildAll([f], Today, Utc(14)).Tasks
+            .Single(t => t.Id == "comp16923.SL_ALL").What);
+
+        // Попытка или занесение после 16:00 просьбу снимают; сорванный забор — нет.
+        var evening = new DateTimeOffset(2026, 12, 18, 16, 5, 0, Il);
+        Assert.Equal(Statuses.Downloaded, Sl(f with { StartListAttempts = new InboxAttempts(evening, Today, 2) }, Utc(15)).Status);
+        Assert.Equal(Statuses.Downloaded, Sl(f with { LastPullAt = evening.UtcDateTime }, Utc(15)).Status);
+        Assert.Equal(Statuses.Redownload, Sl(f with { LastPullStatus = "error", LastPullAt = evening.UtcDateTime }, Utc(15)).Status);
+
+        // Финалы уже в листе или ждём их в другой день — второй раз не просим.
+        Assert.Equal(Statuses.Downloaded, Sl(f with { FinalsPendingDays = new HashSet<DateOnly>() }, Utc(14)).Status);
+        Assert.Equal(Statuses.Downloaded, Sl(f with { FinalsPendingDays = new HashSet<DateOnly> { Today.AddDays(1) } }, Utc(14)).Status);
+    }
+
+    [Fact]
     public void SL_refresh_stops_when_results_are_in_or_cancelled()
     {
         Assert.Equal(Statuses.Downloaded, Sl(Seeded(0) with { ProtocolPulled = true }, Utc(10)).Status);

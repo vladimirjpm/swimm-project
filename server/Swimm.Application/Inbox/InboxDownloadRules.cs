@@ -98,7 +98,7 @@ public static class InboxDownloadRules
             else if (status == Statuses.Downloaded && StartListRefreshDue(f, startListState, protocolState, today, now))
             {
                 status = Statuses.Redownload;
-                check = StartListRefreshCheck(f, today);
+                check = EveningFinalsDue(f, today, now) ? EveningFinalsCheck(f, today) : StartListRefreshCheck(f, today);
             }
             // Причина отказа видна, пока лежащий файл не заменён и лист всё ещё нужен.
             var rejected = status == Statuses.Downloaded ? null : f.StartListRejected;
@@ -171,10 +171,33 @@ public static class InboxDownloadRules
         if (protocolState is not (ProtocolStates.AfterStart or ProtocolStates.Today or ProtocolStates.Partial)) return false;
 
         if (Local(nowUtc).Hour < f.Sweep.QuietToLocalHour) return false;
+        if (EveningFinalsDue(f, today, nowUtc)) return true;
         if (f.LastPullStatus == "ok" && f.LastPullAt is { } pulled
             && DateOnly.FromDateTime(Local(pulled)) >= today) return false;
 
         return InboxAttemptRules.Due(StartListRefreshCheck(f, today), nowUtc);
+    }
+
+    /// <summary>
+    /// Второй раз за день — за вечерними финалами (Влад, 23.12.2026): loglig расставляет их после утра, и утренний
+    /// лист кончается последним предварительным. С <see cref="InboxTaskRules.EveningFinalsFromHour"/>:00, если за
+    /// сегодня есть предварительные без финалов. Одна просьба: попытка или занесение после этого часа её снимают,
+    /// утренние — нет.
+    /// </summary>
+    public static bool EveningFinalsDue(InboxStatusFacts f, DateOnly today, DateTime nowUtc)
+    {
+        if (!f.FinalsPendingDays.Contains(today)) return false;
+        var from = today.ToDateTime(new TimeOnly(InboxTaskRules.EveningFinalsFromHour, 0));
+        if (Local(nowUtc) < from) return false;
+        if (f.LastPullStatus == "ok" && f.LastPullAt is { } pulled && Local(pulled) >= from) return false;
+        return f.StartListAttempts?.CheckedAt is not { } tried || Local(tried.UtcDateTime) < from;
+    }
+
+    /// <summary>Утренняя попытка вечерней не мешает: в лимит дня всегда входит ещё одна.</summary>
+    private static InboxCheckDto EveningFinalsCheck(InboxStatusFacts f, DateOnly today)
+    {
+        var check = StartListRefreshCheck(f, today);
+        return check with { ChecksPerDay = check.AttemptsToday + 1, NextCheckAt = null };
     }
 
     private static InboxCheckDto StartListRefreshCheck(InboxStatusFacts f, DateOnly today) =>

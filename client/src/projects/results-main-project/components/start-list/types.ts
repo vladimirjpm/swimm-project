@@ -57,6 +57,19 @@ export interface StartListDay {
   /** Начало разминки в этот день (UTC) — вводится руками в админке (Т1). Из него считается
    *  «приезжать к» (минус 30 минут). null — не введено, блок ARRIVE BY не рисуется. */
   warm_up_at: string | null;
+  /** Предварительные есть, а финалов ещё нет: их расставят после утра. */
+  evening_pending?: boolean;
+  /** Программа такого вечера без пловцов. */
+  evening_events?: StartListEveningEvent[] | null;
+}
+
+/** Вечерний заплыв, листа которого ещё нет. Номер и время null — организатор их ещё не дал. */
+export interface StartListEveningEvent {
+  event_number: number | null;
+  distance: string;
+  style_name: string;
+  gender: string;
+  start_at: string | null;
 }
 
 export interface StartListProgramme {
