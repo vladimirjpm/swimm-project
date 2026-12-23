@@ -129,6 +129,11 @@ public class StartListPublicRepositoryTests
         var prelim = await db.CompetitionEntries.SingleAsync(e => e.Id == 3);
         prelim.Round = "prelim";
         await db.SaveChangesAsync();
+        // Не чемпионат (или регламента ещё нет): «מוקדמות» у лиги — ошибка источника, вечера не ждём.
+        Assert.All((await repo.GetProgrammeAsync(OrgCompId))!.Days, d => Assert.False(d.EveningPending));
+
+        db.CompetitionMeetInfos.Add(new CompetitionMeetInfo { OrgCompId = OrgCompId, IsChampionship = true });
+        await db.SaveChangesAsync();
         var days = (await repo.GetProgrammeAsync(OrgCompId))!.Days;
         Assert.Equal([true, false], days.Select(d => d.EveningPending));
         var evening = Assert.Single(days[0].EveningEvents!);

@@ -102,14 +102,20 @@ public sealed class InboxService : IInboxService
             .Select(g => new { OrgCompId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.OrgCompId, x => x.Count, ct);
 
-        // Предварительные есть, финалов ещё нет — лист понадобится снова к вечеру.
+        var championships = (await _db.CompetitionMeetInfos.AsNoTracking()
+                .Where(m => ids.Contains(m.OrgCompId) && (m.IsChampionshipOverride ?? m.IsChampionship))
+                .Select(m => m.OrgCompId)
+                .ToListAsync(ct)).ToHashSet();
+
+        // Чемпионат, предварительные есть, финалов ещё нет — лист понадобится снова к вечеру.
         var finalsPending = (await _db.CompetitionEntries.AsNoTracking()
                 .Where(e => ids.Contains(e.OrgCompId) && e.Round != null && e.Round != ResultRounds.TimedFinal)
                 .Select(e => new { e.OrgCompId, e.CompDate, e.Round })
                 .Distinct()
                 .ToListAsync(ct))
             .GroupBy(e => e.OrgCompId)
-            .ToDictionary(g => g.Key, g => StartListEveningRules.PendingDays(g.Select(e => (e.CompDate, e.Round))));
+            .ToDictionary(g => g.Key, g => StartListEveningRules.PendingDays(
+                championships.Contains(g.Key), g.Select(e => (e.CompDate, e.Round))));
 
         var pulls = (await _db.StartListPulls.AsNoTracking()
                 .Where(p => ids.Contains(p.OrgCompId))

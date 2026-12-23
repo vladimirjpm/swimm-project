@@ -58,6 +58,28 @@ public class InboxServiceTests
         Assert.Null(await svc.AuthenticateAsync(created.Key, Now));
     }
 
+    [Theory]
+    [InlineData(true, null, true)]
+    [InlineData(false, null, false)]  // лига с «מוקדמות» по ошибке (16915)
+    [InlineData(false, true, true)]   // ручная правка сильнее регламента
+    [InlineData(true, false, false)]
+    public async Task Evening_finals_are_asked_only_for_a_championship(bool byRegulation, bool? byHand, bool asked)
+    {
+        await using var db = Db();
+        var day = DateTime.SpecifyKind(Today.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+        // 17:00 по Израилю зимой; утренний лист занесён в 10:00.
+        var evening = day.AddHours(15);
+        db.DiscoveredCompetitions.Add(new DiscoveredCompetition { OrgCompId = 100, Name = "A", DateStart = day, DateEnd = day.AddDays(1), LogligId = 16322 });
+        db.CompetitionEntries.Add(new CompetitionEntry { OrgCompId = 100, CompName = "A", Distance = "50", Gender = "male", CompDate = day, Round = "prelim" });
+        db.StartListPulls.Add(new StartListPull { OrgCompId = 100, PulledAt = day.AddHours(8), Status = StartListPullStatus.Ok });
+        db.CompetitionMeetInfos.Add(new CompetitionMeetInfo { OrgCompId = 100, IsChampionship = byRegulation, IsChampionshipOverride = byHand, UpdatedAt = Now });
+        await db.SaveChangesAsync();
+
+        var status = await new InboxService(db).GetStatusAsync(Today, evening);
+
+        Assert.Equal(asked, status.Tasks.Any(t => t.Id == "comp100.SL_ALL" && t.What.Contains("вечерние финалы")));
+    }
+
     [Fact]
     public async Task Status_CollectsFacts()
     {

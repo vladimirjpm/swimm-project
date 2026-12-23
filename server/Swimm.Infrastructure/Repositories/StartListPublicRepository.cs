@@ -103,7 +103,8 @@ public class StartListPublicRepository : IStartListPublicRepository
         var warmUps = meet?.WarmUps.ToDictionary(w => w.Date.Date, w => w.WarmUpAt)
             ?? new Dictionary<DateTime, DateTime>();
 
-        var eveningPending = StartListEveningRules.PendingDays(rows.Select(e => (e.CompDate, e.Round)));
+        var eveningPending = StartListEveningRules.PendingDays(
+            meet?.ChampionshipEffective ?? false, rows.Select(e => (e.CompDate, e.Round)));
 
         var days = rows
             .GroupBy(e => e.CompDate.Date)
