@@ -462,6 +462,10 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             new(Swimm.Application.Inbox.InboxTaskRules.FirstTasksKey, "", "string", "admin",
                 "«Что качать»: какие задания поднять на первое место, id через запятую (grid16015, comp16923.RESULTS). " +
                 "Разово: задание выполнено — из списка уходит, порядок остальных не меняется. Пусто — обычный порядок"),
+            new(Swimm.Application.Mapping.EveningProgrammeRules.SettingKey, "", "string", "livesite",
+                "Вечерняя программа для дней, где финалов ещё нет в стартовом листе. Дни через «|», заплывы через «;»: " +
+                "16923/2026-12-24: 813 - 50 breaststroke female; 814 17:07 50 breaststroke male; 821 18:58 4X100 freestyle female. " +
+                "Время по Израилю, «-» — неизвестно. Дня нет — список сам выводится из утренних предварительных, без времени и эстафет"),
             // Проба темпа loglig.com:2053 (задача loglig-2053-probe, 16.12.2026) — прод-расписание (AutoPull:Enabled).
             new(JobNames.Loglig2053ProbeEnabledKey, "false", "bool", "admin",
                 "Проба темпа loglig.com:2053: раз в Loglig2053ProbeIntervalHours ОДИН запрос к корню :2053 и запись исхода " +
@@ -682,6 +686,9 @@ public class AdminSettingsService : ISettingsService, IReloadableSettings
             return false;
         if (key == Swimm.Application.Inbox.InboxTaskRules.FirstTasksKey
             && !Swimm.Application.Inbox.InboxTaskRules.IsValidFirstTasks(newValue))
+            return false;
+        if (key == Swimm.Application.Mapping.EveningProgrammeRules.SettingKey
+            && !Swimm.Application.Mapping.EveningProgrammeRules.IsValid(newValue))
             return false;
         if (key == LogligLevels.SettingKey && !LogligLevels.IsValid(newValue))
             return false;

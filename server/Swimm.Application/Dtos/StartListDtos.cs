@@ -107,10 +107,28 @@ public sealed record StartListEventDto(
 /// вводится руками в админке (шаг Т1). Из него витрина считает «приезжать к» (минус 30 минут).
 /// null — не введено, и это обычное состояние: блок ARRIVE BY тогда не рисуется.
 /// </param>
+/// <param name="EveningPending">
+/// Предварительные есть, а финалов ещё нет: вечер появится в листе после утра
+/// (<c>StartListEveningRules</c>). Витрина пишет, что вечернего листа ещё нет.
+/// </param>
+/// <param name="EveningEvents">Программа этого вечера без пловцов; null — вечер уже в листе или его нет.</param>
 public sealed record StartListDayDto(
     [property: JsonPropertyName("date")] DateTime Date,
     [property: JsonPropertyName("events")] IReadOnlyList<StartListEventDto> Events,
-    [property: JsonPropertyName("warm_up_at")] DateTime? WarmUpAt = null);
+    [property: JsonPropertyName("warm_up_at")] DateTime? WarmUpAt = null,
+    [property: JsonPropertyName("evening_pending")] bool EveningPending = false,
+    [property: JsonPropertyName("evening_events")] IReadOnlyList<StartListEveningEventDto>? EveningEvents = null);
+
+/// <summary>
+/// Заплыв вечерней программы, для которого стартового листа ещё нет (<c>EveningProgrammeRules</c>).
+/// Номер и время null — программа выведена из утренних предварительных, а не взята у организатора.
+/// </summary>
+public sealed record StartListEveningEventDto(
+    [property: JsonPropertyName("event_number")] int? EventNumber,
+    [property: JsonPropertyName("distance")] string Distance,
+    [property: JsonPropertyName("style_name")] string StyleName,
+    [property: JsonPropertyName("gender")] string Gender,
+    [property: JsonPropertyName("start_at")] DateTime? StartAt);
 
 /// <summary>
 /// Программа соревнования целиком (зум 1).

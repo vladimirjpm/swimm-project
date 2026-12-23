@@ -58,6 +58,12 @@ public static class InboxTaskRules
     /// <summary>Стартовый лист, который уже есть, накануне и в дни соревнования просим заново раз в день.</summary>
     public const int StartListRefreshChecksPerDay = 1;
 
+    /// <summary>
+    /// Час по Израилю, с которого в день с вечерними финалами просим лист ещё раз (Влад, 23.12.2026): утро
+    /// чемпионата кончается около 13:30, финалы идут с 17:00.
+    /// </summary>
+    public const int EveningFinalsFromHour = 16;
+
     private static readonly string[] FileKeys =
         [InboxDownloadRules.StartListAll, InboxDownloadRules.Regulation, InboxDownloadRules.Results,
             InboxDownloadRules.ResultsSplits, LogligIdKey,
@@ -180,6 +186,9 @@ public static class InboxTaskRules
                     InboxDownloadRules.Regulation when today >= f.Start =>
                         (3, Kinds.Regulation, "Таканон — скачать ещё раз перед результатами"),
                     InboxDownloadRules.Regulation => (1, Kinds.Regulation, "Таканон"),
+                    InboxDownloadRules.StartListAll when StartListRefresh(f, file)
+                        && InboxDownloadRules.EveningFinalsDue(f, today, nowUtc) =>
+                        (2, Kinds.StartList, "Стартовый лист (все дни одним PDF) — скачать ещё раз: нужны вечерние финалы"),
                     InboxDownloadRules.StartListAll when StartListRefresh(f, file) =>
                         (2, Kinds.StartList, "Стартовый лист (все дни одним PDF) — скачать ещё раз: посев могли поменять"),
                     InboxDownloadRules.StartListAll => (2, Kinds.StartList, "Стартовый лист (все дни одним PDF)"),

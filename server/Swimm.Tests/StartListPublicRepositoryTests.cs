@@ -119,6 +119,31 @@ public class StartListPublicRepositoryTests
     }
 
     [Fact]
+    public async Task Programme_EveningPending_WhilePrelimsHaveNoFinals()
+    {
+        await using var db = await SeedAsync(nameof(Programme_EveningPending_WhilePrelimsHaveNoFinals));
+        var repo = new StartListPublicRepository(db);
+        // Одни прямые финалы — вечера не ждём.
+        Assert.All((await repo.GetProgrammeAsync(OrgCompId))!.Days, d => Assert.False(d.EveningPending));
+
+        var prelim = await db.CompetitionEntries.SingleAsync(e => e.Id == 3);
+        prelim.Round = "prelim";
+        await db.SaveChangesAsync();
+        var days = (await repo.GetProgrammeAsync(OrgCompId))!.Days;
+        Assert.Equal([true, false], days.Select(d => d.EveningPending));
+        var evening = Assert.Single(days[0].EveningEvents!);
+        Assert.Equal(("100", "backstroke", "female", null), (evening.Distance, evening.StyleName, evening.Gender, evening.StartAt));
+        Assert.Null(days[1].EveningEvents);
+
+        var final = Entry(5, 76900, ev: 801, styleId: 2, dist: "100", heat: 1, lane: 4, swimmer: 10, club: 1,
+            at: new DateTime(2026, 2, 19, 15, 0, 0, DateTimeKind.Utc), seed: "");
+        final.Round = "final";
+        db.CompetitionEntries.Add(final);
+        await db.SaveChangesAsync();
+        Assert.All((await repo.GetProgrammeAsync(OrgCompId))!.Days, d => Assert.False(d.EveningPending));
+    }
+
+    [Fact]
     public async Task Programme_UnknownCompetition_IsNull()
     {
         await using var db = await SeedAsync(nameof(Programme_UnknownCompetition_IsNull));

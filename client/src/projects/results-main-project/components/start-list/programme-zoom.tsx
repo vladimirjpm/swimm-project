@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import UI_SwimmStyleIcon from '../../../components/mix/swimm-style-icon/swimm-style-icon';
+import EveningPending from './evening-pending';
 import NotPublished from './not-published';
 import RefreshBar from './refresh-bar';
 import { useStartListProgramme } from './use-start-list';
 import { bandLabel } from './plan-model';
-import { formatApproxTime, formatExactTime, groupEventsByDiscipline, swimLabel } from './start-list-helpers';
+import { formatApproxTime, formatExactTime, groupEventsByDiscipline, showEveningPending, swimLabel } from './start-list-helpers';
 
 /**
  * Зум 1 — программа соревнования по времени (§4.1 плана), умолчание таба.
@@ -148,6 +149,8 @@ export default function ProgrammeZoom({ orgCompId, day, followed, startsLabel, n
           ))}
         </div>
       ))}
+
+      {showEveningPending(shownDay) && <EveningPending events={shownDay.evening_events} />}
 
       {groups.length === 0 && (
         <div className="py-4 text-center text-sm" style={{ color: 'var(--deep-text-mute)' }}>

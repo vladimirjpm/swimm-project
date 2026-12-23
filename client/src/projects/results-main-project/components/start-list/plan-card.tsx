@@ -1,9 +1,10 @@
 import React, { useMemo } from 'react';
+import EveningPending from './evening-pending';
 import RefreshBar from './refresh-bar';
 import SwimRowD3 from './swim-row-d3';
 import { useStartListProgrammes } from './use-start-list';
 import {
-  WARM_UP_LEAD_MINUTES, arriveByWarmUp, dayLabel, formatApproxTime, formatExactTime,
+  WARM_UP_LEAD_MINUTES, arriveByWarmUp, dayLabel, formatApproxTime, formatExactTime, showEveningPending,
 } from './start-list-helpers';
 import { useAuth } from '../../../../hooks/useAuth';
 import { firstSwimOfDay, groupPlanRows } from './plan-model';
@@ -88,6 +89,12 @@ export default function PlanCard({
   // Галочку показываем, когда есть чему её включать: чемпионат, вход и введённая разминка.
   const canArrive = isChampionship && isAuthenticated && warmUpAt != null;
   const showArrive = canArrive && plan.im_coming;
+
+  // Вечерние финалы ещё не расставлены — билет не должен выглядеть полным днём.
+  const programmeDay = useMemo(() => programmes
+    .find((p) => p.org_comp_id === activeOrgCompId)?.days
+    .find((d) => d.date.slice(0, 10) === day),
+    [programmes, activeOrgCompId, day]);
 
   // Строки D3: заплыв — одна строка, сколько бы выбранных в нём ни плыло (Т7).
   const dayRows = useMemo(() => groupPlanRows(sessionSwims), [sessionSwims]);
@@ -203,6 +210,10 @@ export default function PlanCard({
           ))}
         </div>
       </div>
+
+      {showEveningPending(programmeDay) && (
+        <div className="mt-2"><EveningPending events={programmeDay?.evening_events} /></div>
+      )}
 
       {/* Футер: время приблизительное — это правило витрины, а не оговорка. */}
       <p className="mt-2 text-[11px] opacity-70">

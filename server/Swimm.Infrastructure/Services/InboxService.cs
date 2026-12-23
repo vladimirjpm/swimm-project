@@ -4,6 +4,8 @@ using Swimm.Application.Abstractions;
 using Swimm.Application.Constants;
 using Swimm.Application.Dtos;
 using Swimm.Application.Inbox;
+using Swimm.Application.Mapping;
+using Swimm.Domain;
 using Swimm.Domain.Entities;
 using Swimm.Infrastructure.Data;
 
@@ -99,6 +101,15 @@ public sealed class InboxService : IInboxService
             .GroupBy(e => e.OrgCompId)
             .Select(g => new { OrgCompId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.OrgCompId, x => x.Count, ct);
+
+        // Предварительные есть, финалов ещё нет — лист понадобится снова к вечеру.
+        var finalsPending = (await _db.CompetitionEntries.AsNoTracking()
+                .Where(e => ids.Contains(e.OrgCompId) && e.Round != null && e.Round != ResultRounds.TimedFinal)
+                .Select(e => new { e.OrgCompId, e.CompDate, e.Round })
+                .Distinct()
+                .ToListAsync(ct))
+            .GroupBy(e => e.OrgCompId)
+            .ToDictionary(g => g.Key, g => StartListEveningRules.PendingDays(g.Select(e => (e.CompDate, e.Round))));
 
         var pulls = (await _db.StartListPulls.AsNoTracking()
                 .Where(p => ids.Contains(p.OrgCompId))
@@ -201,6 +212,7 @@ public sealed class InboxService : IInboxService
                 ProtocolPartial = partial.Contains(d.OrgCompId)
                     || (d.Status != DiscoveredCompetitionStatus.Imported
                         && InboxDailyRules.DaysMissing(start, end, inBase.Days, inBase.Accepted)),
+                FinalsPendingDays = finalsPending.GetValueOrDefault(d.OrgCompId) ?? new HashSet<DateOnly>(),
                 PulledDays = inBase.Days,
                 SplitsDays = inBase.Splits,
                 ResultsFileAt = FileAt(blobs, d.OrgCompId, InboxDownloadRules.Results),

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Dtos;
+using Swimm.Application.Mapping;
 using Swimm.Domain.Entities;
 using Swimm.Infrastructure.Data;
 
@@ -28,10 +29,20 @@ public class StartListPublicRepository : IStartListPublicRepository
 
     private readonly SwimmReadDbContext _read;
 
-    public StartListPublicRepository(SwimmReadDbContext read)
+    private readonly ISettingsService? _settings;
+
+    public StartListPublicRepository(SwimmReadDbContext read, ISettingsService? settings = null)
     {
         _read = read;
+        _settings = settings;
     }
+
+    /// <summary>Программа вечера без пловцов: из настройки, а нет в ней дня — по утренним предварительным.</summary>
+    private IReadOnlyList<StartListEveningEventDto> EveningEvents(int orgCompId, IGrouping<DateTime, CompetitionEntry> day) =>
+        EveningProgrammeRules.FromSetting(
+            _settings?.GetValue(EveningProgrammeRules.SettingKey, ""), orgCompId, DateOnly.FromDateTime(day.Key))
+        ?? EveningProgrammeRules.FromMorning(
+            day.Select(e => (e.Distance, e.Style.Name, e.Gender, e.Round, e.OrgEventNumber)));
 
     public Task<bool> ExistsAsync(
         int orgCompId, int? orgDisciplineId = null, int? swimmerId = null, CancellationToken ct = default)
@@ -92,6 +103,8 @@ public class StartListPublicRepository : IStartListPublicRepository
         var warmUps = meet?.WarmUps.ToDictionary(w => w.Date.Date, w => w.WarmUpAt)
             ?? new Dictionary<DateTime, DateTime>();
 
+        var eveningPending = StartListEveningRules.PendingDays(rows.Select(e => (e.CompDate, e.Round)));
+
         var days = rows
             .GroupBy(e => e.CompDate.Date)
             .OrderBy(g => g.Key)
@@ -104,7 +117,9 @@ public class StartListPublicRepository : IStartListPublicRepository
                     .OrderBy(e => e.StartAt ?? DateTime.MaxValue)
                     .ThenBy(e => e.EventNumber ?? int.MaxValue)
                     .ToList(),
-                warmUps.TryGetValue(day.Key, out var warmUp) ? warmUp : null)
+                warmUps.TryGetValue(day.Key, out var warmUp) ? warmUp : null,
+                eveningPending.Contains(DateOnly.FromDateTime(day.Key)),
+                eveningPending.Contains(DateOnly.FromDateTime(day.Key)) ? EveningEvents(orgCompId, day) : null)
             )
             .ToList();
 

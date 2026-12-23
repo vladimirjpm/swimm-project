@@ -137,6 +137,19 @@ export function groupEventsByDiscipline(events: StartListEvent[]): ProgrammeGrou
   return [...groups.values()];
 }
 
+/**
+ * Рисовать ли блок «вечер пока не заполнен»: финалов в листе ещё нет, а день не прошёл.
+ * У прошедшего дня обещать уже нечего.
+ */
+export function showEveningPending(
+  day: { date: string; evening_pending?: boolean } | null | undefined, now: Date = new Date(),
+): boolean {
+  if (!day?.evening_pending) return false;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return day.date.slice(0, 10) >= today;
+}
+
 /** Строка ленты зума 1 (макет §4.1): «≈HH:MM · #номер · дистанция + стиль · категория». */
 export function eventLineLabel(e: StartListEvent): string {
   const num = e.event_number != null ? `#${e.event_number}` : '#—';
