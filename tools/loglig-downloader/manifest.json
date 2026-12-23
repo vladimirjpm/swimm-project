@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "loglig — скачать файлы соревнования",
+  "version": "0.2.0",
+  "description": "Кнопка на странице соревнования loglig: качает PDF и страницы по одному, с паузой, останавливается на первом отказе; может класть файлы во «Входящие» Azure.",
+  "permissions": ["downloads", "storage"],
+  "host_permissions": [
+    "https://loglig.com:2053/*",
+    "https://loglig.com/*",
+    "https://swimhubinbox.blob.core.windows.net/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://loglig.com:2053/LeagueTable/AthleticsDisciplines/*"],
+      "js": ["collect.js", "content.js"],
+      "css": ["panel.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}
