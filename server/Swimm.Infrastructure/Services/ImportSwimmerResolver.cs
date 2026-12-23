@@ -27,8 +27,9 @@ namespace Swimm.Infrastructure.Services;
 ///   <item>год со сдвигом на сто лет при том же имени и клубе (<see cref="FindByCenturyShift"/>, Р104);</item>
 ///   <item>новая карточка.</item>
 /// </list>
-/// После поиска — страж тёзок (И-11): тот же пловец за другой клуб в том же соревновании —
-/// другой человек, ему заводится своя карточка.
+/// Карточек с точным именем и годом несколько (тёзки уже разведены) — берём ту, чей клуб в строке
+/// (<see cref="PickNamesakeAsync"/>). После поиска — страж тёзок (И-11): тот же пловец за другой клуб
+/// в том же соревновании или в другой день того же события (Р146) — другой человек, ему своя карточка.
 /// </summary>
 internal sealed class ImportSwimmerResolver
 {
@@ -54,9 +55,16 @@ internal sealed class ImportSwimmerResolver
     // одного года рождения склеивались в одну запись ВСЕГДА. Признак, что это разные
     // люди: в ОДНОМ соревновании пловец не может выступать за два клуба.
     //   _seenClubInCompetition: (соревнование, пловец) → канонический клуб этого прогона;
-    //   _namesakeByClub:        (соревнование, ключ имени, клуб) → выделенный тёзка.
+    //   _namesakeByClub:        (событие или соревнование, ключ имени, клуб) → выделенный тёзка.
+    // Каждый день многодневки — отдельное соревнование, поэтому дни сверяются через событие (Р146):
+    //   _events: событие → клубы его пловцов, по базе и по этому прогону.
     private readonly Dictionary<(int CompetitionId, int SwimmerId), int> _seenClubInCompetition = new();
-    private readonly Dictionary<(int CompetitionId, string NameKey, int ClubId), Swimmer> _namesakeByClub = new();
+    private readonly Dictionary<(bool IsEvent, int ScopeId, string NameKey, int ClubId), Swimmer> _namesakeByClub = new();
+    private readonly Dictionary<int, EventClubs> _events = new();
+    private readonly HashSet<string> _fileDates = new(StringComparer.Ordinal);
+
+    // Карточки с одним точным именем и годом: _byKey хранит только первую. Приватные карточки групп сюда не входят.
+    private readonly Dictionary<string, List<Swimmer>> _sameName = new();
 
     // «Тот же клуб» запасных путей: карточка, история за 2 сезона, карточка loglig (Р110).
     private readonly ImportClubEvidence _clubEvidence;
@@ -82,6 +90,7 @@ internal sealed class ImportSwimmerResolver
         foreach (var s in await db.Swimmers.ToListAsync())
         {
             resolver._byKey.TryAdd(SwimmerMatchKey(s.LastName, s.FirstName, s.BirthYear), s);
+            resolver.AddSameName(s);
             resolver._byFullName.TryAdd(SwimmerFullNameKey(s.LastName, s.FirstName, s.BirthYear), s);
             AddByFirstLast(resolver._byFirstLast, s);
             AddBySpelling(resolver._bySpelling, s);
@@ -96,7 +105,8 @@ internal sealed class ImportSwimmerResolver
     /// ключ английского имени строки, если оно есть и отличается от основного; нужен
     /// <see cref="FillEnglishName"/> после того, как импорт дополнит карточку.
     /// </summary>
-    public async Task<(Swimmer Swimmer, string? KeyEn)> ResolveAsync(ResultJsonItem item, Club? club, int competitionId)
+    public async Task<(Swimmer Swimmer, string? KeyEn)> ResolveAsync(
+        ResultJsonItem item, Club? club, int competitionId, int? eventId = null)
     {
         var swimmerKey = SwimmerMatchKey(item.LastName, item.FirstName, item.BirthYear);
         // EN-ключ значим, только если EN-имя реально отличается от основного
@@ -199,6 +209,7 @@ internal sealed class ImportSwimmerResolver
                 SetEnglishName(swimmer, item);
                 _db.Swimmers.Add(swimmer);
                 await _db.SaveChangesAsync();
+                AddSameName(swimmer);
                 AddBySpelling(_bySpelling, swimmer);
                 AddByFirstLast(_byFirstLast, swimmer);
             }
@@ -208,41 +219,157 @@ internal sealed class ImportSwimmerResolver
                 SwimmerFullNameKey(swimmer.LastName, swimmer.FirstName, swimmer.BirthYear), swimmer);
         }
 
-        // Страж тёзок: тот же пловец уже плыл в ЭТОМ соревновании за другой клуб —
+        if (!isAnonymousSwimmer) swimmer = await PickNamesakeAsync(swimmerKey, club) ?? swimmer;
+
+        // Страж тёзок: тот же пловец уже плыл в ЭТОМ соревновании (или в другой день события) за другой клуб —
         // значит это другой человек с тем же именем и годом рождения (инцидент И-11).
         // Сравниваем канонические клубы: у склеенных клубов остаётся «надгробие»
         // (MergedIntoId), и без канонизации один и тот же клуб выглядел бы как два.
         if (!isAnonymousSwimmer && item.IsRelay != true && club != null && swimmer.Id != 0)
         {
             var canonicalClubId = club.MergedIntoId ?? club.Id;
-            var namesakeKey = (competitionId, swimmerKey, canonicalClubId);
+            var namesakeKey = (eventId is not null, eventId ?? competitionId, swimmerKey, canonicalClubId);
+            var ev = eventId is int id && !club.IsPseudo ? await EventAsync(id) : null;
 
             if (_namesakeByClub.TryGetValue(namesakeKey, out var namesake))
             {
                 swimmer = namesake;
             }
-            else if (_seenClubInCompetition.TryGetValue((competitionId, swimmer.Id), out var seenClub)
-                     && seenClub != canonicalClubId)
+            else
             {
-                swimmer = new Swimmer
+                var sameDay = SeenElsewhere(competitionId, swimmer.Id, canonicalClubId);
+                if (sameDay || ev?.Conflicts(swimmer.Id, canonicalClubId, club.Name) == true)
                 {
-                    LastName = item.LastName ?? string.Empty,
-                    FirstName = item.FirstName ?? string.Empty,
-                    BirthYear = item.BirthYear ?? 0
-                };
-                SetEnglishName(swimmer, item);
-                _db.Swimmers.Add(swimmer);
-                await _db.SaveChangesAsync();
-                _namesakeByClub[namesakeKey] = swimmer;
-                _diagnosticLog.Add(
-                    $"Тёзки: '{item.LastName} {item.FirstName}' ({item.BirthYear}) выступают за разные клубы "
-                    + $"в одном соревновании — заведена отдельная запись #{swimmer.Id} для '{club.Name}'");
+                    // Тёзка уже есть, но его клуб в этот день напечатан чуть иначе — второй раз не заводим.
+                    var known = (_sameName.GetValueOrDefault(swimmerKey) ?? [])
+                        .Where(s => s.Id != swimmer.Id
+                                    && !SeenElsewhere(competitionId, s.Id, canonicalClubId)
+                                    && ev?.SwamFor(s.Id, canonicalClubId, club.Name) == true)
+                        .Take(2).ToList();
+                    if (known.Count == 1)
+                    {
+                        swimmer = known[0];
+                    }
+                    else
+                    {
+                        swimmer = new Swimmer
+                        {
+                            LastName = item.LastName ?? string.Empty,
+                            FirstName = item.FirstName ?? string.Empty,
+                            BirthYear = item.BirthYear ?? 0
+                        };
+                        SetEnglishName(swimmer, item);
+                        _db.Swimmers.Add(swimmer);
+                        await _db.SaveChangesAsync();
+                        AddSameName(swimmer);
+                        _diagnosticLog.Add(
+                            $"Тёзки: '{item.LastName} {item.FirstName}' ({item.BirthYear}) выступают за разные клубы "
+                            + $"в одном {(sameDay ? "соревновании" : "событии, в разные дни")} — "
+                            + $"заведена отдельная запись #{swimmer.Id} для '{club.Name}'");
+                    }
+                    _namesakeByClub[namesakeKey] = swimmer;
+                }
             }
 
             _seenClubInCompetition[(competitionId, swimmer.Id)] = canonicalClubId;
+            ev?.Note(swimmer.Id, canonicalClubId, club.Name);
         }
 
         return (swimmer, swimmerKeyEn);
+    }
+
+    /// <summary>Даты дней файла (как напечатаны): их прежние строки в базе этот импорт заменяет.</summary>
+    public void NoteFileDates(IEnumerable<string?> dates) =>
+        _fileDates.UnionWith(dates.Where(d => !string.IsNullOrWhiteSpace(d)).Select(d => d!));
+
+    private bool SeenElsewhere(int competitionId, int swimmerId, int clubId) =>
+        _seenClubInCompetition.TryGetValue((competitionId, swimmerId), out var seen) && seen != clubId;
+
+    private void AddSameName(Swimmer s)
+    {
+        if (s.PrivateHubGroupId != null) return;
+        var key = SwimmerMatchKey(s.LastName, s.FirstName, s.BirthYear);
+        if (!_sameName.TryGetValue(key, out var list)) _sameName[key] = list = [];
+        list.Add(s);
+    }
+
+    /// <summary>
+    /// Разведённые тёзки: из нескольких карточек с этим именем и годом — единственная с клубом строки,
+    /// сначала по клубу карточки, затем по клубам её личных строк в базе. Иначе каждый следующий старт
+    /// второго тёзки ложился бы на первую карточку. null — карточка одна либо клуб не решает.
+    /// </summary>
+    private async Task<Swimmer?> PickNamesakeAsync(string nameKey, Club? club)
+    {
+        if (club is null || club.IsPseudo
+            || !_sameName.TryGetValue(nameKey, out var cards) || cards.Count < 2) return null;
+
+        var clubId = club.MergedIntoId ?? club.Id;
+        var byCard = cards.Where(s => s.ClubId == clubId || s.ClubId == club.Id).Take(2).ToList();
+        if (byCard.Count > 0) return byCard.Count == 1 ? byCard[0] : null;
+
+        var ids = cards.Select(s => s.Id).ToList();
+        var swam = await _db.Results.AsNoTracking()
+            .Where(r => ids.Contains(r.SwimmerId) && r.RelayId == null
+                        && (r.ClubId == clubId || r.Club.MergedIntoId == clubId))
+            .Select(r => r.SwimmerId).Distinct().ToListAsync();
+        return swam.Count == 1 ? cards.First(s => s.Id == swam[0]) : null;
+    }
+
+    private async Task<EventClubs> EventAsync(int eventId)
+    {
+        if (_events.TryGetValue(eventId, out var known)) return known;
+        var rows = await _db.Results.AsNoTracking()
+            .Where(r => r.Competition.EventId == eventId && r.RelayId == null && !r.Club.IsPseudo)
+            .Select(r => new { r.SwimmerId, ClubId = r.Club.MergedIntoId ?? r.ClubId, r.Club.Name, r.Competition.Date })
+            .Distinct().ToListAsync();
+        var ev = new EventClubs();
+        foreach (var r in rows)
+            if (_fileDates.Contains(r.Date)) ev.Accept(r.SwimmerId, r.ClubId);
+            else ev.Note(r.SwimmerId, r.ClubId, r.Name);
+        return _events[eventId] = ev;
+    }
+
+    /// <summary>
+    /// За кого плыли пловцы одного события. Строки базы за дни, которые файл перезаливает, — не довод
+    /// ПРОТИВ (клуб мог быть прочитан неверно), но довод ЗА: пловец с двумя клубами там уже есть —
+    /// значит, его таким оставил человек (склейка), и перезалив её не откатывает.
+    /// </summary>
+    private sealed class EventClubs
+    {
+        private readonly Dictionary<int, Dictionary<int, string>> _clubs = new();
+        private readonly HashSet<(int SwimmerId, int ClubId)> _accepted = [];
+
+        public void Accept(int swimmerId, int clubId) => _accepted.Add((swimmerId, clubId));
+
+        public void Note(int swimmerId, int clubId, string clubName)
+        {
+            if (!_clubs.TryGetValue(swimmerId, out var clubs)) _clubs[swimmerId] = clubs = new();
+            clubs.TryAdd(clubId, clubName);
+        }
+
+        public bool SwamFor(int swimmerId, int clubId, string clubName) =>
+            _clubs.TryGetValue(swimmerId, out var clubs)
+            && (clubs.ContainsKey(clubId) || clubs.Values.Any(n => LooksLikeSameClub(n, clubName)));
+
+        public bool Conflicts(int swimmerId, int clubId, string clubName) =>
+            _clubs.ContainsKey(swimmerId)
+            && !_accepted.Contains((swimmerId, clubId))
+            && !SwamFor(swimmerId, clubId, clubName);
+    }
+
+    /// <summary>
+    /// Между днями один клуб бывает напечатан короче или длиннее («г.Одинцово» и «ЦСКА г.Одинцово»):
+    /// все слова одного названия есть в другом. Заводить тёзку по такой разнице нельзя; сами пары
+    /// показывает проверка <c>swimmers.two-clubs-in-event</c>.
+    /// </summary>
+    internal static bool LooksLikeSameClub(string a, string b)
+    {
+        var (x, y) = (Words(a), Words(b));
+        return x.Count > 0 && y.Count > 0 && (x.IsSubsetOf(y) || y.IsSubsetOf(x));
+
+        static HashSet<string> Words(string name) => new string(
+                name.ToLowerInvariant().Replace('ё', 'е').Select(c => char.IsLetterOrDigit(c) ? c : ' ').ToArray())
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w != "г").ToHashSet();
     }
 
     /// <summary>Дозаполнение пустых EN-имён у существующего пловца (двуязычный импорт).</summary>
@@ -283,7 +410,9 @@ internal sealed class ImportSwimmerResolver
     }
 
     /// <summary>Пол карточки, известной этому импорту (для пола эстафеты по составу, Э4).</summary>
-    public string? GenderOf(int swimmerId) => _byKey.Values.FirstOrDefault(s => s.Id == swimmerId)?.Gender;
+    public string? GenderOf(int swimmerId) =>
+        (_byKey.Values.FirstOrDefault(s => s.Id == swimmerId)
+         ?? _sameName.Values.Where(l => l.Count > 1).SelectMany(l => l).FirstOrDefault(s => s.Id == swimmerId))?.Gender;
 
     /// <summary>
     /// Резолвит ноги эстафеты (леги из парсера) в <see cref="RelayMember"/>: каждое имя —
@@ -333,11 +462,14 @@ internal sealed class ImportSwimmerResolver
                     };
                     _db.Swimmers.Add(swimmer);
                     await _db.SaveChangesAsync();
+                    AddSameName(swimmer);
                     AddBySpelling(_bySpelling, swimmer);
                     AddByFirstLast(_byFirstLast, swimmer);
                 }
                 _byKey[key] = swimmer;
             }
+            // Нога плывёт за клуб команды: из разведённых тёзок — тот, чей это клуб.
+            swimmer = await PickNamesakeAsync(key, club) ?? swimmer;
 
             if (!seen.Add(swimmer.Id)) continue;
             members.Add(new RelayMember
