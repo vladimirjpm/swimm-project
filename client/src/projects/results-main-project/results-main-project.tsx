@@ -734,7 +734,7 @@ function ResultsMain() {
                     </span>
                   </div>
                 )}
-                <ResultsTable />
+                <ResultsTable newRecords={compOverview?.records} />
               </div>
             )}
             {isTraining && (

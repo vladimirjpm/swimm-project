@@ -21,6 +21,7 @@ import { TOP_N_POSITIONS } from '../../utils/constants/filter-constants';
 import HelperSwimmer from '../../utils/helpers/helper-swimmer';
 import { applyCombinedPositions } from '../../utils/helpers/recalculate-positions';
 import NormativeAgeRecords from './components/normative-age-records';
+import type { BeatenRecordSource } from './beaten-here';
 import NationalRecordsCard from './components/national-records-card';
 import { HOME_REGION } from '../../utils/constants/home-region';
 import { competitionRegion } from '../../utils/helpers/competition-region';
@@ -40,7 +41,12 @@ import UI_CompetitionName from '../components/mix/competition-name/competition-n
 import { recordParamsOf } from './record-params';
 import { tableFilterUpdate } from '../sportsmen-details/sportsmen-popup';
 
-function ResultsTable() {
+interface ResultsTableProps {
+  /** New records соревнования из Overview — для строки «Beaten here» в карточке рекордов. */
+  newRecords?: readonly BeatenRecordSource[];
+}
+
+function ResultsTable({ newRecords }: ResultsTableProps) {
   const dispatch = useAppDispatch();
   const selectedSource = useAppSelector((state) => state.dataSourceSelected);
   const filters = useAppSelector((state) => state.filterSelected);
@@ -94,6 +100,12 @@ function ResultsTable() {
     // работали с выбранным местом; оригинал остаётся в position_original.
     return applyCombinedPositions(raw);
   }, [selectedSource, isRecalculated]);
+
+  // Из ВСЕХ строк, а не из показанных: предварительные по умолчанию скрыты фильтром.
+  const roundByResultId = useMemo(
+    () => new Map(sourceResults.flatMap((r) => (r.id != null ? [[r.id, r.round] as const] : []))),
+    [sourceResults],
+  );
 
   const serverFiltersName = loadMode === 'paged' && !!selectedSource.sourceParams;
   const nameFilter = !serverFiltersName && filters.selected_name && filters.selected_name !== 'all'
@@ -484,6 +496,8 @@ function ResultsTable() {
             styleLen={filters.style_len}
             age={filters.age}
             season={competitionSeason}
+            newRecords={newRecords}
+            roundByResultId={roundByResultId}
           />
         )}
         {isHomeMeet && isMastersSource && !isOpenWaterSource && (

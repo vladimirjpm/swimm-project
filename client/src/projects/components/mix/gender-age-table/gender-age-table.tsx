@@ -42,6 +42,8 @@ export interface GenderAgeEntry {
    * ShowAgeRecordsDetails: «born 2011 · age 10» под датой рекорда. Пусто — строки нет.
    */
   note?: string | null;
+  /** Рекорд уже побит на открытом соревновании, а справочник ещё старый («Beaten here»). */
+  beatenHere?: { time: string; holder: string; round: string | null } | null;
 }
 
 export interface GenderAgeRow {
@@ -175,6 +177,19 @@ function Cell({ entries, gender, showClubIcon, showDate, stacked }: {
               }`}
             >
               {entry.note}
+            </div>
+          )}
+          {entry.beatenHere && (
+            <div
+              className={`text-[10px] sm:text-[11px] leading-[1.35] tabular-nums ${s.accent} ${
+                isMale ? 'text-left' : 'text-right'
+              }`}
+            >
+              <span className="font-bold">
+                Beaten here: {entry.beatenHere.time}{entry.beatenHere.round ? `, ${entry.beatenHere.round}` : ''}
+              </span>
+              {' · '}
+              <bdi>{entry.beatenHere.holder}</bdi>
             </div>
           )}
         </div>
