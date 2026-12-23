@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Swimm.Domain;
 using Swimm.Parsing.Helpers;
 
 namespace Swimm.Parsing.Parsers.SplashMeetManager;
@@ -150,7 +151,7 @@ public static partial class SplashImportMapper
                     EventStyleGender = gender,
                     EventStyleAge = age,
                     EventCategory = category,
-                    HeatType = round,
+                    HeatType = HeatType(ev.Round, round),
                     Round = round,
                     PoolType = pool,
                     EntryRank = Blank((r as SplashResult)?.EntryRank),
@@ -237,12 +238,20 @@ public static partial class SplashImportMapper
     {
         if (string.IsNullOrWhiteSpace(printed)) return null;
         var s = printed.ToLower(Ru);
-        if (s.Contains("переплыв")) note($"раунд «{printed}» (переплыв) — ушёл как обычный раунд");
         if (s.Contains("предвар")) return "prelim";
         if (s.Contains("финал")) return "final";
         note($"неизвестный раунд «{printed}» — раунд пуст");
         return null;
     }
+
+    /// <summary>
+    /// Роль заплыва (<see cref="HeatTypes"/>) по напечатанному раунду. Переплыв — двое с одинаковым временем
+    /// доплывают за последнюю дорожку в финал. Раунд у него тот же «Предварительный», поэтому отличает его
+    /// только роль: без неё это вторая строка того же пловца в том же отборе за день. Места 1–2 в переплыве —
+    /// не места дистанции, очков за них протокол не печатает.
+    /// </summary>
+    private static string? HeatType(string? printed, string? round) =>
+        printed is not null && printed.ToLower(Ru).Contains("переплыв") ? HeatTypes.Extra : round;
 
     /// <summary>
     /// Возраст — по КАЛЕНДАРНОМУ году старта: так нарезаны группы в этих протоколах (Руза, декабрь
