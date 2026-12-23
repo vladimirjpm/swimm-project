@@ -233,6 +233,7 @@ public static class DependencyInjection
         services.AddSingleton(sp => new Services.Sources.SourceRequestGate(sp.GetService<TimeProvider>() ?? TimeProvider.System));
         services.AddScoped<ISourceCalendarService, Services.Sources.SourceCalendarService>();
         services.AddScoped<ISourceDocsService, Services.Sources.SourceDocsService>();
+        services.AddScoped<IBirthDateBackfillService, Services.Sources.BirthDateBackfillService>();
         services.AddScoped<ISourceDocsCardService, Services.Sources.SourceDocsCardService>();
         services.AddScoped<IClubOverviewRepository, ClubOverviewRepository>();
         services.AddScoped<ISeasonBestRepository, SeasonBestRepository>();

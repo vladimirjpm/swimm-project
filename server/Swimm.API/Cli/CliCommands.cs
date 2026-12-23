@@ -67,6 +67,7 @@ internal static class CliCommands
         (args => args.Contains("--results-auto-tick"), DiscoveryCli.ResultsAutoTickAsync),
         (args => args.Contains("--inbox-scan"), InboxCli.ScanAsync),
         (args => args.Contains("--source-docs-run"), SourceDocsCli.RunAsync),
+        (args => args.Contains("--fill-birth-dates"), SourceDocsCli.FillBirthDatesAsync),
         (args => args.Contains("--source-calendar-run"), SourceDocsCli.RunCalendarAsync),
         (args => args.Contains("--splash-report"), SplashReportCli.RunAsync),
         (args => args.Contains("--splash-import"), SplashImportCli.RunAsync),

@@ -30,6 +30,7 @@ namespace Swimm.Infrastructure.Services;
 /// Карточек с точным именем и годом несколько (тёзки уже разведены) — берём ту, чей клуб в строке
 /// (<see cref="PickNamesakeAsync"/>). После поиска — страж тёзок (И-11): тот же пловец за другой клуб
 /// в том же соревновании или в другой день того же события (Р146) — другой человек, ему своя карточка.
+/// Протокол напечатал полную дату рождения — она решает раньше клуба (<see cref="ByBirthDateAsync"/>, Р147).
 /// </summary>
 internal sealed class ImportSwimmerResolver
 {
@@ -221,6 +222,12 @@ internal sealed class ImportSwimmerResolver
 
         if (!isAnonymousSwimmer) swimmer = await PickNamesakeAsync(swimmerKey, club) ?? swimmer;
 
+        // Полная дата рождения важнее клуба: человек опознан — страж тёзок по клубу не нужен.
+        var birthDate = !isAnonymousSwimmer && item.IsRelay != true && item.BirthDate?.Year == item.BirthYear
+            ? item.BirthDate : null;
+        var knownByDate = false;
+        if (birthDate is { } date) (swimmer, knownByDate) = await ByBirthDateAsync(swimmer, swimmerKey, date, item, club);
+
         // Страж тёзок: тот же пловец уже плыл в ЭТОМ соревновании (или в другой день события) за другой клуб —
         // значит это другой человек с тем же именем и годом рождения (инцидент И-11).
         // Сравниваем канонические клубы: у склеенных клубов остаётся «надгробие»
@@ -231,7 +238,11 @@ internal sealed class ImportSwimmerResolver
             var namesakeKey = (eventId is not null, eventId ?? competitionId, swimmerKey, canonicalClubId);
             var ev = eventId is int id && !club.IsPseudo ? await EventAsync(id) : null;
 
-            if (_namesakeByClub.TryGetValue(namesakeKey, out var namesake))
+            if (knownByDate)
+            {
+                // Тот же человек, даже если клуб другой или напечатан иначе.
+            }
+            else if (_namesakeByClub.TryGetValue(namesakeKey, out var namesake) && !OtherBirthDate(namesake, birthDate))
             {
                 swimmer = namesake;
             }
@@ -242,7 +253,7 @@ internal sealed class ImportSwimmerResolver
                 {
                     // Тёзка уже есть, но его клуб в этот день напечатан чуть иначе — второй раз не заводим.
                     var known = (_sameName.GetValueOrDefault(swimmerKey) ?? [])
-                        .Where(s => s.Id != swimmer.Id
+                        .Where(s => s.Id != swimmer.Id && !OtherBirthDate(s, birthDate)
                                     && !SeenElsewhere(competitionId, s.Id, canonicalClubId)
                                     && ev?.SwamFor(s.Id, canonicalClubId, club.Name) == true)
                         .Take(2).ToList();
@@ -275,7 +286,50 @@ internal sealed class ImportSwimmerResolver
             ev?.Note(swimmer.Id, canonicalClubId, club.Name);
         }
 
+        if (birthDate is not null && swimmer.FullBirthDate is null && swimmer.BirthYear == birthDate.Value.Year)
+            swimmer.FullBirthDate = birthDate;
+
         return (swimmer, swimmerKeyEn);
+    }
+
+    private static bool OtherBirthDate(Swimmer s, DateOnly? date) =>
+        s.FullBirthDate is { } known && date is { } printed && known != printed;
+
+    /// <summary>
+    /// Напечатана полная дата рождения (Р147): карточка с этим именем и этой датой — тот же человек. У найденной
+    /// карточки дата ДРУГАЯ — это тёзка: берём карточку без даты с клубом строки, а нет такой — заводим новую.
+    /// Дату в журнал импорта не пишем.
+    /// </summary>
+    private async Task<(Swimmer Swimmer, bool KnownByDate)> ByBirthDateAsync(
+        Swimmer found, string nameKey, DateOnly date, ResultJsonItem item, Club? club)
+    {
+        if (found.FullBirthDate == date) return (found, true);
+        var cards = _sameName.GetValueOrDefault(nameKey) ?? [];
+        if (cards.FirstOrDefault(s => s.FullBirthDate == date) is { } same) return (same, true);
+        if (found.FullBirthDate is not { } known) return (found, false);
+
+        var clubId = club is null || club.IsPseudo ? (int?)null : club.MergedIntoId ?? club.Id;
+        // Тот же клуб, и разошёлся только день или только месяц — опечатка в заявке, а не тёзка.
+        if (!BirthDateRule.DifferentPeople(known, date, sameClub: clubId != null && found.ClubId == clubId))
+            return (found, true);
+        var undated = cards.Where(s => s.FullBirthDate is null && clubId != null && s.ClubId == clubId).Take(2).ToList();
+        if (undated.Count == 1) return (undated[0], false);
+
+        var swimmer = new Swimmer
+        {
+            LastName = item.LastName ?? string.Empty,
+            FirstName = item.FirstName ?? string.Empty,
+            BirthYear = item.BirthYear ?? 0,
+            FullBirthDate = date
+        };
+        SetEnglishName(swimmer, item);
+        _db.Swimmers.Add(swimmer);
+        await _db.SaveChangesAsync();
+        AddSameName(swimmer);
+        _diagnosticLog.Add(
+            $"Тёзки: '{item.LastName} {item.FirstName}' ({item.BirthYear}) — полная дата рождения другая, чем у #{found.Id}; "
+            + $"заведена отдельная запись #{swimmer.Id}");
+        return (swimmer, true);
     }
 
     /// <summary>Даты дней файла (как напечатаны): их прежние строки в базе этот импорт заменяет.</summary>

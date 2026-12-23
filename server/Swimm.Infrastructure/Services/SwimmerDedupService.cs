@@ -25,7 +25,7 @@ public class SwimmerDedupService(SwimmDbContext db) : ISwimmerDedupService
             .Select(s => new
             {
                 s.Id, s.LastName, s.FirstName, s.LastNameEn, s.FirstNameEn,
-                s.BirthYear, s.Gender, s.Origin,
+                s.BirthYear, s.FullBirthDate, s.Gender, s.Origin,
                 Club = s.Club != null ? s.Club.Name : null,
                 ResultCount = db.Results.Count(r => r.SwimmerId == s.Id && (r.Note == null || r.Note != "SYNTH"))
             })
@@ -43,7 +43,7 @@ public class SwimmerDedupService(SwimmDbContext db) : ISwimmerDedupService
 
         var prepared = swimmers.Select(s => new
         {
-            s.Id, s.BirthYear, s.Gender, s.Club, s.ResultCount,
+            s.Id, s.BirthYear, s.FullBirthDate, s.Gender, s.Club, s.ResultCount,
             Name = $"{s.LastName} {s.FirstName}".Trim(),
             Nh = Normalize($"{s.LastName} {s.FirstName}"),
             NhSwap = Normalize($"{s.FirstName} {s.LastName}"),
@@ -66,6 +66,10 @@ public class SwimmerDedupService(SwimmDbContext db) : ISwimmerDedupService
             {
                 var a = list[i];
                 var b = list[j];
+                // Полные даты рождения известны и разные — тёзки, не дубль (Р147).
+                if (a.FullBirthDate is { } da && b.FullBirthDate is { } dateB
+                    && Swimm.Application.Mapping.BirthDateRule.DifferentPeople(da, dateB, a.Club == b.Club)) continue;
+                var sameBirthDate = a.FullBirthDate is not null && a.FullBirthDate == b.FullBirthDate;
 
                 var mainDist = Math.Min(
                     Lev(a.Nh, b.Nh),
@@ -89,7 +93,7 @@ public class SwimmerDedupService(SwimmDbContext db) : ISwimmerDedupService
                 var clubOk = a.Club == b.Club || a.Club is null || b.Club is null;
                 // У кросс-скриптового дубля клуб почти всегда «свой» (латинский из
                 // EN-протокола) — несовпадение клубов при точном имени не понижает уверенность.
-                var sure = dist <= 1 && group.Key != 0 && genderOk && (clubOk || (cross && dist == 0));
+                var sure = dist <= 1 && group.Key != 0 && genderOk && (clubOk || sameBirthDate || (cross && dist == 0));
                 // Шум: dist=2 у разных клубов — почти всегда разные люди, не показываем.
                 if (!sure && dist == 2 && a.Club != b.Club) continue;
 

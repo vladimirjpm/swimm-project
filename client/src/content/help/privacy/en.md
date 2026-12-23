@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 11 December 2026.
+Last updated: 23 December 2026.
 
 SwimHub (swimhub.co.il) shows results of swimming competitions in Israel and swimming records. This policy explains what information we hold, why, who can see or receive it and what you can ask of us. Using the site is also governed by the [Terms of use](route:terms).
 
@@ -12,7 +12,7 @@ SwimHub is run by a private individual in Israel, Vladimir Barentsev, who is the
 
 **Where it comes from.** Competition, swimmer and club pages are built from published sources: the official results of the Israel Swimming Association and the competition protocols it publishes on loglig.com, and the record lists of World Aquatics and national federations. We do not ask swimmers for this information.
 
-**What it is.** A swimmer’s name (in Hebrew and, where available, in English), birth year, club and races — times, places, medals, points and split times, as printed in the protocol. From these results we calculate our own figures: personal and season bests, levels, places among swimmers of the same age, head-to-head comparisons.
+**What it is.** A swimmer’s name (in Hebrew and, where available, in English), birth year, club and races — times, places, medals, points and split times, as printed in the protocol. From these results we calculate our own figures: personal and season bests, levels, places among swimmers of the same age, head-to-head comparisons. Some protocols also print a full date of birth. We store it only to tell apart swimmers with the same name and never show it on the site.
 
 **Why.** We use published competition results to provide searchable competition records and statistical summaries of sporting performance.
 

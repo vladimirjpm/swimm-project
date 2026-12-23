@@ -3013,6 +3013,10 @@ public class ResultJsonItem
     [JsonPropertyName("birth_year")]
     public int? BirthYear { get; set; }
 
+    /// <summary>Полная дата рождения из протокола — только чтобы различать тёзок (Р147); наружу не отдаём.</summary>
+    [JsonPropertyName("birth_date")]
+    public DateOnly? BirthDate { get; set; }
+
     [JsonPropertyName("club")]
     public string? Club { get; set; }
 
