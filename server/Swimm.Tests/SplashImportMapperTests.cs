@@ -75,7 +75,7 @@ public class SplashImportMapperTests
     }
 
     [Fact]
-    public void BirthDate_OnlyYearLeavesTheMapper()
+    public void BirthDate_FullDateGoesOnlyToItsOwnField()
     {
         var ev = Event();
         ev.Results.Add(Swim(1, "31.81"));
@@ -83,8 +83,8 @@ public class SplashImportMapperTests
         var json = Map(ev).ToJson();
 
         Assert.Contains("\"birth_year\":2015", json);
+        Assert.Contains("\"birth_date\":\"2015-03-14\"", json);   // Р147: импорту — чтобы различать тёзок
         Assert.DoesNotContain("14", JsonDocument.Parse(json).RootElement[0].GetProperty("birth_year").GetRawText());
-        Assert.DoesNotContain("2015-03-14", json);
         Assert.DoesNotContain("14.03.2015", json);
     }
 

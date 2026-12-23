@@ -29,7 +29,7 @@ public class CacheServiceColumnsTests
 
     private static readonly string[] LogligColumns =
     [
-        "LogligId", "LogligIdStatus", "LogligIdSource", "LogligIdSuggestedByUserId", "LogligIdSuggestedAt", "LogligIdVerifiedAt",
+        "LogligId", "LogligIdStatus", "LogligIdSource", "LogligIdSuggestedByUserId", "LogligIdSuggestedAt", "LogligIdVerifiedAt", "FullBirthDate",
     ];
 
     private sealed class RecordingCache : ICacheService

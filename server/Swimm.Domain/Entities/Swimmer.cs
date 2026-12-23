@@ -30,6 +30,15 @@ public class Swimmer
 
     public int BirthYear { get; set; }
 
+    /// <summary>
+    /// Полная дата рождения, если её напечатал протокол (российские — с 2025 года); null — неизвестна.
+    /// Нужна ТОЛЬКО чтобы различать тёзок на импорте и при склейке (Р147). ⚠ Наружу не отдаём никому:
+    /// на сайте и в API — только <see cref="BirthYear"/>. Не добавлять в DTO, логи и сообщения;
+    /// сторож — <c>FullBirthDateIsPrivateTests</c>.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateOnly? FullBirthDate { get; set; }
+
     /// <summary>Пол спортсмена (M / F)</summary>
     [MaxLength(10)]
     public string? Gender { get; set; }

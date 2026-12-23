@@ -13,7 +13,8 @@ namespace Swimm.Parsing.Parsers.SplashMeetManager;
 //
 // Решения Влада (21.12.2026), на которых стоит перевод:
 //  - имена и клубы — как в протоколе, по-русски; страна — у соревнования, пловца, клуба, результата;
-//  - дата рождения — ТОЛЬКО год (день и месяц из протокола дальше этого файла не идут);
+//  - дата рождения: год — как у всех; полная (с 2025 года) — birth_date, только чтобы импорт различал тёзок
+//    (Р147, Влад 23.12.2026). Ложится в Swimmers.FullBirthDate, наружу не выходит;
 //  - проба — в локальную базу; связь с Sys_SourceCompetitions и витрина — не здесь.
 
 /// <summary>Что протокол о себе не печатает: название (шапка — картинка) и страна.</summary>
@@ -72,6 +73,7 @@ public sealed class SplashImportRow
     [JsonPropertyName("last_name_en")] public string LastNameEn { get; init; } = "";
     [JsonPropertyName("first_name_en")] public string FirstNameEn { get; init; } = "";
     [JsonPropertyName("birth_year")] public int BirthYear { get; init; }
+    [JsonPropertyName("birth_date")] public DateOnly? BirthDate { get; init; }
     [JsonPropertyName("club")] public string Club { get; init; } = "";
     [JsonPropertyName("club_en")] public string ClubEn { get; init; } = "";
     [JsonPropertyName("time")] public string Time { get; init; } = "";
@@ -161,6 +163,7 @@ public static partial class SplashImportMapper
                     LastName = lastName,
                     FirstName = firstName,
                     BirthYear = birthYear,
+                    BirthDate = relay ? null : (r as SplashResult)?.BirthDate,
                     Club = r.Team,
                     Time = failed ? "" : r.Time ?? "",
                     TimeSplit = failed ? null : Splits(r),

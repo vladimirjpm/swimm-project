@@ -39,6 +39,8 @@ public static class CacheServiceColumns
         (typeof(Swimmer), nameof(Swimmer.LogligIdSuggestedByUserId)),
         (typeof(Swimmer), nameof(Swimmer.LogligIdSuggestedAt)),
         (typeof(Swimmer), nameof(Swimmer.LogligIdVerifiedAt)),
+        // Полная дата рождения (Р147): пишет импорт, ни одна страница её не читает.
+        (typeof(Swimmer), nameof(Swimmer.FullBirthDate)),
         // Штамп «проверка качества была» (SuspectResultService) — нужен только списку в админке.
         (typeof(Competition), nameof(Competition.QualityScannedAt)),
         // Объединённые места (CombinedPlaceCalculator) — их показывает протокол с Combine All Results.

@@ -9,6 +9,24 @@ namespace Swimm.API.Cli;
 /// </summary>
 internal static class SourceDocsCli
 {
+    // Полные даты рождения из уже внесённых протоколов → Swimmers.FullBirthDate (Р147):
+    //   dotnet run -- --fill-birth-dates [--apply]     без --apply — пробный прогон, в базу не пишем
+    // Самих дат не печатаем — только числа и номера карточек.
+    internal static async Task FillBirthDatesAsync(WebApplication app, string[] args)
+    {
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        var apply = args.Contains("--apply");
+        using var scope = app.Services.CreateScope();
+        var report = await scope.ServiceProvider.GetRequiredService<IBirthDateBackfillService>().RunAsync(apply);
+        foreach (var line in report.Protocols) Console.WriteLine(line);
+        Console.WriteLine($"{(apply ? "Записано" : "Записалось бы")}: {report.Filled}; уже стояла: {report.AlreadySet}");
+        Console.WriteLine($"Разные даты на одной карточке: {report.Mixed.Count}");
+        foreach (var line in report.Mixed) Console.WriteLine($"  {line}");
+        Console.WriteLine($"В карточке уже другая дата: {report.Conflicting.Count} {string.Join(", ", report.Conflicting.Select(id => "#" + id))}");
+        Console.WriteLine($"Одно имя и одна дата на нескольких карточках: {report.SamePerson.Count}");
+        foreach (var line in report.SamePerson) Console.WriteLine($"  {line}");
+    }
+
     // Один прогон: список источника в журнал + скачивание ждущих протоколов (не больше SourceDocsPerRun).
     //   dotnet run -- --source-docs-run [--dry-run] [--retry-import]
     // --retry-import: снять отметку «не внесён» с протоколов и попробовать внос снова (после правки читалки).

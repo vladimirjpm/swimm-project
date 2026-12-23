@@ -96,6 +96,16 @@ public class SwimmerMergeService(SwimmDbContext db) : ISwimmerMergeService
                 continue;
             }
 
+            // Разные полные даты рождения — два человека (Р147); опечатку в одной части даты решает тот, кто
+            // выбрал пару. Самих дат в отчёт не пишем.
+            if (canonical.FullBirthDate is { } canonBirth && duplicate.FullBirthDate is { } dupBirth
+                && Swimm.Application.Mapping.BirthDateRule.DifferentPeople(canonBirth, dupBirth, sameClub: true))
+            {
+                res.Status = "conflict";
+                res.Conflicts.Add("полные даты рождения из протоколов разные — это тёзки");
+                continue;
+            }
+
             // --- Перенос связей (tracked-сущности: InMemory-совместимо, объёмы небольшие) ---
 
             var results = await db.Results.Where(r => r.SwimmerId == duplicate.Id).ToListAsync(ct);
@@ -347,6 +357,8 @@ public class SwimmerMergeService(SwimmDbContext db) : ISwimmerMergeService
             { canonical.SwimmerOrgId = duplicate.SwimmerOrgId; res.Actions.Add("Swimmer.SwimmerOrgId ← дубль"); }
             if (string.IsNullOrEmpty(canonical.AvatarUrl) && !string.IsNullOrEmpty(duplicate.AvatarUrl))
             { canonical.AvatarUrl = duplicate.AvatarUrl; res.Actions.Add("Swimmer.AvatarUrl ← дубль"); }
+            if (canonical.FullBirthDate is null && duplicate.FullBirthDate is { } birth && birth.Year == canonical.BirthYear)
+            { canonical.FullBirthDate = birth; res.Actions.Add("Swimmer.FullBirthDate ← дубль"); }
             MoveLoglig(canonical, duplicate, res);
 
             db.Swimmers.Remove(duplicate);
