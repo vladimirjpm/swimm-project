@@ -1,5 +1,10 @@
+import type { CompetitionSource } from '../helpers/competition-source';
+
 export interface ResultWrap {
     title?:string;
+    /** Выбранное соревнование целиком. Список селектора зависит от фильтра страны, а открытое
+     *  соревнование — нет: российский старт по ссылке открыт и при фильтре «Израиль». */
+    source?: CompetitionSource;
     results?: Result[];
     is_masters?: boolean;
     is_award?: boolean;

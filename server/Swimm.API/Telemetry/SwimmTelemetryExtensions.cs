@@ -122,7 +122,7 @@ public static class SwimmTelemetryExtensions
                     activity.SetTag(RequestSource.Tag, RequestSource.Scanner);
                 // Настоящий адрес (страна и город в Azure) и «живой за день» (решение Влада 07.12). На ответе:
                 // адрес соединения уже переписан ForwardedHeaders, вход уже прочитан.
-                VisitorTelemetry.Enrich(activity, response.HttpContext, VisitorTelemetry.Shared);
+                VisitorTelemetry.Enrich(activity, response.HttpContext, VisitorTelemetry.Shared, CompetitionVisits.Shared);
             };
         });
 

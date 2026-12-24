@@ -8,13 +8,16 @@ namespace Swimm.Application.Mapping;
 /// ключ зачёта. Нужен и при группировке по Id: он идёт в витрину как подпись.</param>
 /// <param name="Place">Место, по которому идёт зачёт: протокольное либо объединённое
 /// (Combine All Results) — решает вызывающий.</param>
+/// <param name="MedalScore">Вес медали по правилу «по медалям» — решает порядок и место, когда
+/// очков нет ни у кого. В результат зачёта не попадает.</param>
 public sealed record ClubScoringRow(
     int ClubId,
     string ClubKey,
     int SwimmerId,
     int? Place,
     bool IsRelay,
-    int Points);
+    int Points,
+    int MedalScore = 0);
 
 /// <summary>Строка клубного зачёта: место клуба и его слагаемые.</summary>
 public sealed record ClubStandingRow(
@@ -61,6 +64,9 @@ public static class ClubStandingCalculator
     /// Ранжирование обычное спортивное: равные очки → равное место, следующее место
     /// пропускается (1, 2, 2, 4). Порядок при равенстве — по ключу клуба, чтобы выдача
     /// была стабильной между запросами.
+    /// Очков нет ни у кого (в протоколе не напечатаны) — порядок по медалям, затем по числу
+    /// пловцов: алфавит читался бы как зачёт. Место тогда даёт вес медалей
+    /// (<see cref="ClubScoringRow.MedalScore"/>); правила «по медалям» нет — места у всех равные.
     /// </summary>
     public static List<ClubStandingRow> Build(
         IEnumerable<ClubScoringRow> rows, ClubStandingKey key = ClubStandingKey.ByName)
@@ -74,6 +80,7 @@ public static class ClubStandingCalculator
                 acc[k] = b = new Bucket(r.ClubId, r.ClubKey);
 
             b.Points += r.Points;
+            b.MedalScore += r.MedalScore;
             b.SwimCount += 1;
             // ScoringSwims — заплывы, ПРИНЁСШИЕ очки (попали в шкалу правила), а не «доплывшие».
             // Подпись в карточке — «scoring swims»; Combine All Results режет их вдвое.
@@ -91,19 +98,25 @@ public static class ClubStandingCalculator
 
         // Тай-брейк по имени — компаратором по умолчанию: ровно так сортировался
         // /api/club-summary до выноса расчёта сюда, менять порядок выдачи заодно не хочется.
-        var ordered = acc.Values
-            .OrderByDescending(b => b.Points)
+        var noPoints = acc.Values.All(b => b.Points == 0);
+        var ordered = (noPoints
+                ? acc.Values
+                    .OrderByDescending(b => b.MedalScore)
+                    .ThenByDescending(b => b.Gold).ThenByDescending(b => b.Silver).ThenByDescending(b => b.Bronze)
+                    .ThenByDescending(b => b.Swimmers.Count)
+                : acc.Values.OrderByDescending(b => b.Points))
             .ThenBy(b => b.ClubKey)
             .ToList();
 
         var result = new List<ClubStandingRow>(ordered.Count);
         var rank = 0;
         var seen = 0;
-        int? prevPoints = null;
+        int? prevScore = null;
         foreach (var b in ordered)
         {
             seen += 1;
-            if (prevPoints != b.Points) { rank = seen; prevPoints = b.Points; }
+            var score = noPoints ? b.MedalScore : b.Points;
+            if (prevScore != score) { rank = seen; prevScore = score; }
             result.Add(new ClubStandingRow(
                 ClubId: b.ClubId,
                 ClubKey: b.ClubKey,
@@ -125,6 +138,7 @@ public static class ClubStandingCalculator
         public string ClubKey { get; } = clubKey;
         public HashSet<int> Swimmers { get; } = [];
         public int Points;
+        public int MedalScore;
         public int ScoringSwims;
         public int SwimCount;
         public int Gold;

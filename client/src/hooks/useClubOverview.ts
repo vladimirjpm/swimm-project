@@ -78,6 +78,8 @@ export interface ClubGroupTile {
 export interface ClubGridCell {
   rank: number;
   points: number;
+  /** Очков у старта нет, место — по медалям. */
+  by_medals?: boolean;
   clubs: number;
   /** Зачётная единица — по ней открывается таблица standings. */
   competition_id: number;
@@ -126,6 +128,8 @@ export interface ClubStandingsTable {
   club_count: number;
   /** Официального клубного зачёта нет — очки наша оценка, чип «Unofficial» (Р80). */
   unofficial?: boolean;
+  /** Очков у старта нет, место — по медалям: показываем медали вместо очков. */
+  by_medals?: boolean;
   rows: ClubStandingRow[];
 }
 
@@ -147,6 +151,8 @@ export interface ClubTimelineItem {
   swimmer_count: number;
   /** Очки этого старта — наша оценка, официального зачёта нет (Р80). */
   unofficial?: boolean;
+  /** Очков у старта нет, место — по медалям: показываем медали вместо очков. */
+  by_medals?: boolean;
 }
 
 export interface ClubTopSwimmer {

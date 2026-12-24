@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Dtos;
+using Swimm.Application.Mapping;
 
 namespace Swimm.API.Controllers;
 
@@ -54,9 +55,18 @@ public class AppInsightsAdminController(
 
     /// <summary>
     /// Неделя посетителей прод-сайта: живые (страница выполнила скрипт), вошедшие, открытия страниц людьми и
-    /// роботами, страны и города — блок «Посетители» на /Admin/AppInsights.
+    /// роботами, страны и города, люди по соревнованиям — блок «Посетители» на /Admin/AppInsights. Названия
+    /// соревнований — из базы этой админки, поверх кэшированного ответа.
     /// </summary>
     [HttpGet("visitors")]
-    public async Task<IActionResult> Visitors([FromQuery] bool refresh, CancellationToken ct) =>
-        Ok(await visitors.GetAsync(refresh, ct));
+    public async Task<IActionResult> Visitors(
+        [FromServices] ICompetitionVisitCatalog catalog, [FromQuery] bool refresh, CancellationToken ct)
+    {
+        var stats = await visitors.GetAsync(refresh, ct);
+        if (stats.Competitions.Count == 0) return Ok(stats);
+
+        var rows = VisitorCompetitionRows.Merge(stats.Competitions, await catalog.LoadKeysAsync(ct));
+        var names = await catalog.LoadNamesAsync(rows.Select(r => r.Key).Distinct().ToList(), ct);
+        return Ok(stats with { Competitions = rows.Select(r => r with { Name = names.GetValueOrDefault(r.Key) }).ToList() });
+    }
 }

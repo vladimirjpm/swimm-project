@@ -90,12 +90,14 @@ function ClubTimeline({ timeline }: Props) {
                 </div>
 
                 <div className="shrink-0 text-right">
-                  <div
-                    className="text-[16px] leading-none"
-                    style={{ fontFamily: 'var(--deep-font-display)', color: 'var(--deep-text)' }}
-                  >
-                    {item.points}
-                  </div>
+                  {!item.by_medals && (
+                    <div
+                      className="text-[16px] leading-none"
+                      style={{ fontFamily: 'var(--deep-font-display)', color: 'var(--deep-text)' }}
+                    >
+                      {item.points}
+                    </div>
+                  )}
                   <div className="mt-1 text-[11px] font-bold" style={{ color: 'var(--deep-text-mute)' }}>
                     🥇{item.gold} 🥈{item.silver} 🥉{item.bronze}
                   </div>

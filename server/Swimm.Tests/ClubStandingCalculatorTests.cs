@@ -48,6 +48,39 @@ public class ClubStandingCalculatorTests
         Assert.Equal([1, 1, 3], table.Select(t => t.Rank));
     }
 
+    /// <summary>Очков нет ни у кого — порядок по медалям, затем по числу пловцов, не по алфавиту.</summary>
+    [Fact]
+    public void NoPointsAtAll_OrderedByMedalsThenSwimmers()
+    {
+        var rows = new[]
+        {
+            Row(clubId: 1, clubKey: "a", swimmerId: 1, place: 9, points: 0),
+            Row(clubId: 2, clubKey: "b", swimmerId: 2, place: 7, points: 0),
+            Row(clubId: 2, clubKey: "b", swimmerId: 3, place: 8, points: 0),
+            Row(clubId: 3, clubKey: "c", swimmerId: 4, place: 2, points: 0),
+            Row(clubId: 3, clubKey: "c", swimmerId: 4, place: 2, points: 0),
+            Row(clubId: 4, clubKey: "d", swimmerId: 5, place: 1, points: 0),
+        };
+
+        var table = ClubStandingCalculator.Build(rows);
+
+        Assert.Equal(["d", "c", "b", "a"], table.Select(t => t.ClubKey));
+    }
+
+    /// <summary>Очки есть хоть у кого-то — порядок прежний: клубы с нулём по алфавиту, медали не важны.</summary>
+    [Fact]
+    public void SomePoints_ZeroClubsStayAlphabetical()
+    {
+        var rows = new[]
+        {
+            Row(clubId: 1, clubKey: "a", place: 9, points: 0),
+            Row(clubId: 2, clubKey: "b", place: 1, points: 0),
+            Row(clubId: 3, clubKey: "c", place: 5, points: 4),
+        };
+
+        Assert.Equal(["c", "a", "b"], ClubStandingCalculator.Build(rows).Select(t => t.ClubKey));
+    }
+
     [Fact]
     public void Medals_CountedByPlace()
     {

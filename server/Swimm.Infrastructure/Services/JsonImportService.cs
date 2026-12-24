@@ -1021,16 +1021,18 @@ public class JsonImportService : IImportService
 
                     // Псевдоклуб: в графе клуба страна/сборная (Maccabiah: "USA",
                     // "Israel", "M25"). Метим флагом и привязываем страну по
-                    // справочнику Countries (имя или alpha-3 код).
+                    // справочнику Countries (имя или alpha-3 код). «Лично» — пловец без клуба,
+                    // тоже не клуб.
                     var pseudoCountry =
                         countryByName.GetValueOrDefault(clubName.Trim())
                         ?? countryByName.GetValueOrDefault(clubNameEn.Trim())
                         ?? countryCache.GetValueOrDefault(clubName.Trim());
-                    if (pseudoCountry != null || PseudoTeamNames.Contains(clubName.Trim()) || clubName == NoClubName)
+                    if (pseudoCountry != null || PseudoTeamNames.Contains(clubName.Trim()) || clubName == NoClubName
+                        || UnattachedClubName.Matches(clubName))
                     {
                         club.IsPseudo = true;
                         club.CountryId ??= pseudoCountry?.Id;
-                        diagnosticLog.Add($"Pseudo club (country/team in club column): '{clubName}'");
+                        diagnosticLog.Add($"Pseudo club (country/team/unattached in club column): '{clubName}'");
                     }
 
                     _db.Clubs.Add(club);

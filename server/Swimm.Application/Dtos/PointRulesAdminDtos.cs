@@ -118,7 +118,7 @@ public class PointRuleInputDto
     public string? AgeBands { get; set; }
     /// <summary>Схема деления на зачёты (<c>ClubPointDivisions</c>): «youth-adult» или пусто.</summary>
     public string? DivisionScheme { get; set; }
-    /// <summary>Способ зачёта (<c>ClubScoringMethods</c>): «places» или «swimmer-points».</summary>
+    /// <summary>Способ зачёта (<c>ClubScoringMethods</c>): «places», «swimmer-points» или «medals».</summary>
     public string ScoringMethod { get; set; } = "places";
     /// <summary>Зачёт по правилу неофициальный (чип «Unofficial» на витрине).</summary>
     public bool IsUnofficial { get; set; }

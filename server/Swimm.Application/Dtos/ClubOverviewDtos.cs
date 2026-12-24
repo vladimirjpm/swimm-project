@@ -286,6 +286,10 @@ public sealed class ClubGridCellDto
     /// <summary>Зачётная единица (соревнование или первый день события) — ключ для standings.</summary>
     [JsonPropertyName("competition_id")]
     public int CompetitionId { get; set; }
+
+    /// <summary>См. <see cref="ClubStandingsTableDto.ByMedals"/>.</summary>
+    [JsonPropertyName("by_medals")]
+    public bool ByMedals { get; set; }
 }
 
 /// <summary>Таблица выбранного зачёта.</summary>
@@ -326,6 +330,11 @@ public sealed class ClubStandingsTableDto
     /// </summary>
     [JsonPropertyName("unofficial")]
     public bool Unofficial { get; set; }
+
+    /// <summary>Клубных очков у старта нет, место клуба — по медалям (правило «medals»):
+    /// клиент показывает медали вместо очков.</summary>
+    [JsonPropertyName("by_medals")]
+    public bool ByMedals { get; set; }
 
     /// <summary>Строки таблицы: лидеры + окно вокруг нашего клуба.</summary>
     [JsonPropertyName("rows")]
@@ -422,6 +431,10 @@ public sealed class ClubTimelineItemDto
     /// <see cref="ClubStandingsTableDto.Unofficial"/>.</summary>
     [JsonPropertyName("unofficial")]
     public bool Unofficial { get; set; }
+
+    /// <summary>См. <see cref="ClubStandingsTableDto.ByMedals"/>.</summary>
+    [JsonPropertyName("by_medals")]
+    public bool ByMedals { get; set; }
 }
 
 /// <summary>Пловец в топе клуба.</summary>

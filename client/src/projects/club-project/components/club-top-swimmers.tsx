@@ -72,7 +72,8 @@ function ClubTopSwimmers({ swimmers, scopeLabel }: Props) {
                   className="shrink-0 text-[14px] font-extrabold tabular-nums"
                   style={{ color: 'var(--deep-text)' }}
                 >
-                  {s.points}
+                  {/* Старт с зачётом по медалям очков не даёт — вместо «0» пусто, медали слева. */}
+                  {s.points > 0 && s.points}
                 </div>
               </a>
             );

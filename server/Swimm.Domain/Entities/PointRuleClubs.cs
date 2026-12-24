@@ -90,7 +90,8 @@ public class PointRuleClubs : IPointRule
 
     /// <summary>Из чего складываются очки клуба (<see cref="ClubScoringMethods"/>): «places» —
     /// за место по шкале правила (Израиль); «swimmer-points» — сумма очков пловцов, напечатанных
-    /// в протоколе (<c>Results.SeriesPoints</c>; Россия — личный зачёт многоборья, шкала не нужна).</summary>
+    /// в протоколе (<c>Results.SeriesPoints</c>; Россия — личный зачёт многоборья, шкала не нужна);
+    /// «medals» — клубных очков нет, клубы стоят по медалям, шкала правила — вес медали.</summary>
     [MaxLength(30)]
     public string ScoringMethod { get; set; } = ClubScoringMethods.Places;
 
@@ -116,5 +117,16 @@ public static class ClubScoringMethods
     /// <summary>Сумма очков пловцов, напечатанных в протоколе.</summary>
     public const string SwimmerPoints = "swimmer-points";
 
+    /// <summary>По медалям (решение Влада 24.12.2026): очков у клубов нет, шкала правила
+    /// (10000/100/1) — вес медали для порядка и места клуба. Наружу вес не отдаём нигде.</summary>
+    public const string Medals = "medals";
+
     public static bool IsSwimmerPoints(string? method) => method == SwimmerPoints;
+
+    public static bool IsMedals(string? method) => method == Medals;
+
+    public static bool IsKnown(string? method) => method is Places or SwimmerPoints or Medals;
+
+    /// <summary>Возрастную группу строки печатает протокол (а не наша лестница категорий).</summary>
+    public static bool UsesProtocolAgeGroups(string? method) => IsSwimmerPoints(method) || IsMedals(method);
 }

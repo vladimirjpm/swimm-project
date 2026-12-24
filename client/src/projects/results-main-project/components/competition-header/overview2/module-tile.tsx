@@ -20,8 +20,9 @@ interface Props {
   medalIsLogo?: boolean;
   /** Имя лидера / главный итог. */
   name: React.ReactNode;
-  /** Личное число лидера — маленький кружок после имени (сколько рекордов у него самого). */
-  nameBadge?: { value: number; title: string };
+  /** Маленький кружок после имени: личное число лидера (сколько рекордов у него самого) или
+   *  «+N» — столько ещё пловцов с тем же итогом. */
+  nameBadge?: { value: number | string; title: string };
   /** Подпись (вторая строка). */
   sub?: React.ReactNode;
 }

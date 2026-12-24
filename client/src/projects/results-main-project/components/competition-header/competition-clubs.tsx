@@ -12,6 +12,7 @@ import { unofficialRuleNote } from '../../../components/mix/club-points-scale/cl
 import UI_ThemeSegment from '../../../components/mix/theme-segment/theme-segment';
 import ClubSwimmerSheet from './club-swimmer-sheet';
 import ClubAgeBandSwitch from './club-age-bands/club-age-band-switch';
+import { hasClubPoints } from './overview2/top-clubs-model';
 import { effectiveBand, inBand, isBandWithoutPoints, readBandParam, withBandParam } from './club-age-bands/club-age-band-model';
 
 // Таб Clubs: клубный зачёт источника (/api/club-summary, фаза 3.4) + drill-down по клубу:
@@ -226,6 +227,9 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
   const selectedClubId = selectedSummary?.clubId || clubRows.find((r) => r.club_id)?.club_id || null;
   // Загруженных строк меньше, чем в зачёте (paged-режим / фильтр) — сумма разбора не сойдётся
   // с рейтингом клуба. Молча расходиться нельзя: это ровно тот случай, когда цифру идут проверять.
+  // Очков нет ни у кого — колонку, сумму и вкладку очков не рисуем: одни нули.
+  const scored = hasClubPoints(clubs);
+  const activeTab = scored ? panelTab : 'swimmers';
   const partial = !!selectedSummary && pointsTotal !== selectedSummary.points;
 
   return (
@@ -252,6 +256,11 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
             No points are awarded in this age group — clubs are listed by medals.
           </div>
         )}
+        {!band && clubs.length > 0 && !scored && (
+          <div className="mb-2 text-[12px] font-semibold" style={{ color: 'var(--theme-mode-text-secondary)' }}>
+            No club points at this competition — clubs are listed by medals.
+          </div>
+        )}
         {clubs.length === 0 ? (
           <div className="py-6 text-center text-[12.5px] font-semibold" style={{ color: 'var(--theme-mode-text-muted)' }}>
             No club data for this competition.
@@ -264,7 +273,7 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
                 <th className="py-1 pr-2">Club</th>
                 <th className="py-1 pr-2">Swimmers</th>
                 <th className="py-1 pr-2">Medals</th>
-                <th className="py-1 text-right">Rating</th>
+                {scored && <th className="py-1 text-right">Rating</th>}
               </tr>
             </thead>
             <tbody>
@@ -286,7 +295,7 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
                   </td>
                   <td className="py-1.5 pr-2">{c.swimmerCount}</td>
                   <td className="py-1.5 pr-2 whitespace-nowrap">🥇{c.gold} 🥈{c.silver} 🥉{c.bronze}</td>
-                  <td className="py-1.5 text-right font-extrabold" style={{ color: 'var(--theme-primary)' }}>{c.points}</td>
+                  {scored && <td className="py-1.5 text-right font-extrabold" style={{ color: 'var(--theme-primary)' }}>{c.points}</td>}
                 </tr>
               ))}
             </tbody>
@@ -306,7 +315,7 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
               {selectedClub}
               {selectedSummary && (
                 <span className="ml-2 whitespace-nowrap text-[12.5px] font-bold" style={{ color: 'var(--theme-mode-text-secondary)' }}>
-                  🥇{selectedSummary.gold} 🥈{selectedSummary.silver} 🥉{selectedSummary.bronze} · {selectedSummary.points} pts
+                  🥇{selectedSummary.gold} 🥈{selectedSummary.silver} 🥉{selectedSummary.bronze}{scored && ` · ${selectedSummary.points} pts`}
                 </span>
               )}
             </div>
@@ -343,19 +352,21 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
           </div>
 
           {/* Табы панели: кто плыл / из чего сложился рейтинг — сегмент-контролом. */}
-          <UI_ThemeSegment<'swimmers' | 'points'>
-            className="mb-2"
-            ariaLabel="Club details"
-            value={panelTab}
-            onChange={setPanelTab}
-            options={[{ key: 'swimmers', label: 'Swimmers' }, { key: 'points', label: 'Points' }]}
-          />
+          {scored && (
+            <UI_ThemeSegment<'swimmers' | 'points'>
+              className="mb-2"
+              ariaLabel="Club details"
+              value={panelTab}
+              onChange={setPanelTab}
+              options={[{ key: 'swimmers', label: 'Swimmers' }, { key: 'points', label: 'Points' }]}
+            />
+          )}
 
           {clubRows.length === 0 ? (
             <div className="py-3 text-[12.5px] font-semibold" style={{ color: 'var(--theme-mode-text-muted)' }}>
               Swimmer details appear when results are loaded.
             </div>
-          ) : panelTab === 'swimmers' ? (
+          ) : activeTab === 'swimmers' ? (
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-[12.5px]">
                 <thead>

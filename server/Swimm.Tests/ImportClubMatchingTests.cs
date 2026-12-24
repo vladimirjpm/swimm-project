@@ -56,6 +56,19 @@ public class ImportClubMatchingTests
     private static Stream ToStream(object payload) =>
         new MemoryStream(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload)));
 
+    /// <summary>«Лично» — пловец без клуба: запись помечена, в клубный зачёт не идёт.</summary>
+    [Theory]
+    [InlineData("Лично, Москва", true)]
+    [InlineData("Динамо, Москва", false)]
+    public async Task UnattachedSwimmer_ClubIsPseudo(string printed, bool isPseudo)
+    {
+        await using var db = CreateDb($"{nameof(UnattachedSwimmer_ClubIsPseudo)}_{isPseudo}");
+
+        await new JsonImportService(db, new NullCache()).ImportAsync(ToStream(new[] { Item(printed) }));
+
+        Assert.Equal(isPseudo, (await db.Clubs.SingleAsync()).IsPseudo);
+    }
+
     [Fact]
     public async Task HebrewOnlyProtocol_ReusesClubWithFilledNameEn()
     {

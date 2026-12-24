@@ -58,7 +58,7 @@ public partial class ResultRepository
             r.RelayId is int id ? relayBirthYears[id].ToList() : null, ladder);
 
     private static bool UsesProtocolBands(ClubSummaryRow r, IReadOnlyCollection<PointRuleClubs> rules) =>
-        ClubScoringMethods.IsSwimmerPoints(CompetitionRuleResolver.Resolve(
+        ClubScoringMethods.UsesProtocolAgeGroups(CompetitionRuleResolver.Resolve(
             rules, r.RuleId, r.IsMasters, DateOnly.FromDateTime(r.CompetitionDate), r.CountryId)?.ScoringMethod);
 
     /// <summary>Строки зачёта одной категории (<c>?ageBand=</c>). Неизвестный ключ — пусто.</summary>
@@ -131,7 +131,7 @@ public partial class ResultRepository
 
         foreach (var item in items)
         {
-            if (ClubScoringMethods.IsSwimmerPoints(rules.For(item)?.ScoringMethod))
+            if (ClubScoringMethods.UsesProtocolAgeGroups(rules.For(item)?.ScoringMethod))
             {
                 item.AgeBand = AgeBandRule.ProtocolBand(item.EventCategory)?.Key;
                 continue;
