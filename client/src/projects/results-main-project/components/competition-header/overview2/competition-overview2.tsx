@@ -7,6 +7,7 @@ import { MODULE_ORDER, MODULE_LABEL, isModuleKey, initials, type ModuleKey } fro
 import ModuleTile from './module-tile';
 import ModuleCardClubs from './module-card-clubs';
 import { clubLeaders } from './top-clubs-model';
+import { championsLeader, type ChampionsLeader } from './champions-model';
 import ModuleCardRecords from './module-card-records';
 import ModuleCardChampions from './module-card-champions';
 import ModuleCardHpa from './module-card-hpa';
@@ -21,6 +22,33 @@ import './overview2.css';
 // <lg — аккордеон: карточка рендерится ПОД своей плиткой. State один: activeModule,
 // в URL — ?panel= (диплинк открывает нужную карточку). Цвета — только тем-токены
 // --theme-module-* через overview2.css.
+
+type TileContent = {
+  medal: React.ReactNode; medalIsLogo?: boolean; name: React.ReactNode; sub?: React.ReactNode;
+  nameBadge?: { value: number | string; title: string };
+};
+
+const fullName = (s: { first_name: string; last_name: string }) => `${s.first_name} ${s.last_name}`.trim();
+
+/** Плитка Champions: лучший заплыв с очками, а у старта без очков — самый титулованный с медалями. */
+function championsTile(leader: ChampionsLeader | null): TileContent {
+  if (!leader) return { medal: '—', name: '—' };
+  if (leader.by === 'points') {
+    const { swim } = leader;
+    return {
+      medal: swim.international_points,
+      name: fullName(swim),
+      sub: `max points · ${swim.gender === 'male' ? '♂' : '♀'}`,
+    };
+  }
+  const { swimmer, tied } = leader;
+  return {
+    medal: '🥇',
+    name: fullName(swimmer),
+    nameBadge: tied ? { value: `+${tied}`, title: `${tied} more with the same medals` } : undefined,
+    sub: `🥇${swimmer.gold} 🥈${swimmer.silver} 🥉${swimmer.bronze}`,
+  };
+}
 
 interface Props {
   overview: CompetitionOverview | null;
@@ -141,9 +169,7 @@ export default function CompetitionOverview2({
   }
   const topHolder = [...recordsByHolder.entries()].sort((a, b) => b[1] - a[1])[0] ?? null;
 
-  const bestSwims = [overview.best_swim_male, overview.best_swim_female, overview.best_swim]
-    .filter((s): s is NonNullable<typeof s> => s != null);
-  const champion = bestSwims.sort((a, b) => b.international_points - a.international_points)[0] ?? null;
+  const champion = championsLeader(overview, hasAwards);
 
   const hpaAges = overview.high_point_awards.map((a) => a.age);
   const hpaRange = hpaAges.length ? `${Math.min(...hpaAges)}–${Math.max(...hpaAges)}` : '';
@@ -159,10 +185,7 @@ export default function CompetitionOverview2({
 
   const favCount = favoriteSwimmerIds.size;
 
-  const tileProps: Record<ModuleKey, {
-    medal: React.ReactNode; medalIsLogo?: boolean; name: React.ReactNode; sub?: React.ReactNode;
-    nameBadge?: { value: number; title: string };
-  }> = {
+  const tileProps: Record<ModuleKey, TileContent> = {
     clubs: {
       // Лого клуба-лидера кругом (handoff v3): UI_ClubIcon сам падает на no-club.png,
       // без клуба остаётся полосатый плейсхолдер с инициалами.
@@ -184,11 +207,7 @@ export default function CompetitionOverview2({
       sub: `${confirmedRecords.length} records · ${recordsByHolder.size} swimmers`
         + (reviewRecords ? ` · ${reviewRecords} under review` : ''),
     },
-    champions: {
-      medal: champion?.international_points ?? '—',
-      name: champion ? `${champion.first_name} ${champion.last_name}`.trim() : '—',
-      sub: champion ? `max points · ${champion.gender === 'male' ? '♂' : '♀'}` : undefined,
-    },
+    champions: championsTile(champion),
     hpa: {
       // Без награждения плитка гасится: обещать «12 awards» там, где наград нет, нельзя.
       medal: hasAwards ? (hpaRange || '—') : '—',
