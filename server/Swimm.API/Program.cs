@@ -453,6 +453,8 @@ if (builder.Environment.IsDevelopment())
     builder.Services.AddHostedService<DataSyncCheckBackgroundService>();
 
 var app = builder.Build();
+// Счёт людей по соревнованиям (телеметрия): справочник номеров, читается лениво и в фоне.
+CompetitionVisits.Shared.Use(app.Services.GetRequiredService<IServiceScopeFactory>());
 
 // Консольные команды (--migrate, --repull, --check-data, …) — Cli/CliCommands.cs: выполнить одну и выйти.
 if (await Swimm.API.Cli.CliCommands.TryRunAsync(app, args)) return;
