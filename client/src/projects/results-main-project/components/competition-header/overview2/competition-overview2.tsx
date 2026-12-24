@@ -42,10 +42,16 @@ function championsTile(leader: ChampionsLeader | null): TileContent {
     };
   }
   const { swimmer, tied } = leader;
+  // Двое с одинаковым набором — пишем обоих, каждого своей строкой (решение Влада 24.12.2026):
+  // «+1» прятал человека, которому места хватает. Трое и больше — первый и кружок «+N».
+  const pair = tied.length === 1;
   return {
     medal: '🥇',
-    name: fullName(swimmer),
-    nameBadge: tied ? { value: `+${tied}`, title: `${tied} more with the same medals` } : undefined,
+    name: pair
+      ? [swimmer, tied[0]].map((s) => <span key={s.swimmer_id} className="block truncate">{fullName(s)}</span>)
+      : fullName(swimmer),
+    nameBadge: tied.length > 1
+      ? { value: `+${tied.length}`, title: `${tied.length} more with the same medals` } : undefined,
     sub: `🥇${swimmer.gold} 🥈${swimmer.silver} 🥉${swimmer.bronze}`,
   };
 }

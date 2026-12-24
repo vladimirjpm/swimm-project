@@ -16,8 +16,8 @@ test('очки есть — лучший заплыв, медали не важ�
 });
 
 test('очков нет — первый титулованный и число равных ему', () => {
-  assert.deepEqual(championsLeader({ top_medalists: [a, b] }, true), { by: 'medals', swimmer: a, tied: 1 });
-  assert.deepEqual(championsLeader({ top_medalists: [a] }, true), { by: 'medals', swimmer: a, tied: 0 });
+  assert.deepEqual(championsLeader({ top_medalists: [a, b] }, true), { by: 'medals', swimmer: a, tied: [b] });
+  assert.deepEqual(championsLeader({ top_medalists: [a] }, true), { by: 'medals', swimmer: a, tied: [] });
 });
 
 test('очков нет и медалей не вручали — лидера нет', () => {
