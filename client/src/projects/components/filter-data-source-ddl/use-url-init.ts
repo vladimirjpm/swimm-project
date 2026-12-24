@@ -6,8 +6,10 @@ import {
 } from '../../../utils/constants/results-categories';
 import {
   CompetitionSource,
-  findSourceForCompetitionId,
+  findSourceFromUrl,
 } from '../../../utils/helpers/competition-source';
+import { COUNTRY_ALL, getCountry } from '../../../utils/country-filter';
+import { fetchCompetitionSources } from './use-competition-list';
 
 // Компонент может монтироваться несколько раз — грузить данные
 // по URL-параметрам должен только один инстанс.
@@ -46,6 +48,10 @@ export const useUrlInit = ({
   // Инициализация из URL: ?category= (легаси ?cat=) активирует таб;
   // ?competitionId=<id|last> / ?eventId=<id> грузит соревнование сразу.
   const initializedRef = React.useRef(false);
+  // Поиск среди всех стран асинхронный: к его ответу гейт ленивого Swims мог открыться,
+  // и нужен requestSource последнего рендера, а не того, где поиск начался.
+  const requestSourceRef = React.useRef(requestSource);
+  requestSourceRef.current = requestSource;
   React.useEffect(() => {
     if (!loaded || initializedRef.current) return;
     initializedRef.current = true;
@@ -63,38 +69,39 @@ export const useUrlInit = ({
     const competitionId = parseRoute().competitionId ?? params.get('competitionId');
     const eventId = params.get('eventId');
 
-    let target: CompetitionSource | undefined;
-    if (competitionId === 'last') {
-      target = sources[0]; // /api/competitions отсортирован по дате desc
-    } else if (eventId) {
-      target = sources.find((s) => s.kind === 'event' && String(s.id) === eventId);
-    } else if (competitionId) {
-      target = findSourceForCompetitionId(sources, competitionId);
+    const fromUrl = { competitionId, eventId };
+
+    const open = (target: CompetitionSource) => {
       // Адрес дня многодневки → адрес события: дальше страница живёт как выбранное событие
       // (обновление, «поделиться», Change), прочие параметры (tab, swim, swimmerId) — как были.
-      if (target?.kind === 'event') {
-        params.delete('competitionId');
-        params.set('eventId', String(target.id));
-        window.history.replaceState(null, '', `${routes.results()}?${params.toString()}`);
+      if (target.kind === 'event' && !eventId && competitionId !== 'last') {
+        const query = new URLSearchParams(window.location.search);
+        query.delete('competitionId');
+        query.set('eventId', String(target.id));
+        window.history.replaceState(null, '', `${routes.results()}?${query.toString()}`);
       }
-    }
+      // Ленивый Swims: на старте дефолт — таб Overview, поэтому обычно праймим шапку
+      // и откладываем результаты (эффект дотягивания сработает по гейту).
+      requestSourceRef.current(target);
+    };
 
-    if (target) {
-      setCat(target.category ?? 'all');
+    // Ссылка главнее фильтра страны: соревнования нет в списке страны — ищем среди всех
+    // (24.12.2026: российские старты по ссылке открывались без шапки, со списком выбора).
+    // Нет и там — грузим по id напрямую.
+    const openOutsideList = async () => {
+      const all = getCountry() === COUNTRY_ALL ? [] : await fetchCompetitionSources(COUNTRY_ALL);
+      const target = findSourceFromUrl(all, fromUrl);
+      if (target) open(target);
+      else loadDirect(eventId ? { eventId } : { competitionId: competitionId! });
+    };
+
+    const target = findSourceFromUrl(sources, fromUrl);
+    if (target) setCat(target.category ?? 'all');
+    if (target || competitionId || eventId) {
       if (!urlLoadTriggered) {
         urlLoadTriggered = true;
-        // Ленивый Swims: на старте дефолт — таб Overview, поэтому обычно праймим шапку
-        // и откладываем результаты (эффект дотягивания сработает по гейту).
-        requestSource(target);
-      }
-      return;
-    }
-    // Конкретный id вне списка (день события теперь находится по day_ids выше; сюда — id,
-    // которого в списке нет совсем) — грузим напрямую, таб не трогаем.
-    if (competitionId || eventId) {
-      if (!urlLoadTriggered) {
-        urlLoadTriggered = true;
-        loadDirect(eventId ? { eventId } : { competitionId: competitionId! });
+        if (target) open(target);
+        else void openOutsideList();
       }
       return;
     }

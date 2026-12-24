@@ -109,6 +109,7 @@ export const useResultsLoader = (canLoadResults: boolean) => {
         dataSourceSelected: {
           results: [],
           title: src.name,
+          source: src,
           is_masters: src.category === 'masters',
           is_award: false,
           sourceParams,
@@ -167,6 +168,7 @@ export const useResultsLoader = (canLoadResults: boolean) => {
         dataSourceSelected: {
           results: data,
           title: src.name,
+          source: src,
           is_masters: isMasters,
           is_award: isAward,
           sourceParams,

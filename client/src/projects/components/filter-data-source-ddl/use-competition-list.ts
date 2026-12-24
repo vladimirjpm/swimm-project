@@ -8,6 +8,17 @@ import {
 } from '../../../utils/helpers/competition-source';
 import { useCountry } from '../../../utils/country-filter';
 
+/** `/api/competitions` страны (alpha-3 или `all`), по дате desc. Сбой — пустой список. */
+export const fetchCompetitionSources = async (country: string): Promise<CompetitionSource[]> => {
+  try {
+    const resp = await fetch(`/api/competitions?country=${encodeURIComponent(country)}`, { credentials: 'same-origin' });
+    return resp.ok ? ((await resp.json()) as CompetitionSource[]) : [];
+  } catch (e) {
+    console.error('Error loading /api/competitions', e);
+    return [];
+  }
+};
+
 /**
  * Список соревнований селектора — `/api/competitions` (отсортирован по дате desc), в стране
  * общего фильтра витрины (utils/country-filter.ts).
@@ -19,13 +30,7 @@ export const useCompetitionSources = () => {
 
   React.useEffect(() => {
     const load = async () => {
-      try {
-        const resp = await fetch(`/api/competitions?country=${encodeURIComponent(country)}`, { credentials: 'same-origin' });
-        setSources(resp.ok ? ((await resp.json()) as CompetitionSource[]) : []);
-      } catch (e) {
-        console.error('Error loading /api/competitions', e);
-        setSources([]);
-      }
+      setSources(await fetchCompetitionSources(country));
       setLoaded(true);
     };
     load();
