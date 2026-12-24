@@ -390,7 +390,9 @@
 .mmc-stage {
   position: relative;
   display: flex; flex: none; align-items: center; justify-content: center;
-  width: 100%; height: 200px; padding: 0;
+  /* Кадр YouTube — 16:9, высота следует за шириной. Потолок — доля высоты окна, чтобы в
+     широкой панели кадр не уходил за экран; ширина при этом сжимается, пропорция цела. */
+  width: min(100%, calc(70vh * 16 / 9)); aspect-ratio: 16 / 9; padding: 0;
   overflow: hidden;
   border: 1px solid var(--t-border-2);
   border-radius: 12px;
@@ -445,7 +447,6 @@
 .fdrawer__panel.mmc-drawer { z-index: 85; }
 .fdrawer--sheet .mmc-drawer .fdrawer__handle { margin: 8px auto 10px; }
 .fdrawer--sheet .mmc-drawer .fdrawer__body { padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
-.fdrawer--sheet .mmc-drawer .mmc-stage { height: 180px; }
 
 /* Пилюля «Filters» (z-110) висит над низом экрана и легла бы на кнопки открытой панели
    медиа — пока панель открыта, пилюли нет (у шторки фильтров то же делает `hideWhenOpen`). */
