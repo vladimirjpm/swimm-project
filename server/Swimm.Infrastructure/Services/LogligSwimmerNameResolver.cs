@@ -27,12 +27,18 @@ public sealed record ResolvedSwimmerName(string LastName, string FirstName, bool
 /// кандидат ОДИН; при нескольких — дополнительно по клубу;</item>
 /// <item>то же без «י/ו» внутри слов (полное/дефектное написание: «יוקליס» / «יוקלס») —
 /// только единственный кандидат того же года;</item>
+/// <item>то же ещё и без «א» внутри слов («יאקימיוק» в листе, «יאקימיאוק» в карточке) — скелет слабее,
+/// поэтому только единственный кандидат того же года И того же клуба;</item>
 /// <item>не нашлось — режем эвристикой (последний токен = фамилия) и честно помечаем
 /// <c>Matched = false</c>.</item>
 /// </list>
 ///
 /// Апострофы приводятся к ивритскому гершу: PDF и веб пишут «אנג׳לה» разными символами
 /// (U+05F3, ASCII, типографские), и без этого 25 имён из 39 «терялись» на пустом месте.
+///
+/// Дефис и макаф в двойной фамилии при сравнении — пробел: лист печатает «רבינוביץ-יהב» и «בן-בסט»,
+/// карточки — «רבינוביץ יהב» и «בן בסט». Без этого каждый забор стартового листа 16923 заводил этих
+/// детей заново (склеивали 23.12 и снова 24.12.2026); импорт протокола то же самое знает как Р79.
 /// </summary>
 public sealed class LogligSwimmerNameResolver
 {
@@ -85,11 +91,23 @@ public sealed class LogligSwimmerNameResolver
                 var spelled = _all.Where(x => x.Swimmer.BirthYear == year && PleneKey(x.Tokens, year) == plene)
                     .Select(x => x.Swimmer).ToList();
                 if (spelled.Count == 1) return Take(spelled[0]);
+
+                // Лишняя «א» в транслитерации. Только при том же клубе: без неё скелеты совпадают чаще.
+                if (spelled.Count == 0)
+                {
+                    var alef = AlefKey(tokens, year);
+                    var clubKey = Normalize(club);
+                    var sameClub = _all
+                        .Where(x => x.Swimmer.BirthYear == year && clubKey.Length > 0
+                                    && Normalize(x.Swimmer.Club) == clubKey && AlefKey(x.Tokens, year) == alef)
+                        .Select(x => x.Swimmer).ToList();
+                    if (sameClub.Count == 1) return Take(sameClub[0]);
+                }
             }
         }
 
         // Пары нет: последний токен — фамилия (порядок источника «имя … фамилия»).
-        var ordered = Tokenize(fullName, keepOrder: true);
+        var ordered = Words(fullName);
         return new ResolvedSwimmerName(
             ordered[^1],
             string.Join(' ', ordered[..^1]),
@@ -105,10 +123,19 @@ public sealed class LogligSwimmerNameResolver
     private static string PleneKey(IEnumerable<string> tokens, int birthYear) =>
         ExactKey(tokens.Select(t => t[..1] + t[1..].Replace("י", "").Replace("ו", "")), birthYear);
 
+    /// <summary>То же, что <see cref="PleneKey"/>, и ещё без «א» внутри слова.</summary>
+    private static string AlefKey(IEnumerable<string> tokens, int birthYear) =>
+        ExactKey(tokens.Select(t => t[..1] + t[1..].Replace("י", "").Replace("ו", "").Replace("א", "")), birthYear);
+
     private static HashSet<string> Tokenize(string name) =>
         [.. Tokenize(name, keepOrder: true)];
 
+    /// <summary>Токены для СРАВНЕНИЯ: дефис и макаф — разделители, как пробел.</summary>
     private static List<string> Tokenize(string name, bool keepOrder) =>
+        [.. Normalize(name).Split([' ', '-', '־'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+
+    /// <summary>Слова как напечатаны (дефис остаётся внутри слова) — для разрезки, когда пары нет.</summary>
+    private static List<string> Words(string name) =>
         [.. Normalize(name).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
 
     /// <summary>Апострофы всех видов → ивритский герш; лишние пробелы убраны.</summary>

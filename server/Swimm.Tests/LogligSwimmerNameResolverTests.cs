@@ -123,4 +123,55 @@ public class LogligSwimmerNameResolverTests
         Assert.Equal("לוי", r.LastName);
         Assert.Equal("נועה בר", r.FirstName);
     }
+
+    /// <summary>
+    /// Двойная фамилия: лист печатает её через дефис, карточка — через пробел. 16923, 23–24.12.2026:
+    /// каждый забор стартового листа заводил этих двоих заново.
+    /// </summary>
+    [Theory]
+    [InlineData("דני רבינוביץ-יהב", "רבינוביץ יהב", "דני", 2012)]
+    [InlineData("יובל בן-בסט", "בן בסט", "יובל", 2011)]
+    [InlineData("יובל בן־בסט", "בן בסט", "יובל", 2011)]
+    [InlineData("אלון הר שלג", "הר-שלג", "אלון", 2011)]
+    public void HyphenInDoubleSurname_IsASpace(string fromSheet, string last, string first, int year)
+    {
+        var resolver = Resolver(new KnownSwimmerName(last, first, year, "הפועל עמק חפר"));
+
+        var r = resolver.Resolve(fromSheet, year, "הפועל עמק חפר");
+
+        Assert.True(r.Matched);
+        Assert.Equal(last, r.LastName);     // поля карточки, не написание листа
+        Assert.Equal(first, r.FirstName);
+    }
+
+    /// <summary>Пары нет — фамилия с дефисом остаётся одним словом, как напечатана.</summary>
+    [Fact]
+    public void Unknown_KeepsHyphenatedSurnameWhole()
+    {
+        var r = Resolver().Resolve("יובל בן-בסט", 2011, "מכבי פ.מ. רעות");
+
+        Assert.False(r.Matched);
+        Assert.Equal("בן-בסט", r.LastName);
+        Assert.Equal("יובל", r.FirstName);
+    }
+
+    /// <summary>
+    /// Лишняя «א» в транслитерации: «יאקימיוק» в листе, «יאקימיאוק» в карточке (16923, #62320).
+    /// Скелет слабый — нужен тот же клуб и единственный кандидат.
+    /// </summary>
+    [Fact]
+    public void ExtraAlef_MatchesOnlyInTheSameClub()
+    {
+        var card = new KnownSwimmerName("יאקימיאוק", "אנדריי", 2009, "ע.ל.ה עצמה רעננה");
+
+        var same = Resolver(card).Resolve("אנדריי יאקימיוק", 2009, "ע.ל.ה עצמה רעננה");
+        Assert.True(same.Matched);
+        Assert.Equal("יאקימיאוק", same.LastName);
+
+        Assert.False(Resolver(card).Resolve("אנדריי יאקימיוק", 2009, "מכבי חיפה").Matched);
+        Assert.False(Resolver(card).Resolve("אנדריי יאקימיוק", 2009, "").Matched);
+
+        var twoCards = Resolver(card, new KnownSwimmerName("יקימיוק", "אנדריי", 2009, "ע.ל.ה עצמה רעננה"));
+        Assert.False(twoCards.Resolve("אנדריי יאקימיוק", 2009, "ע.ל.ה עצמה רעננה").Matched);
+    }
 }
