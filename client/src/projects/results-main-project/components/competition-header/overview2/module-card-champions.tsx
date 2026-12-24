@@ -124,15 +124,23 @@ function MedalistPanel({ medalists, gender, onOpenClub }: {
     <button
       type="button"
       onClick={() => onOpenClub?.(top.club)}
-      className="flex min-w-0 items-start gap-2.5 rounded-[10px] p-2.5 text-left"
+      className="flex min-w-0 flex-col gap-y-1.5 rounded-[10px] p-2.5 text-left"
       style={{ background: PANEL_BG[gender] }}
     >
       {/* gap-y на всей колонке, а не только между именами: иконка клуба выше строки текста
-          и без отступа наезжала на заголовок «MOST DECORATED». */}
-      <span className="min-w-0 flex flex-col gap-y-1.5">
+          и без отступа наезжала на заголовок «MOST DECORATED».
+          Пилюля медалей стоит в строке ЗАГОЛОВКА, а не колонкой во всю высоту панели: так
+          имена получают полную ширину и не обрезаются рядом с пустым местом. */}
+      <span className="flex min-w-0 items-start gap-2.5">
         <span className="text-[11px] font-extrabold tracking-[0.05em]" style={GENDER_CIRCLE[gender]}>
           {gender === 'male' ? '♂' : '♀'} MOST DECORATED
         </span>
+        <span className="flex-1" />
+        <span className="ov2-card__chip flex-none">
+          🥇{top.gold} 🥈{top.silver} 🥉{top.bronze}
+        </span>
+      </span>
+      <span className="min-w-0 flex flex-col gap-y-1.5">
         <span className="flex min-w-0 flex-col gap-y-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-2.5">
           {medalists.map((m) => (
             <UI_SwimmerNameCell
@@ -157,10 +165,6 @@ function MedalistPanel({ medalists, gender, onOpenClub }: {
             incl. relays: {relayMedals}
           </span>
         )}
-      </span>
-      <span className="flex-1" />
-      <span className="ov2-card__chip flex-none">
-        🥇{top.gold} 🥈{top.silver} 🥉{top.bronze}
       </span>
     </button>
   );
