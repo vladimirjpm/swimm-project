@@ -146,3 +146,29 @@
 		animation: none;
 	}
 }
+
+/* Блок «Что умеет сайт» (home-about.tsx). Утилитами не выражается три вещи: корпус без
+   hover-состояния, кольцо активного пункта вместе с тенью и анимация заливки линии. */
+
+/* Плитка-витрина: корпус «живой» карточки, но без её hover — плитка не ссылка. */
+.hp-about-tile {
+	background: linear-gradient(180deg, var(--t-accent-soft), var(--hp-card-bg));
+}
+/* Пункт, окно превью и кружок: корпус обычной карточки, тоже без hover-смены фона. */
+.hp-about-solid {
+	background: linear-gradient(180deg, var(--hp-tint-soft), var(--hp-card-bg));
+}
+.hp-about-step-on {
+	box-shadow: 0 0 0 4px var(--t-accent-soft), var(--t-shadow);
+}
+.hp-about-plate-on {
+	background: var(--t-accent);
+}
+.hp-about-fill {
+	transition: height 0.25s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+	.hp-about-fill {
+		transition: none;
+	}
+}

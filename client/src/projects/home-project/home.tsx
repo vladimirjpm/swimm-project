@@ -3,6 +3,7 @@ import './home.css';
 import '../components/deep/deep-theme.css';
 import HomeHeader from './components/home-header';
 import DestinationCards from './components/destination-cards';
+import HomeAbout from './components/home-about';
 import RecordTicker from './components/record-ticker';
 import { HOME_REGION_LABEL } from '../../utils/constants/home-region';
 import { useDeepThemeClass } from '../components/deep/use-deep-theme-class';
@@ -37,6 +38,8 @@ function Home() {
       </section>
 
       <DestinationCards />
+
+      <HomeAbout />
 
       {/* Ссылки на политику и условия прямо на главной — требование проверки бренда Google
           (OAuth Branding): ссылка на политику конфиденциальности должна быть видна на главной без входа. */}
