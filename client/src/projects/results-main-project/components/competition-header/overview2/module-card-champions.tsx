@@ -174,14 +174,16 @@ export default function ModuleCardChampions({
   const medalistsMale = showMostDecorated ? resolveMedalists(overview, 'male') : [];
   const medalistsFemale = showMostDecorated ? resolveMedalists(overview, 'female') : [];
 
-  if (!bestSwimMale && !bestSwimFemale && !medalistsMale.length && !medalistsFemale.length) return null;
+  const hasBestSwim = !!(bestSwimMale || bestSwimFemale);
+  const hasMedalists = medalistsMale.length > 0 || medalistsFemale.length > 0;
+  if (!hasBestSwim && !hasMedalists) return null;
 
   return (
     <section className="ov2-card" data-module="champions">
       <div className="mb-3 flex items-baseline gap-2.5">
         <span className="ov2-card__title">Champions</span>
         <span className="text-[12px] font-semibold" style={{ color: 'var(--theme-mode-text-muted)' }}>
-          {showMostDecorated ? 'Best swim · Most decorated · ♂ / ♀' : 'Best swim · ♂ / ♀'}
+          {[hasBestSwim && 'Best swim', hasMedalists && 'Most decorated', '♂ / ♀'].filter(Boolean).join(' · ')}
         </span>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
