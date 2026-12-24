@@ -413,7 +413,7 @@ public class SplashResultsParserTests
     [InlineData("1:10.25", 7025)]
     [InlineData("10:02.33", 60233)]
     public void Centis_ParsesTimes(string text, int expected) =>
-        Assert.Equal(expected, SplashResultsParser.Centis(text));
+        Assert.Equal(expected, SplashCellText.Centis(text));
 
     [Theory]
     [InlineData("lll", "III")]
@@ -423,14 +423,14 @@ public class SplashResultsParserTests
     [InlineData("КМС", "кмс")]
     [InlineData("мс", "МС")]
     public void Rank_IsNormalised(string text, string expected) =>
-        Assert.Equal(expected, SplashResultsParser.Rank(text));
+        Assert.Equal(expected, SplashRank.Read(text));
 
     [Theory]
     [InlineData("МОС")]
     [InlineData("KAZ")]
     [InlineData("Н-Н")]
     public void Rank_RejectsRegionCodes(string text) =>
-        Assert.Null(SplashResultsParser.Rank(text));
+        Assert.Null(SplashRank.Read(text));
 
     // ── читалка страниц: буквы → ячейки ──────────────────────────────────────────────────────
 

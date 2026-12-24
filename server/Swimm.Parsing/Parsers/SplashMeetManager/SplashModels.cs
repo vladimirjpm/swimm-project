@@ -10,7 +10,7 @@ public sealed class SplashMeet
     /// <summary>Версия программы из подвала («11.62141»).</summary>
     public string? SplashVersion { get; set; }
 
-    /// <summary>Длина бассейна из подвала («…, 25 метров»).</summary>
+    /// <summary>Длина бассейна из подвала («…, 25 метров»), а если там её нет — по отсечкам.</summary>
     public int? PoolLengthMeters { get; set; }
 
     /// <summary>Верхняя строка подвала, левая ячейка: обычно бассейн («ЦВВС «Невская Волна» , 25 метров»).</summary>
@@ -94,7 +94,7 @@ public abstract class SplashResultBase
     /// <summary>Место поделено: номера в строке не было, время совпало со строкой выше (или это та строка выше).</summary>
     public bool PlaceShared { get; set; }
 
-    /// <summary>Вместо места: <c>DSQ</c>, <c>DNS</c>, <c>EXH</c> (вне конкурса — время есть, места нет).</summary>
+    /// <summary>Вместо места: <c>DSQ</c>, <c>DNS</c>, <c>DNF</c>, <c>WDR</c> (снялся до старта), <c>EXH</c> (вне конкурса — время есть, места нет).</summary>
     public string? Status { get; set; }
 
     public string Team { get; set; } = "";
@@ -117,11 +117,14 @@ public abstract class SplashResultBase
     /// <summary>Очки World Aquatics (колонка «Очки WA», 2025).</summary>
     public int? WaPoints { get; set; }
 
-    /// <summary>Отметка после очков («Q» — прошёл в финал).</summary>
+    /// <summary>Отбор в финал («Q»; «A», «R» — основной и запасной, 2015–2016).</summary>
     public string? Qualifier { get; set; }
 
     /// <summary>Возрастная группа из подзаголовка внутри дистанции («Девушки (9-10 лет)»).</summary>
     public string? AgeSubgroup { get; set; }
+
+    /// <summary>Отметка «РС» — рекорд серии Mad Wave Challenge.</summary>
+    public bool SeriesRecord { get; set; }
 
     /// <summary>Отсечки по порядку дистанции.</summary>
     public List<SplashSplit> Splits { get; } = [];
@@ -151,9 +154,6 @@ public sealed class SplashResult : SplashResultBase
 
     /// <summary>Норматив, на который проплыл в этом заплыве (колонка после времени).</summary>
     public string? AchievedRank { get; set; }
-
-    /// <summary>Отметка «РС» — рекорд серии Mad Wave Challenge.</summary>
-    public bool SeriesRecord { get; set; }
 }
 
 /// <summary>Результат эстафетной команды.</summary>
@@ -164,8 +164,6 @@ public sealed class SplashRelayResult : SplashResultBase
 
     /// <summary>Номер команды клуба — последняя цифра названия заявки.</summary>
     public int? TeamNumber { get; set; }
-
-    public bool SeriesRecord { get; set; }
 
     /// <summary>
     /// Участники по этапам. В протоколе они стоят в две колонки; порядок этапов — сверху вниз

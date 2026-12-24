@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using static Swimm.Parsing.Parsers.SplashMeetManager.SplashCellText;
 
 namespace Swimm.Parsing.Parsers.SplashMeetManager;
 
@@ -24,17 +25,16 @@ namespace Swimm.Parsing.Parsers.SplashMeetManager;
 /// Колонки берём по шапке таблицы (их X): набор и порядок меняются по годам. Разряд, код региона
 /// и норматив своих заголовков не имеют — их узнаём по положению между известными колонками и по
 /// содержимому. Итоговое время напечатано жирным — это главный якорь строки результата.
+///
+/// Здесь — только порядок строк и что куда положить. Остальное рядом:
+/// <see cref="SplashPageFrame"/> — подвал и колонтитул, <see cref="SplashColumns"/> — шапка таблицы,
+/// <see cref="SplashCellText"/> — что написано в ячейке, <see cref="SplashRank"/> — разряды,
+/// <see cref="SplashPersonName"/> — фамилия и имя.
 /// </summary>
 public sealed partial class SplashResultsParser
 {
     /// <summary>Ячейка стоит «в колонке», если её X отличается от X заголовка не больше (pt).</summary>
     private const double ColumnTolerance = 3;
-
-    /// <summary>Хвост строки (R.T., время, норматив, очки) начинается левее своего заголовка не больше чем на (pt).</summary>
-    private const double TailLead = 25;
-
-    /// <summary>Подвал страницы — строки не выше строки «Splash Meet Manager» больше чем на (pt).</summary>
-    private const double FooterHeight = 32;
 
     private static readonly string[] Strokes =
     [
@@ -48,15 +48,17 @@ public sealed partial class SplashResultsParser
     public SplashMeet Parse(IReadOnlyList<SplashPage> pages)
     {
         var state = new State { Meet = { PageCount = pages.Count } };
+        var titles = SplashPageFrame.RunningTitles(pages);
         foreach (var page in pages)
         {
             state.Meet.Warnings.AddRange(page.Notes);
-            var lines = SplitFooter(page, state.Meet);
+            var lines = SplashPageFrame.Body(page, titles, state.Meet);
             for (var i = 0; i < lines.Count; i++)
                 ReadLine(state, page.Number, lines, i);
         }
         FinishRelay(state);
         FixLapOnlySplits(state.Meet);
+        state.Meet.PoolLengthMeters ??= PoolFromSplits(state.Meet);
 
         if (state.Meet.Events.Count == 0)
             throw new InvalidOperationException(
@@ -64,66 +66,26 @@ public sealed partial class SplashResultsParser
         return state.Meet;
     }
 
+    /// <summary>В подвале длины бассейна нет (Руза 2017, Брест 2018): отсечка на 25-м метре бывает только в 25-метровом.</summary>
+    private static int? PoolFromSplits(SplashMeet meet) =>
+        AllResults(meet).SelectMany(r => r.Splits).Any(x => x.DistanceMeters % 50 == 25) ? 25 : null;
+
+    private static IEnumerable<SplashResultBase> AllResults(SplashMeet meet) =>
+        meet.Events.SelectMany(e => e.Results.Cast<SplashResultBase>().Concat(e.Relays));
+
     // ── состояние ────────────────────────────────────────────────────────────────────────────
 
     private sealed class State
     {
         public readonly SplashMeet Meet = new();
         public SplashEvent? Event;
-        public Columns? Columns;
+        public SplashColumns? Columns;
+        public readonly SplashColumnsMemory ColumnsMemory = new();
         public string? Subgroup;
         public SplashResultBase? Last;
         public SplashRelayResult? Relay;
         public readonly List<(int Row, double X, SplashRelayLeg Leg)> RelayMembers = [];
         public int RelayRow;
-    }
-
-    /// <summary>X заголовков таблицы. Null — такой колонки в этой таблице нет.</summary>
-    private sealed record Columns(
-        double? NameX, double BirthX, double TeamX, double? RtX, double ResultX, bool HasWaPoints)
-    {
-        /// <summary>Таблица эстафеты: колонки «Фамилия, Имя» нет.</summary>
-        public bool IsRelay => NameX is null;
-
-        public double TailX => (RtX ?? ResultX) - TailLead;
-    }
-
-    // ── подвал ───────────────────────────────────────────────────────────────────────────────
-
-    private static List<SplashLine> SplitFooter(SplashPage page, SplashMeet meet)
-    {
-        var splash = page.Lines.FirstOrDefault(l => l.Cells.Any(c => c.Text.StartsWith("Splash Meet Manager", StringComparison.Ordinal)));
-        if (splash is null) return page.Lines.ToList();
-
-        var body = new List<SplashLine>();
-        var footerTopSeen = false;
-        foreach (var line in page.Lines)
-        {
-            if (line.Y > splash.Y + FooterHeight) { body.Add(line); continue; }
-
-            var text = line.Text;
-            if (ReferenceEquals(line, splash))
-            {
-                if (meet.SplashVersion is null && VersionRx().Match(text) is { Success: true } vm)
-                    meet.SplashVersion = vm.Groups[1].Value;
-                continue;
-            }
-
-            // Две строки над «Splash Meet Manager»: бассейн и место с датами. Раскладка плавает
-            // («ЦВВС …, 25 метров» / «г. Санкт-Петербург, 25-26 января 2020 г.» или «ДВВС "Руза"» /
-            // «Бассейн 25м»), поэтому храним обе левые ячейки как есть, а длину ищем в обеих.
-            var left = line.Cells[0].Text;
-            if (PoolRx().Match(left) is { Success: true } pm)
-                meet.PoolLengthMeters ??= int.Parse(pm.Groups[1].Value, CultureInfo.InvariantCulture);
-            if (!footerTopSeen) { meet.Venue ??= left; footerTopSeen = true; }
-            else meet.PlaceAndDates ??= left;
-
-            // Хронометраж — правая ячейка строки без адреса сайта («OMEGA ARES 21», «ALGE-TIMING»).
-            if (meet.Timing is null && line.Cells.Count > 1
-                && TimingRx().IsMatch(line.Cells[^1].Text))
-                meet.Timing = line.Cells[^1].Text;
-        }
-        return body;
     }
 
     // ── строка ───────────────────────────────────────────────────────────────────────────────
@@ -147,9 +109,9 @@ public sealed partial class SplashResultsParser
             return;
         }
 
-        if (IsTableHeader(line))
+        if (SplashColumns.IsHeader(line))
         {
-            s.Columns = ReadColumns(line);
+            s.Columns = ReadColumns(s, line, lines.Skip(index + 1));
             if (s.Columns is null) s.Meet.Unparsed.Add(new SplashNote(page, text, "шапка таблицы без колонок рождения/команды/результата"));
             return;
         }
@@ -176,6 +138,8 @@ public sealed partial class SplashResultsParser
             return;
         }
 
+        if (ReadRecordMark(s, text)) return;
+
         if (s.Columns.IsRelay)
         {
             if (LooksLikeResultRow(line)) ReadRelayRow(s, page, line);
@@ -184,6 +148,14 @@ public sealed partial class SplashResultsParser
         }
 
         ReadResultRow(s, page, line);
+    }
+
+    /// <summary>Отметка рекорда, которой не хватило места в строке результата: «RC» отдельной строкой под ней (Брест 2015).</summary>
+    private static bool ReadRecordMark(State s, string text)
+    {
+        if (text is not ("RC" or "РС") || s.Last is null) return false;
+        s.Last.SeriesRecord = true;
+        return true;
     }
 
     /// <summary>
@@ -207,6 +179,8 @@ public sealed partial class SplashResultsParser
     }
 
     // ── шапка дистанции и строки под ней ─────────────────────────────────────────────────────
+
+    internal static bool IsEventHeader(SplashLine line) => EventHeaderRx().IsMatch(line.Text);
 
     private static void StartEvent(State s, int page, string text, Match hm, SplashLine? next)
     {
@@ -284,10 +258,10 @@ public sealed partial class SplashResultsParser
         var first = line.Cells[0].Text;
 
         if (DateLineRx().Match(first) is { Success: true } dm
-            && line.Cells.Skip(1).All(c => !TimeRx().IsMatch(c.Text) || c.Text.Contains(':') && c.Text.Length == 5))
+            && line.Cells.Skip(1).All(c => !IsTime(c.Text) || c.Text.Contains(':') && c.Text.Length == 5))
         {
             // Дата рождения в строке результата сюда не попадает: там дата — не первая ячейка.
-            ev.Date ??= ParseDate(dm.Groups[1].Value);
+            ev.Date ??= Date(dm.Groups[1].Value);
             if (dm.Groups[2].Success) ev.StartTime ??= dm.Groups[2].Value;
             ev.Round ??= RoundOf(line);
             return true;
@@ -298,6 +272,8 @@ public sealed partial class SplashResultsParser
             ev.PointsSystem ??= text["Очки:".Length..].Trim();
             return true;
         }
+
+        if (text.StartsWith("Норматив ", StringComparison.Ordinal)) return true;   // нормативы разрядов над таблицей (2015, 2018)
 
         if (RoundLineRx().IsMatch(text))
         {
@@ -312,12 +288,12 @@ public sealed partial class SplashResultsParser
     {
         // «Mad Wave Challenge 12 | 33.61 | ФАМИЛИЯ Имя | RUS | Брест (BLR) | 05.11.2017»
         var cells = line.Cells;
-        if (cells.Count < 4 || !TimeRx().IsMatch(cells[1].Text) || cells[0].Bold || cells[1].Bold
-            || PlaceRx().IsMatch(cells[0].Text) || StatusRx().IsMatch(cells[0].Text) || !cells[2].Text.Any(char.IsLetter))
+        if (cells.Count < 4 || !IsTime(cells[1].Text) || cells[0].Bold || cells[1].Bold
+            || IsPlaceOrStatus(cells[0].Text) || !cells[2].Text.Any(char.IsLetter))
             return false;
         // На странице-продолжении рекорды печатаются заново — второй раз не записываем.
         if (s.Event!.Records.Any(x => x.Label == cells[0].Text && x.Time == cells[1].Text)) return true;
-        var date = FullDateRx().IsMatch(cells[^1].Text) ? ParseDate(cells[^1].Text) : null;
+        var date = Date(cells[^1].Text);
         var middle = cells.Skip(3).Take(cells.Count - 3 - (date is null ? 0 : 1)).Select(c => c.Text).ToList();
         s.Event!.Records.Add(new SplashRecordLine(
             cells[0].Text, cells[1].Text, Centis(cells[1].Text), cells[2].Text,
@@ -329,36 +305,15 @@ public sealed partial class SplashResultsParser
 
     // ── шапка таблицы ────────────────────────────────────────────────────────────────────────
 
-    private static bool IsTableHeader(SplashLine line) =>
-        line.Cells[0].Text.StartsWith("место", StringComparison.OrdinalIgnoreCase)
-        && line.Cells.Any(c => c.Text.Contains("оманда", StringComparison.OrdinalIgnoreCase));
-
-    private static Columns? ReadColumns(SplashLine line)
+    private static SplashColumns? ReadColumns(State s, SplashLine header, IEnumerable<SplashLine> below)
     {
-        double? name = null, birth = null, team = null, rt = null, result = null;
-        var wa = false;
-        foreach (var c in line.Cells)
-        {
-            var t = c.Text.ToLowerInvariant();
-            if (t.Contains("фамилия"))
-            {
-                // «МестоФамилия, Имя» одной ячейкой (кернинг склеил) — X колонки имени неизвестен,
-                // место и имя тогда разделяем по содержимому. Маркер «колонка есть» — NaN.
-                name = t.StartsWith("место", StringComparison.Ordinal) ? double.NaN : c.X;
-            }
-            else if (t is "г/р" or "г.р." or "д/р" || t.StartsWith("дата", StringComparison.Ordinal)) birth = c.X;
-            else if (t.StartsWith("команда", StringComparison.Ordinal)) team = c.X;
-            else if (t.StartsWith("r.t", StringComparison.Ordinal)) rt = c.X;
-            else if (t.StartsWith("рез", StringComparison.Ordinal)) result = c.X;
-            else if (t.Contains("wa")) wa = true;
-        }
-        if (birth is null || team is null || result is null) return null;
-        return new Columns(name, birth.Value, team.Value, rt, result.Value, wa);
+        var rows = below.TakeWhile(l => !IsEventHeader(l)).Where(LooksLikeResultRow).ToList();
+        return s.ColumnsMemory.Read(header, s.Event!.IsRelay, rows);
     }
 
     private static bool IsSubgroup(SplashLine line, string text) =>
         line.Cells.Count <= 3 && line.Cells.All(c => !c.Bold)
-        && AgeTextRx().IsMatch(text) && !PlaceRx().IsMatch(line.Cells[0].Text) && !StatusRx().IsMatch(line.Cells[0].Text);
+        && AgeTextRx().IsMatch(text) && !IsPlaceOrStatus(line.Cells[0].Text);
 
     // ── строка результата ────────────────────────────────────────────────────────────────────
 
@@ -366,178 +321,140 @@ public sealed partial class SplashResultsParser
     private static bool LooksLikeResultRow(SplashLine line)
     {
         var first = line.Cells[0].Text;
-        return line.Cells.Any(c => c.Bold) || PlaceRx().IsMatch(first) || StatusRx().IsMatch(first);
+        return line.Cells.Any(c => c.Bold) || IsPlaceOrStatus(first) || TrySplitPlace(first, out _, out _);
     }
 
     private static void ReadResultRow(State s, int page, SplashLine line)
     {
         var col = s.Columns!;
-        var cells = line.Cells;
-        var birthIdx = cells.ToList().FindIndex(c =>
-            Math.Abs(c.X - col.BirthX) <= ColumnTolerance && (YearRx().IsMatch(c.Text) || FullDateRx().IsMatch(c.Text)));
+        var cells = SplitGluedYear(line.Cells, col);
+        var birth = cells.FirstOrDefault(c => Math.Abs(c.X - col.BirthX) <= ColumnTolerance && IsBirth(c.Text));
 
         // Без рождения строку принимаем, только если она явно результат (место/статус/жирное время).
-        if (birthIdx < 0 && !LooksLikeResultRow(line))
+        if (birth is null && !LooksLikeResultRow(line))
         {
             s.Meet.Unparsed.Add(new SplashNote(page, line.Text, "в таблице: не результат, не отсечки, не подзаголовок"));
             return;
         }
 
+        // Слева направо: место и имя | рождение | разряд, регион, команда | хвост со временем.
+        var nameEnd = birth?.X ?? col.BirthX - ColumnTolerance;
+        var teamStart = birth is null ? nameEnd : birth.X + 0.5;
         var r = new SplashResult { Page = page, AgeSubgroup = s.Subgroup };
-        var leftEnd = birthIdx >= 0 ? cells[birthIdx].X : col.BirthX - ColumnTolerance;
-        var nameParts = new List<string>();
-        var placeText = string.Empty;
-        foreach (var c in cells.Where(c => c.X < leftEnd))
-        {
-            var inPlaceColumn = col.NameX is double nx && !double.IsNaN(nx) && c.X < nx - 1.5;
-            if (nameParts.Count == 0 && (inPlaceColumn || PlaceRx().IsMatch(c.Text) || StatusRx().IsMatch(c.Text)))
-                placeText += c.Text;
-            else
-                nameParts.Add(c.Text);
-        }
-
-        // Слипшееся «1.МИХАЙЛОВА Варвара» (2025).
-        if (nameParts.Count == 0 && GluedPlaceRx().Match(placeText) is { Success: true } gm)
-        {
-            placeText = gm.Groups[1].Value;
-            nameParts.Add(gm.Groups[2].Value);
-        }
-        else if (nameParts.Count > 0 && placeText.Length == 0 && GluedPlaceRx().Match(nameParts[0]) is { Success: true } gm2)
-        {
-            placeText = gm2.Groups[1].Value;
-            nameParts[0] = gm2.Groups[2].Value;
-        }
-
-        SetPlace(s, page, line, r, placeText);
-        SetName(r, SplashPageReader.Squeeze(string.Join(' ', nameParts)));
-        if (r.FullName.Length == 0)
-            s.Meet.Warnings.Add(new SplashNote(page, line.Text, "результат без фамилии"));
-
-        if (birthIdx >= 0)
-        {
-            var b = cells[birthIdx].Text;
-            if (YearRx().IsMatch(b)) r.BirthYear = int.Parse(b, CultureInfo.InvariantCulture);
-            else
-            {
-                r.BirthDate = ParseDate(b);
-                r.BirthYear = r.BirthDate?.Year;
-            }
-        }
-
-        var afterBirth = birthIdx >= 0 ? cells[birthIdx].X + 0.5 : leftEnd;
-        var team = new List<string>();
-        foreach (var c in cells.Where(c => c.X > afterBirth && c.X < col.TailX))
-        {
-            if (c.X < col.TeamX - 1.5)
-            {
-                // Между рождением и командой: разряд заявки и (2023–2025) код региона.
-                if (Rank(c.Text) is string rank) r.EntryRank = rank;
-                else if (r.RegionCode is null) r.RegionCode = c.Text;
-                else team.Add(c.Text);
-            }
-            else if (team.Count > 0 && r.RegionCode is null && RegionCodeRx().IsMatch(c.Text))
-            {
-                // После команды (2020–2022, часть 2024): код региона своей колонкой.
-                r.RegionCode = c.Text;
-            }
-            else
-            {
-                team.Add(c.Text);
-            }
-        }
-        r.Team = SplashPageReader.Squeeze(string.Join(' ', team));
-        // Длинная команда упирается в колонку R.T., и реакция печатается вплотную: «г. Кемерово+0,69».
-        if (GluedReactionRx().Match(r.Team) is { Success: true } glued)
-        {
-            r.Team = r.Team[..glued.Index].TrimEnd();
-            r.ReactionTime = decimal.Parse(glued.Value.Replace(',', '.'), NumberStyles.Number | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
-        }
-
-        ReadTail(s, page, line, col, r, (rank, record) =>
-        {
-            if (rank is not null) r.AchievedRank = rank;
-            if (record) r.SeriesRecord = true;
-        });
+        ReadPlaceAndName(s, page, line, col, r, cells.Where(c => c.X < nameEnd));
+        if (birth is not null) SetBirth(r, birth.Text, s.Event!.Date);
+        ReadTeam(col, r, cells.Where(c => c.X > teamStart && c.X < col.TailX));
+        r.AchievedRank = ReadTail(s, page, line, r);
 
         SharePlace(s, page, line, r);
         s.Event!.Results.Add(r);
         s.Last = r;
     }
 
-    private static void SetPlace(State s, int page, SplashLine line, SplashResultBase r, string placeText)
+    /// <summary>Длинное имя упирается в колонку рождения («ДЛИННОФАМИЛЬНАЯ, Анна2004») — год отдельной ячейкой.</summary>
+    private static List<SplashCell> SplitGluedYear(IReadOnlyList<SplashCell> cells, SplashColumns col) => cells
+        .SelectMany(c => c.X < col.BirthX - ColumnTolerance && TrySplitYear(c.Text, out var name, out var year)
+            ? new[] { c with { Text = name }, c with { X = col.BirthX, Text = year } }
+            : [c])
+        .ToList();
+
+    private static void ReadPlaceAndName(
+        State s, int page, SplashLine line, SplashColumns col, SplashResult r, IEnumerable<SplashCell> cells)
     {
-        if (placeText.Length == 0) return;
-        if (PlaceRx().Match(placeText) is { Success: true } pm)
-            r.Place = int.Parse(pm.Groups[1].Value, CultureInfo.InvariantCulture);
-        else if (StatusRx().IsMatch(placeText))
-            r.Status = placeText;
-        else
-            s.Meet.Warnings.Add(new SplashNote(page, line.Text, $"в колонке места — «{placeText}»"));
+        var place = string.Empty;
+        var name = new List<string>();
+        foreach (var c in cells)
+        {
+            var inPlaceColumn = c.X < col.NameX - SplashColumns.Slack;   // колонка имени неизвестна → false
+            if (name.Count == 0 && (inPlaceColumn || IsPlaceOrStatus(c.Text))) place += c.Text;
+            else name.Add(c.Text);
+        }
+
+        // «1.ПЕРВЫЙ Глеб» одной ячейкой (2016, 2025): она попала либо в место, либо в имя.
+        if (name.Count == 0 && TrySplitPlace(place, out var number, out var rest))
+            (place, name) = (number, [rest]);
+        else if (name.Count > 0 && place.Length == 0 && TrySplitPlace(name[0], out number, out rest))
+            (place, name[0]) = (number, rest);
+
+        SetPlace(s, page, line, r, place);
+        var full = SplashPageReader.Squeeze(string.Join(' ', name));
+        (r.LastName, r.FirstName) = SplashPersonName.Split(full);
+        r.FullName = $"{r.LastName} {r.FirstName}".Trim();
+        if (full.Length == 0) s.Meet.Warnings.Add(new SplashNote(page, line.Text, "результат без фамилии"));
     }
 
-    private static void SetName(SplashResult r, string full)
+    private static void SetPlace(State s, int page, SplashLine line, SplashResultBase r, string text)
     {
-        r.FullName = full;
-        // Фамилия напечатана прописными, имя — с прописной; бывают двойные фамилии и «В.» вместо имени.
-        var words = full.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var n = 0;
-        while (n < words.Length && IsUpperWord(words[n])) n++;
-        if (n == words.Length && n > 1) n--;       // «ИВАНОВ В.» / всё прописными: последнее слово — имя
-        if (n == 0 && words.Length > 0) n = 1;
-        r.LastName = string.Join(' ', words.Take(n));
-        r.FirstName = string.Join(' ', words.Skip(n));
+        if (text.Length == 0) return;
+        r.Place = Place(text);
+        r.Status = Status(text);
+        if (r.Place is null && r.Status is null)
+            s.Meet.Warnings.Add(new SplashNote(page, line.Text, $"в колонке места — «{text}»"));
     }
 
-    private static bool IsUpperWord(string w) =>
-        w.Any(char.IsLetter) && w.Where(char.IsLetter).All(char.IsUpper) && w.Count(char.IsLetter) > 1;
+    private static void SetBirth(SplashResult r, string text, DateOnly? eventDate)
+    {
+        r.BirthDate = Date(text);
+        r.BirthYear = IsYear(text) ? Year(text, eventDate) : r.BirthDate?.Year;
+    }
+
+    /// <summary>Разряд заявки, код региона и команда.</summary>
+    private static void ReadTeam(SplashColumns col, SplashResult r, IEnumerable<SplashCell> cells)
+    {
+        var team = new List<string>();
+        foreach (var c in cells)
+        {
+            var beforeTeam = c.X < col.TeamX - SplashColumns.Slack;
+            // Код региона бывает и до команды (2023–2025), и после неё своей колонкой (2020–2022, часть 2024).
+            if (beforeTeam && SplashRank.Read(c.Text) is string rank) r.EntryRank = rank;
+            else if (r.RegionCode is null && (beforeTeam || team.Count > 0 && RegionCodeRx().IsMatch(c.Text))) r.RegionCode = c.Text;
+            else team.Add(c.Text);
+        }
+
+        r.Team = SplashPageReader.Squeeze(string.Join(' ', team));
+        if (TrySplitReaction(r.Team, out var name, out var reaction)) (r.Team, r.ReactionTime) = (name, reaction);
+    }
 
     /// <summary>Хвост строки: R.T., время (жирное), отметка «РС», норматив, очки, «Q».</summary>
-    private static void ReadTail(
-        State s, int page, SplashLine line, Columns col, SplashResultBase r, Action<string?, bool> rankAndRecord)
+    /// <returns>Норматив, если напечатан.</returns>
+    private static string? ReadTail(State s, int page, SplashLine line, SplashResultBase r)
     {
-        foreach (var c in line.Cells.Where(c => c.X >= col.TailX))
+        string? achieved = null;
+        foreach (var c in line.Cells.Where(c => c.X >= s.Columns!.TailX))
         {
             var t = c.Text;
             if (t == "-") continue;
 
-            if (r.Time is null && (c.Bold || TimeRx().IsMatch(t)) && Centis(t) is int centis)
+            // «A I», «R III» (2015, 2016): отбор в финал и норматив одной ячейкой.
+            if (QualifierAndRankRx().Match(t) is { Success: true } both)
             {
-                r.Time = t;
-                r.TimeCentis = centis;
-                continue;
-            }
-            if (r.Time is null && r.ReactionTime is null && ReactionRx().IsMatch(t))
-            {
-                r.ReactionTime = decimal.Parse(t.Replace(',', '.'), NumberStyles.Number | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
-                continue;
-            }
-            if (QualifierRx().IsMatch(t))
-            {
-                r.Qualifier = t;
-                continue;
+                r.Qualifier = both.Groups[1].Value;
+                t = both.Groups[2].Value;
             }
 
-            // «РСI», «РСкмс», «кмс», «60,00», «305» и их слипания («РСкмс60,00»).
-            var body = NormalizeRank(t);
-            var record = body.StartsWith("РС", StringComparison.Ordinal) || body.StartsWith("RC", StringComparison.Ordinal);
-            if (record) body = body[2..];
-            var rm = TailBodyRx().Match(body);
-            if (!rm.Success || (body.Length == 0 && !record))
+            if (r.Time is null && Centis(t) is int centis) (r.Time, r.TimeCentis) = (t, centis);
+            else if (r.Time is null && r.ReactionTime is null && IsReaction(t)) r.ReactionTime = Reaction(t);
+            else if (QualifierRx().IsMatch(t)) r.Qualifier = t;
+            else if (SplashRank.ReadTail(t) is var (record, rank, number))
             {
-                s.Meet.Warnings.Add(new SplashNote(page, line.Text, $"в хвосте строки — «{t}»"));
-                continue;
+                if (record) r.SeriesRecord = true;
+                achieved = rank ?? achieved;
+                if (number is not null) SetPoints(s, r, number);
             }
-
-            rankAndRecord(rm.Groups["rank"].Success ? CanonRank(rm.Groups["rank"].Value) : null, record);
-            if (rm.Groups["num"].Success)
-            {
-                var num = rm.Groups["num"].Value;
-                if (col.HasWaPoints && !num.Contains(','))
-                    r.WaPoints = int.Parse(num, CultureInfo.InvariantCulture);
-                else
-                    r.Points = decimal.Parse(num.Replace(',', '.'), CultureInfo.InvariantCulture);
-            }
+            else s.Meet.Warnings.Add(new SplashNote(page, line.Text, $"в хвосте строки — «{t}»"));
         }
+        return achieved;
+    }
+
+    /// <summary>
+    /// Целое число — очки по таблице мира: у них своя колонка («Очки WA», «Очки FINA») или строка
+    /// «Очки: FINA 2015» над таблицей. Очки серии печатаются с запятой («60,00»).
+    /// </summary>
+    private static void SetPoints(State s, SplashResultBase r, string number)
+    {
+        var wholeIsWa = s.Columns!.HasWaPoints || s.Event!.PointsSystem?.StartsWith("FINA", StringComparison.OrdinalIgnoreCase) == true;
+        if (wholeIsWa && !number.Contains(',')) r.WaPoints = int.Parse(number, CultureInfo.InvariantCulture);
+        else r.Points = decimal.Parse(number.Replace(',', '.'), CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -589,7 +506,7 @@ public sealed partial class SplashResultsParser
                 Flush(null);
                 distance = int.Parse(lm.Groups[1].Value, CultureInfo.InvariantCulture);
             }
-            else if (distance is null || !TimeRx().IsMatch(c.Text))
+            else if (distance is null || !IsTime(c.Text))
             {
                 s.Meet.Warnings.Add(new SplashNote(page, line.Text, $"в строке отсечек — «{c.Text}»"));
             }
@@ -611,8 +528,7 @@ public sealed partial class SplashResultsParser
     /// </summary>
     private static void FixLapOnlySplits(SplashMeet meet)
     {
-        var rows = meet.Events
-            .SelectMany(e => e.Results.Cast<SplashResultBase>().Concat(e.Relays))
+        var rows = AllResults(meet)
             .Where(r => r.Splits.Count > 0 && r.TimeCentis is not null && r.Splits.All(x => x.Lap is null && x.CumulativeCentis is not null))
             .ToList();
         var asLaps = rows.Count(r => r.Splits.Count > 1 && r.Splits.Sum(x => x.CumulativeCentis!.Value) == r.TimeCentis);
@@ -635,15 +551,6 @@ public sealed partial class SplashResultsParser
         }
     }
 
-    private static string FormatCentis(int centis)
-    {
-        var minutes = centis / 6000;
-        var rest = centis % 6000;
-        return minutes > 0
-            ? string.Create(CultureInfo.InvariantCulture, $"{minutes}:{rest / 100:00}.{rest % 100:00}")
-            : string.Create(CultureInfo.InvariantCulture, $"{rest / 100}.{rest % 100:00}");
-    }
-
     // ── эстафеты ─────────────────────────────────────────────────────────────────────────────
 
     private static void ReadRelayRow(State s, int page, SplashLine line)
@@ -651,33 +558,32 @@ public sealed partial class SplashResultsParser
         FinishRelay(s);
         var col = s.Columns!;
         var r = new SplashRelayResult { Page = page, AgeSubgroup = s.Subgroup };
-        var placeText = string.Empty;
+        var place = string.Empty;
         var entry = new List<string>();
         var team = new List<string>();
 
         foreach (var c in line.Cells.Where(c => c.X < col.TailX))
         {
-            if (entry.Count == 0 && team.Count == 0 && (PlaceRx().IsMatch(c.Text) || StatusRx().IsMatch(c.Text)))
-                placeText += c.Text;
-            else if (c.X < col.BirthX - ColumnTolerance)
-                entry.Add(c.Text);
-            else if (r.RegionCode is null && RegionCodeRx().IsMatch(c.Text) && Math.Abs(c.X - col.TeamX) > 1.5)
-                r.RegionCode = c.Text;
-            else
-                team.Add(c.Text);
+            var atStart = entry.Count == 0 && team.Count == 0;
+            if (atStart && IsPlaceOrStatus(c.Text)) place += c.Text;
+            else if (atStart && place.Length == 0 && TrySplitPlace(c.Text, out var number, out var rest))
+            {
+                place = number;   // «1.Волна» одной ячейкой (Казань 2016)
+                entry.Add(rest);
+            }
+            else if (c.X < col.BirthX - ColumnTolerance) entry.Add(c.Text);
+            else if (r.RegionCode is null && RegionCodeRx().IsMatch(c.Text) && Math.Abs(c.X - col.TeamX) > SplashColumns.Slack) r.RegionCode = c.Text;
+            else team.Add(c.Text);
         }
 
-        SetPlace(s, page, line, r, placeText);
+        SetPlace(s, page, line, r, place);
         r.EntryName = SplashPageReader.Squeeze(string.Join(' ', entry));
         r.Team = SplashPageReader.Squeeze(string.Join(' ', team));
         if (TeamNumberRx().Match(r.EntryName) is { Success: true } nm)
             r.TeamNumber = int.Parse(nm.Groups[1].Value, CultureInfo.InvariantCulture);
 
-        ReadTail(s, page, line, col, r, (rank, record) =>
-        {
-            if (record) r.SeriesRecord = true;
-            if (rank is not null) s.Meet.Warnings.Add(new SplashNote(page, line.Text, $"у эстафеты разряд «{rank}»"));
-        });
+        if (ReadTail(s, page, line, r) is string rank)
+            s.Meet.Warnings.Add(new SplashNote(page, line.Text, $"у эстафеты разряд «{rank}»"));
 
         SharePlace(s, page, line, r);
         s.Event!.Relays.Add(r);
@@ -705,9 +611,9 @@ public sealed partial class SplashResultsParser
         void Flush()
         {
             if (name is null) return;
-            var time = values.Count > 0 && TimeRx().IsMatch(values[^1]) ? values[^1] : null;
+            var time = values.Count > 0 && IsTime(values[^1]) ? values[^1] : null;
             var rtText = values.Count > (time is null ? 0 : 1) ? values[0] : null;
-            decimal? rt = rtText is null ? null : decimal.Parse(rtText.Replace(',', '.'), NumberStyles.Number | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+            decimal? rt = rtText is null ? null : Reaction(rtText);
             s.RelayMembers.Add((s.RelayRow, nameX, new SplashRelayLeg(0, name, year, rt, time, time is null ? null : Centis(time))));
             found++;
             name = null; year = null; values.Clear();
@@ -716,9 +622,8 @@ public sealed partial class SplashResultsParser
         foreach (var c in line.Cells)
         {
             var t = c.Text;
-            if (name is not null && year is null && values.Count == 0 && ShortYearRx().IsMatch(t)) year = FullYear(t, s.Event!.Date);
-            else if (name is not null && year is null && values.Count == 0 && YearRx().IsMatch(t)) year = int.Parse(t, CultureInfo.InvariantCulture);
-            else if (name is not null && values.Count < 2 && (ReactionRx().IsMatch(t) || TimeRx().IsMatch(t))) values.Add(t);
+            if (name is not null && year is null && values.Count == 0 && IsYear(t)) year = Year(t, s.Event!.Date);
+            else if (name is not null && values.Count < 2 && (IsReaction(t) || IsTime(t))) values.Add(t);
             else if (t.Any(char.IsLetter))
             {
                 Flush();
@@ -751,54 +656,6 @@ public sealed partial class SplashResultsParser
         s.Relay = null;
     }
 
-    // ── значения ─────────────────────────────────────────────────────────────────────────────
-
-    private static int FullYear(string twoDigits, DateOnly? eventDate)
-    {
-        var yy = int.Parse(twoDigits, CultureInfo.InvariantCulture);
-        var limit = (eventDate?.Year ?? DateTime.UtcNow.Year) % 100;
-        return yy <= limit ? 2000 + yy : 1900 + yy;
-    }
-
-    private static DateOnly? ParseDate(string s) =>
-        DateOnly.TryParseExact(s, "dd.MM.yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
-
-    /// <summary>«31.81» / «1:10.25» / «10:02.33» → сотые секунды.</summary>
-    internal static int? Centis(string time)
-    {
-        var m = TimeRx().Match(time);
-        if (!m.Success) return null;
-        var minutes = m.Groups[1].Success ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
-        return (minutes * 60 + int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture)) * 100
-               + int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
-    }
-
-    /// <summary>В файлах 2025 года римские цифры разряда набраны латинской «l»: «ll», «lюн».</summary>
-    private static string NormalizeRank(string s) => s.Replace('l', 'I').Replace('І', 'I');
-
-    /// <summary>Текст ячейки → разряд в едином виде («IIIюн», «кмс», «МС») или null, если это не разряд.</summary>
-    internal static string? Rank(string cell)
-    {
-        var m = RankOnlyRx().Match(NormalizeRank(cell.Trim()));
-        return m.Success ? CanonRank(m.Groups[1].Value) : null;
-    }
-
-    private static string CanonRank(string rank)
-    {
-        rank = rank.TrimEnd('.');
-        if (rank.Length > 0 && rank[0] is >= '1' and <= '3') rank = new string('I', rank[0] - '0') + rank[1..];   // «1юн» (2023)
-        return rank.ToLowerInvariant() switch
-        {
-            "кмс" => "кмс",
-            "мс" => "МС",
-            "мсмк" => "МСМК",
-            "б/р" => "б/р",
-            _ => rank,
-        };
-    }
-
-    private const string RankPattern = @"I{1,3}(?:юн)?\.?|[123]юн\.?|(?i:кмс|мсмк|мс|б/р)";
-
     [GeneratedRegex(@"^Дистанция\s+(\d+)\s*(,?)\s*(.*)$")]
     private static partial Regex EventHeaderRx();
 
@@ -808,41 +665,14 @@ public sealed partial class SplashResultsParser
     [GeneratedRegex(@"(?:,\s*)?\b((?:Предварительный|Финальный|Финал)\b(?:\s*\(переплыв\))?)")]
     private static partial Regex RoundInHeaderRx();
 
-    [GeneratedRegex(@"^(?:предварительные|финальные|окончательные)\s+результаты$|^переплыв$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:предварительные|финальные|окончательные)\s+результаты$|^переплыв$|^финал$", RegexOptions.IgnoreCase)]
     private static partial Regex RoundLineRx();
 
     [GeneratedRegex(@"^(\d{2}\.\d{2}\.\d{4})(?:\s*-\s*(\d{1,2}:\d{2}))?$")]
     private static partial Regex DateLineRx();
 
-    [GeneratedRegex(@"^\d{1,2}\s*-\s*\d{1,2}\s+\p{L}+\s+\d{4}\s*г\.")]
+    [GeneratedRegex(@"^\d{1,2}\s*-\s*\d{1,2}\s+\p{L}+\s+\d{4}\s*г[./]")]
     private static partial Regex MeetDatesRx();
-
-    [GeneratedRegex(@"^\d{2}\.\d{2}\.\d{4}$")]
-    private static partial Regex FullDateRx();
-
-    [GeneratedRegex(@"^(?:19|20)\d{2}$")]
-    private static partial Regex YearRx();
-
-    [GeneratedRegex(@"^\d{2}$")]
-    private static partial Regex ShortYearRx();
-
-    [GeneratedRegex(@"^(\d{1,3})\.$")]
-    private static partial Regex PlaceRx();
-
-    [GeneratedRegex(@"^(\d{1,3}\.)(\p{L}.*)$")]
-    private static partial Regex GluedPlaceRx();
-
-    [GeneratedRegex(@"^(?:DSQ|DNS|DNF|EXH|WDR|DQ)$")]
-    private static partial Regex StatusRx();
-
-    [GeneratedRegex(@"^(?:(\d{1,2}):)?(\d{1,2})\.(\d{2})$")]
-    private static partial Regex TimeRx();
-
-    [GeneratedRegex(@"^[+-]\d{1,2},\d{2}$")]
-    private static partial Regex ReactionRx();
-
-    [GeneratedRegex(@"(?<=\S)\s?[+-]\d,\d{2}$")]
-    private static partial Regex GluedReactionRx();
 
     [GeneratedRegex(@"^(?:РС|RC)?[Il]{1,2}$")]
     private static partial Regex RomanHeadRx();
@@ -853,8 +683,11 @@ public sealed partial class SplashResultsParser
     [GeneratedRegex(@"^(\d+)m:$")]
     private static partial Regex SplitLabelRx();
 
-    [GeneratedRegex(@"^[QqRr?]$")]
+    [GeneratedRegex(@"^[QqRrAА?]$")]
     private static partial Regex QualifierRx();
+
+    [GeneratedRegex(@"^([QqRrAА?])\s+(\S.*)$")]
+    private static partial Regex QualifierAndRankRx();
 
     [GeneratedRegex(@"^[A-ZА-ЯЁ]{2,5}$|^[А-ЯЁ]-[А-ЯЁ]$")]
     private static partial Regex RegionCodeRx();
@@ -864,19 +697,4 @@ public sealed partial class SplashResultsParser
 
     [GeneratedRegex(@"лет\)?$|лет и старше|и старше\)?$|и младше\)?$")]
     private static partial Regex AgeTextRx();
-
-    [GeneratedRegex(@"^(" + RankPattern + @")$")]
-    private static partial Regex RankOnlyRx();
-
-    [GeneratedRegex(@"^(?<rank>" + RankPattern + @")?(?<num>\d+(?:,\d+)?)?$")]
-    private static partial Regex TailBodyRx();
-
-    [GeneratedRegex(@"Splash Meet Manager,\s*([\d.]+)")]
-    private static partial Regex VersionRx();
-
-    [GeneratedRegex(@"\b(\d{2})\s*м(?:етр|\b)", RegexOptions.IgnoreCase)]
-    private static partial Regex PoolRx();
-
-    [GeneratedRegex(@"OMEGA|ARES|TIMING|TIMMING|ALGE|SWISS|COLORADO|DAKTRONICS", RegexOptions.IgnoreCase)]
-    private static partial Regex TimingRx();
 }

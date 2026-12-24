@@ -119,7 +119,9 @@ public static class SplashMeetCheck
 
                 // В файлах с отсечками-отрезками (Руза 2021/2022) у строк с пропущенным касанием итог пустой —
                 // их парсер уже выписал в замечания, здесь сравнивать нечего.
-                if (r.Splits.Count > 0 && r.Splits[^1].CumulativeCentis is int last && last != r.TimeCentis)
+                // У снятого и не доплывшего (DSQ, DNF) итога нет, а отсечки до схода напечатаны — тоже нечего.
+                var unfinished = r.TimeCentis is null && r.Status is "DSQ" or "DNF";
+                if (!unfinished && r.Splits.Count > 0 && r.Splits[^1].CumulativeCentis is int last && last != r.TimeCentis)
                     findings.Add(new SplashCheckFinding(LastSplit, r.Page, ev.Number, RowLabel(r),
                         $"отсечка {r.Splits[^1].DistanceMeters}m: {r.Splits[^1].Cumulative} ≠ результат {r.Time ?? "—"}"));
             }

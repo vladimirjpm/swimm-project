@@ -39,13 +39,13 @@ public class SplashMeetCheckTests
         if (time.Length > 0)
         {
             r.Time = time;
-            r.TimeCentis = SplashResultsParser.Centis(time);
+            r.TimeCentis = SplashCellText.Centis(time);
         }
         return r;
     }
 
     private static SplashSplit Split(int meters, string cumulative) =>
-        new(meters, cumulative, SplashResultsParser.Centis(cumulative), null, null);
+        new(meters, cumulative, SplashCellText.Centis(cumulative), null, null);
 
     [Fact]
     public void CleanMeet_NoFindings_CountersAdded()
