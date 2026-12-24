@@ -17,15 +17,32 @@
     function days(rows) {
         if (!rows.length) return `<p class="m-0 text-xs text-admin-text-muted">Запросов за 7 дней нет.</p>`;
         return `<div class="overflow-x-auto"><table class="admin-table">
-            <thead><tr><th>День</th><th>Живых людей</th><th>Из них вошли</th><th title="Браузер не назвался роботом; скрипт сайта мог и не выполниться — живые только в колонке «Живых людей»">Страниц открыто (не роботы по UA)</th><th>Страниц открыто роботами</th><th>Запросов роботов</th><th>Проб сканеров</th></tr></thead>
+            <thead><tr><th>День</th><th>Живых: Израиль</th><th title="И посетители без места. В основном роботы под видом браузера">Живых: заграница</th><th>Вошли</th><th title="Браузер не назвался роботом; скрипт сайта мог и не выполниться — живые только в колонке «Живых людей»">Страниц открыто (не роботы по UA)</th><th>Страниц открыто роботами</th><th>Запросов роботов</th><th>Проб сканеров</th></tr></thead>
             <tbody>${rows.map(d => `<tr>
                 <td class="whitespace-nowrap font-mono text-xs">${day(d.day)}</td>
-                <td class="font-mono text-xs font-semibold text-white">${d.humans}</td>
+                <td class="font-mono text-xs font-semibold text-white">${d.humansIsrael}</td>
+                <td class="font-mono text-xs text-admin-text-muted">${d.humans - d.humansIsrael}</td>
                 <td class="font-mono text-xs">${d.signedIn}</td>
                 <td class="font-mono text-xs">${d.pageLoads}</td>
                 <td class="font-mono text-xs text-admin-text-muted">${d.botPageLoads}</td>
                 <td class="font-mono text-xs text-admin-text-muted">${d.botRequests}</td>
                 <td class="font-mono text-xs text-admin-text-muted">${d.scannerRequests}</td>
+            </tr>`).join('')}</tbody></table></div>`;
+    }
+
+    // Ключ без названия — соревнования нет в базе этой админки (локальная отстаёт от прода).
+    const KINDS = { e: 'событие', c: 'соревнование', s: 'стартовый лист' };
+    const unnamed = key => `${KINDS[key[0]] || 'соревнование'} №${key.slice(1)}`;
+
+    function competitions(rows) {
+        if (!rows.length) return `<p class="m-0 text-xs text-admin-text-muted">По соревнованиям данных пока нет — метка пишется с выката 24.12.2026.</p>`;
+        return `<div class="overflow-x-auto"><table class="admin-table">
+            <thead><tr><th>День</th><th>Соревнование</th><th>Израиль</th><th>Заграница</th></tr></thead>
+            <tbody>${rows.map(c => `<tr>
+                <td class="whitespace-nowrap font-mono text-xs">${day(c.day)}</td>
+                <td class="text-xs"><bdi>${esc(c.name || unnamed(c.key))}</bdi></td>
+                <td class="font-mono text-xs font-semibold text-white">${c.israel}</td>
+                <td class="font-mono text-xs text-admin-text-muted">${c.humans - c.israel}</td>
             </tr>`).join('')}</tbody></table></div>`;
     }
 
@@ -46,8 +63,10 @@
             return;
         }
         body.innerHTML = `
-            <p class="m-0 mb-2 text-xs text-admin-text-muted">«Живой» — страница сайта выполнила скрипт и не представилась роботом; один человек — один адрес с одним браузером за день. Дни до 07.12.2026 — нули: метки пишутся с этого выката.</p>
+            <p class="m-0 mb-2 text-xs text-admin-text-muted">«Живой» — страница сайта выполнила скрипт и не представилась роботом; один человек — один адрес с одним браузером за день. Свои не считаются с 24.12.2026: администратор и компьютеры с его адреса; в днях до этого они внутри. Дни до 07.12.2026 — нули: метки пишутся с этого выката.</p>
             ${days(s.days)}
+            <p class="m-0 mb-2 mt-3 text-xs text-admin-text-muted">Сколько разных людей за день смотрело соревнование: результаты или стартовый лист. Кто смотрел два соревнования — есть в обеих строках.</p>
+            ${competitions(s.competitions)}
             <p class="m-0 mb-2 mt-3 text-xs text-admin-text-muted">Откуда живые посетители: место Azure определяет по адресу, сам адрес не хранит. Человек, заходивший три дня, считается трижды.</p>
             ${places(s.places)}
             <p class="m-0 mt-2 text-xs text-admin-text-muted">Телеметрия доходит с задержкой в несколько минут; данные на ${stamp(s.generatedAt)}.

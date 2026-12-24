@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Swimm.Application.Abstractions;
 using Swimm.Application.Dtos;
+using Swimm.Application.Mapping;
 using Swimm.Infrastructure.Services.AppInsights;
 using Xunit;
 
@@ -29,7 +31,7 @@ public class VisitorStatsReaderTests
             {
                 [VisitorStatsReader.DaysName] = new([new Dictionary<string, object?>
                 {
-                    ["Day"] = Day, ["Humans"] = 41L, ["SignedIn"] = 6L, ["PageLoads"] = 120L,
+                    ["Day"] = Day, ["Humans"] = 41L, ["HumansIsrael"] = 29L, ["SignedIn"] = 6L, ["PageLoads"] = 120L,
                     ["BotPageLoads"] = 33L, ["BotRequests"] = 140L, ["ScannerRequests"] = 9L,
                 }]),
             };
@@ -38,6 +40,10 @@ public class VisitorStatsReaderTests
                 {
                     ["Country"] = "Israel", ["City"] = "Netanya", ["Humans"] = 17L,
                 }]);
+            answer[VisitorStatsReader.CompetitionsName] = new([new Dictionary<string, object?>
+            {
+                ["Day"] = Day, ["Key"] = "e87", ["Humans"] = 9L, ["Israel"] = 7L,
+            }]);
             return Task.FromResult<IReadOnlyDictionary<string, AppInsightsRows>>(answer);
         }
     }
@@ -59,8 +65,23 @@ public class VisitorStatsReaderTests
         var stats = await reader.GetAsync();
 
         Assert.Equal(AppInsightsStates.Ok, stats.Connection.State);
-        Assert.Equal(new VisitorDay(Day, 41, 6, 120, 33, 140, 9), Assert.Single(stats.Days));
+        Assert.Equal(new VisitorDay(Day, 41, 29, 6, 120, 33, 140, 9), Assert.Single(stats.Days));
         Assert.Equal(new VisitorPlace("Israel", "Netanya", 17), Assert.Single(stats.Places));
+        Assert.Equal(new VisitorCompetition(Day, "e87", null, 9, 7), Assert.Single(stats.Competitions));
+    }
+
+    [Fact]
+    public void Start_list_joins_its_competition_once_the_protocol_is_loaded()
+    {
+        var keys = new CompetitionVisitKeys(
+            new HashSet<int> { 87 }, new Dictionary<int, string>(), new Dictionary<int, string> { [16923] = "e87" });
+
+        var rows = VisitorCompetitionRows.Merge(
+            [new(Day, "e87", null, 3, 2), new(Day, "s16923", null, 2, 2), new(Day, "s17000", null, 1, 0),
+             new(Day.AddDays(-1), "s16923", null, 1, 1)], keys);
+
+        Assert.Equal(
+            [new(Day, "e87", null, 5, 4), new(Day, "s17000", null, 1, 0), new(Day.AddDays(-1), "e87", null, 1, 1)], rows);
     }
 
     [Fact]
@@ -113,7 +134,7 @@ public class VisitorStatsReaderTests
     [Fact]
     public void Queries_read_only_the_site_for_a_week_by_israeli_day()
     {
-        foreach (var kql in new[] { VisitorStatsReader.DaysKql, VisitorStatsReader.PlacesKql })
+        foreach (var kql in new[] { VisitorStatsReader.DaysKql, VisitorStatsReader.PlacesKql, VisitorStatsReader.CompetitionsKql })
         {
             Assert.Contains("ago(7d)", kql);
             Assert.Contains($"AppRoleName == '{AppInsightsRoles.WebRoleName}'", kql);

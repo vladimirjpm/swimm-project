@@ -25,7 +25,9 @@ internal sealed class VisitorStatsReader(
     public const int Days = 7;
     public const string DaysName = "days";
     public const string PlacesName = "places";
+    public const string CompetitionsName = "competitions";
     public const int MaxPlaces = 20;
+    public const int MaxCompetitions = 200;
 
     private const string CacheKey = "visitor-stats";
     private readonly TimeProvider _time = time ?? TimeProvider.System;
@@ -35,7 +37,12 @@ internal sealed class VisitorStatsReader(
         "AppRequests | where TimeGenerated > ago(7d) "
         + $"| where AppRoleName == '{AppInsightsRoles.WebRoleName}' "
         + "| extend Src=tostring(Properties['swimm.source']), Human=tostring(Properties['swimm.human']), "
-        + "SignedIn=tostring(Properties['swimm.signed_in']), UrlPath=tostring(parse_url(Url).Path)";
+        // Свои, посчитанные до входа администратора (24.12.2026); метки обычно нет — 0.
+        + "Undo=coalesce(tolong(Properties['swimm.human_undo']), 0), "
+        + "SignedIn=tostring(Properties['swimm.signed_in']), UrlPath=tostring(parse_url(Url).Path), "
+        + "IsIsrael=ClientCountryOrRegion=='Israel'";
+
+    private const string DayKql = "Day=startofday(datetime_utc_to_local(TimeGenerated, 'Asia/Jerusalem'))";
 
     /// <summary>
     /// Открытие страницы — сам HTML: имя запроса «GET /путь» (у контроллеров — «GET api/…», у Razor — «GET Admin/…»),
@@ -45,16 +52,30 @@ internal sealed class VisitorStatsReader(
 
     /// <summary>По дням Израиля: живые, вошедшие, открытия страниц людьми и роботами, роботы, сканеры.</summary>
     internal static readonly string DaysKql =
-        $"{Source} | summarize Humans=countif(Human=='new'), SignedIn=countif(SignedIn=='new'), "
+        $"{Source} | summarize Humans=countif(Human=='new')-sum(Undo), "
+        + "HumansIsrael=countif(Human=='new' and IsIsrael)-sumif(Undo, IsIsrael), SignedIn=countif(SignedIn=='new'), "
         + $"PageLoads=countif({PageLoad} and Src=='visitor'), BotPageLoads=countif({PageLoad} and Src=='bot'), "
         + "BotRequests=countif(Src=='bot'), ScannerRequests=countif(Src=='scanner') "
-        + "by Day=startofday(datetime_utc_to_local(TimeGenerated, 'Asia/Jerusalem')) "
-        + "| order by Day desc";
+        + $"by {DayKql} | order by Day desc";
+
+    /// <summary>
+    /// Люди по соревнованиям: <c>swimm.visit</c> — плюс один, <c>swimm.visit_undo</c> («e87:2,c5:1», свои) —
+    /// минус столько. Обе метки на одном запросе не бывают.
+    /// </summary>
+    internal static readonly string CompetitionsKql =
+        $"{Source} | extend Visit=tostring(Properties['swimm.visit']), VisitUndo=tostring(Properties['swimm.visit_undo']) "
+        + "| where isnotempty(Visit) or isnotempty(VisitUndo) "
+        + "| extend Parts=iff(isnotempty(Visit), pack_array(Visit), split(VisitUndo, ',')) "
+        + "| mv-expand Part=Parts to typeof(string) "
+        + "| extend Key=tostring(split(Part, ':')[0]), N=iff(isnotempty(Visit), 1, -toint(split(Part, ':')[1])) "
+        + $"| summarize Humans=sum(N), Israel=sumif(N, IsIsrael) by {DayKql}, Key "
+        + $"| where Humans > 0 | order by Day desc, Humans desc | take {MaxCompetitions}";
 
     /// <summary>Страна и город живых посетителей (одна строка на посетителя в день).</summary>
     internal static readonly string PlacesKql =
-        $"{Source} | where Human == 'new' "
-        + "| summarize Humans=count() by Country=ClientCountryOrRegion, City=ClientCity "
+        $"{Source} | where Human == 'new' or Undo > 0 "
+        + "| summarize Humans=countif(Human=='new')-sum(Undo) by Country=ClientCountryOrRegion, City=ClientCity "
+        + "| where Humans > 0 "
         + $"| top {MaxPlaces} by Humans desc";
 
     public async Task<VisitorStats> GetAsync(bool refresh = false, CancellationToken ct = default)
@@ -71,12 +92,14 @@ internal sealed class VisitorStatsReader(
         try
         {
             var rows = await runner.RunAsync(o.WorkspaceId!.Trim(),
-                [new(DaysName, DaysKql), new(PlacesName, PlacesKql)], cts.Token);
-            if (!rows.TryGetValue(DaysName, out var days) || !rows.TryGetValue(PlacesName, out var places))
+                [new(DaysName, DaysKql), new(PlacesName, PlacesKql), new(CompetitionsName, CompetitionsKql)], cts.Token);
+            if (!rows.TryGetValue(DaysName, out var days) || !rows.TryGetValue(PlacesName, out var places)
+                || !rows.TryGetValue(CompetitionsName, out var competitions))
                 return Empty(AppInsightsConnections.NoData());
 
             var stats = new VisitorStats(AppInsightsConnections.Ok(), Days,
-                days.Rows.Select(Day).ToList(), places.Rows.Select(Place).ToList(), Now());
+                days.Rows.Select(Day).ToList(), places.Rows.Select(Place).ToList(),
+                competitions.Rows.Select(Competition).ToList(), Now());
             cache.Set(CacheKey, stats, AppInsightsReader.CacheFor);
             return stats;
         }
@@ -88,17 +111,21 @@ internal sealed class VisitorStatsReader(
         }
     }
 
-    private VisitorStats Empty(AppInsightsConnection connection) => new(connection, Days, [], [], Now());
+    private VisitorStats Empty(AppInsightsConnection connection) => new(connection, Days, [], [], [], Now());
 
     private static VisitorDay Day(IReadOnlyDictionary<string, object?> r) => new(
         AppInsightsRowMapper.Date(r, "Day") ?? default,
-        AppInsightsRowMapper.Long(r, "Humans"), AppInsightsRowMapper.Long(r, "SignedIn"),
+        AppInsightsRowMapper.Long(r, "Humans"), AppInsightsRowMapper.Long(r, "HumansIsrael"), AppInsightsRowMapper.Long(r, "SignedIn"),
         AppInsightsRowMapper.Long(r, "PageLoads"), AppInsightsRowMapper.Long(r, "BotPageLoads"),
         AppInsightsRowMapper.Long(r, "BotRequests"), AppInsightsRowMapper.Long(r, "ScannerRequests"));
 
     private static VisitorPlace Place(IReadOnlyDictionary<string, object?> r) => new(
         AppInsightsRowMapper.Text(r, "Country"), AppInsightsRowMapper.Text(r, "City"),
         AppInsightsRowMapper.Long(r, "Humans"));
+
+    private static VisitorCompetition Competition(IReadOnlyDictionary<string, object?> r) => new(
+        AppInsightsRowMapper.Date(r, "Day") ?? default, AppInsightsRowMapper.Text(r, "Key"), null,
+        AppInsightsRowMapper.Long(r, "Humans"), AppInsightsRowMapper.Long(r, "Israel"));
 
     private DateTime Now() => _time.GetUtcNow().UtcDateTime;
 }
