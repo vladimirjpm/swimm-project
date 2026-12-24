@@ -187,6 +187,34 @@ public class OverviewTopClubsCardTests
     }
 
     /// <summary>
+    /// Очков нет ни у кого (российский протокол без очков серии): все три списка — по медалям,
+    /// а не по алфавиту. Чемпиона по нулевым очкам не объявляет клиент (top-clubs-model.ts).
+    /// </summary>
+    [Fact]
+    public async Task NoPoints_AllListsOrderedByMedals()
+    {
+        await using var kit = await OverviewTestKit.CreateAsync(nameof(NoPoints_AllListsOrderedByMedals));
+        var rule = ClubRule("no-points");
+        kit.Db.Add(rule);
+        await kit.Db.SaveChangesAsync();
+        var comp = await kit.AddCompetitionAsync(c => c.PointRuleClubsId = rule.Id);
+        var a = await kit.AddClubAsync("A");
+        var b = await kit.AddClubAsync("B");
+        await kit.AddRowsAsync(
+            kit.Row(comp, await kit.AddSwimmerAsync("Am"), position: 5, club: a),
+            kit.Row(comp, await kit.AddSwimmerAsync("Bm"), position: 1, club: b),
+            kit.Row(comp, await kit.AddSwimmerAsync("Af", "female"), position: 4, club: a),
+            kit.Row(comp, await kit.AddSwimmerAsync("Bf", "female"), position: 3, club: b));
+
+        var overview = await kit.OverviewAsync(comp);
+
+        Assert.All(overview.TopClubs, c => Assert.Equal(0, c.Points));
+        Assert.Equal(["B", "A"], overview.TopClubs.Select(c => c.Club));
+        Assert.Equal(["B", "A"], overview.TopClubsMen.Select(c => c.Club));
+        Assert.Equal(["B", "A"], overview.TopClubsWomen.Select(c => c.Club));
+    }
+
+    /// <summary>
     /// Тоггл «Combine All Results» обязан доехать и до зачёта по полу: иначе панель ♂ на том
     /// же экране показывала бы протокольного лидера рядом с объединённым в общем зачёте.
     /// </summary>

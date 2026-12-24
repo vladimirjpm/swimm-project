@@ -301,13 +301,6 @@ public partial class ResultRepository : IResultRepository
             rows = await FilterRowsByAgeBandAsync(rows, rules, filter.AgeBand.Trim());
 
         var summary = BuildClubSummary(rows, rules, contextPoints, filter.Combined);
-        // Группа, где очков не дают вовсе (Россия, младшие возраста): порядок — по медалям,
-        // иначе клубы стояли бы по алфавиту.
-        if (!string.IsNullOrWhiteSpace(filter.AgeBand) && summary.All(c => c.Points == 0))
-            summary = summary
-                .OrderByDescending(c => c.Gold).ThenByDescending(c => c.Silver).ThenByDescending(c => c.Bronze)
-                .ThenBy(c => c.Club)
-                .ToList();
         await ApplyFormerClubNamesAsync(summary);
         return summary;
     }

@@ -61,6 +61,8 @@ public static class ClubStandingCalculator
     /// Ранжирование обычное спортивное: равные очки → равное место, следующее место
     /// пропускается (1, 2, 2, 4). Порядок при равенстве — по ключу клуба, чтобы выдача
     /// была стабильной между запросами.
+    /// Очков нет ни у кого (в протоколе не напечатаны) — порядок по медалям, затем по числу
+    /// пловцов: алфавит читался бы как зачёт. Места при этом у всех равные, как и очки.
     /// </summary>
     public static List<ClubStandingRow> Build(
         IEnumerable<ClubScoringRow> rows, ClubStandingKey key = ClubStandingKey.ByName)
@@ -91,8 +93,12 @@ public static class ClubStandingCalculator
 
         // Тай-брейк по имени — компаратором по умолчанию: ровно так сортировался
         // /api/club-summary до выноса расчёта сюда, менять порядок выдачи заодно не хочется.
-        var ordered = acc.Values
-            .OrderByDescending(b => b.Points)
+        var noPoints = acc.Values.All(b => b.Points == 0);
+        var ordered = (noPoints
+                ? acc.Values
+                    .OrderByDescending(b => b.Gold).ThenByDescending(b => b.Silver).ThenByDescending(b => b.Bronze)
+                    .ThenByDescending(b => b.Swimmers.Count)
+                : acc.Values.OrderByDescending(b => b.Points))
             .ThenBy(b => b.ClubKey)
             .ToList();
 
