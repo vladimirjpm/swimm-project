@@ -50,8 +50,12 @@ export interface ResultsTableRowProps {
   isExpanded?: boolean;
   /** Мобильный вид: переключить развёрнутость нижней строки */
   onToggleExpand?: () => void;
-  /** Режим «добавить видео» включён и строка проходит условия (п.4 таска) — рендерим иконку под FAV */
+  /** Режим «добавить видео» включён и строка проходит условия (п.4 таска) — рендерим кнопку
+   *  (десктоп — в колонке ADD VIDEO справа, мобайл — полосой внизу карточки). */
   onAddVideo?: () => void;
+  /** Десктоп: колонка ADD VIDEO зарезервирована (пользователь может добавлять медиа).
+   *  Должна совпадать с тем же флагом у шапки — сетка у них общая. */
+  showAddVideo?: boolean;
 }
 
 /** Флаги видимости колонок таблицы результатов. */
@@ -61,11 +65,22 @@ export interface ResultsGridFlags {
   showPoolType: boolean;
   showDate: boolean;
   hasInternationalPoints: boolean;
+  /** Колонка ADD VIDEO справа — только тем, кто может добавлять медиа. */
+  showAddVideo?: boolean;
 }
+
+/** Ширина колонки ADD VIDEO: под кнопку-переключатель в шапке («Video» / «Done»).
+ *  Уже нельзя — подпись не влезет; шире не надо — колонку оплачивает имя пловца (1fr),
+ *  и на узком десктопе с панелью фильтров оно схлопывается. */
+export const ADD_VIDEO_COL_WIDTH = '76px';
 
 /**
  * Единый gridTemplateColumns для хедера И строк результатов (как в прототипе).
- * Порядок: FAV · POS · SWIMMER · [CLUB] · [STYLE] · TIME · LEVEL · [PTS].
+ * Порядок: FAV · POS · SWIMMER · [CLUB] · [STYLE] · TIME · LEVEL · [PTS] · [ADD VIDEO].
+ * ADD VIDEO стоит последней и далеко от сердечка намеренно: раньше кнопка жила под ним
+ * в колонке FAV, и промах попадал в избранное. Колонка зарезервирована всегда, когда
+ * пользователь может добавлять медиа (а не только в режиме) — иначе таблица прыгает
+ * при переключении режима.
  * Иконка клуба — отдельной колонкой после имени; название клуба остаётся текстом
  * под именем. FAV — ведущая колонка сердечка/звезды (всегда зарезервирована для
  * выравнивания, пустая для неавторизованных). Хедер и строки ОБЯЗАНЫ рендерить
@@ -80,5 +95,6 @@ export function buildResultsGridTemplate(f: ResultsGridFlags): string {
   cols.push('112px');                                              // TIME
   cols.push('96px');                                               // LEVEL (gauge)
   if (f.hasInternationalPoints) cols.push('64px');                 // PTS
+  if (f.showAddVideo) cols.push(ADD_VIDEO_COL_WIDTH);              // ADD VIDEO
   return cols.join(' ');
 }

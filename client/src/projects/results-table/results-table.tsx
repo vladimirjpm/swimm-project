@@ -757,6 +757,7 @@ function ResultsTable({ newRecords }: ResultsTableProps) {
                       recordTimeMark={recordTimeMark}
                       isSeasonBestTime={isSeasonBestTime}
                       onAddVideo={onAddVideo}
+                      showAddVideo={canAddMedia}
                       {...favoriteProps}
                     />
                   </li>

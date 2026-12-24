@@ -51,14 +51,15 @@ const ResultsHeader: React.FC<ResultsHeaderProps> = ({
           <button
             type="button"
             title="Add video mode"
+            aria-pressed={!!addVideoMode}
             onClick={onToggleAddVideoMode}
-            className={`absolute right-3 flex items-center justify-center w-7 h-7 rounded-full transition-colors ${
+            className={`absolute right-3 flex items-center justify-center gap-1.5 h-9 px-3 rounded-full text-xs font-bold whitespace-nowrap transition-colors ${
               addVideoMode
                 ? 'bg-[var(--theme-primary)] text-[var(--theme-mode-accent-text)]'
-                : 'bg-[var(--theme-mode-surface)] text-[var(--theme-mode-text-muted)]'
+                : 'bg-[var(--theme-mode-surface)] text-[var(--theme-mode-text-secondary)] border border-[var(--theme-mode-border)]'
             }`}
           >
-            <UI_AddVideoIcon size={16} />
+            {addVideoMode ? 'Done' : (<><UI_AddVideoIcon size={16} />Video</>)}
           </button>
         )}
       </div>
@@ -66,26 +67,11 @@ const ResultsHeader: React.FC<ResultsHeaderProps> = ({
   }
 
   if (view === 'desktop') {
-    const gridTemplate = buildResultsGridTemplate({ showClub, showEvent, showPoolType, showDate, hasInternationalPoints });
+    const gridTemplate = buildResultsGridTemplate({ showClub, showEvent, showPoolType, showDate, hasInternationalPoints, showAddVideo: !!onToggleAddVideoMode });
     const lbl = 'text-[10px] font-extrabold uppercase tracking-[0.08em] text-[var(--theme-mode-text-muted)]';
     return (
-      <div className="grid gap-[14px] px-6 py-[13px] items-center bg-[var(--theme-mode-surface-alt)] border-b border-[var(--theme-mode-border)] border-l-4 border-l-transparent" style={{ gridTemplateColumns: gridTemplate }}>
-        {onToggleAddVideoMode ? (
-          <button
-            type="button"
-            title="Add video mode"
-            onClick={onToggleAddVideoMode}
-            className={`flex items-center justify-center w-6 h-6 rounded-full transition-colors ${
-              addVideoMode
-                ? 'bg-[var(--theme-primary)] text-[var(--theme-mode-accent-text)]'
-                : 'bg-transparent text-[var(--theme-mode-text-muted)]'
-            }`}
-          >
-            <UI_AddVideoIcon size={14} />
-          </button>
-        ) : (
-          <div aria-hidden />
-        )}
+      <div className="grid gap-[14px] px-6 py-[9px] min-h-[51px] items-center bg-[var(--theme-mode-surface-alt)] border-b border-[var(--theme-mode-border)] border-l-4 border-l-transparent" style={{ gridTemplateColumns: gridTemplate }}>
+        <div aria-hidden />
         <div className={`${lbl} text-center`}>Pos</div>
         <div className={lbl}>Swimmer</div>
         {showClub && <div className={`${lbl} text-center`}>Club</div>}
@@ -93,6 +79,22 @@ const ResultsHeader: React.FC<ResultsHeaderProps> = ({
         <div className={`${lbl} text-right`}>Time</div>
         <div className={`${lbl} text-center`}>Level</div>
         {hasInternationalPoints && <div className={`${lbl} text-right`}>Pts</div>}
+        {/* Переключатель режима — над колонкой кнопок строк (последняя колонка сетки) */}
+        {onToggleAddVideoMode && (
+          <button
+            type="button"
+            title="Add video mode"
+            aria-pressed={!!addVideoMode}
+            onClick={onToggleAddVideoMode}
+            className={`justify-self-center flex items-center justify-center gap-1.5 h-8 w-full rounded-full text-[11px] font-bold whitespace-nowrap transition-colors ${
+              addVideoMode
+                ? 'bg-[var(--theme-primary)] text-[var(--theme-mode-accent-text)]'
+                : 'bg-[var(--theme-mode-surface)] text-[var(--theme-mode-text-secondary)] border border-[var(--theme-mode-border)] hover:text-[var(--theme-mode-accent-on-surface)]'
+            }`}
+          >
+            {addVideoMode ? 'Done' : (<><UI_AddVideoIcon size={15} />Video</>)}
+          </button>
+        )}
       </div>
     );
   }
