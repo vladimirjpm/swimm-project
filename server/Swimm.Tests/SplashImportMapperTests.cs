@@ -23,7 +23,7 @@ public class SplashImportMapperTests
     {
         Place = place, Status = status, LastName = "ПЕРВАЯ-ВТОРАЯ", FirstName = "Анна", FullName = "ПЕРВАЯ-ВТОРАЯ Анна",
         BirthYear = 2015, BirthDate = new DateOnly(2015, 3, 14), Team = "СШ \"Проба\" г. Руза",
-        Time = time.Length > 0 ? time : null, TimeCentis = time.Length > 0 ? SplashResultsParser.Centis(time) : null,
+        Time = time.Length > 0 ? time : null, TimeCentis = time.Length > 0 ? SplashCellText.Centis(time) : null,
     };
 
     private static SplashImportFile Map(params SplashEvent[] events)
@@ -211,18 +211,51 @@ public class SplashImportMapperTests
     }
 
     [Theory]
+    [InlineData("DSQ", "DQ", "")]
+    [InlineData("DNS", "DNS", "")]
+    [InlineData("DNF", "DNF", "")]
+    [InlineData("WDR", "DNS", "WDR")] // снялся до старта: неявка, напечатанная отметка — в примечании
+    public void StatusWithoutTime_IsKnown(string printed, string failNote, string note)
+    {
+        var ev = Event();
+        var swim = Swim(1, "31.81");
+        (swim.Place, swim.Time, swim.TimeCentis, swim.Status) = (null, null, null, printed);
+        ev.Results.Add(swim);
+        var meet = new SplashMeet { PoolLengthMeters = 25 };
+        meet.Events.Add(ev);
+
+        var import = SplashImportMapper.Map(meet, new SplashImportOptions("Проба 2017"));
+
+        var row = Assert.Single(import.Rows);
+        Assert.True(row.TimeFail);
+        Assert.Equal(failNote, row.TimeFailNote);
+        Assert.Equal(note, row.Note ?? "");
+        Assert.Empty(import.Notes);
+    }
+
+    [Theory]
     [InlineData("Девушки 11-12 лет", "11-12")]
     [InlineData("Юноши (9 лет)", "9")]
     [InlineData("15 лет и старше", "15+")]
     [InlineData("9 лет и младше", "-9")]
     [InlineData("", "")]
+    // До 2018 года группы печатали годами рождения; возраст — на год старта (2017).
+    [InlineData("Год рождения 2003 - 2004", "13-14")]
+    [InlineData("Год рождения 2003", "14")]
+    [InlineData("2005 и моложе", "-12")]
+    [InlineData("2001 и старше", "16+")]
     public void AgeLabel_FromPrintedGroup(string printed, string expected) =>
-        Assert.Equal(expected, SplashImportMapper.AgeLabel(printed));
+        Assert.Equal(expected, SplashAgeGroup.Label(printed, 2017));
 
     [Theory]
     [InlineData("ИВАНОВ Пётр", "Иванов", "Пётр")]
     [InlineData("ДЕ ЛА КРУС Анна Мария", "Де Ла Крус", "Анна Мария")]
     [InlineData("ИВАНОВ", "Иванов", "")]
-    public void SplitName_SurnameIsTheUppercasePart(string full, string last, string first) =>
-        Assert.Equal((last, first), SplashImportMapper.SplitName(full));
+    [InlineData("ИВАНОВ, Пётр", "Иванов", "Пётр")]
+    [InlineData("ИВАНОВ, пётр", "Иванов", "Пётр")]
+    public void PersonName_SurnameIsTheUppercasePart(string full, string last, string first)
+    {
+        var printed = SplashPersonName.Split(full);
+        Assert.Equal((last, first), (SplashPersonName.LastName(printed.Last), SplashPersonName.FirstName(printed.First)));
+    }
 }

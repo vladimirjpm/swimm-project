@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 using Swimm.Domain;
 using Swimm.Parsing.Helpers;
 
@@ -97,7 +96,7 @@ public sealed record SplashImportRelaySwimmer(
     [property: JsonPropertyName("club")] string? Club,
     [property: JsonPropertyName("split_time")] string? SplitTime);
 
-public static partial class SplashImportMapper
+public static class SplashImportMapper
 {
     private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
 
@@ -123,20 +122,24 @@ public static partial class SplashImportMapper
             var header = $"{ev.Number}. {ev.Gender}, {(ev.IsRelay ? $"{ev.RelayLegs} x " : "")}{ev.DistanceMeters}m {ev.Stroke}";
 
             SplashImportRow Row(SplashResultBase r, string lastName, string firstName, int birthYear, bool relay,
-                bool record, List<SplashImportRelaySwimmer>? members, string? teamName)
+                List<SplashImportRelaySwimmer>? members, string? teamName)
             {
                 // Группа протокола — в event_category (в миксе с префиксом, как у loglig: «mix-13-14»).
                 // age_group / event_style_age — НАШИ поля: возраст числом и наша полоса по нему.
-                var label = AgeLabel(r.AgeSubgroup ?? ev.AgeGroup);
+                var label = SplashAgeGroup.Label(r.AgeSubgroup ?? ev.AgeGroup, date.Value.Year);
                 var category = label.Length == 0 ? null : gender == "mixed" ? $"mix-{label}" : label;
                 var years = Age(date.Value, birthYear);
                 var age = relay && label.Length > 0 ? label : years > 0 ? years.ToString(CultureInfo.InvariantCulture) : label;
-                var failed = r.Status is "DSQ" or "DNS";
-                if (r.Status is not (null or "DSQ" or "DNS" or "EXH")) Note($"неизвестный статус «{r.Status}» — строка пошла как обычная");
+                if (StatusOf(r.Status) is not var (failNote, mark))
+                {
+                    Note($"неизвестный статус «{r.Status}» — строка пошла как обычная");
+                    (failNote, mark) = (null, null);
+                }
+                var failed = failNote is not null;
 
                 var marks = new List<string>();
-                if (record) marks.Add("РС");
-                if (r.Status == "EXH") marks.Add("EXH");
+                if (r.SeriesRecord) marks.Add("РС");
+                if (mark is not null) marks.Add(mark);
 
                 return new SplashImportRow
                 {
@@ -169,7 +172,7 @@ public static partial class SplashImportMapper
                     Time = failed ? "" : r.Time ?? "",
                     TimeSplit = failed ? null : Splits(r),
                     TimeFail = failed,
-                    TimeFailNote = r.Status switch { "DSQ" => "DQ", "DNS" => "DNS", _ => null },
+                    TimeFailNote = failNote,
                     InternationalPoints = r.WaPoints ?? 0,
                     Note = marks.Count > 0 ? string.Join(", ", marks) : null,
                     IsRelay = relay ? true : null,
@@ -185,8 +188,8 @@ public static partial class SplashImportMapper
             {
                 if (r.LastName.Length == 0) { Note($"дистанция {ev.Number}: строка без фамилии — пропущена"); continue; }
                 if (r.BirthYear is null) Note("нет года рождения — в импорт ушёл 0");
-                file.Rows.Add(Row(r, Title(r.LastName), r.FirstName.Trim(), r.BirthYear ?? 0, relay: false,
-                    r.SeriesRecord, members: null, teamName: null));
+                file.Rows.Add(Row(r, SplashPersonName.LastName(r.LastName), SplashPersonName.FirstName(r.FirstName),
+                    r.BirthYear ?? 0, relay: false, members: null, teamName: null));
             }
 
             foreach (var r in ev.Relays)
@@ -194,15 +197,15 @@ public static partial class SplashImportMapper
                 var team = r.Team.Length > 0 ? r.Team : r.EntryName;
                 var members = r.Legs.OrderBy(l => l.Leg).Select(l =>
                 {
-                    var (last, first) = SplitName(l.FullName);
-                    return new SplashImportRelaySwimmer(l.Leg, last, first, l.BirthYear, team, l.Time?.Replace(',', '.'));
+                    var (last, first) = SplashPersonName.Split(l.FullName);
+                    return new SplashImportRelaySwimmer(l.Leg, SplashPersonName.LastName(last), SplashPersonName.FirstName(first), l.BirthYear, team, l.Time?.Replace(',', '.'));
                 }).ToList();
                 r.Team = team;
                 // Строка эстафеты принадлежит первому участнику — так же её кладут парсеры loglig.
                 // Состава нет (команда не вышла на старт) — строка без пловца, как и там.
                 var first = members.FirstOrDefault();
                 file.Rows.Add(Row(r, first?.LastName ?? "", first?.FirstName ?? "", first?.BirthYear ?? 0, relay: true,
-                    r.SeriesRecord, members.Count > 0 ? members : null, r.EntryName.Length > 0 ? r.EntryName : team));
+                    members.Count > 0 ? members : null, r.EntryName.Length > 0 ? r.EntryName : team));
             }
         }
 
@@ -223,6 +226,22 @@ public static partial class SplashImportMapper
         note($"неизвестный стиль «{ev.Stroke}» — ушёл как напечатан");
         return ev.Stroke;
     }
+
+    /// <summary>
+    /// Статус протокола → причина, по которой времени нет (<c>TimeFailNote</c>), и отметка в примечание.
+    /// EXH — вне конкурса, время есть. WDR — снялся до старта (Брест 2016): для сайта это неявка,
+    /// напечатанную отметку храним рядом. Null — статус незнаком.
+    /// </summary>
+    private static (string? FailNote, string? Mark)? StatusOf(string? printed) => printed switch
+    {
+        null => (null, null),
+        "DSQ" or "DQ" => ("DQ", null),
+        "DNS" => ("DNS", null),
+        "DNF" => ("DNF", null),
+        "WDR" => ("DNS", "WDR"),
+        "EXH" => (null, "EXH"),
+        _ => null,
+    };
 
     private static string Gender(string printed, Action<string> note)
     {
@@ -261,21 +280,6 @@ public static partial class SplashImportMapper
     /// </summary>
     internal static int Age(DateOnly date, int birthYear) => birthYear > 0 ? date.Year - birthYear : 0;
 
-    /// <summary>«Девушки 11-12 лет» → «11-12»; «15 лет и старше» → «15+»; «10 лет и младше» → «-10».</summary>
-    internal static string AgeLabel(string? printed)
-    {
-        if (string.IsNullOrWhiteSpace(printed)) return "";
-        if (AgeRangeRx().Match(printed) is { Success: true } range) return $"{range.Groups[1].Value}-{range.Groups[2].Value}";
-        if (AgeOneRx().Match(printed) is { Success: true } one)
-        {
-            var s = printed.ToLower(Ru);
-            if (s.Contains("старше")) return $"{one.Groups[1].Value}+";
-            if (s.Contains("младше") || s.Contains("молож")) return $"-{one.Groups[1].Value}";
-            return one.Groups[1].Value;
-        }
-        return printed.Trim();
-    }
-
     /// <summary>
     /// Отрезки через «;» — формат <c>Results.TimeSplit</c>. Отрезок берётся как напечатан, а где
     /// напечатан только нарастающий итог — разницей с предыдущей отсечкой. Не выходит хотя бы один —
@@ -289,8 +293,8 @@ public static partial class SplashImportMapper
         foreach (var s in r.Splits)
         {
             var lap = s.Lap?.Replace(',', '.')
-                ?? (s.LapCentis is int c ? Centis(c) : null)
-                ?? (s.CumulativeCentis is int total && previous is int before && total > before ? Centis(total - before) : null);
+                ?? (s.LapCentis is int c ? SplashCellText.FormatCentis(c) : null)
+                ?? (s.CumulativeCentis is int total && previous is int before && total > before ? SplashCellText.FormatCentis(total - before) : null);
             if (string.IsNullOrWhiteSpace(lap)) return null;
             laps.Add(lap);
             previous = s.CumulativeCentis;
@@ -299,31 +303,4 @@ public static partial class SplashImportMapper
     }
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private static string Centis(int centis) => centis >= 6000
-        ? $"{centis / 6000}:{centis % 6000 / 100:00}.{centis % 100:00}"
-        : $"{centis / 100}.{centis % 100:00}";
-
-    /// <summary>«МИХАЙЛОВА-ИВАНОВА» → «Михайлова-Иванова»: прописные в протоколе — способ выделить фамилию.</summary>
-    internal static string Title(string name) => string.Join(' ', name.Trim()
-        .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-        .Select(word => string.Join('-', word.Split('-').Select(TitleWord))));
-
-    private static string TitleWord(string w) => w.Length == 0 ? w : char.ToUpper(w[0], Ru) + w[1..].ToLower(Ru);
-
-    /// <summary>«ИВАНОВ Пётр» → («Иванов», «Пётр»): фамилия — слова целиком из прописных.</summary>
-    internal static (string Last, string First) SplitName(string full)
-    {
-        var words = full.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var n = 0;
-        while (n < words.Length && words[n].Any(char.IsLetter) && words[n] == words[n].ToUpper(Ru)) n++;
-        if (n == 0 || n == words.Length) n = Math.Min(1, words.Length); // одна буква имени или всё прописными
-        return (Title(string.Join(' ', words[..n])), string.Join(' ', words[n..]));
-    }
-
-    [GeneratedRegex(@"(\d{1,2})\s*[-–—]\s*(\d{1,2})")]
-    private static partial Regex AgeRangeRx();
-
-    [GeneratedRegex(@"(\d{1,2})")]
-    private static partial Regex AgeOneRx();
 }
