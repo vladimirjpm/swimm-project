@@ -407,7 +407,8 @@ public partial class ResultRepository : IResultRepository
 
             scoring.Add((r, new ClubScoringRow(
                 ClubId: r.ClubId, ClubKey: club, SwimmerId: r.SwimmerId,
-                Place: place, IsRelay: r.IsRelay, Points: points)));
+                Place: place, IsRelay: r.IsRelay, Points: points,
+                MedalScore: PointRulesClubsScoring.MedalScoreFor(rule, place, r.TimeFail))));
         }
 
         return scoring;

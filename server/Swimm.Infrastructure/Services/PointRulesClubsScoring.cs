@@ -15,8 +15,21 @@ public static class PointRulesClubsScoring
     /// Очки за один заплыв по КОНКРЕТНОМУ правилу. Незачтённое время
     /// (<paramref name="timeFail"/>), отсутствие правила или некорректное место → 0.
     /// Эстафетный множитель здесь НЕ применяется — он в <see cref="RelayPointsFor"/>.
+    /// Правило «по медалям» очков не даёт: его шкала — вес медали, см. <see cref="MedalScoreFor"/>.
     /// </summary>
-    public static int PointsFor(PointRuleClubs? rule, int? position, bool timeFail)
+    public static int PointsFor(PointRuleClubs? rule, int? position, bool timeFail) =>
+        ClubScoringMethods.IsMedals(rule?.ScoringMethod) ? 0 : ScaleValue(rule, position, timeFail);
+
+    /// <summary>
+    /// Вес медали по правилу «по медалям» (<see cref="ClubScoringMethods.Medals"/>) — только для
+    /// порядка и места клуба (<c>ClubScoringRow.MedalScore</c>). Эстафета — одна медаль, без
+    /// множителя. У остальных правил — 0.
+    /// </summary>
+    public static int MedalScoreFor(PointRuleClubs? rule, int? position, bool timeFail) =>
+        ClubScoringMethods.IsMedals(rule?.ScoringMethod) ? ScaleValue(rule, position, timeFail) : 0;
+
+    /// <summary>Значение шкалы правила для места.</summary>
+    private static int ScaleValue(PointRuleClubs? rule, int? position, bool timeFail)
     {
         if (rule is null || timeFail || position is null || position < 1) return 0;
 

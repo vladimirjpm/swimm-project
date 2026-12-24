@@ -829,7 +829,7 @@ public class PointRulesAdminRepository(
                 catch (FormatException) { return "Возрастные категории — через запятую, в виде «12-13,14-15»"; }
             }
             if (!ClubPointDivisions.IsKnown(input.DivisionScheme)) return $"Неизвестная схема зачётов «{input.DivisionScheme}»";
-            if (input.ScoringMethod is not (ClubScoringMethods.Places or ClubScoringMethods.SwimmerPoints))
+            if (!ClubScoringMethods.IsKnown(input.ScoringMethod))
                 return $"Неизвестный способ зачёта «{input.ScoringMethod}»";
             if (input.PublicNote is { Length: > 300 }) return "Пояснение для посетителя длиннее 300 символов";
         }

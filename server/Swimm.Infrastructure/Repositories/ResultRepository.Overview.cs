@@ -814,7 +814,8 @@ public partial class ResultRepository
 
     /// <summary>
     /// Правила, по которым посчитан этот зачёт: разрешаем ровно так же, как BuildClubSummary
-    /// (привязка соревнования важнее подбора по дате), и схлопываем в уникальные.
+    /// (привязка соревнования важнее подбора по дате), и схлопываем в уникальные. Правила «по
+    /// медалям» здесь нет: клубных очков оно не даёт, а вес медалей наружу не показываем.
     /// </summary>
     private static List<OverviewPointsRuleDto> BuildAppliedClubRules(OverviewData data, List<PointRuleClubs> allClubRules)
     {
@@ -831,6 +832,7 @@ public partial class ResultRepository
             .Select(k => CompetitionRuleResolver.Resolve(
                 allClubRules, k.PointRuleClubsId, k.IsMasters, DateOnly.FromDateTime(k.CompetitionDate), k.RuleCountryId))
             .OfType<PointRuleClubs>()
+            .Where(r => !ClubScoringMethods.IsMedals(r.ScoringMethod))
             .DistinctBy(r => r.Id)
             .OrderBy(r => r.Version, StringComparer.Ordinal)
             .Select(r => new OverviewPointsRuleDto

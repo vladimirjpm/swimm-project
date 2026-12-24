@@ -49,6 +49,9 @@ public class CompetitionRecalculationService : ICompetitionRecalculationService
         // производные величины: импорт, правка результата, переимпорт.
         updated += await ApplyParaPointsAsync(competitionIds, ct);
 
+        // Старт без очков в протоколе — правило «по медалям»; зачёт ниже считается уже по нему.
+        await MedalRuleAssignment.ApplyAsync(_db, competitionIds, ct);
+
         await _clubStandings.RebuildForCompetitionAsync(comp.Id, ct);
         return updated;
     }

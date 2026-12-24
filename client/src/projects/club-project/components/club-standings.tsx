@@ -93,20 +93,22 @@ function ClubStandings({ standings }: Props) {
                   className="hidden truncate text-[11px] font-bold sm:block"
                   style={{ color: 'var(--deep-text-mute)' }}
                 >
-                  {row.swimmer_count} swimmers · {row.scoring_swims} scoring swims
+                  {row.swimmer_count} swimmers{!standings.by_medals && ` · ${row.scoring_swims} scoring swims`}
                 </div>
               </div>
 
               <div className="shrink-0 text-right">
+                {!standings.by_medals && (
+                  <div
+                    className="text-[14px] font-extrabold tabular-nums"
+                    style={{ color: 'var(--deep-text)' }}
+                  >
+                    {row.points} pts
+                  </div>
+                )}
+                {/* Мобайл (390): медали скрываются — CARDS.md «Мобайл»; без очков они и есть зачёт. */}
                 <div
-                  className="text-[14px] font-extrabold tabular-nums"
-                  style={{ color: 'var(--deep-text)' }}
-                >
-                  {row.points} pts
-                </div>
-                {/* Мобайл (390): медали скрываются — CARDS.md «Мобайл». */}
-                <div
-                  className="hidden text-[11px] font-bold sm:block"
+                  className={`${standings.by_medals ? '' : 'hidden sm:block '}text-[11px] font-bold`}
                   style={{ color: 'var(--deep-text-mute)' }}
                 >
                   🥇{row.gold} 🥈{row.silver} 🥉{row.bronze}

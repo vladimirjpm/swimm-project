@@ -11,8 +11,9 @@ interface UI_ClubDetailsProps {
   silver: number;
   bronze: number;
   swimmerCount: number;
-  successfulCount: number;
-  points: number;
+  /** Без очков (зачёт по медалям) не передаём — строки «⭐» и «✅» не рисуются. */
+  successfulCount?: number;
+  points?: number;
   styleType?: StyleType;
 }
 
@@ -71,10 +72,10 @@ const UI_ClubDetails: React.FC<UI_ClubDetailsProps> = ({
           </span>
           </button>
           <div className='flex flex-col'>
-          <span className="ml-2 text-lg font-bold text-gray-700">⭐ {points}</span>
+          {points != null && <span className="ml-2 text-lg font-bold text-gray-700">⭐ {points}</span>}
           <span className="ml-2 text-sm text-gray-700">
             <span>🏊‍♂️ {swimmerCount}</span>
-            <span>✅ {successfulCount}</span>
+            {successfulCount != null && <span>✅ {successfulCount}</span>}
           </span></div>
         </div>
       );

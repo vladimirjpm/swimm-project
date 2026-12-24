@@ -31,6 +31,8 @@ const FilterClub: React.FC = () => {
       ? clubs.items.filter((c) => matchesClubQuery(c, query))
       : clubs.items;
   const hasStats = clubs.items.some((c) => c.stats);
+  // Очков нет ни у кого (зачёт по медалям) — рейтинг и «зачётные заплывы» не показываем: одни нули.
+  const hasPoints = clubs.items.some((c) => (c.stats?.points ?? 0) > 0);
   const isActive = club !== 'all';
 
   return (
@@ -44,9 +46,9 @@ const FilterClub: React.FC = () => {
         </button>
         {hasStats && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--theme-mode-text-muted)]">
-            <span>⭐ rating · 🏊 swimmers · ✅ events</span>
+            <span>{hasPoints ? '⭐ rating · 🏊 swimmers · ✅ events' : '🏊 swimmers'}</span>
             {/* «⭐ rating» — клубные очки: без официального зачёта это наша оценка (Р80). */}
-            {clubs.pointsUnofficial && <UI_ClubPointsUnofficialChip size="sm" />}
+            {hasPoints && clubs.pointsUnofficial && <UI_ClubPointsUnofficialChip size="sm" />}
           </div>
         )}
         {clubs.searchable && (
@@ -78,8 +80,8 @@ const FilterClub: React.FC = () => {
                 silver={option.stats.silver}
                 bronze={option.stats.bronze}
                 swimmerCount={option.stats.swimmerCount}
-                successfulCount={option.stats.successfulCount}
-                points={option.stats.points}
+                successfulCount={hasPoints ? option.stats.successfulCount : undefined}
+                points={hasPoints ? option.stats.points : undefined}
               />
             ) : (
               // Хост без метрик (страница, где очки и медали по клубу не считаются) —

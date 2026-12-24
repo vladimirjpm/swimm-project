@@ -66,7 +66,8 @@ public class ClubOverviewRepository : IClubOverviewRepository
         int SwimmerCount,
         int ScoringSwims,
         bool Unofficial,
-        bool IsChampionship);
+        bool IsChampionship,
+        bool ByMedals);
 
     public async Task<ClubOverviewDto?> GetOverviewAsync(
         int resolvedClubId, int requestedId, int? season, string? groupKey,
@@ -246,21 +247,25 @@ public class ClubOverviewRepository : IClubOverviewRepository
         // (PointRuleClubs.IsUnofficial — напр. российская «сумма очков пловцов»). Правило
         // разрешаем так же, как расчёт очков: привязка важнее подбора по дате и стране.
         var scoredIds = competitionIds.Concat(eventDays.Select(d => d.Id)).Distinct().ToList();
-        var unofficialRules = await _read.PointRulesClubs.AsNoTracking().ToListAsync();
+        var clubRules = await _read.PointRulesClubs.AsNoTracking().ToListAsync();
         var byUnofficialRule = new HashSet<int>();
-        if (unofficialRules.Any(r => r.IsUnofficial))
+        // Зачёт по медалям (правило «medals»): очков нет, страница показывает медали.
+        var byMedalRule = new HashSet<int>();
+        if (clubRules.Any(r => r.IsUnofficial || ClubScoringMethods.IsMedals(r.ScoringMethod)))
         {
             var homeCountryId = await HomeCountry.IdAsync(_read.Countries);
             var scored = await _read.Competitions.AsNoTracking()
                 .Where(c => scoredIds.Contains(c.Id))
                 .Select(c => new { c.Id, c.IsMasters, c.Date, c.PointRuleClubsId, c.CountryId })
                 .ToListAsync();
-            byUnofficialRule = scored
-                .Where(c => CompetitionRuleResolver.Resolve(
-                    unofficialRules, c.PointRuleClubsId, c.IsMasters, DateOnly.FromDateTime(ParseDate(c.Date)),
-                    HomeCountry.Effective(c.CountryId, homeCountryId))?.IsUnofficial == true)
-                .Select(c => c.Id)
-                .ToHashSet();
+            foreach (var c in scored)
+            {
+                var rule = CompetitionRuleResolver.Resolve(
+                    clubRules, c.PointRuleClubsId, c.IsMasters, DateOnly.FromDateTime(ParseDate(c.Date)),
+                    HomeCountry.Effective(c.CountryId, homeCountryId));
+                if (rule?.IsUnofficial == true) byUnofficialRule.Add(c.Id);
+                if (ClubScoringMethods.IsMedals(rule?.ScoringMethod)) byMedalRule.Add(c.Id);
+            }
         }
 
         var eventUnofficial = eventDays
@@ -310,7 +315,7 @@ public class ClubOverviewRepository : IClubOverviewRepository
                 result.Add(new StandingRow(
                     r.CompetitionId, r.Name, r.Date, sortDate, seasonYear, kind,
                     null, null, null, int.MaxValue,
-                    r.Rank, r.Points, r.Gold, r.Silver, r.Bronze, r.SwimmerCount, r.ScoringSwims, unofficial, r.IsChampionship));
+                    r.Rank, r.Points, r.Gold, r.Silver, r.Bronze, r.SwimmerCount, r.ScoringSwims, unofficial, r.IsChampionship, byMedalRule.Contains(r.CompetitionId)));
                 continue;
             }
 
@@ -319,7 +324,7 @@ public class ClubOverviewRepository : IClubOverviewRepository
                 result.Add(new StandingRow(
                     r.CompetitionId, r.Name, r.Date, sortDate, seasonYear, kind,
                     g.Key, g.Name, g.Badge, g.DisplayOrder,
-                    r.Rank, r.Points, r.Gold, r.Silver, r.Bronze, r.SwimmerCount, r.ScoringSwims, unofficial, r.IsChampionship));
+                    r.Rank, r.Points, r.Gold, r.Silver, r.Bronze, r.SwimmerCount, r.ScoringSwims, unofficial, r.IsChampionship, byMedalRule.Contains(r.CompetitionId)));
             }
         }
         return result;
@@ -449,6 +454,7 @@ public class ClubOverviewRepository : IClubOverviewRepository
             {
                 Rank = best.Rank,
                 Points = best.Points,
+                ByMedals = best.ByMedals,
                 Clubs = 0,   // заполняется в BuildStandingsTableAsync только для раскрытой клетки
                 CompetitionId = best.CompetitionId,
             };
@@ -472,6 +478,7 @@ public class ClubOverviewRepository : IClubOverviewRepository
         Bronze = r.Bronze,
         SwimmerCount = r.SwimmerCount,
         Unofficial = r.Unofficial,
+        ByMedals = r.ByMedals,
     };
 
     /// <summary>
@@ -523,6 +530,7 @@ public class ClubOverviewRepository : IClubOverviewRepository
             GroupName = target.GroupName,
             ClubCount = all.Count,
             Unofficial = target.Unofficial,
+            ByMedals = target.ByMedals,
             Rows = visible,
         };
     }

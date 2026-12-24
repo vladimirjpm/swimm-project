@@ -154,7 +154,7 @@ function StandingLine({
         background: selected ? 'var(--deep-accent-soft)' : 'transparent',
         border: `1px solid ${selected ? 'var(--deep-accent-border)' : 'transparent'}`,
       }}
-      title={`${cell.points} points`}
+      title={cell.by_medals ? 'Ranked by medals' : `${cell.points} points`}
     >
       <span className="flex items-end gap-[3px]">
         {Array.from({ length: segments }, (_, i) => (

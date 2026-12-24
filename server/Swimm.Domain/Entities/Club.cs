@@ -24,7 +24,7 @@ public class Club
 
     /// <summary>
     /// Псевдоклуб: в графе клуба протокола стоит страна/сборная («USA», «Israel»,
-    /// «M25», «Maccabiah MIX»), а не реальный клуб. Такие записи исключаются из
+    /// «M25», «Maccabiah MIX»), а не реальный клуб; либо «лично» — пловец без клуба. Такие записи исключаются из
     /// club-summary и дедупа; страна уходит в <see cref="CountryId"/>.
     /// </summary>
     public bool IsPseudo { get; set; }

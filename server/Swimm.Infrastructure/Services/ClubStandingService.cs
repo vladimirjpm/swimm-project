@@ -170,7 +170,8 @@ public class ClubStandingService : IClubStandingService
 
             scoring.Add(new ClubScoringRow(
                 ClubId: r.ClubId, ClubKey: clubKey, SwimmerId: r.SwimmerId,
-                Place: place, IsRelay: r.IsRelay, Points: points));
+                Place: place, IsRelay: r.IsRelay, Points: points,
+                MedalScore: PointRulesClubsScoring.MedalScoreFor(rule, place, r.TimeFail)));
         }
 
         var standings = ClubStandingCalculator.Build(scoring, ClubStandingKey.ById);

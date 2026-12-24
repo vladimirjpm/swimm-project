@@ -6,7 +6,7 @@ import { useFavoritesContext } from '../../../../../hooks/favorites-context';
 import { MODULE_ORDER, MODULE_LABEL, isModuleKey, initials, type ModuleKey } from './module-defs';
 import ModuleTile from './module-tile';
 import ModuleCardClubs from './module-card-clubs';
-import { championClub } from './top-clubs-model';
+import { clubLeaders } from './top-clubs-model';
 import ModuleCardRecords from './module-card-records';
 import ModuleCardChampions from './module-card-champions';
 import ModuleCardHpa from './module-card-hpa';
@@ -125,8 +125,12 @@ export default function CompetitionOverview2({
   }
 
   // --- итоги на плитках (9d): медальон + имя лидера + подпись ---
-  // Очков нет ни у кого — чемпиона нет, плитка так и говорит.
-  const leaderClub = championClub(overview.top_clubs);
+  // Очков нет ни у кого — на плитке первый по медалям, с медалями вместо очков.
+  const leaders = clubLeaders(overview.top_clubs, hasAwards);
+  const leaderClub = leaders?.clubs[0] ?? null;
+  const leaderScore = leaderClub && (leaders?.by === 'points'
+    ? leaderClub.points
+    : `🥇${leaderClub.gold} 🥈${leaderClub.silver} 🥉${leaderClub.bronze}`);
 
   // Плитка считает только рекорды без пометки; «под вопросом» — отдельной припиской (Р76).
   const confirmedRecords = overview.records.filter(isConfirmedRecord);
@@ -166,8 +170,8 @@ export default function CompetitionOverview2({
         ? <UI_ClubIcon clubName={leaderClub.club} clubId={leaderClub.clubId} iconWidth="full" />
         : '—',
       medalIsLogo: !!leaderClub,
-      name: leaderClub?.club ?? 'No club points',
-      sub: `${leaderClub ? `${leaderClub.points} · ` : ''}${overview.summary.club_count} clubs`,
+      name: leaders?.clubs.map((c) => c.club).join(' · ') ?? 'No club points',
+      sub: `${leaderClub ? `${leaderScore} · ` : ''}${overview.summary.club_count} clubs`,
     },
     records: {
       // В медальоне — все рекорды соревнования, личное число лидера — кружком у имени
