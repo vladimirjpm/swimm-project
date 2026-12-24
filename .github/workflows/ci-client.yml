@@ -1,0 +1,53 @@
+name: CI — клиент
+
+# Только на PR и только при правках клиента — почему так, см. шапку ci-server.yml.
+on:
+  pull_request:
+    paths:
+      - 'client/**'
+      - '.github/workflows/ci-client.yml'
+  workflow_dispatch:
+
+# Новый пуш в ту же ветку отменяет предыдущий прогон.
+concurrency:
+  group: ci-client-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  client:
+    name: Клиент — типы и сборка
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - run: npm ci
+        working-directory: client
+
+      # vite build типы НЕ проверяет — он их просто стирает. Без этого шага
+      # ошибка типа доезжает до прода.
+      - name: Проверка типов
+        run: npm run typecheck
+        working-directory: client
+
+      - run: npm run build
+        working-directory: client
+
+      # Прод раздаётся с корня одного origin, а чистые URL двухсегментные
+      # (/swimmers/{id}). При относительном base браузер попросил бы
+      # /swimmers/swimmer.js и получил 404 — страница не открылась бы вовсе.
+      - name: Пути к ассетам должны быть абсолютными
+        run: |
+          if grep -q 'src="\./' client/dist/swimmer.html; then
+            echo "::error file=client/vite.config.js::Относительный base вернулся: в dist/swimmer.html относительные пути. Ожидается base: '/'."
+            grep -o 'src="[^"]*"' client/dist/swimmer.html | head
+            exit 1
+          fi
+          echo "OK: пути абсолютные"
