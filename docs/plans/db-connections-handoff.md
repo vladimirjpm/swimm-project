@@ -26,7 +26,9 @@
 ## 3. Сделано — на проде `24d95758`, [PR 545](https://github.com/vladimirjpm/swimm-project/pull/545)
 
 - `ClubPublicRepository.SeasonLeadersAsync` — лидеры сезона одной записью кэша на все клубы.
-- `ClubsPublicController.MaxConcurrentOverviews = 3` — столько обзоров считается разом, остальные ждут.
+- Обзоров считается разом не больше 3, остальные ждут: `ClubOverviewGate`, число — параметр `ClubOverviewConcurrent`
+  в /Admin/Settings, без перезапуска (с 23.12.2026, [PR 552](https://github.com/vladimirjpm/swimm-project/pull/552);
+  в PR 545 это была константа `ClubsPublicController.MaxConcurrentOverviews`).
 - Ответы 20 клубов у старого и нового кода на локальной базе совпали; залп из 20 клубов: 10,7 с вместо 19,4 с.
 - Описание кэша и оговорка про «Refresh this club» — [../admin-pages/cache.md](../admin-pages/cache.md).
 - Лидеры сезона считаются без посетителя: после старта ([PR 549](https://github.com/vladimirjpm/swimm-project/pull/549)) и после
