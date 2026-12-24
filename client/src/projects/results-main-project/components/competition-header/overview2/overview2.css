@@ -67,6 +67,12 @@
   font-size: 13.5px; font-weight: 800; color: var(--theme-mode-text, #1a1a1a);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.ov2-tile__name-badge {
+  flex: none; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--m-chip); color: var(--m-solid);
+  font-size: 10.5px; font-weight: 900; line-height: 1;
+}
 .ov2-tile__sub {
   font-size: 11px; font-weight: 600; color: var(--theme-mode-text-secondary, #5b6470);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -83,7 +89,8 @@
   content: ""; position: absolute; inset: 0 auto 0 0; width: 4px;
   background: var(--m-solid); border-radius: 11px;
 }
-.ov2-tile[aria-selected="true"] .ov2-tile__medal { background: var(--m-solid); color: var(--m-on-solid); }
+.ov2-tile[aria-selected="true"] .ov2-tile__medal,
+.ov2-tile[aria-selected="true"] .ov2-tile__name-badge { background: var(--m-solid); color: var(--m-on-solid); }
 .ov2-tile[aria-selected="true"]::after {
   content: ""; position: absolute; width: 18px; height: 18px;
   background: var(--m-solid); transform: rotate(45deg); border-radius: 3px;
@@ -104,6 +111,7 @@
      медальоны активной и неактивных плиток стоят на одной вертикали. */
   .ov2-tile[aria-selected="true"]::before { display: none; }
   .ov2-tile[aria-selected="true"] .ov2-tile__name,
+  .ov2-tile[aria-selected="true"] .ov2-tile__name-badge,
   .ov2-tile[aria-selected="true"] .ov2-tile__sub { display: none; }
   .ov2-tile[aria-selected="true"] .ov2-tile__label { font-size: 12px; }
   .ov2-tile[aria-selected="true"] .ov2-tile__chevron { transform: rotate(90deg); }

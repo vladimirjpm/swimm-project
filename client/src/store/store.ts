@@ -39,6 +39,9 @@ export interface StateInterface extends IIndexable {
   bestLevelInfo?: BestLevelInfo | null;
   showCombineAllResults: boolean;
   resultsPaging?: ResultsPaging;
+  /** Результаты выбранного соревнования: undefined — ещё не просили. Пока 'loading', шапка уже
+   *  стоит, а таб Swims пишет «Loading results…». Пишет use-results-loader. */
+  resultsStatus?: ResultsStatus;
   /** Клубные очки текущего соревнования — наша оценка, официального зачёта нет (Р80).
    *  Пишет results-main-project из overview (`club_points_unofficial`), читает фильтр Club
    *  в табе Swims: в full-режиме sourceParams в стор не попадают, и сам он overview не знает. */
@@ -49,6 +52,8 @@ export interface StateInterface extends IIndexable {
    *  'quickview' — ссылка Quick view под фильтром Name (закрытие фильтр оставляет). */
   sportsmenPopup: SportsmenPopupMode;
 }
+
+export type ResultsStatus = 'loading' | 'ready' | 'error';
 
 export type SportsmenPopupMode = 'closed' | 'row' | 'quickview';
 
