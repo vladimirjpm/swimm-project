@@ -1,0 +1,65 @@
+name: CI — сервер
+
+# Зелёный CI — условие мержа. Деплой отсюда НЕ идёт: он в azure-deploy.yml
+# и запускается только руками (решение В13).
+#
+# Запуск только на PR и только по своим путям (решение Влада, 24.12.2026): минуты Actions
+# у приватного репозитория платные, а прежний ci.yml гонял все три задания на каждый PR
+# и ещё раз на push в master. Что из этого следует:
+#   - PR проверяет результат слияния с master, поэтому после merge второй прогон не нужен;
+#   - у PR, который не трогает ни один из путей (только документы), проверок НЕТ вовсе —
+#     это норма, ждать нечего;
+#   - полный прогон на любой ветке — руками: gh workflow run ci-server.yml --ref <ветка>.
+on:
+  pull_request:
+    paths:
+      - 'server/**'
+      # Тесты читают справки админки с диска (AdminNotesServiceTests,
+      # ChecklistStepTimeRulesTests) — правка справки может уронить тест.
+      - 'docs/admin-notes/**'
+      - '.github/workflows/ci-server.yml'
+  workflow_dispatch:
+
+# Новый пуш в ту же ветку отменяет предыдущий прогон.
+concurrency:
+  group: ci-server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Сервер — сборка и тесты
+    runs-on: ubuntu-latest
+    steps:
+      # fetch-depth: 1 не для скорости, а по необходимости: в истории репозитория
+      # лежит ~348 МБ от удалённых видео, полный клон качает их каждый раз.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Кэш NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('server/**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - run: dotnet restore server/Swimm.sln
+
+      - run: dotnet build server/Swimm.sln -c Release --no-restore
+
+      # Живая БД и докер тестам не нужны: два PG-теста сами отключаются, когда
+      # Postgres недоступен. Поэтому services: postgres здесь сознательно нет.
+      - name: Тесты
+        run: dotnet test server/Swimm.sln -c Release --no-build --logger "trx;LogFileName=tests.trx"
+
+      - name: Результаты тестов
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: '**/TestResults/*.trx'
+          if-no-files-found: ignore

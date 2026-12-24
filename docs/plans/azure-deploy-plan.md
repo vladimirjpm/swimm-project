@@ -855,7 +855,13 @@ https.) Фронтенд App Service для `http://` пришлёт `X-Forwarde
 
 Два раздельных пайплайна — CI обязан зеленеть на PR, деплой запускается руками.
 
-**[ci.yml](../../.github/workflows/ci.yml)** — на PR и push в master, три параллельных джоба:
+**CI — три workflow, каждый только на PR и только по своим путям** (с 24.12.2026; раньше был
+один `ci.yml` на PR и push в master): [ci-server.yml](../../.github/workflows/ci-server.yml)
+(`server/**`, `docs/admin-notes/**`), [ci-client.yml](../../.github/workflows/ci-client.yml)
+(`client/**`), [ci-admin-css.yml](../../.github/workflows/ci-admin-css.yml) (источники бандла).
+Причина — минуты Actions: за месяц уходило ~4270 при лимите приватного репозитория 2000.
+После merge прогона нет (PR уже проверил результат слияния); у PR только с документами
+проверок нет вовсе. Полный прогон руками — `gh workflow run <файл> --ref <ветка>`. Джобы:
 - `server` — restore (с кэшем NuGet) → build → `dotnet test`. **Postgres в CI не поднимаем:**
   два PG-теста сами отключаются, когда база недоступна, остальным она не нужна.
 - `client` — `npm ci` → `npm run typecheck` → `npm run build`. Гейт типов включён **жёстким**:
