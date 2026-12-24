@@ -95,6 +95,33 @@ function MobileFiltersLauncher({ children }: { children: React.ReactNode }) {
 const PRIVATE_GROUP_NOTICE =
   'This group is private — only its members can see its results. Open the group page to request to join.';
 
+/** Место таблицы, пока её нет: загрузка или сбой с повтором (адрес помнит соревнование и таб). */
+function ResultsStatusBox({ failed }: { failed: boolean }) {
+  return (
+    <div
+      role="status"
+      className="mt-4 flex min-h-[140px] flex-col items-center justify-center gap-3 rounded-[14px] px-4 text-center text-[13px] font-semibold"
+      style={{
+        border: '1px dashed var(--theme-mode-border-input)',
+        background: 'var(--theme-mode-surface)',
+        color: 'var(--theme-mode-text-secondary)',
+      }}
+    >
+      {failed ? 'Could not load the results.' : 'Loading results…'}
+      {failed && (
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="min-h-[44px] cursor-pointer rounded-xl px-4 text-[13px] font-extrabold"
+          style={{ background: 'var(--theme-primary)', color: 'var(--theme-mode-accent-text)' }}
+        >
+          Try again
+        </button>
+      )}
+    </div>
+  );
+}
+
 function ResultsMain() {
   const dispatch = useAppDispatch();
   const isPopup = useAppSelector((state) => state.isPopup);
@@ -102,6 +129,7 @@ function ResultsMain() {
   const popUpType = useAppSelector((state) => state.popUpType);
   const filters = useAppSelector((state) => state.filterSelected);
   const selectedSource = useAppSelector((state) => state.dataSourceSelected);
+  const resultsStatus = useAppSelector((state) => state.resultsStatus);
 
   // Активируем тему на уровне главного компонента
   useTheme();
@@ -508,6 +536,9 @@ function ResultsMain() {
   // По title, а не по длине results: в paged-режиме первая страница с дефолтными
   // фильтрами может законно вернуть 0 строк — форма фильтров всё равно должна остаться видимой.
   const hasSource = !!selectedSource?.title;
+  // Соревнование из адреса ещё едет (список или сами результаты) — это не «источник не выбран».
+  const pendingFromUrl =
+    !hasSource && inCompetitionMode && resultsStatus !== 'ready' && resultsStatus !== 'error';
 
   // /competitions/upcoming/{orgCompId} (С7б, шаг 3): соревнование ещё не проходило, своей
   // строки в Competitions нет — обычная шапка/селектор/табы тут ни к чему, только Start list.
@@ -553,6 +584,7 @@ function ResultsMain() {
               В остальных режимах (тренировки, нет источника) — встроенная шапка DDL. */}
           <DataSourceDDL
             canLoadResults={canLoadResults}
+            pendingFromUrl={pendingFromUrl}
             renderHeader={
               hasSource && !isTraining && compSourceParams
                 ? (togglePanel, panelOpen, source) => (
@@ -596,6 +628,8 @@ function ResultsMain() {
         >
           {trainingGroupError}
         </div>
+      ) : !hasSource && inCompetitionMode ? (
+        <ResultsStatusBox failed={!pendingFromUrl} />
       ) : !hasSource ? (
         <div
           className="mt-4 flex min-h-[140px] items-center justify-center rounded-[14px] text-[13px] font-semibold opacity-45"
@@ -659,6 +693,8 @@ function ResultsMain() {
         ) : (
           <CompetitionRecords overview={compOverview} onOpenSwim={handleOpenSwim} />
         )
+      ) : inCompetitionMode && !isTraining && (resultsStatus === 'loading' || resultsStatus === 'error') ? (
+        <ResultsStatusBox failed={resultsStatus === 'error'} />
       ) : (
         <>
           {/* Контент страницы */}

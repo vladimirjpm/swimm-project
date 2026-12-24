@@ -20,12 +20,14 @@ interface Props {
   medalIsLogo?: boolean;
   /** Имя лидера / главный итог. */
   name: React.ReactNode;
+  /** Личное число лидера — маленький кружок после имени (сколько рекордов у него самого). */
+  nameBadge?: { value: number; title: string };
   /** Подпись (вторая строка). */
   sub?: React.ReactNode;
 }
 
 export default function ModuleTile({
-  module, active, onSelect, medal, medalIsLogo, name, sub, disabled, disabledReason,
+  module, active, onSelect, medal, medalIsLogo, name, nameBadge, sub, disabled, disabledReason,
 }: Props) {
   return (
     <button
@@ -42,7 +44,14 @@ export default function ModuleTile({
       <span className={`ov2-tile__medal${medalIsLogo ? ' ov2-logo' : ''}`}>{medal}</span>
       <span className="flex min-w-0 flex-1 flex-col gap-px">
         <span className="ov2-tile__label">{MODULE_LABEL[module]}</span>
-        <span className="ov2-tile__name" dir="auto">{name}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="ov2-tile__name min-w-0" dir="auto">{name}</span>
+          {nameBadge && (
+            <span className="ov2-tile__name-badge" title={nameBadge.title} aria-label={nameBadge.title}>
+              {nameBadge.value}
+            </span>
+          )}
+        </span>
         {sub != null && <span className="ov2-tile__sub" dir="auto">{sub}</span>}
       </span>
       <span className="ov2-tile__chevron">›</span>

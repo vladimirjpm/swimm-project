@@ -75,6 +75,12 @@ const filtersForSource = (src: CompetitionSource, f: FilterSelected): FilterSele
 export const useResultsLoader = (canLoadResults: boolean) => {
   const dispatch = useAppDispatch();
   const filters = useAppSelector((s) => s.filterSelected);
+  // Шапка стоит уже во время загрузки, и фильтры за это время могут смениться (диплинк из
+  // Overview): по приходу результатов берём свежие, а не те, что были при запросе.
+  const filtersRef = React.useRef(filters);
+  filtersRef.current = filters;
+  // Номер последнего выбора: медленный ответ прежнего соревнования не затирает новое.
+  const requestIdRef = React.useRef(0);
 
   // Ключ последнего paged-фетча (source+фильтры) — чтобы эффект синхронизации фильтров
   // (ниже) не задвоил запрос сразу после loadSource (тот тоже меняет filterSelected: date/date_str).
@@ -87,15 +93,17 @@ export const useResultsLoader = (canLoadResults: boolean) => {
   // результаты, как только флаг откроется (пришёл Overview / открыт таб Swims).
   const pendingSourceRef = React.useRef<CompetitionSource | null>(null);
 
-  // «Прайм» шапки без результатов: title/sourceParams/флаги берём из CompetitionSource
+  // «Прайм» шапки без результатов — при ЛЮБОМ выборе, и отложенном, и немедленном: иначе на
+  // медленном ответе ссылка на Swims показывала список соревнований (24.12.2026).
+  // title/sourceParams/флаги берём из CompetitionSource
   // (/api/competitions), чтобы шапка соревнования и ✓ в списке появились сразу, а тяжёлый
   // фетч /api/results отложился. is_masters известен из category; is_award/show_combine
-  // уточнятся, когда придут результаты (в loadSource). НЕ трогаем lastPagedFetchKeyRef,
-  // чтобы paged-эффект синхронизации, разблокировавшись, честно дотянул страницу 1.
-  const primeSource = (src: CompetitionSource) => {
+  // уточнятся, когда придут результаты (в loadSource). pagedKey — ключ запроса, который сейчас
+  // уйдёт сам (paged-эффект его не повторит); null — запрос отложен, страницу 1 дотянет эффект.
+  const primeSource = (src: CompetitionSource, primed: FilterSelected, pagedKey: string | null) => {
     const [k, v] = sourceUrlParam(src);
     const sourceParams = { [k]: v };
-    lastPagedFetchKeyRef.current = null;
+    lastPagedFetchKeyRef.current = pagedKey;
     dispatch(
       rootActions.updateState({
         dataSourceSelected: {
@@ -108,8 +116,10 @@ export const useResultsLoader = (canLoadResults: boolean) => {
           course: src.pool_type,
           country: src.country,
         },
+        resultsStatus: 'loading',
+        resultsPaging: undefined,
         // Фильтр правим уже здесь: отложенную страницу 1 дотянет paged-эффект ниже — по этим фильтрам.
-        ...(isOpenWater(src.pool_type) ? { filterSelected: filtersForSource(src, filters) } : {}),
+        filterSelected: primed,
       }),
     );
   };
@@ -118,13 +128,10 @@ export const useResultsLoader = (canLoadResults: boolean) => {
   // Флаги датасета (is_masters/is_award/show_combine) берём из самих результатов —
   // ResultDto несёт их денормализованно per-competition. category соревнования из /api/competitions
   // определяет isMasters ДО загрузки — нужно для маппинга фильтра Age в paged-режиме (contract §2).
-  const loadSource = async (src: CompetitionSource) => {
+  const loadSource = async (src: CompetitionSource, effectiveFilters: FilterSelected) => {
+    const requestId = ++requestIdRef.current;
     const [k, v] = sourceUrlParam(src);
     const sourceParams = { [k]: v };
-    // event_date — фильтр КОНКРЕТНОГО источника: день Maccabiah бессмыслен для другого
-    // соревнования (в paged сервер честно вернёт 0 строк, в full клиентский фильтр так же
-    // опустошит таблицу) — при смене источника сбрасываем.
-    const effectiveFilters = filtersForSource(src, { ...filters, event_date: 'all' });
     const filterParams = buildResultsFilterParams(effectiveFilters, src.category === 'masters');
     let data: Result[];
     let paging: ResultsPaging | undefined;
@@ -132,9 +139,14 @@ export const useResultsLoader = (canLoadResults: boolean) => {
       ({ results: data, paging } = await loadFromApi(sourceParams, filterParams));
     } catch (e) {
       console.error('Error loading data source', e);
+      if (requestId === requestIdRef.current) dispatch(rootActions.updateState({ resultsStatus: 'error' }));
       return;
     }
-    lastPagedFetchKeyRef.current = pagedFetchKey(sourceParams, filterParams);
+    if (requestId !== requestIdRef.current) return;
+    // Paged: пока ждали, сменили фильтр — эффект ниже уже запросил страницу по новым.
+    const fetchKey = pagedFetchKey(sourceParams, filterParams);
+    if (paging && lastPagedFetchKeyRef.current && lastPagedFetchKeyRef.current !== fetchKey) return;
+    lastPagedFetchKeyRef.current = fetchKey;
 
     const showCombine =
       data.length > 0 && data.every((r) => r.show_combine_all_results === true);
@@ -164,9 +176,10 @@ export const useResultsLoader = (canLoadResults: boolean) => {
         },
         showCombineAllResults: showCombine,
         resultsPaging: paging,
-        filterSelected: maxDate
-          ? { ...effectiveFilters, date: maxDate, date_str: iso }
-          : effectiveFilters,
+        resultsStatus: 'ready',
+        ...(maxDate
+          ? { filterSelected: { ...filtersRef.current, date: maxDate, date_str: iso } }
+          : {}),
       }),
     );
   };
@@ -192,14 +205,19 @@ export const useResultsLoader = (canLoadResults: boolean) => {
     (async () => {
       try {
         const { results, paging } = await fetchResultsPage(sourceParams, filterParams, 1, PAGED_PAGE_SIZE);
+        if (key !== lastPagedFetchKeyRef.current) return;
         dispatch(
           rootActions.updateState({
             dataSourceSelected: { ...dataSourceSelected, results, sourceParams },
             resultsPaging: paging,
+            resultsStatus: 'ready',
           }),
         );
       } catch (e) {
         console.error('Error refetching paged results', e);
+        if (key === lastPagedFetchKeyRef.current && !dataSourceSelected?.results?.length) {
+          dispatch(rootActions.updateState({ resultsStatus: 'error' }));
+        }
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -213,18 +231,26 @@ export const useResultsLoader = (canLoadResults: boolean) => {
     const src = pendingSourceRef.current;
     if (!src) return;
     pendingSourceRef.current = null;
-    void loadSource(src);
+    void loadSource(src, filtersForSource(src, { ...filters, event_date: 'all' }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canLoadResults, mode]);
 
-  // Выбор источника: если результаты грузить рано (Overview ещё не пришёл, таб не Swims) —
-  // «праймим» шапку и откладываем; иначе тянем сразу (прежнее поведение).
+  // Выбор источника: шапку «праймим» всегда; результаты — сразу, а если рано (Overview ещё не
+  // пришёл, таб не Swims) — откладываем.
   const requestSource = (src: CompetitionSource) => {
+    // event_date — фильтр КОНКРЕТНОГО источника: день Maccabiah бессмыслен для другого
+    // соревнования (в paged сервер честно вернёт 0 строк, в full клиентский фильтр так же
+    // опустошит таблицу) — при смене источника сбрасываем.
+    const primed = filtersForSource(src, { ...filters, event_date: 'all' });
     if (canLoadResults) {
-      void loadSource(src);
+      const [k, v] = sourceUrlParam(src);
+      pendingSourceRef.current = null;
+      primeSource(src, primed, pagedFetchKey({ [k]: v }, buildResultsFilterParams(primed, src.category === 'masters')));
+      void loadSource(src, primed);
     } else {
+      requestIdRef.current += 1;
       pendingSourceRef.current = src;
-      primeSource(src);
+      primeSource(src, primed, null);
     }
   };
 
@@ -234,8 +260,14 @@ export const useResultsLoader = (canLoadResults: boolean) => {
   // Age-фильтр в paged-режиме мапится как non-masters (birthYear); край-кейс direct-link.
   const loadDirect = (sourceParams: Record<string, string>) => {
     const filterParams = buildResultsFilterParams(filters, false);
+    const requestId = ++requestIdRef.current;
+    const fail = () => {
+      if (requestId === requestIdRef.current) dispatch(rootActions.updateState({ resultsStatus: 'error' }));
+    };
+    dispatch(rootActions.updateState({ resultsStatus: 'loading' }));
     void loadFromApi(sourceParams, filterParams).then(({ results: data, paging }) => {
-      if (!data.length) return;
+      if (requestId !== requestIdRef.current) return;
+      if (!data.length) { fail(); return; }
       lastPagedFetchKeyRef.current = pagedFetchKey(sourceParams, filterParams);
       dispatch(
         rootActions.updateState({
@@ -249,8 +281,12 @@ export const useResultsLoader = (canLoadResults: boolean) => {
           showCombineAllResults:
             data.length > 0 && data.every((r) => r.show_combine_all_results === true),
           resultsPaging: paging,
+          resultsStatus: 'ready',
         }),
       );
+    }).catch((e) => {
+      console.error('Error loading data source', e);
+      fail();
     });
   };
 

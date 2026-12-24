@@ -75,9 +75,11 @@ interface DataSourceDDLProps {
    * Undefined/true → прежнее поведение (грузим сразу). См. use-results-loader.
    */
   canLoadResults?: boolean;
+  /** Соревнование названо в адресе, но ещё не пришло: вместо списка выбора — «Loading competition…». */
+  pendingFromUrl?: boolean;
 }
 
-const DataSourceDDL: React.FC<DataSourceDDLProps> = ({ renderHeader, canLoadResults = true }) => {
+const DataSourceDDL: React.FC<DataSourceDDLProps> = ({ renderHeader, canLoadResults = true, pendingFromUrl = false }) => {
   // Выбранная строка — из store (title = имя источника): синхронизирует инстансы.
   const selectedTitle = useAppSelector((s) => s.dataSourceSelected?.title);
   const isMobile = useIsMobile();
@@ -596,6 +598,23 @@ const DataSourceDDL: React.FC<DataSourceDDLProps> = ({ renderHeader, canLoadResu
     </div>,
     document.body,
   );
+
+  // Адрес уже назвал соревнование — список выбора тут выглядел бы как «ссылка не сработала».
+  if (!selectedSourceObj && pendingFromUrl) {
+    return (
+      <div
+        role="status"
+        className="flex min-h-[72px] items-center rounded-[14px] px-5 py-4 text-[15px] font-bold md:rounded-t-none"
+        style={{
+          background: 'var(--theme-primary)',
+          color: 'var(--theme-mode-accent-text)',
+          boxShadow: 'var(--theme-mode-card-shadow)',
+        }}
+      >
+        Loading competition…
+      </div>
+    );
+  }
 
   // Без выбора — селектор открыт inline (deep-link ?category=, frame 7a)
   if (!selectedSourceObj) return panel(true);

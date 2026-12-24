@@ -155,6 +155,7 @@ export default function CompetitionOverview2({
 
   const tileProps: Record<ModuleKey, {
     medal: React.ReactNode; medalIsLogo?: boolean; name: React.ReactNode; sub?: React.ReactNode;
+    nameBadge?: { value: number; title: string };
   }> = {
     clubs: {
       // Лого клуба-лидера кругом (handoff v3): UI_ClubIcon сам падает на no-club.png,
@@ -167,8 +168,13 @@ export default function CompetitionOverview2({
       sub: leaderClub ? `${leaderClub.points} · ${overview.summary.club_count} clubs` : undefined,
     },
     records: {
-      medal: topHolder?.[1] ?? 0,
+      // В медальоне — все рекорды соревнования, личное число лидера — кружком у имени
+      // (решение Влада 24.12.2026). Единицу не пишем: она ничего не добавляет.
+      medal: confirmedRecords.length,
       name: topHolder?.[0] ?? '—',
+      nameBadge: topHolder && topHolder[1] > 1
+        ? { value: topHolder[1], title: `${topHolder[1]} records by this swimmer` }
+        : undefined,
       sub: `${confirmedRecords.length} records · ${recordsByHolder.size} swimmers`
         + (reviewRecords ? ` · ${reviewRecords} under review` : ''),
     },
