@@ -98,6 +98,42 @@ public class LogligIndividualSplitParserTests
         Assert.Equal(["35.89", "45.00"], Assert.Single(swims, s => s.Time == "01:20.89").Laps);
     }
 
+    /// <summary>
+    /// Событие, заплыв и дорожка: по «время + год» ровесники с одним итогом не различались.
+    /// У мастерсов заголовок стоит в одной строке с «תוצאות» — слово из него убирается.
+    /// </summary>
+    [Fact]
+    public void EventHeatLane_AreRead()
+    {
+        var swims = Parse("loglig-split-indiv-13805-73036-women-100back.pdf");
+        var own = Assert.Single(swims, s => s.Time == "02:24.18");
+        Assert.Equal((2, 9), (own.Heat, own.Lane));
+        Assert.All(swims, s => Assert.Equal("100 גב - נ", s.Event));
+    }
+
+    [Fact]
+    public void EventHeatLane_SurvivePageBreaks()
+    {
+        var swims = Parse("loglig-split-indiv-11586-58161-men-800free.pdf");
+        var own = Assert.Single(swims, s => s.Time == "09:25.48");
+        Assert.Equal((3, 4), (own.Heat, own.Lane));
+        Assert.All(swims, s => Assert.Equal("800 חופשי - ז", s.Event));
+        Assert.All(swims, s => Assert.True(s.Heat != null && s.Lane != null));
+    }
+
+    [Fact]
+    public void NoTitleAndNoColumnHeaders_SwimmersStay()
+    {
+        const string name = "loglig-split-indiv-13805-73034-women-200im.pdf";
+        using var fs = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Parsing", name));
+
+        var swims = LogligIndividualSplitParser.Parse(fs,
+            new LogligIndividualSplitParser.HeaderWords(Results: "-нет-", Lane: "-нет-", Heat: "-нет-"));
+
+        Assert.Equal(15, swims.Count);
+        Assert.All(swims, s => Assert.Equal((null, null, null), (s.Heat, s.Lane, s.Event)));
+    }
+
     private static JsonObject Row(string time, int year, bool relay = false) => new()
     {
         ["is_relay"] = relay,
