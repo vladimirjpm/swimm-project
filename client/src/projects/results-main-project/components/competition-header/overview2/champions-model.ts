@@ -9,8 +9,8 @@ type ChampionsSource = Pick<
 
 export type ChampionsLeader =
   | { by: 'points'; swim: OverviewBestSwim }
-  /** `tied` — у скольких ещё пловцов ровно такой же набор медалей. */
-  | { by: 'medals'; swimmer: OverviewMedalist; tied: number };
+  /** `tied` — остальные пловцы с ровно таким же набором медалей. */
+  | { by: 'medals'; swimmer: OverviewMedalist; tied: OverviewMedalist[] };
 
 /**
  * Есть международные очки — лучший заплыв по ним. Нет ни у кого — первый из самых титулованных
@@ -23,5 +23,5 @@ export function championsLeader(overview: ChampionsSource, hasAwards: boolean): 
   if (swim) return { by: 'points', swim };
 
   const [swimmer, ...tied] = (hasAwards && overview.top_medalists) || [];
-  return swimmer ? { by: 'medals', swimmer, tied: tied.length } : null;
+  return swimmer ? { by: 'medals', swimmer, tied } : null;
 }
