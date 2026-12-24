@@ -97,16 +97,6 @@ const ResultsTableMobile: React.FC<ResultsTableRowProps> = ({
             showPrimary={false}
           />
           <UI_CheerButton resultId={res.id} noStart={HelperResults.isNoStart(res)} />
-          {onAddVideo && (
-            <button
-              type="button"
-              title="Add video"
-              onClick={(e) => { e.stopPropagation(); onAddVideo(); }}
-              className="flex items-center justify-center w-5 h-5 text-[var(--theme-mode-text-muted)] hover:text-[var(--theme-primary)]"
-            >
-              <UI_AddVideoIcon size={15} />
-            </button>
-          )}
         </div>
 
         <div className="flex-1 flex flex-col gap-2">
@@ -228,6 +218,19 @@ const ResultsTableMobile: React.FC<ResultsTableRowProps> = ({
           )}
         </div>
       </div>
+
+      {/* Режим «Add video»: полоса во всю ширину внизу карточки. Раньше это была иконка 20px
+          под сердечком — промах попадал в избранное. stopPropagation: строка сама нажимается. */}
+      {onAddVideo && (
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onAddVideo(); }}
+          className="mt-2 w-full min-h-11 flex items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--theme-mode-border)] bg-[var(--theme-mode-surface)] text-sm font-bold text-[var(--theme-mode-accent-on-surface)]"
+        >
+          <UI_AddVideoIcon size={18} />
+          Add video
+        </button>
+      )}
     </div>
   );
 };

@@ -45,12 +45,13 @@ const ResultsTableDesktop: React.FC<ResultsTableRowProps> = ({
   onTogglePrimary,
   favoriteBlockedHint,
   onAddVideo,
+  showAddVideo,
 }) => {
   const handleNameClick = () => {
     updateFilter({ selected_name: `${res.first_name}${res.last_name ? ' ' + res.last_name : ''}` });
   };
 
-  const gridTemplate = buildResultsGridTemplate({ showClub, showEvent, showPoolType, showDate, hasInternationalPoints });
+  const gridTemplate = buildResultsGridTemplate({ showClub, showEvent, showPoolType, showDate, hasInternationalPoints, showAddVideo });
 
   // Медаль красится только если ЭТОТ заплыв award-eligible (res.is_award — денормализовано
   // с API; для статических источников используем общий флаг источника isAwardSource).
@@ -83,16 +84,6 @@ const ResultsTableDesktop: React.FC<ResultsTableRowProps> = ({
           showPrimary={false}
         />
         <UI_CheerButton resultId={res.id} noStart={HelperResults.isNoStart(res)} />
-        {onAddVideo && (
-          <button
-            type="button"
-            title="Add video"
-            onClick={onAddVideo}
-            className="flex items-center justify-center w-4 h-4 text-[var(--theme-mode-text-muted)] hover:text-[var(--theme-primary)]"
-          >
-            <UI_AddVideoIcon size={14} />
-          </button>
-        )}
       </div>
 
       {/* POS */}
@@ -201,6 +192,24 @@ const ResultsTableDesktop: React.FC<ResultsTableRowProps> = ({
         <div className="self-center text-right">
           <div className="text-base font-extrabold text-[var(--theme-mode-text)] tabular-nums leading-none">{HelperResults.pointsLabel(res)}</div>
           <div className="text-[8.5px] font-bold tracking-wide text-[var(--theme-mode-text-muted)] mt-0.5">PTS</div>
+        </div>
+      )}
+
+      {/* ADD VIDEO — отдельная колонка справа, под кнопкой режима в шапке. Пустая, пока
+          режим выключен или строка не подходит (эстафета, нет id результата). */}
+      {showAddVideo && (
+        <div className="self-center flex justify-center">
+          {onAddVideo && (
+            <button
+              type="button"
+              title="Add video"
+              aria-label="Add video"
+              onClick={onAddVideo}
+              className="flex items-center justify-center w-10 h-10 rounded-full border border-[var(--theme-mode-border)] bg-[var(--theme-mode-surface)] text-[var(--theme-mode-accent-on-surface)] transition-colors hover:bg-[var(--theme-primary)] hover:text-[var(--theme-mode-accent-text)] hover:border-transparent"
+            >
+              <UI_AddVideoIcon size={20} />
+            </button>
+          )}
         </div>
       )}
     </div>
