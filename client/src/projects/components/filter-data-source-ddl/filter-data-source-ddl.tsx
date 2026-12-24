@@ -82,6 +82,7 @@ interface DataSourceDDLProps {
 const DataSourceDDL: React.FC<DataSourceDDLProps> = ({ renderHeader, canLoadResults = true, pendingFromUrl = false }) => {
   // Выбранная строка — из store (title = имя источника): синхронизирует инстансы.
   const selectedTitle = useAppSelector((s) => s.dataSourceSelected?.title);
+  const openedSource = useAppSelector((s) => s.dataSourceSelected?.source);
   const isMobile = useIsMobile();
 
   // Порядок хуков ниже = порядок эффектов в прежнем едином компоненте (категории →
@@ -470,9 +471,10 @@ const DataSourceDDL: React.FC<DataSourceDDLProps> = ({ renderHeader, canLoadResu
     </>
   );
 
-  // Выбранное соревнование из списка источников (по title в store)
+  // Выбранное соревнование: из списка (по title в store), а если фильтр страны его там не
+  // показывает — то, что открыто.
   const selectedSourceObj = selectedTitle
-    ? sources.find((s) => s.name === selectedTitle) ?? null
+    ? sources.find((s) => s.name === selectedTitle) ?? openedSource ?? null
     : null;
 
   // Карточка панели: inline (deep-link ?category=) и desktop-дропдаун
