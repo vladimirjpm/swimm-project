@@ -197,7 +197,7 @@ function ClubProject() {
                       {`${sw.last_name} ${sw.first_name}`.trim() || `${sw.last_name_en} ${sw.first_name_en}`.trim()}
                     </span>
                     <span className="hp-mono shrink-0 text-[11.5px] font-extrabold" style={{ color: 'var(--deep-accent)' }}>
-                      {sw.points}
+                      {sw.points > 0 && sw.points}
                     </span>
                   </a>
                 ))}
