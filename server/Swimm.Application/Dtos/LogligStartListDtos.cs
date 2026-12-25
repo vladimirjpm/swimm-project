@@ -58,6 +58,10 @@ public sealed record LogligStartListDto(
 /// печатает их без часового пояса, перевод в UTC — забота вызывающего. Отсюда же берётся
 /// день многодневки. null — время заплыву ещё не назначили, и это норма.
 /// </param>
+/// <param name="Day">
+/// День события, когда источник его напечатал, а времени заплывам не назначил (общий лист «SL»: финал до
+/// посева стоит без часов). Без него такая заявка падала на первый день соревнования. null — дня нет.
+/// </param>
 /// <param name="Registered">«סה"כ נרשמים» — записалось; шире стартового протокола.</param>
 /// <param name="Participants">«סה"כ משתתפים» — участвует. Разница — неявки.</param>
 public sealed record LogligDisciplineGridRowDto(
@@ -73,7 +77,8 @@ public sealed record LogligDisciplineGridRowDto(
     string? MinTime,
     DateTime? StartAtLocal,
     int Registered,
-    int Participants);
+    int Participants,
+    DateOnly? Day = null);
 
 /// <summary>
 /// Сводка соревнования loglig с полной страницы <c>AthleticsDisciplines/{id}</c> — заголовок и даты

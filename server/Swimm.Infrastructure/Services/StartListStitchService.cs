@@ -86,7 +86,7 @@ public sealed class StartListStitchService : IStartListStitchService
         var dayIds = days.Select(d => d.Id).ToList();
         var results = await _db.Results.AsNoTracking()
             .Where(r => dayIds.Contains(r.CompetitionId))
-            .Select(r => new ResultKeyRow(r.Id, r.CompetitionId, r.SwimmerId, r.StyleId, r.Distance, r.Heat, r.Lane))
+            .Select(r => new ResultKeyRow(r.Id, r.CompetitionId, r.SwimmerId, r.StyleId, r.Distance, r.Heat, r.Lane, r.Round))
             .ToListAsync(ct);
 
         // Эстафета в протоколе — ОДНА строка на команду, её SwimmerId — первая нога; остальные
@@ -97,7 +97,7 @@ public sealed class StartListStitchService : IStartListStitchService
                 where dayIds.Contains(r.CompetitionId) && r.RelayId != null
                 join m in _db.RelayMembers.AsNoTracking() on r.RelayId equals m.RelayId
                 where m.SwimmerId != r.SwimmerId
-                select new ResultKeyRow(r.Id, r.CompetitionId, m.SwimmerId, r.StyleId, r.Distance, r.Heat, r.Lane))
+                select new ResultKeyRow(r.Id, r.CompetitionId, m.SwimmerId, r.StyleId, r.Distance, r.Heat, r.Lane, r.Round))
             .ToListAsync(ct));
 
         // Единственный день — дате спорить не о чем: у однодневного старта расхождение на сутки
@@ -165,7 +165,7 @@ public sealed class StartListStitchService : IStartListStitchService
     }
 
     private sealed record ResultKeyRow(
-        long Id, int CompetitionId, int SwimmerId, int StyleId, string Distance, int Heat, int Lane);
+        long Id, int CompetitionId, int SwimmerId, int StyleId, string Distance, int Heat, int Lane, string? Round);
 
     /// <summary>
     /// Заявка → результат, два прохода: точная дорожка, затем «тот же пловец в той же
@@ -186,8 +186,12 @@ public sealed class StartListStitchService : IStartListStitchService
         foreach (var e in entries)
         {
             var key = (e.CompetitionId!.Value, e.SwimmerId, e.StyleId, Norm(e.Distance), e.Heat, e.Lane);
+            // Та же дорожка утром и в финале — два результата под одним ключом: берём свой раунд
+            // (16923, 24.12.2026: шесть утренних заявок сцепились с результатом финала).
             var hit = byLane.TryGetValue(key, out var list)
-                ? list.FirstOrDefault(r => !usedResults.Contains((r.Id, r.SwimmerId)))
+                ? list.Where(r => !usedResults.Contains((r.Id, r.SwimmerId)))
+                    .OrderBy(r => r.Round == e.Round ? 0 : 1)
+                    .FirstOrDefault()
                 : null;
 
             if (hit is null) { leftovers.Add(e); continue; }
