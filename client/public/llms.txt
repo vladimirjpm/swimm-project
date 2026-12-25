@@ -1,0 +1,36 @@
+# SwimHub
+
+> SwimHub (swimhub.co.il) is a website with swimming competition results in Israel: times, places, medals and club points for every swim, plus personal bests of swimmers, club pages, national and world records, season bests and qualifying times.
+
+Things to know when reading or citing this site:
+
+- Results come from published competition protocols. What the protocol prints (time, place, medal, points) is shown as is.
+- A swim marked "Under review" is one where the protocol itself looks wrong. Its time is shown, but it does not count for personal bests, records or rankings.
+- Names of swimmers and clubs are in Hebrew, as in the protocols. An English spelling is shown when the Hebrew one is missing.
+- Times are written as minutes:seconds.hundredths (1:02.34). Pool is 25m (short course) or 50m (long course); personal bests and records are separate for each.
+- A swimming season runs from October to August, so "2025/26" covers October 2025 to August 2026.
+- Every public page has its main facts in plain HTML: tables of personal bests, club standings and event programmes can be read without running scripts.
+- Profile pages of swimmers under 18 are not indexed and are not in the sitemap.
+
+## Main pages
+
+- [Home](https://swimhub.co.il/): latest competitions
+- [Competitions](https://swimhub.co.il/competitions): all competitions, newest first
+- [Records](https://swimhub.co.il/records): national records by country, world, world junior and masters records, compared event by event
+- [Season bests](https://swimhub.co.il/season-best): fastest swims of the season by event, age and pool
+- [Normatives](https://swimhub.co.il/normatives): qualifying times for swimming levels by stroke, distance and pool
+- [About](https://swimhub.co.il/about): what the site is
+
+## Page addresses
+
+- Competition: `https://swimhub.co.il/competitions/{id}` - results, club standings, events, list of clubs and swimmers
+- Swimmer: `https://swimhub.co.il/swimmers/{id}` - personal bests by event and pool, club, competitions
+- Club: `https://swimhub.co.il/clubs/{id}` - swimmers and competitions of the club
+- Records in one event: `https://swimhub.co.il/records?stroke=freestyle&distance=200m&gender=male&pool=50m` - ranking of countries by national record. Strokes: freestyle, backstroke, breaststroke, butterfly, individual_medley. Gender: male, female, mixed. Pool: 25m, 50m.
+- [Sitemap](https://swimhub.co.il/sitemap.xml): every competition, club and adult swimmer page
+
+## Optional
+
+- [Privacy policy](https://swimhub.co.il/privacy): how to ask to hide a swimmer from search
+- [Terms of use](https://swimhub.co.il/terms)
+- [Groups help](https://swimhub.co.il/help/groups): private training groups for coaches and swimmers
