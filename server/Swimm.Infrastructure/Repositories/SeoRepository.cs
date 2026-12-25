@@ -152,6 +152,9 @@ public class SeoRepository : ISeoRepository
             // сверке с источником, а не когда рекорд побит, и врала бы краулеру.
             entries.AddRange(SeoText.OrderDisciplines(await LoadRecordDisciplinesAsync(ct))
                 .Select(d => new SeoSitemapEntry(SeoText.DisciplinePath(d), null)));
+            // Пары стран H2H — только индексируемые; без lastmod по той же причине.
+            entries.AddRange((await GetRecordComparePairsAsync(ct))
+                .Select(p => new SeoSitemapEntry(SeoText.ComparePath(p.Pair), null)));
             return entries;
         }, CacheTtl);
 
@@ -210,8 +213,7 @@ public class SeoRepository : ISeoRepository
         var ranking = await new RecordRepository(_db, _cache).GetRankingAsync(RecordRankingQuery.Create(
             discipline.Style, discipline.Distance, discipline.Gender, discipline.PoolType,
             regions: null, limit: 250, offset: 0));
-        var names = await _cache.GetOrCreateAsync("seo:countries", async () =>
-            await _db.Countries.AsNoTracking().ToDictionaryAsync(c => c.CountryCode, c => c.CountryName, ct), CacheTtl);
+        var names = await CountryNamesAsync(ct);
         // Рейтинг отдаёт держателей латиницей (HolderLatinName — исключение для международного
         // экрана). Ивритское имя берём из справочника сами: в серверном HTML оно идёт первым.
         var local = await _cache.GetOrCreateAsync(
@@ -235,6 +237,79 @@ public class SeoRepository : ISeoRepository
                 local.GetValueOrDefault(r.RegionCode))).ToList(),
             ranking.World?.HolderName);
     }
+
+    private Task<Dictionary<string, string>> CountryNamesAsync(CancellationToken ct) =>
+        _cache.GetOrCreateAsync("seo:countries", async () =>
+            await _db.Countries.AsNoTracking().ToDictionaryAsync(c => c.CountryCode, c => c.CountryName, ct), CacheTtl);
+
+    public async Task<SeoRecordCompare> GetRecordCompareAsync(SeoCountryPair pair, CancellationToken ct = default)
+    {
+        // Счёт и строки считает RecordRepository — тот же запрос и тот же ключ кэша, что у
+        // /api/records/compare экрана H2H: второй копии правил «кто быстрее» здесь нет.
+        var compare = await new RecordRepository(_db, _cache)
+            .GetCompareAsync(RecordCompareQuery.Create(pair.A, pair.B, null, null));
+        var names = await CountryNamesAsync(ct);
+        // Экран H2H международный и отдаёт держателей латиницей; в серверном HTML израильский
+        // держатель идёт ивритом первым (правило имён) — берём имя из справочника сами.
+        var codes = new[] { pair.A, pair.B };
+        var local = await _cache.GetOrCreateAsync($"seo:records:compare-local:{pair.A}:{pair.B}",
+            async () => (await _db.Records.AsNoTracking()
+                    .Where(r => r.RegionType == "country" && r.Category == "open"
+                                && codes.Contains(r.RegionCode) && r.HolderName != null)
+                    .Select(r => new { r.RegionCode, r.Style, r.Distance, r.Gender, r.PoolType, r.HolderName })
+                    .ToListAsync(ct))
+                .Where(r => HolderLatinName.HasHebrew(r.HolderName))
+                // Ключ — строкой: кортеж в кэш класть нельзя (CacheValueRules).
+                .GroupBy(r => LocalKey(r.RegionCode, r.Style, r.Distance, r.Gender, r.PoolType))
+                .ToDictionary(g => g.Key, g => g.First().HolderName!),
+            CacheTtl);
+
+        static string LocalKey(string code, string style, string distance, string gender, string pool) =>
+            $"{code}|{style}|{distance}|{gender}|{pool}";
+
+        SeoCompareSide? Side(RecordCompareSideDto? s, string code, RecordCompareRowDto r) => s is null ? null
+            : new SeoCompareSide(s.Time, SeoText.HolderLabel(s.HolderName,
+                    local.GetValueOrDefault(LocalKey(code, r.Style, r.Distance, r.Gender, r.PoolType))),
+                s.RecordDate, s.IssueReason);
+
+        return new SeoRecordCompare(pair, names.GetValueOrDefault(pair.A), names.GetValueOrDefault(pair.B),
+            compare.Score.Compared, compare.Score.A, compare.Score.B, compare.Score.Tie,
+            compare.Rows.Select(r => new SeoCompareRow(r.Style, r.Distance, r.Gender, r.PoolType,
+                Side(r.A, pair.A, r), Side(r.B, pair.B, r), r.Outcome, r.DeltaMs)).ToList());
+    }
+
+    public Task<IReadOnlyList<SeoComparePairRef>> GetRecordComparePairsAsync(CancellationToken ct = default) =>
+        _cache.GetOrCreateAsync<IReadOnlyList<SeoComparePairRef>>("seo:records:pairs", async () =>
+        {
+            // Дисциплины с временем по странам — то же условие, что у сравнения (LoadCompareAsync):
+            // число общих дисциплин здесь равно знаменателю счёта на странице пары.
+            var rows = await _db.Records.AsNoTracking()
+                .Where(r => r.RegionType == "country" && r.Category == "open" && r.TimeMs != null)
+                .Select(r => new { r.RegionCode, r.Style, r.Distance, r.Gender, r.PoolType })
+                .Distinct()
+                .ToListAsync(ct);
+            var events = rows.GroupBy(r => r.RegionCode)
+                .ToDictionary(g => g.Key, g => g.Select(r => (r.Style, r.Distance, r.Gender, r.PoolType)).ToHashSet());
+            // Страны, чьи пловцы держат действующие мировые рекорды, — как число в скобках на табе WR.
+            var nations = (await _db.Records.AsNoTracking()
+                    .Where(r => r.RegionType == "world" && r.Category == "open" && r.HolderCountry != null)
+                    .Select(r => r.HolderCountry!).Distinct().ToListAsync(ct))
+                .ToHashSet();
+            var names = await CountryNamesAsync(ct);
+
+            var codes = events.Keys.OrderBy(c => c, StringComparer.Ordinal).ToList();
+            var pairs = new List<SeoComparePairRef>();
+            for (var i = 0; i < codes.Count; i++)
+            for (var j = i + 1; j < codes.Count; j++)
+            {
+                if (SeoText.Pair(codes[i], codes[j]) is not { } pair) continue;
+                if (!SeoText.IsPairCandidate(pair, nations)) continue;
+                var compared = events[pair.A].Count(events[pair.B].Contains);
+                if (SeoText.IsIndexablePair(pair, compared, nations))
+                    pairs.Add(new SeoComparePairRef(pair, names.GetValueOrDefault(pair.A), names.GetValueOrDefault(pair.B), compared));
+            }
+            return pairs;
+        }, CacheTtl);
 
     public Task<IReadOnlyList<SeoCompetitionRef>> GetCompetitionsAsync(CancellationToken ct = default) =>
         _cache.GetOrCreateAsync<IReadOnlyList<SeoCompetitionRef>>("seo:competitions", async () =>

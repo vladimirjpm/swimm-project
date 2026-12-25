@@ -64,6 +64,17 @@ public interface ISeoRepository
 
     /// <summary>Рейтинг стран в дисциплине — тот же, что отдаёт <c>/api/records/ranking</c>.</summary>
     Task<SeoRecordRanking> GetRecordRankingAsync(SeoDiscipline discipline, CancellationToken ct = default);
+
+    // Страницы пар стран H2H: /records?tab=h2h&a=…&b=…
+
+    /// <summary>Сравнение пары — тот же расчёт, что у <c>/api/records/compare</c> без разрезов.</summary>
+    Task<SeoRecordCompare> GetRecordCompareAsync(SeoCountryPair pair, CancellationToken ct = default);
+
+    /// <summary>
+    /// Пары, которые индексируются и идут в sitemap (<c>SeoText.IsIndexablePair</c>). Остальные
+    /// пары открываются с тем же содержимым, но с <c>noindex</c>.
+    /// </summary>
+    Task<IReadOnlyList<SeoComparePairRef>> GetRecordComparePairsAsync(CancellationToken ct = default);
 }
 
 /// <summary>Флаг «скрыть пловца из поиска» (A10 шаг 1) — правка из админки.</summary>

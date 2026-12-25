@@ -422,10 +422,12 @@ public static class SeoText
     /// тоже ищут, и так же имя написано на самой странице. У состава эстафеты латиница не
     /// дублируется: восемь имён в ячейке не читаются. Иврита нет — имя как в рейтинге.
     /// </summary>
-    public static string HolderLabel(SeoRecordRow r)
+    public static string HolderLabel(SeoRecordRow r) => HolderLabel(r.HolderName, r.HolderNameLocal);
+
+    public static string HolderLabel(string? holderLatin, string? holderLocal)
     {
-        var latin = (r.HolderName ?? "").Trim();
-        var local = (r.HolderNameLocal ?? "").Trim();
+        var latin = (holderLatin ?? "").Trim();
+        var local = (holderLocal ?? "").Trim();
         if (local.Length == 0) return latin;
         return latin.Length == 0 || latin == local || local.Contains(',') || HolderLatinName.HasHebrew(latin)
             ? local : $"{local} ({latin})";
@@ -495,14 +497,116 @@ public static class SeoText
         ], Tables(table));
     }
 
-    /// <summary>`/records` — все дисциплины ссылками, по бассейну и полу: отсюда краулер доходит до каждой.</summary>
-    public static SeoBody RecordsBody(IReadOnlyList<SeoDiscipline> all) =>
+    /// <summary>
+    /// `/records` — все дисциплины ссылками, по бассейну и полу: отсюда краулер доходит до каждой.
+    /// Первым разделом — индексируемые пары стран H2H.
+    /// </summary>
+    public static SeoBody RecordsBody(IReadOnlyList<SeoDiscipline> all, IReadOnlyList<SeoComparePairRef>? pairs = null) =>
         new("Swimming records by country", StaticHead("/records")!.Description,
             OrderDisciplines(all)
                 .GroupBy(d => (d.PoolType, d.Gender))
                 .Select(g => new SeoSection($"{char.ToUpperInvariant(GenderWord(g.Key.Gender)[0])}{GenderWord(g.Key.Gender)[1..]}, {g.Key.PoolType} pool",
                     g.Select(d => new SeoLink(DisciplinePath(d), EventName(d.Style, d.Distance))).ToList()))
+                .Prepend(Section("Head-to-head: national records of two countries", PairLinks(pairs ?? []), MaxPairLinks))
+                .Where(s => s.Links.Count > 0)
                 .ToList());
+
+    // ── Страницы пар стран H2H (25.12.2026) ──────────────────────────────────────────────
+    // Пара стран — отдельная страница под запрос «Israel vs Greece swimming records»: свой
+    // заголовок, canonical на себя, счёт и таблица сравнения в теле. Пар — десятки тысяч, и
+    // почти у всех десятки общих дисциплин (на 25.12.2026: 212 стран, 22 353 пары, у 16 678 —
+    // от 30 общих), поэтому одного порога мало: в индекс идут пары с Израилем и пары стран,
+    // чьи пловцы держат мировые рекорды. Остальные открываются с тем же содержимым, но noindex.
+    // Ослабить отбор — только в IsPairCandidate / MinComparedForIndex.
+
+    /// <summary>Сколько общих дисциплин нужно паре, чтобы страница не была пустышкой.</summary>
+    public const int MinComparedForIndex = 30;
+
+    public const int MaxPairLinks = 400;
+
+    /// <summary>
+    /// Пара из адреса в каноническом порядке: Израиль первым (сайт израильский, так пару и ищут),
+    /// иначе по алфавиту кодов. null — код не alpha-3 или страны совпали.
+    /// </summary>
+    public static SeoCountryPair? Pair(string? a, string? b)
+    {
+        static string? Code(string? s) =>
+            s?.Trim().ToUpperInvariant() is { Length: 3 } c && c.All(ch => ch is >= 'A' and <= 'Z') ? c : null;
+        if (Code(a) is not { } x || Code(b) is not { } y || x == y) return null;
+        if (y == HomeRegion || (x != HomeRegion && string.CompareOrdinal(y, x) < 0)) (x, y) = (y, x);
+        return new SeoCountryPair(x, y);
+    }
+
+    /// <summary>Пара, которую стоит считать: с Израилем или двух стран — держателей мировых рекордов.</summary>
+    public static bool IsPairCandidate(SeoCountryPair pair, IReadOnlySet<string> worldRecordNations) =>
+        pair.A == HomeRegion || pair.B == HomeRegion
+        || (worldRecordNations.Contains(pair.A) && worldRecordNations.Contains(pair.B));
+
+    public static bool IsIndexablePair(SeoCountryPair pair, int compared, IReadOnlySet<string> worldRecordNations) =>
+        compared >= MinComparedForIndex && IsPairCandidate(pair, worldRecordNations);
+
+    /// <summary>Адрес страницы пары — он же canonical; порядок параметров как у клиентского `routes.records`.</summary>
+    public static string ComparePath(SeoCountryPair pair) => $"/records?tab=h2h&a={pair.A}&b={pair.B}";
+
+    private static string Country(string? name, string code) => string.IsNullOrWhiteSpace(name) ? code : name.Trim();
+
+    public static string PairName(SeoCountryPair pair, string? nameA, string? nameB) =>
+        $"{Country(nameA, pair.A)} vs {Country(nameB, pair.B)}";
+
+    private static IEnumerable<SeoLink> PairLinks(IEnumerable<SeoComparePairRef> pairs) =>
+        pairs.OrderByDescending(p => p.Compared).ThenBy(p => p.Pair.A, StringComparer.Ordinal).ThenBy(p => p.Pair.B, StringComparer.Ordinal)
+            .Select(p => new SeoLink(ComparePath(p.Pair), PairName(p.Pair, p.NameA, p.NameB), Count(p.Compared, "event")));
+
+    public static SeoHead RecordsCompare(SeoRecordCompare c, bool indexable)
+    {
+        var (a, b) = (Country(c.NameA, c.Pair.A), Country(c.NameB, c.Pair.B));
+        var tied = c.Ties > 0 ? $", {c.Ties} tied" : "";
+        return new SeoHead(
+            Title: $"{a} vs {b} — national swimming records head to head · {SiteName}",
+            Description: Clip($"{a} vs {b}: national swimming records compared in {Count(c.Compared, "event")}. " +
+                              $"{a} is faster in {c.WinsA}, {b} in {c.WinsB}{tied}."),
+            CanonicalPath: ComparePath(c.Pair),
+            NoIndex: !indexable);
+    }
+
+    /// <summary>
+    /// Тело страницы пары: счёт строкой, таблица на каждый разрез «пол × бассейн» (длинная вода
+    /// первой) и ссылки на другие пары каждой из стран. Дисциплина без рекорда у одной стороны
+    /// остаётся строкой с прочерком и в счёт не идёт — как на экране.
+    /// </summary>
+    public static SeoBody RecordsCompareBody(SeoRecordCompare c, SeoHead head, IReadOnlyList<SeoComparePairRef> pairs)
+    {
+        var (a, b) = (Country(c.NameA, c.Pair.A), Country(c.NameB, c.Pair.B));
+        static string Time(SeoCompareSide? s) => s is null ? "—" : s.IssueReason != null ? $"{s.Time.Trim()} (under review)" : s.Time.Trim();
+        static string Text(string? s) => (s ?? "").Trim();
+
+        var tables = c.Rows
+            .GroupBy(r => (r.PoolType, r.Gender))
+            .OrderBy(g => g.Key.PoolType == "50m" ? 0 : 1).ThenBy(g => GenderOrder(g.Key.Gender))
+            .Select(g => new SeoTable(
+                $"{GenderLabel(g.Key.Gender)}, {g.Key.PoolType} pool",
+                ["Event", a, $"{a} holder", $"{a} date", b, $"{b} holder", $"{b} date", "Faster", "Gap"],
+                g.OrderBy(r => EventOrder(r.Style, r.Distance))
+                    .Select(r => (IReadOnlyList<SeoCell>)
+                    [
+                        new(EventName(r.Style, r.Distance), DisciplinePath(new SeoDiscipline(r.Style, r.Distance, r.Gender, r.PoolType))),
+                        new(Time(r.A)), new(Text(r.A?.Holder)), new(Text(r.A?.RecordDate)),
+                        new(Time(r.B)), new(Text(r.B?.Holder)), new(Text(r.B?.RecordDate)),
+                        new(r.Outcome switch { "a" => a, "b" => b, "tie" => "Tie", _ => "" }),
+                        new(r.DeltaMs is { } ms ? SwimTime.FormatMs(ms) : ""),
+                    ])
+                    .ToList()))
+            .ToArray();
+
+        SeoSection Others(string code, string name) => Section($"{name} vs other countries",
+            PairLinks(pairs.Where(p => p.Pair != c.Pair && (p.Pair.A == code || p.Pair.B == code))), 60);
+
+        return new SeoBody($"{a} vs {b} — national swimming records head to head", head.Description,
+            [Others(c.Pair.A, a), Others(c.Pair.B, b)],
+            Tables(tables),
+            "Only events where both countries have a record count towards the score. " +
+            "Records in a 25m pool and in a 50m pool are separate.");
+    }
 
     private static IReadOnlyList<SeoTable>? Tables(params SeoTable?[] tables) =>
         tables.OfType<SeoTable>().ToList() is { Count: > 0 } list ? list : null;
