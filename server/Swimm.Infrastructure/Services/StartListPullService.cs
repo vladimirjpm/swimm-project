@@ -578,6 +578,7 @@ public sealed partial class StartListPullService : IStartListPullService
         var drafts = new List<EntryDraft>(raw.Count);
         var seen = new HashSet<StartListKey>();
         var heatShifts = HeatShiftsBehindProgramme(raw, discovered);
+        var eventDays = EventDays(raw, discovered);
 
         foreach (var (ev, row) in raw)
         {
@@ -599,9 +600,12 @@ public sealed partial class StartListPullService : IStartListPullService
             // Npgsql на такой паре бросает ArgumentException. Ловится только на протоколах,
             // где хоть у одного заплыва не назначено время старта (пример — compID 16787:
             // соседние округа того же чемпионата затянулись, а этот падал).
-            var eventStart = TrustedEventStart(ev.StartAtLocal, discovered);
-            var compDate = DateTime.SpecifyKind(
-                eventStart?.Date ?? discovered.DateStart.Date, DateTimeKind.Unspecified);
+            var day = eventDays[ev.DisciplineId];
+            // Время события — на дне события: у финала, перенесённого на день предварительных, часы свои.
+            var eventStart = TrustedEventStart(ev.StartAtLocal, discovered) is DateTime trusted
+                ? day.ToDateTime(TimeOnly.FromDateTime(trusted))
+                : (DateTime?)null;
+            var compDate = DateTime.SpecifyKind(day.ToDateTime(TimeOnly.MinValue), DateTimeKind.Unspecified);
 
             drafts.Add(new EntryDraft(
                 discovered.OrgCompId, compDate, discovered.Name,
@@ -613,6 +617,55 @@ public sealed partial class StartListPullService : IStartListPullService
         }
 
         return drafts;
+    }
+
+    /// <summary>
+    /// День каждого события забора (И-87, 16923, 25.12.2026).
+    /// <list type="number">
+    /// <item>Дата старта заплыва, если источник её назначил и она в днях соревнования
+    ///   (<see cref="TrustedEventStart"/>).</item>
+    /// <item>Иначе день, напечатанный у события (<c>LogligDisciplineGridRowDto.Day</c>): в общем листе «SL»
+    ///   финал до посева стоит без часов, но со своим днём. Раньше такой финал падал на <c>DateStart</c> —
+    ///   заявки финалов 24.12 ложились под 22.12, и сшивка теряла их результаты.</item>
+    /// <item>Иначе <c>DateStart</c>.</item>
+    /// </list>
+    /// Поверх — правило финала: финал не плывут раньше его предварительных. Если день финала раньше дня
+    /// утренних событий той же дисциплины и пола (loglig напечатал финалы 50 вольным №823/824 под 24.12,
+    /// а предварительные и сами финалы — 25.12), финал встаёт на день последнего из них (предварительных; нет их — «גמר ישיר»). Позже — не трогаем:
+    /// финал на следующий день бывает.
+    /// </summary>
+    private static Dictionary<int, DateOnly> EventDays(
+        List<(LogligDisciplineGridRowDto Event, LogligStartListRowDto Row)> raw, DiscoveredCompetition discovered)
+    {
+        var firstDay = DateOnly.FromDateTime(discovered.DateStart);
+        var lastDay = DateOnly.FromDateTime(discovered.DateEnd).AddDays(ExtraDaysAfterEnd);
+
+        var events = raw.GroupBy(r => r.Event.DisciplineId)
+            .Select(g =>
+            {
+                var ev = g.First().Event;
+                var day = TrustedEventStart(ev.StartAtLocal, discovered) is DateTime start
+                    ? DateOnly.FromDateTime(start)
+                    : ev.Day is DateOnly printed && printed >= firstDay && printed <= lastDay ? printed : firstDay;
+                return (Event: ev, Day: day, Round: g.All(r => r.Row.Round == Swimm.Domain.ResultRounds.Final) ? Swimm.Domain.ResultRounds.Final
+                    : g.Any(r => r.Row.Round == Swimm.Domain.ResultRounds.Prelim) ? Swimm.Domain.ResultRounds.Prelim
+                    : Swimm.Domain.ResultRounds.TimedFinal);
+            })
+            .ToList();
+
+        var days = events.ToDictionary(e => e.Event.DisciplineId, e => e.Day);
+        foreach (var final in events.Where(e => e.Round == Swimm.Domain.ResultRounds.Final))
+        {
+            var same = events
+                .Where(e => e.Round != Swimm.Domain.ResultRounds.Final && e.Event.StyleName == final.Event.StyleName
+                            && e.Event.Distance == final.Event.Distance && e.Event.Gender == final.Event.Gender)
+                .ToList();
+            // В финал выходят из предварительных; «גמר ישיר» младших годов — только если предварительных нет вовсе.
+            var prelims = same.Where(e => e.Round == Swimm.Domain.ResultRounds.Prelim).ToList();
+            var feeders = (prelims.Count > 0 ? prelims : same).Select(e => e.Day).ToList();
+            if (feeders.Count > 0 && feeders.Max() > final.Day) days[final.Event.DisciplineId] = feeders.Max();
+        }
+        return days;
     }
 
     private static CompetitionEntry Apply(CompetitionEntry entry, EntryDraft d, DateTime pulledAt)

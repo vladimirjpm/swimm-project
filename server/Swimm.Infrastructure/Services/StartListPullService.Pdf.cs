@@ -135,7 +135,7 @@ public sealed partial class StartListPullService
 
             var grid = new LogligDisciplineGridRowDto(
                 disciplineId, ev.EventNumber, ev.DisciplineRaw, ev.Category, ev.StyleName, ev.Distance,
-                ev.Gender, ev.AgeBand, IsRelay: false, MinTime: null, startAt, Registered: 0, Participants: 0);
+                ev.Gender, ev.AgeBand, IsRelay: false, MinTime: null, startAt, Registered: 0, Participants: 0, Day: day);
             foreach (var row in ev.Rows) raw.Add((grid, row));
         }
         return relays;

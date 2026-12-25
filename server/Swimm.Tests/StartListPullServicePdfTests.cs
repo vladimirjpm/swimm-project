@@ -96,6 +96,69 @@ public partial class StartListPullServiceTests
         Assert.Equal(501, Assert.Single(entries).OrgDisciplineId);
     }
 
+    /// <summary>Пятидневка 19–23.02: общий лист несёт день у каждого события.</summary>
+    private static async Task<Swimm.Infrastructure.Data.SwimmDbContext> SeedFiveDaysAsync(string name)
+    {
+        var db = await SeedAsync(name);
+        db.DiscoveredCompetitions.Single().DateEnd = new DateTime(2026, 2, 23);
+        await db.SaveChangesAsync();
+        return db;
+    }
+
+    private static LogligStartListPdfEventDto RoundEvent(int number, DateOnly day, string round, string? heatStart, string name) =>
+        PdfEvent(number, Row(1, 4, null, name, heatStart: heatStart) with { Round = round }) with { Day = day };
+
+    [Fact]
+    public async Task Pdf_FinalWithoutHeatTime_KeepsItsPrintedDay()
+    {
+        // И-87 (16923): до посева у финала нет часов. День у события напечатан — заявка не должна
+        // падать на первый день соревнования (финалы 24.12 лежали под 22.12, сшивка теряла результаты).
+        await using var db = await SeedFiveDaysAsync(nameof(Pdf_FinalWithoutHeatTime_KeepsItsPrintedDay));
+
+        await Service(db, new FakeProvider([], new())).ImportSheetPdfAsync(OrgCompId, Pdf(CompDay,
+            RoundEvent(57, CompDay.AddDays(2), "prelim", "09:00", "Дана Леви"),
+            RoundEvent(814, CompDay.AddDays(2), "final", null, "Дана Леви")));
+
+        var final = (await db.CompetitionEntries.ToListAsync()).Single(e => e.OrgEventNumber == 814);
+        Assert.Equal(new DateTime(2026, 2, 21), final.CompDate);
+        Assert.Null(final.HeatStartAt);   // часов не назначили — время не выдумываем
+    }
+
+    [Fact]
+    public async Task Pdf_FinalPrintedBeforeItsPrelims_MovesToPrelimDay()
+    {
+        // И-87: loglig напечатал финалы 50 вольным (№823/824) под 24.12, а предварительные — 25.12.
+        // Финал раньше предварительных не плывут: день — как у предварительных, часы свои.
+        await using var db = await SeedFiveDaysAsync(nameof(Pdf_FinalPrintedBeforeItsPrelims_MovesToPrelimDay));
+
+        await Service(db, new FakeProvider([], new())).ImportSheetPdfAsync(OrgCompId, Pdf(CompDay,
+            RoundEvent(823, CompDay.AddDays(2), "final", "19:24", "Дана Леви"),
+            RoundEvent(824, CompDay.AddDays(2), "final", null, "Мая Коэн"),
+            RoundEvent(79, CompDay.AddDays(4), "timed-final", "08:30", "Ноа Бар"),
+            RoundEvent(86, CompDay.AddDays(3), "prelim", "09:48", "Дана Леви")));
+
+        var entries = (await db.CompetitionEntries.ToListAsync()).ToDictionary(e => e.OrgEventNumber!.Value);
+        // День — последнего предварительного (22.02), а не «גמר ישיר» младших (23.02).
+        Assert.Equal(new DateTime(2026, 2, 22), entries[823].CompDate);
+        Assert.Equal(new DateTime(2026, 2, 22, 17, 24, 0, DateTimeKind.Utc), entries[823].HeatStartAt);
+        Assert.Equal(new DateTime(2026, 2, 22), entries[824].CompDate);
+        Assert.Equal(new DateTime(2026, 2, 22), entries[86].CompDate);
+    }
+
+    [Fact]
+    public async Task Pdf_FinalAfterItsPrelims_StaysOnItsDay()
+    {
+        // Финал на следующий день после предварительных бывает — такой день не трогаем.
+        await using var db = await SeedFiveDaysAsync(nameof(Pdf_FinalAfterItsPrelims_StaysOnItsDay));
+
+        await Service(db, new FakeProvider([], new())).ImportSheetPdfAsync(OrgCompId, Pdf(CompDay,
+            RoundEvent(86, CompDay, "prelim", "09:48", "Дана Леви"),
+            RoundEvent(823, CompDay.AddDays(1), "final", "19:24", "Дана Леви")));
+
+        var final = (await db.CompetitionEntries.ToListAsync()).Single(e => e.OrgEventNumber == 823);
+        Assert.Equal(new DateTime(2026, 2, 20), final.CompDate);
+    }
+
     [Fact]
     public async Task Pdf_HeatTimeOnSheetDay_BecomesUtc()
     {

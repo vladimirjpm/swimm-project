@@ -229,6 +229,32 @@ public class StartListStitchServiceTests
     }
 
     [Fact]
+    public async Task Stitch_SameLaneInPrelimAndFinal_EachEntryGetsItsOwnRound()
+    {
+        // 16923, 24.12.2026: пловец утром и в финале на той же дорожке того же по номеру заплыва —
+        // два результата под одним ключом. Заявка берёт результат своего раунда, в любом порядке строк.
+        await using var db = await SeedAsync(nameof(Stitch_SameLaneInPrelimAndFinal_EachEntryGetsItsOwnRound));
+        var prelim = Entry(1, swimmer: 10, heat: 3, lane: 4, discipline: 76321);
+        prelim.Round = "prelim";
+        var final = Entry(2, swimmer: 10, heat: 3, lane: 4, discipline: 76400);
+        final.Round = "final";
+        var finalResult = Result(500, swimmer: 10, heat: 3, lane: 4);
+        finalResult.Round = "final";
+        var prelimResult = Result(501, swimmer: 10, heat: 3, lane: 4);
+        prelimResult.Round = "prelim";
+        db.CompetitionEntries.AddRange(prelim, final);
+        db.Results.AddRange(finalResult, prelimResult);
+        await db.SaveChangesAsync();
+
+        var report = await Service(db).StitchAsync(OrgCompId);
+
+        Assert.Equal(2, report.Swum);
+        var linked = await db.CompetitionEntries.ToDictionaryAsync(e => e.Id, e => e.ResultId);
+        Assert.Equal(501, linked[1]);
+        Assert.Equal(500, linked[2]);
+    }
+
+    [Fact]
     public async Task Stitch_RelayLegs_KeepTheirOwnResults()
     {
         // Четыре ноги делят заплыв и дорожку — различает их только пловец.
