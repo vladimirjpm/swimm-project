@@ -5,7 +5,19 @@
 # Пловца, скрытого из поиска по просьбе (/privacy), закрывает noindex его страницы и отсутствие
 # в sitemap.xml — сюда его не пишем (Disallow не дал бы краулеру прочесть noindex).
 # /api не закрываем: Google дорисовывает страницы скриптом, и скрипту нужны ответы API.
+#
+# ИИ-поиск (25.12.2026): роботы ChatGPT, Claude и Perplexity названы поимённо — сайт для них открыт.
+# Они в ОДНОЙ группе со «*»: робот, нашедший своё имя, читает только свою группу, и в отдельной
+# группе без Disallow ему открылись бы закрытые разделы.
 User-agent: *
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
 Disallow: /groups
 Disallow: /my-media
 Disallow: /my-favorites

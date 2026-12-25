@@ -463,6 +463,92 @@ public class SeoPagesTests
         Assert.DoesNotContain("canonical", html);
     }
 
+    // ── schema.org и строка фактов (ИИ-поиск, 25.12.2026) ────────────────────
+
+    [Fact]
+    public void Inject_Schema_JsonLdInHead_AbsoluteUrls_HebrewReadable_NoBirthYear()
+    {
+        var s = Swimmer();
+        var head = SeoText.Swimmer(s, Year);
+        var schema = SeoText.SwimmerSchema(s, head, new SeoClubRef(3, "מכבי חיפה", "Maccabi Haifa"));
+        var html = SeoPages.Inject(Html, head, noIndex: false, "https://swimhub.co.il/", schema: schema);
+
+        var at = html.IndexOf("<script type=\"application/ld+json\">", StringComparison.Ordinal);
+        Assert.InRange(at, 0, html.IndexOf("</head>", StringComparison.Ordinal));
+        var json = html[(html.IndexOf('>', at) + 1)..html.IndexOf("</script>", at, StringComparison.Ordinal)];
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        Assert.Equal("Person", root.GetProperty("@type").GetString());
+        Assert.Equal("נועה כהן", root.GetProperty("name").GetString());
+        Assert.Equal("Noa Cohen", root.GetProperty("alternateName").GetString());
+        Assert.Equal("https://swimhub.co.il/swimmers/7", root.GetProperty("url").GetString());
+        Assert.Equal("https://swimhub.co.il/clubs/3", root.GetProperty("memberOf").GetProperty("url").GetString());
+        Assert.Contains("נועה כהן", json);       // иврит не превращён в \uXXXX
+        Assert.DoesNotContain("1990", json);     // года рождения в разметке нет
+    }
+
+    [Fact]
+    public void Inject_Schema_NameCannotCloseScript_AndNoIndexPageHasNone()
+    {
+        var facts = new SeoClubFacts(1, "</script><script>alert(1)</script>", "", false, null, 0);
+        var head = SeoText.Club(facts);
+        var schema = SeoText.ClubSchema(facts, head);
+
+        var html = SeoPages.Inject(Html, head, noIndex: false, "https://swimhub.co.il", schema: schema);
+        Assert.DoesNotContain("<script>alert", html);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "</script>"));
+
+        Assert.DoesNotContain("ld+json", SeoPages.Inject(Html, head, noIndex: true, "https://swimhub.co.il", schema: schema));
+    }
+
+    [Fact]
+    public void CompetitionSchema_SportsEvent_IsoDate_DayInName()
+    {
+        var facts = new SeoCompetitionFacts(5, "אליפות ישראל", null, "23/10/2026", "50m", 100, 40, Day: 2, Days: 3);
+        var schema = SeoText.CompetitionSchema(facts, SeoText.Competition(facts));
+
+        Assert.Equal("SportsEvent", schema["@type"]);
+        Assert.Equal("אליפות ישראל, day 2 of 3", schema["name"]);
+        Assert.Equal("2026-10-23", schema["startDate"]);
+        Assert.Equal("/competitions/5", schema["url"]);
+        Assert.False(SeoText.CompetitionSchema(facts with { Date = "soon" }, SeoText.Competition(facts)).ContainsKey("startDate"));
+    }
+
+    [Fact]
+    public void Summary_FactsInOneLine_RenderedAsSecondParagraph()
+    {
+        var comps = new List<SeoCompetitionRef> { new(1, "Old", null, "01/02/2024"), new(2, "New", null, "05/03/2026") };
+        Assert.Equal("Results at 2 competitions. Latest competition: New, 05/03/2026.",
+            SeoText.ClubSummary(new SeoClubLinks([], comps)));
+
+        var swims = new List<SeoSwim>
+        {
+            new("freestyle", "100", "25m", 60000, new DateOnly(2024, 2, 1), comps[0]),
+            new("freestyle", "100", "50m", 61000, new DateOnly(2026, 3, 5), comps[1]),
+        };
+        Assert.Equal("Personal bests in 1 event. Results on record: 2024–2026. Latest competition: New, 05/03/2026.",
+            SeoText.SwimmerSummary(new SeoSwimmerLinks(null, comps), swims));
+
+        var links = new SeoCompetitionLinks([new(1, "א", "A"), new(2, "ב", "B")], []);
+        var standings = SeoText.ClubStandings(new SeoStandings(
+            [new(1, "א", 120, 1, 0, 0, 5), new(2, "ב", 80, 0, 1, 0, 4)], false, true), new HashSet<int> { 1, 2 });
+        Assert.Equal("2 clubs. Top clubs by points: א (120), ב (80).", SeoText.CompetitionSummary(links, null, standings));
+        Assert.Null(SeoText.CompetitionSummary(new SeoCompetitionLinks([], []), null, null));
+
+        var html = SeoPages.RenderBody(new SeoBody("H", "Lead", [], Summary: "Facts <b>"));
+        Assert.Contains("<p dir=\"auto\">Lead</p>\n<p dir=\"auto\">Facts &lt;b&gt;</p>", html);
+    }
+
+    [Theory]
+    [InlineData("Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot")]
+    [InlineData("Mozilla/5.0 (compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)")]
+    [InlineData("Mozilla/5.0 (compatible; Claude-User/1.0; +Claude-User@anthropic.com)")]
+    [InlineData("Mozilla/5.0 (compatible; Perplexity-User/1.0; +https://perplexity.ai/perplexity-user)")]
+    public void StripsBody_AiAgents_AreBots_KeepSeoBody(string userAgent)
+    {
+        Assert.False(SeoPages.StripsBody(stageStrips: true, userAgent, keepForBots: true));
+    }
+
     [Theory]
     [InlineData("www.swimhub.co.il", "/swimmers/5", "/swimmers/5?tab=h2h", "https://swimhub.co.il/swimmers/5?tab=h2h")]
     [InlineData("WWW.SwimHub.co.il", "/", "/", "https://swimhub.co.il/")]

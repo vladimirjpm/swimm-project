@@ -166,7 +166,97 @@ public static class SeoText
         if (links.Club is { } club)
             sections.Add(new SeoSection("Club", [ClubLink(club)]));
         sections.Add(Section("Competitions", NewestFirst(links.Competitions).Select(CompetitionLink), MaxCompetitionLinks));
-        return new SeoBody(SwimmerName(s), head.Description, sections, Tables(PersonalBests(swims ?? [])));
+        return new SeoBody(SwimmerName(s), head.Description, sections, Tables(PersonalBests(swims ?? [])),
+            SwimmerSummary(links, swims ?? []));
+    }
+
+    // ── Факты строкой (ИИ-поиск, 25.12.2026) ─────────────────────────────────────────────
+    // ИИ-агент цитирует прочитанный текст, а таблицу пересказывает хуже. Вторая строка тела —
+    // то, что уже посчитано для таблиц и ссылок, одним предложением. Имён пловцов в ней нет.
+
+    private static string? Latest(IEnumerable<SeoCompetitionRef> competitions) =>
+        NewestFirst(competitions).FirstOrDefault() is { } c
+            ? $"Latest competition: {CompetitionName(c.Name, c.SubName)}{(string.IsNullOrWhiteSpace(c.Date) ? "" : $", {c.Date.Trim()}")}."
+            : null;
+
+    private static string? Summary(params string?[] parts) =>
+        string.Join(' ', parts.Where(p => !string.IsNullOrWhiteSpace(p))) is { Length: > 0 } text ? text : null;
+
+    public static string? SwimmerSummary(SeoSwimmerLinks links, IReadOnlyList<SeoSwim> swims)
+    {
+        var events = swims.Select(s => (s.Style, s.Distance)).Distinct().Count();
+        var years = swims.Select(s => s.Date.Year).Distinct().OrderBy(y => y).ToList();
+        return Summary(
+            events > 0 ? $"Personal bests in {Count(events, "event")}." : null,
+            years.Count == 0 ? null
+                : years.Count == 1 ? $"Results on record: {years[0]}." : $"Results on record: {years[0]}–{years[^1]}.",
+            Latest(links.Competitions));
+    }
+
+    public static string? ClubSummary(SeoClubLinks links) => Summary(
+        links.Competitions.Count > 0 ? $"Results at {Count(links.Competitions.Count, "competition")}." : null,
+        Latest(links.Competitions));
+
+    /// <summary>Сколько клубов и дисциплин, и первые три клуба зачёта — из уже собранной таблицы.</summary>
+    public static string? CompetitionSummary(SeoCompetitionLinks links, SeoProgramme? programme, SeoTable? standings)
+    {
+        var events = programme?.Events.Count ?? 0;
+        var points = standings is null ? -1 : standings.Headers.ToList().IndexOf("Points");
+        var top = points < 0 ? [] : standings!.Rows.Take(3).Select(r => $"{r[1].Text} ({r[points].Text})").ToList();
+        return Summary(
+            links.Clubs.Count > 0 ? $"{Count(links.Clubs.Count, "club")}." : null,
+            events > 0 ? $"{Count(events, "event")} in the programme." : null,
+            top.Count > 0 ? $"Top clubs by points: {string.Join(", ", top)}." : null);
+    }
+
+    // ── schema.org (ИИ-поиск, 25.12.2026) ────────────────────────────────────────────────
+    // JSON-LD в голове: по нему робот узнаёт, ЧТО это за страница (человек, клуб, старт), а не
+    // угадывает по тексту. Только у индексируемых страниц. «url» — путь от корня, хост
+    // подставляет SeoPages. Года рождения и прочего сверх видимого текста страницы здесь нет.
+
+    private static Dictionary<string, object> Schema(string type, string name, string path, string description) => new()
+    {
+        ["@context"] = "https://schema.org", ["@type"] = type, ["name"] = name, ["url"] = path,
+        ["description"] = description,
+    };
+
+    public static Dictionary<string, object> SiteSchema() =>
+        Schema("WebSite", SiteName, "/", StaticPages["/"].Description);
+
+    public static Dictionary<string, object> SwimmerSchema(SeoSwimmerFacts s, SeoHead head, SeoClubRef? club)
+    {
+        var name = SwimmerName(s);
+        var schema = Schema("Person", name, head.CanonicalPath, head.Description);
+        if (Join(s.FirstNameEn, s.LastNameEn) is { Length: > 0 } latin && latin != name)
+            schema["alternateName"] = latin;
+        if (club is not null) schema["memberOf"] = ClubRefSchema(club);
+        return schema;
+    }
+
+    private static Dictionary<string, object> ClubRefSchema(SeoClubRef club) => new()
+    {
+        ["@type"] = "SportsOrganization", ["name"] = ClubName(club.Name, club.NameEn), ["url"] = $"/clubs/{club.Id}",
+    };
+
+    public static Dictionary<string, object> ClubSchema(SeoClubFacts c, SeoHead head)
+    {
+        var name = ClubName(c.Name, c.NameEn);
+        var schema = Schema("SportsOrganization", name, head.CanonicalPath, head.Description);
+        schema["sport"] = "Swimming";
+        if (c.NameEn?.Trim() is { Length: > 0 } latin && latin != name)
+            schema["alternateName"] = latin;
+        return schema;
+    }
+
+    public static Dictionary<string, object> CompetitionSchema(SeoCompetitionFacts c, SeoHead head)
+    {
+        var day = DayLabel(c);
+        var schema = Schema("SportsEvent", CompetitionName(c.Name, c.SubName) + (day.Length > 0 ? $", {day}" : ""),
+            head.CanonicalPath, head.Description);
+        schema["sport"] = "Swimming";
+        if (ParseCompetitionDate(c.Date) is { } date)
+            schema["startDate"] = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return schema;
     }
 
     // ── Содержимое страницы (Search Console 03.12.2026) ──────────────────────────────────
@@ -402,7 +492,7 @@ public static class SeoText
         [
             Section("Swimmers", ByText(links.Swimmers.Select(SwimmerLink)), MaxSwimmerLinks),
             Section("Recent competitions", NewestFirst(links.Competitions).Select(CompetitionLink), MaxCompetitionLinks),
-        ]);
+        ], Summary: ClubSummary(links));
 
     /// <summary>
     /// Клубный зачёт: очки по протокольным местам, порядок — очки, затем медали. Равные очки и
@@ -457,11 +547,13 @@ public static class SeoText
         var heading = CompetitionName(c.Name, c.SubName);
         if (day.Length > 0)
             heading += $" — {char.ToUpperInvariant(day[0])}{day[1..]}{(string.IsNullOrWhiteSpace(c.Date) ? "" : $", {c.Date.Trim()}")}";
+        var clubStandings = ClubStandings(standings, links.Clubs.Select(x => x.Id).ToHashSet());
         return new(heading, head.Description,
         [
             Section("Clubs", ByText(links.Clubs.Select(Club)), int.MaxValue),
             Section("Swimmers", ByText(links.Swimmers.Select(SwimmerLink)), MaxSwimmerLinks),
-        ], Tables(ClubStandings(standings, links.Clubs.Select(x => x.Id).ToHashSet()), Programme(programme?.Events ?? [])));
+        ], Tables(clubStandings, Programme(programme?.Events ?? [])),
+            CompetitionSummary(links, programme, clubStandings));
     }
 
     /// <summary><c>/competitions</c> — все соревнования, новые сверху.</summary>

@@ -80,10 +80,11 @@ public sealed record SeoSection(string Title, IReadOnlyList<SeoLink> Links, int 
 
 /// <summary>
 /// Тело страницы для голого HTML: заголовок, вводная строка, таблицы с содержимым страницы
-/// (<see cref="Tables"/>), затем разделы ссылок.
+/// (<see cref="Tables"/>), затем разделы ссылок. <see cref="Summary"/> — вторая строка: факты
+/// страницы одним предложением (сколько клубов, первые в зачёте, последний старт).
 /// </summary>
 public sealed record SeoBody(string Heading, string? Lead, IReadOnlyList<SeoSection> Sections,
-    IReadOnlyList<SeoTable>? Tables = null);
+    IReadOnlyList<SeoTable>? Tables = null, string? Summary = null);
 
 // ── Содержимое страницы в голом HTML (Search Console 03.12.2026) ────────────────────────
 // 78 адресов «просканированы, но не проиндексированы»: тело из одних ссылок у всех пловцов
