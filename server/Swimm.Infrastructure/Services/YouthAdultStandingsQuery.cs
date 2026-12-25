@@ -34,6 +34,9 @@ public static class YouthAdultStandingsQuery
                 r.StyleId,
                 r.Distance,
                 r.Gender,
+                r.EventCategory,
+                r.CompetitionDate,
+                BirthYear = (int?)r.Swimmer!.BirthYear,
                 // Тот же фильтр незачётных раундов, что у ContextClubPoints (Р34, Р43).
                 Position = r.HeatType == "prelim" || r.HeatType == "extra" || r.Round == ResultRounds.FinalOpen
                     ? null : r.Position,
@@ -52,8 +55,10 @@ public static class YouthAdultStandingsQuery
         foreach (var day in rows.GroupBy(r => r.CompetitionId))
         {
             var points = YouthAdultClubPoints.PointsForSet(rule, day.Select(r => new ClubPointsContextRow(
-                r.Id, $"{r.StyleId}|{r.Distance}|{r.Gender}", r.Distance, null,
+                r.Id, $"{r.StyleId}|{r.Distance}|{r.Gender}", r.Distance, r.EventCategory,
                 r.Position, r.TimeMillisecond, r.TimeFail, r.TimeFailNote, r.IsRelay,
+                Age: r.BirthYear is { } born
+                    ? SeasonMath.AgeInSeason(SeasonMath.StartYearOf(r.CompetitionDate), born) : null,
                 Round: r.Round, HeatType: r.HeatType, AgeGroup: r.AgeGroup)));
             foreach (var (id, p) in points)
                 if (p.Total > 0)

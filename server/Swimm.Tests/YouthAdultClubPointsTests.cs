@@ -114,6 +114,82 @@ public class YouthAdultClubPointsTests
         Assert.Equal(new DivisionPoints(0, 40), points[3]);
     }
 
+    /// <summary>Строка заплыва общей полосы «13-99» — регламент зимы 12.2026 (И-88).</summary>
+    private static ClubPointsContextRow Open(
+        long id, int age, int timeMs, string heatType = "final", string? round = ResultRounds.TimedFinal,
+        string category = "13-99") =>
+        new(id, "1|400|female", "400", category, null, timeMs, false, null, IsRelay: false,
+            Age: age, Round: round, HeatType: heatType);
+
+    [Fact]
+    public void Relay_OfAdultEvent_StaysAdult_EvenIfTheTeamIsYoung()
+    {
+        // Полоса события «14-99», а AgeGroup строки — возраст команды («15-16»).
+        var adult = new ClubPointsContextRow(1, "1|4X50|male", "4X50", "14-99", 1, 100_000, false, null,
+            IsRelay: true, AgeGroup: "15-16");
+        var youth = new ClubPointsContextRow(2, "1|4X50|male", "4X50", "15-16", 1, 101_000, false, null,
+            IsRelay: true, AgeGroup: "15-16");
+
+        var points = YouthAdultClubPoints.PointsForSet(Rule(), [adult, youth]);
+
+        Assert.Equal(new DivisionPoints(0, 50), points[1]);
+        Assert.Equal(new DivisionPoints(50, 0), points[2]);
+    }
+
+    [Fact]
+    public void OpenPrelim_PaysJuniorsByAgeGroup_EveningStaysAdult()
+    {
+        // 400: утро без деления по возрастам, вечером финал.
+        var points = YouthAdultClubPoints.PointsForSet(Rule(),
+        [
+            Open(1, 16, 250_000, "prelim", ResultRounds.Prelim),
+            Open(2, 14, 260_000, "prelim", ResultRounds.Prelim),
+            Open(3, 16, 270_000, "prelim", ResultRounds.Prelim),
+            Open(4, 21, 240_000, "prelim", ResultRounds.Prelim), // взрослая — утром никому
+            Open(5, 13, 265_000, "prelim", ResultRounds.Prelim), // «+ год» полосы «13-99» — взрослая
+            Open(6, 16, 248_000, "final", ResultRounds.Final),
+            Open(7, 21, 239_000, "final", ResultRounds.Final),
+        ]);
+
+        Assert.Equal(new DivisionPoints(25, 0), points[1]); // первая среди 16-летних
+        Assert.Equal(new DivisionPoints(25, 0), points[2]); // первая среди 14-летних
+        Assert.Equal(new DivisionPoints(22, 0), points[3]);
+        Assert.Equal(DivisionPoints.None, points[4]);
+        Assert.Equal(DivisionPoints.None, points[5]);
+        Assert.Equal(new DivisionPoints(0, 22), points[6]); // вечер — общее место
+        Assert.Equal(new DivisionPoints(0, 25), points[7]);
+    }
+
+    [Fact]
+    public void OpenDirectFinal_PaysJuniorsByAgeGroup_AndEveryoneOverall()
+    {
+        // 800: один прямой финал общей полосы; печатное место — общее, юниорам оно не годится.
+        var points = YouthAdultClubPoints.PointsForSet(Rule(),
+        [
+            Open(1, 23, 500_000),
+            Open(2, 18, 510_000),
+            Open(3, 17, 520_000), // 17 и 18 лет — одна группа
+            Open(4, 15, 530_000),
+        ]);
+
+        Assert.Equal(new DivisionPoints(0, 25), points[1]);
+        Assert.Equal(new DivisionPoints(25, 22), points[2]);
+        Assert.Equal(new DivisionPoints(22, 20), points[3]);
+        Assert.Equal(new DivisionPoints(25, 0), points[4]); // 4-е общее — за шкалой правила теста
+    }
+
+    [Fact]
+    public void ShabbatHeat_HasNoPlacesOfItsOwn()
+    {
+        var points = YouthAdultClubPoints.PointsForSet(Rule(),
+        [
+            new ClubPointsContextRow(1, "1|400|female", "400", "mix-shabbat", 1, 318_440, false, null,
+                IsRelay: false, Age: 14, Round: ResultRounds.TimedFinal, HeatType: "final"),
+        ]);
+
+        Assert.Equal(DivisionPoints.None, points[1]);
+    }
+
     [Theory]
     [InlineData("14-15", true)]
     [InlineData("17-18", true)]
