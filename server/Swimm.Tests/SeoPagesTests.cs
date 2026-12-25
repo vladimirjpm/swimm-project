@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
 using Swimm.API.Hosting;
 using Swimm.Application.Abstractions;
 using Swimm.Application.Dtos;
@@ -795,6 +796,148 @@ public class SeoPagesTests
         var evEntry = Assert.Single(comps, e => e.Path == $"/competitions/{day1.Id}");
         Assert.Equal(new DateOnly(2024, 12, 25), evEntry.LastModified);
     }
+
+    // ── IndexNow: адреса изменённых страниц после импорта (25.12.2026) ───────
+
+    /// <summary>
+    /// Импортирован день 2 многодневки: отправляется адрес ПЕРВОГО дня (как в sitemap), живой клуб
+    /// и взрослый пловец этого дня. Ребёнок, псевдоклуб и чужое соревнование — нет.
+    /// </summary>
+    private static async Task<(SwimmReadDbContext Db, int Day1, int Day2, int Other, int Club, int Adult, int Minor, int Pseudo)>
+        IndexNowDbAsync(string name)
+    {
+        var db = CreateDb(name);
+        var style = new Style { Name = "freestyle" };
+        var ev = new CompetitionEvent { Name = "אליפות" };
+        var live = new Club { Name = "מכבי", NameEn = "Maccabi" };
+        var pseudo = new Club { Name = "MIX", NameEn = "MIX", IsPseudo = true };
+        var adult = NewSwimmer("adult");
+        var minor = NewSwimmer("minor", birthYear: DateTime.UtcNow.Year - 12);
+        var elsewhere = NewSwimmer("elsewhere");
+        var other = new Competition { Name = "ליגה", Date = "01/10/2026", PoolType = "25m" };
+        db.AddRange(style, ev, live, pseudo, adult, minor, elsewhere, other);
+        await db.SaveChangesAsync();
+        var day2 = new Competition { Name = "אליפות", Date = "25/12/2024", PoolType = "25m", EventId = ev.Id, DayNumber = 2 };
+        var day1 = new Competition { Name = "אליפות", Date = "24/12/2024", PoolType = "25m", EventId = ev.Id, DayNumber = 1 };
+        db.AddRange(day2, day1);
+        await db.SaveChangesAsync();
+        ResultRecord In(int comp, Swimmer s, Club c) { var r = Result(comp, s.Id, style.Id); r.ClubId = c.Id; return r; }
+        db.Results.AddRange(In(day2.Id, adult, live), In(day2.Id, minor, pseudo), In(other.Id, elsewhere, live));
+        await db.SaveChangesAsync();
+        return (db, day1.Id, day2.Id, other.Id, live.Id, adult.Id, minor.Id, pseudo.Id);
+    }
+
+    [Fact]
+    public async Task IndexNowPaths_FirstDayOfEvent_LiveClubs_AdultSwimmers_Only()
+    {
+        var x = await IndexNowDbAsync(nameof(IndexNowPaths_FirstDayOfEvent_LiveClubs_AdultSwimmers_Only));
+        await using var db = x.Db;
+        var repo = new SeoRepository(db, new NullCacheService());
+
+        var paths = await repo.GetCompetitionPagePathsAsync([x.Day2]);
+
+        Assert.Equal(["/", "/competitions", $"/competitions/{x.Day1}", $"/clubs/{x.Club}", $"/swimmers/{x.Adult}"], paths);
+        Assert.Empty(await repo.GetCompetitionPagePathsAsync([987654]));
+    }
+
+    private sealed class IndexNowHandler(System.Net.HttpStatusCode status) : HttpMessageHandler
+    {
+        public string? Url; public string? Body;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Url = request.RequestUri!.ToString();
+            Body = await request.Content!.ReadAsStringAsync(ct);
+            return new HttpResponseMessage(status);
+        }
+    }
+
+    private sealed class IndexNowClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    private static Swimm.Infrastructure.Services.IndexNowNotifier Notifier(SwimmReadDbContext db, HttpMessageHandler handler,
+        bool enabled = true, string key = "abcdef0123456789") =>
+        new(new IndexNowClientFactory(handler),
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [IndexNowRules.EnabledKey] = enabled ? "true" : "false", [IndexNowRules.KeyKey] = key,
+            }).Build(),
+            new SeoRepository(db, new NullCacheService()),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Swimm.Infrastructure.Services.IndexNowNotifier>.Instance);
+
+    [Fact]
+    public async Task IndexNow_Enabled_PostsAbsoluteUrlsWithKeyLocation()
+    {
+        var x = await IndexNowDbAsync(nameof(IndexNow_Enabled_PostsAbsoluteUrlsWithKeyLocation));
+        await using var db = x.Db;
+        var handler = new IndexNowHandler(System.Net.HttpStatusCode.Accepted);
+
+        var line = await Notifier(db, handler).NotifyCompetitionsAsync([x.Day2]);
+
+        Assert.Equal("IndexNow: поисковикам отправлено адресов — 5", line);
+        Assert.Equal(IndexNowRules.Endpoint, handler.Url);
+        using var doc = System.Text.Json.JsonDocument.Parse(handler.Body!);
+        var root = doc.RootElement;
+        Assert.Equal("swimhub.co.il", root.GetProperty("host").GetString());
+        Assert.Equal("abcdef0123456789", root.GetProperty("key").GetString());
+        Assert.Equal("https://swimhub.co.il/abcdef0123456789.txt", root.GetProperty("keyLocation").GetString());
+        var urls = root.GetProperty("urlList").EnumerateArray().Select(u => u.GetString()).ToList();
+        Assert.Contains($"https://swimhub.co.il/competitions/{x.Day1}", urls);
+        Assert.Contains("https://swimhub.co.il/", urls);
+        Assert.DoesNotContain($"https://swimhub.co.il/swimmers/{x.Minor}", urls);
+    }
+
+    [Fact]
+    public async Task IndexNow_DisabledOrBadKey_SendsNothing_RefusalAndFailureDoNotThrow()
+    {
+        var x = await IndexNowDbAsync(nameof(IndexNow_DisabledOrBadKey_SendsNothing_RefusalAndFailureDoNotThrow));
+        await using var db = x.Db;
+
+        var silent = new IndexNowHandler(System.Net.HttpStatusCode.OK);
+        Assert.Null(await Notifier(db, silent, enabled: false).NotifyCompetitionsAsync([x.Day2]));
+        Assert.Null(await Notifier(db, silent, key: "short").NotifyCompetitionsAsync([x.Day2]));
+        Assert.Null(await Notifier(db, silent).NotifyCompetitionsAsync([]));
+        Assert.Null(silent.Url);
+
+        var refused = await Notifier(db, new IndexNowHandler(System.Net.HttpStatusCode.Forbidden)).NotifyCompetitionsAsync([x.Day2]);
+        Assert.Contains("HTTP 403", refused);
+
+        var failed = await Notifier(db, new ThrowingHandler()).NotifyCompetitionsAsync([x.Day2]);
+        Assert.Contains("не удалась", failed);
+    }
+
+    private sealed class ThrowingHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            throw new HttpRequestException("сеть недоступна");
+    }
+
+    /// <summary>
+    /// Что на сайте можно делать (видео к заплыву, группы) — в голом HTML главной и /about и в
+    /// разметке главной: ИИ-агенту больше неоткуда об этом узнать.
+    /// </summary>
+    [Fact]
+    public async Task Features_InHomeAndAboutBody_AndSiteSchema()
+    {
+        Assert.Contains("YouTube or Google Photos link", SeoText.Features);
+        Assert.Contains("training schedule", SeoText.Features);
+        Assert.Equal(SeoText.Features, SeoText.HomeBody([]).Summary);
+        Assert.Contains(SeoText.Features, (string)SeoText.SiteSchema()["description"]);
+
+        var about = await SeoPages.BuildPageAsync(SeoPages.Match("/about")!, repo: null!, CancellationToken.None);
+        Assert.False(about.NoIndex);
+        Assert.Equal("/about", about.Head!.CanonicalPath);
+        Assert.StartsWith("SwimHub is a website with swimming competition results in Israel", about.Body!.Lead);
+        Assert.Contains(SeoPages.Encode(SeoText.Features), SeoPages.RenderBody(about.Body));
+    }
+
+    [Theory]
+    [InlineData("106b631fdbaa0fe42e21bdb949d29ac7", true)]
+    [InlineData("short", false)]
+    [InlineData("has/slash-in-key", false)]
+    [InlineData(null, false)]
+    public void IndexNowKey_ProtocolShape(string? key, bool valid) => Assert.Equal(valid, IndexNowRules.IsValidKey(key));
 
     [Fact]
     public void CompetitionDays_OrderByDateThenDayNumberThenId_UnparsableLast()

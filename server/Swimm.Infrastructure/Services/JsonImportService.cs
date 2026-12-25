@@ -32,6 +32,7 @@ public class JsonImportService : IImportService
     private readonly ISwimmerClubRefreshService? _clubRefresh;
     private readonly ILogligClient? _loglig;
     private readonly ISettingsService? _settings;
+    private readonly IIndexNowNotifier? _indexNow;
 
     private static readonly string[] ClearableTables =
         ["Results", "GalleryItems", "Galleries", "Relays", "Swimmers", "Clubs", "Sys_ImportHistory", "Competitions", "CompetitionEvents", "Countries"];
@@ -80,8 +81,10 @@ public class JsonImportService : IImportService
         ISwimmerClubRefreshService? clubRefresh = null,
         ILogligClient? loglig = null,
         INoShowTwinMergeService? twinMerge = null,
-        ISettingsService? settings = null)
+        ISettingsService? settings = null,
+        IIndexNowNotifier? indexNow = null)
     {
+        _indexNow = indexNow;
         _settings = settings;
         _db    = db;
         _twinMerge = twinMerge;
@@ -155,6 +158,11 @@ public class JsonImportService : IImportService
                 result.DiagnosticLog.Add($"{Swimm.Application.Mapping.OutboundPaceRules.Loglig2053SkippedText(_settings!)}: " +
                     "карточки loglig не открывались, соревнование помечено «затянуто без :2053» — перезатянуть, когда откроется");
         }
+        // IndexNow: сообщить поисковикам об изменённых страницах. Только если импорт что-то записал;
+        // сам шаг не бросает и включён лишь на проде и в ProdAdmin (IndexNow:Enabled).
+        if (_indexNow is not null && Swimm.Application.Mapping.ImportPostStepRules.Succeeded(result)
+            && await _indexNow.NotifyCompetitionsAsync(result.CompetitionIds) is { } indexNowLine)
+            result.DiagnosticLog.Add(indexNowLine);
         return result;
     }
 

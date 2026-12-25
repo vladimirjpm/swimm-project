@@ -574,6 +574,15 @@ public static class DependencyInjection
         });
         services.AddScoped<IUserMediaLinkChecker, UserMediaLinkChecker>();
 
+        // IndexNow (25.12.2026): после импорта — адреса изменённых страниц поисковикам. Включён
+        // только на проде и в ProdAdmin (IndexNow:Enabled); таймаут короткий — импорт его ждёт.
+        services.AddHttpClient(IndexNowNotifier.HttpClientName, c =>
+        {
+            c.Timeout = TimeSpan.FromSeconds(10);
+            c.DefaultRequestHeaders.UserAgent.ParseAdd("SwimHubIndexNow/1.0");
+        });
+        services.AddScoped<IIndexNowNotifier, IndexNowNotifier>();
+
         // Аудит ручных мутаций админки (фаза 7.4): запись «кто/что/когда» + чтение журнала.
         // Actor приходит через ICurrentActor (реализация в API-слое поверх HttpContext).
         services.AddScoped<IAdminAuditService, AdminAuditService>();

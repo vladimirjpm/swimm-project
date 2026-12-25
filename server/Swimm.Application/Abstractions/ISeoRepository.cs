@@ -24,6 +24,13 @@ public interface ISeoRepository
     /// </summary>
     Task<IReadOnlyList<SeoSitemapEntry>> GetSitemapAsync(CancellationToken ct = default);
 
+    /// <summary>
+    /// Адреса страниц, которые изменил импорт этих соревнований (для IndexNow): главная и
+    /// <c>/competitions</c>, страница соревнования (у многодневки — первый день, как в sitemap),
+    /// его живые клубы и индексируемые пловцы. Тот же отбор, что у sitemap. Без кэша.
+    /// </summary>
+    Task<IReadOnlyList<string>> GetCompetitionPagePathsAsync(IReadOnlyCollection<int> competitionIds, CancellationToken ct = default);
+
     // Ссылки для тела страницы в голом HTML. Пловцы в них — только те, что есть в sitemap
     // (индексируемые), клубы — только живые.
 

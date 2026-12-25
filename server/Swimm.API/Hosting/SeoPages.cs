@@ -142,6 +142,8 @@ public static class SeoPages
             }
             case Kind.Static when target.Path == "/records":
                 return new Page(SeoText.StaticHead("/records"), SeoText.RecordsBody(await repo.GetRecordDisciplinesAsync(ct)), false);
+            case Kind.Static when target.Path == "/about":
+                return new Page(SeoText.StaticHead("/about"), SeoText.AboutBody(), false);
             case Kind.Static when target.Path is { } path && SeoText.StaticHead(path) is { } staticHead:
                 return new Page(staticHead, null, false);
             case Kind.Swimmer when await repo.GetSwimmerAsync(target.Id, ct) is { } s:
