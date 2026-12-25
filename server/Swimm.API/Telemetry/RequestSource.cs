@@ -64,8 +64,9 @@ internal static partial class RequestSource
     [GeneratedRegex("UptimeRobot|Pingdom|StatusCake|Better ?Uptime|AlwaysOn", RegexOptions.IgnoreCase)]
     private static partial Regex UptimeRx();
 
-    // Общие слова (bot/crawl/spider) + известные роботы, у которых их нет в имени.
-    [GeneratedRegex(@"bot\b|bot/|crawl|spider|slurp|facebookexternalhit|bingpreview|mediapartners|Google-InspectionTool|GoogleOther|Lighthouse|HeadlessChrome|python-requests|curl/|wget/|Go-http-client|okhttp|axios/|node-fetch|scrapy|ahrefs|semrush|mj12|petalbot|bytespider|gptbot|claudebot|ccbot|perplexity",
+    // Общие слова (bot/crawl/spider) + известные роботы, у которых их нет в имени. ChatGPT-User и
+    // Claude-User — заход ИИ за страницей по вопросу человека (ИИ-поиск, 25.12.2026).
+    [GeneratedRegex(@"bot\b|bot/|crawl|spider|slurp|facebookexternalhit|bingpreview|mediapartners|Google-InspectionTool|GoogleOther|Lighthouse|HeadlessChrome|python-requests|curl/|wget/|Go-http-client|okhttp|axios/|node-fetch|scrapy|ahrefs|semrush|mj12|petalbot|bytespider|gptbot|claudebot|ccbot|perplexity|ChatGPT-User|Claude-User",
         RegexOptions.IgnoreCase)]
     private static partial Regex BotRx();
 }

@@ -2,6 +2,9 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Unicode;
 using System.Text.RegularExpressions;
 using Swimm.API.Telemetry;
 using Swimm.Application.Abstractions;
@@ -106,9 +109,11 @@ public static class SeoPages
 
     /// <summary>
     /// Что вставить в страницу. <see cref="Head"/> null — заголовок остаётся из html;
-    /// <see cref="Body"/> null — корень остаётся пустым.
+    /// <see cref="Body"/> null — корень остаётся пустым. <see cref="Schema"/> — разметка
+    /// schema.org (JSON-LD) индексируемой страницы; null — её нет.
     /// </summary>
-    public sealed record Page(SeoHead? Head, SeoBody? Body, bool NoIndex);
+    public sealed record Page(SeoHead? Head, SeoBody? Body, bool NoIndex,
+        IReadOnlyDictionary<string, object>? Schema = null);
 
     private static readonly Page NoIndexPage = new(null, null, true);
 
@@ -122,7 +127,7 @@ public static class SeoPages
         switch (target.Kind)
         {
             case Kind.Home:
-                return new Page(SeoText.StaticHead("/"), SeoText.HomeBody(await repo.GetCompetitionsAsync(ct)), false);
+                return new Page(SeoText.StaticHead("/"), SeoText.HomeBody(await repo.GetCompetitionsAsync(ct)), false, SeoText.SiteSchema());
             case Kind.CompetitionsIndex:
                 return new Page(SeoText.StaticHead("/competitions"), SeoText.CompetitionsBody(await repo.GetCompetitionsAsync(ct)), false);
             case Kind.RecordsDiscipline when target.Discipline is { } discipline:
@@ -142,15 +147,16 @@ public static class SeoPages
             case Kind.Swimmer when await repo.GetSwimmerAsync(target.Id, ct) is { } s:
             {
                 var head = SeoText.Swimmer(s, IsraelTime.ToLocal(DateTime.UtcNow).Year);
-                return head.NoIndex ? new Page(head, null, true)
-                    : new Page(head, SeoText.SwimmerBody(s, head, await repo.GetSwimmerLinksAsync(s.Id, ct),
-                        await repo.GetSwimmerSwimsAsync(s.Id, ct)), false);
+                if (head.NoIndex) return new Page(head, null, true);
+                var links = await repo.GetSwimmerLinksAsync(s.Id, ct);
+                return new Page(head, SeoText.SwimmerBody(s, head, links, await repo.GetSwimmerSwimsAsync(s.Id, ct)), false,
+                    SeoText.SwimmerSchema(s, head, links.Club));
             }
             case Kind.Club when await repo.GetClubAsync(target.Id, ct) is { } c:
             {
                 var head = SeoText.Club(c);
                 return head.NoIndex ? new Page(head, null, true)
-                    : new Page(head, SeoText.ClubBody(c, head, await repo.GetClubLinksAsync(c.Id, ct)), false);
+                    : new Page(head, SeoText.ClubBody(c, head, await repo.GetClubLinksAsync(c.Id, ct)), false, SeoText.ClubSchema(c, head));
             }
             case Kind.Competition when await repo.GetCompetitionAsync(target.Id, ct) is { } c:
             {
@@ -158,7 +164,7 @@ public static class SeoPages
                 return head.NoIndex ? new Page(head, null, true)
                     : new Page(head, SeoText.CompetitionBody(c, head, await repo.GetCompetitionLinksAsync(c.Id, ct),
                         await repo.GetCompetitionProgrammeAsync(c.Id, ct),
-                        await repo.GetCompetitionStandingsAsync(c.Id, ct)), false);
+                        await repo.GetCompetitionStandingsAsync(c.Id, ct)), false, SeoText.CompetitionSchema(c, head));
             }
             default:
                 return NoIndexPage;
@@ -184,7 +190,8 @@ public static class SeoPages
     /// <c>noindex</c>. body — в пустой корень страницы (нет корня — тело не вставляется).
     /// Всё из базы — через <see cref="Encode"/>: имена приходят из протоколов.
     /// </summary>
-    public static string Inject(string html, SeoHead? head, bool noIndex, string baseUrl, SeoBody? body = null)
+    public static string Inject(string html, SeoHead? head, bool noIndex, string baseUrl, SeoBody? body = null,
+        IReadOnlyDictionary<string, object>? schema = null)
     {
         var enc = Encode;
         var sb = new StringBuilder();
@@ -210,11 +217,28 @@ public static class SeoPages
         }
         if (noIndex)
             sb.Append("\n    <meta name=\"robots\" content=\"noindex, follow\" />");
+        else if (schema is not null)
+            sb.Append("\n    <script type=\"application/ld+json\">").Append(RenderSchema(schema, baseUrl)).Append("</script>");
 
         html = RobotsRx.Replace(html, "");
         var at = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
         return at < 0 ? html : html.Insert(at, sb.Append('\n').ToString());
     }
+
+    // Иврит — как есть (читаемо в исходнике страницы); «<», «>», «&» и кавычки этот кодировщик
+    // всё равно пишет как \uXXXX, так что «</script>» из названия блок не закроет.
+    private static readonly JsonSerializerOptions SchemaJson = new() { Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) };
+
+    /// <summary>JSON-LD одной строкой. «url» в схеме — путь от корня: хост дописывается здесь, как у canonical.</summary>
+    public static string RenderSchema(IReadOnlyDictionary<string, object> schema, string baseUrl) =>
+        JsonSerializer.Serialize(Absolute(schema, baseUrl.TrimEnd('/'), null), SchemaJson);
+
+    private static object Absolute(object value, string root, string? key) => value switch
+    {
+        string s when key == "url" && s.StartsWith('/') => root + s,
+        IReadOnlyDictionary<string, object> d => d.ToDictionary(p => p.Key, p => Absolute(p.Value, root, p.Key)),
+        _ => value,
+    };
 
     /// <summary>Постоянные ссылки внизу тела: с любой страницы краулер дойдёт до разделов сайта.</summary>
     private static readonly (string Path, string Text)[] FooterLinks =
@@ -234,6 +258,8 @@ public static class SeoPages
         sb.Append($"\n<h1 dir=\"auto\">{enc(body.Heading)}</h1>");
         if (!string.IsNullOrWhiteSpace(body.Lead))
             sb.Append($"\n<p dir=\"auto\">{enc(body.Lead)}</p>");
+        if (!string.IsNullOrWhiteSpace(body.Summary))
+            sb.Append($"\n<p dir=\"auto\">{enc(body.Summary)}</p>");
         foreach (var table in body.Tables ?? [])
         {
             sb.Append($"\n<h2>{enc(table.Title)}</h2>\n<table>\n<tr>");
@@ -326,7 +352,7 @@ public static class SeoPages
             context.RequestServices.GetRequiredService<ReadApiWatch>().CountStripped(ReadApiRateLimiter.PartitionKey(context) ?? "");
 
         var config = context.RequestServices.GetRequiredService<IConfiguration>();
-        var result = Inject(html, page.Head, page.NoIndex, config[BaseUrlKey] ?? DefaultBaseUrl, body);
+        var result = Inject(html, page.Head, page.NoIndex, config[BaseUrlKey] ?? DefaultBaseUrl, body, page.Schema);
 
         context.Response.ContentType = "text/html; charset=utf-8";
         // Голова зависит от данных — браузер переспрашивает документ каждый раз (он маленький).
