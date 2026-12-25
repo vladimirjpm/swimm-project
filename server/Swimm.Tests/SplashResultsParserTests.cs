@@ -250,6 +250,47 @@ public class SplashResultsParserTests
         Assert.Empty(meet.Warnings);
     }
 
+    /// <summary>
+    /// «Мэд Вейв Классик» 2026: колонка названа «очки», над таблицей «Очки: AQUA 2026» — это очки
+    /// World Aquatics за заплыв, а не очки серии (их у Classic нет).
+    /// </summary>
+    [Fact]
+    public void Classic2026_PlainPointsColumnUnderAquaLine_IsWaPoints()
+    {
+        var meet = Parse([
+            L(755, C(28, "Дистанция 1"), C(236, "Девочки, 50m Баттерфляй"), C(476, "Девочки (9 лет)")),
+            L(743, C(28, "19.12.2026"), C(509, "Результаты")),
+            L(731, C(28, "Очки: AQUA 2026")),
+            L(718, C(25, "место"), C(50, "фамилия, имя"), C(183, "дата рождения"), C(242, "команда"), C(459, "результат"), C(520, "очки")),
+            L(704, C(37, "1."), C(50, "ПЕРВАЯ Анна"), C(183, "06.06.2017"), C(225, "III"), C(242, "СШ г. Тестоград"),
+                C(469, "40.03", bold: true), C(500, "Iюн"), C(533, "227")),
+            L(690, C(28, "EXH"), C(50, "ВТОРАЯ Ева"), C(183, "20.06.2017"), C(242, "УОР г. Проба"),
+                C(469, "41.26", bold: true), C(500, "Iюн"), C(533, "207")),
+        ]);
+
+        var rows = Assert.Single(meet.Events).Results;
+        Assert.Equal((227, (decimal?)null, "Iюн"), (rows[0].WaPoints, rows[0].Points, rows[0].AchievedRank));
+        Assert.Equal((207, (decimal?)null), (rows[1].WaPoints, rows[1].Points));
+        Assert.Empty(meet.Unparsed);
+        Assert.Empty(meet.Warnings);
+    }
+
+    /// <summary>Без строки «Очки: …» та же колонка «очки» — очки серии Challenge, и целое число тоже.</summary>
+    [Fact]
+    public void Challenge_PlainPointsColumnWithoutSystemLine_StaysSeriesPoints()
+    {
+        var meet = Parse([
+            L(755, C(28, "Дистанция 1"), C(236, "Девочки, 50m Баттерфляй"), C(476, "Девушки (12-13 лет)")),
+            L(743, C(28, "05.12.2026"), C(509, "Результаты")),
+            L(718, C(25, "место"), C(50, "фамилия, имя"), C(183, "дата рождения"), C(242, "команда"), C(459, "результат"), C(520, "очки")),
+            L(704, C(37, "1."), C(50, "ПЕРВАЯ Анна"), C(183, "06.06.2013"), C(225, "III"), C(242, "СШ г. Тестоград"),
+                C(469, "40.03", bold: true), C(500, "Iюн"), C(533, "60")),
+        ]);
+
+        var r = Assert.Single(Assert.Single(meet.Events).Results);
+        Assert.Equal((60m, (int?)null), (r.Points, r.WaPoints));
+    }
+
     /// <summary>«РСШОР» в названии команды — не отметка рекорда.</summary>
     [Fact]
     public void SeriesRecordMark_NotTakenFromTeamName()
