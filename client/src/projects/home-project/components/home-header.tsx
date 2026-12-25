@@ -6,7 +6,7 @@ import UI_BrandMark from '../../components/mix/brand-mark/brand-mark';
 import UI_ModeToggle from '../../components/mix/mode-toggle/mode-toggle';
 import { routes } from '../../../utils/routes';
 
-type ActivePage = 'home' | 'competitions' | 'groups';
+type ActivePage = 'home' | 'competitions' | 'groups' | 'about';
 
 export function SwimHubLogo() {
   return (
@@ -25,7 +25,7 @@ const NAV_LINKS: { label: string; href?: string; key?: ActivePage }[] = [
   { label: 'Groups', href: routes.groupsList(), key: 'groups' },
   { label: 'Normatives', href: routes.normatives() },
   { label: 'Records' },
-  { label: 'About', href: routes.about() },
+  { label: 'About', href: routes.about(), key: 'about' },
 ];
 
 function MenuItem({
