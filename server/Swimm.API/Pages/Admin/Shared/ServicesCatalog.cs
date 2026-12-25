@@ -46,6 +46,22 @@ public static class ServicesCatalog
                 "истёкший сертификат, слетевший DNS. Бесплатный тариф; монитор «swimhub.co.il» заведён 17.10.2026.",
                 [new("Dashboard", "https://dashboard.uptimerobot.com")],
                 Access: "аккаунт UptimeRobot (вход через Google)"),
+            new("Bing Webmaster Tools",
+                "Как сайт виден в Bing — а на его индекс опираются Copilot, DuckDuckGo и во многом поиск ChatGPT. " +
+                "«Sitemaps» — принята ли карта сайта и сколько адресов найдено; «AI Performance» — как часто сайт " +
+                "попадает в ответы ИИ-поиска; «Site Scan» — технические замечания к страницам; «URL Submission» — " +
+                "вручную отправить адрес на обход. Сайт заведён 25.12.2026 импортом из Google Search Console, " +
+                "sitemap.xml отправлен тогда же. Смотреть раз в неделю-две, вместе с Search Console. " +
+                "«IndexNow» — адреса, которые сайт сам прислал после импорта соревнования (страница старта, его " +
+                "клубы и взрослые пловцы); отправка включена на проде и в ProdAdmin, итог виден строкой в журнале импорта.",
+                [
+                    new("Кабинет", "https://www.bing.com/webmasters/home?siteUrl=https://swimhub.co.il/"),
+                    new("Sitemaps", "https://www.bing.com/webmasters/sitemaps?siteUrl=https://swimhub.co.il/"),
+                    new("IndexNow", "https://www.bing.com/webmasters/indexnow?siteUrl=https://swimhub.co.il/"),
+                    new("llms.txt", "https://swimhub.co.il/llms.txt"),
+                    new("robots.txt", "https://swimhub.co.il/robots.txt"),
+                ],
+                Access: "аккаунт Влада на bing.com/webmasters"),
         ]),
 
         new("Хостинг — Microsoft Azure",

@@ -155,6 +155,42 @@ public class SeoRepository : ISeoRepository
             return entries;
         }, CacheTtl);
 
+    public async Task<IReadOnlyList<string>> GetCompetitionPagePathsAsync(IReadOnlyCollection<int> competitionIds, CancellationToken ct = default)
+    {
+        var ids = competitionIds.Distinct().ToList();
+        var touched = await _db.Competitions.AsNoTracking()
+            .Where(c => ids.Contains(c.Id))
+            .Select(c => new { c.Id, c.EventId })
+            .ToListAsync(ct);
+        if (touched.Count == 0) return [];
+
+        // Многодневка — одним адресом, первым днём: то же правило, что в GetSitemapAsync.
+        var eventIds = touched.Where(x => x.EventId != null).Select(x => x.EventId!.Value).Distinct().ToList();
+        var days = eventIds.Count == 0 ? [] : await _db.Competitions.AsNoTracking()
+            .Where(c => c.EventId != null && eventIds.Contains(c.EventId.Value))
+            .Select(c => new { c.Id, EventId = c.EventId!.Value, c.DayNumber, c.Date })
+            .ToListAsync(ct);
+        var pages = touched.Where(x => x.EventId == null).Select(x => x.Id)
+            .Concat(days.GroupBy(d => d.EventId)
+                .Select(g => CompetitionDays.FirstId(g.Select(x => new CompetitionDays.Day(x.Id, x.DayNumber, x.Date)))))
+            .Distinct().OrderBy(id => id);
+
+        var clubs = await LiveClubs()
+            .Where(c => _db.Results.Any(r => ids.Contains(r.CompetitionId) && r.ClubId == c.Id))
+            .Select(c => c.Id).OrderBy(id => id).ToListAsync(ct);
+        var swimmers = await IndexableSwimmers()
+            .Where(s => _db.Results.Any(r => ids.Contains(r.CompetitionId) && r.SwimmerId == s.Id))
+            .Select(s => s.Id).OrderBy(id => id).ToListAsync(ct);
+
+        // Главная и /competitions показывают последние соревнования — они тоже изменились.
+        return [
+            "/", "/competitions",
+            .. pages.Select(id => $"/competitions/{id}"),
+            .. clubs.Select(id => $"/clubs/{id}"),
+            .. swimmers.Select(id => $"/swimmers/{id}"),
+        ];
+    }
+
     public Task<IReadOnlyList<SeoDiscipline>> GetRecordDisciplinesAsync(CancellationToken ct = default) =>
         _cache.GetOrCreateAsync("seo:records:disciplines", () => LoadRecordDisciplinesAsync(ct), CacheTtl);
 

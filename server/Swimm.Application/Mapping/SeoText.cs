@@ -220,8 +220,28 @@ public static class SeoText
         ["description"] = description,
     };
 
+    /// <summary>
+    /// Что на сайте можно ДЕЛАТЬ, а не только смотреть (25.12.2026): ИИ-агент рекомендует сайт под
+    /// задачу человека («куда сложить видео заплывов», «как вести группу»), и узнать о таких
+    /// возможностях ему больше неоткуда — они за входом и в скрипте. Формулировки — по блоку
+    /// «Что умеет сайт» главной (home-about-copy.ts) и справке групп; обещать лишнего нельзя.
+    /// Тот же текст — в <c>client/public/llms.txt</c>: меняешь здесь — поменяй и там.
+    /// </summary>
+    public const string Features =
+        "Besides results, SwimHub lets parents, swimmers and coaches do things after signing in. " +
+        "Attach a video to any swim by pasting a YouTube or Google Photos link, so each video stays next to its result. " +
+        "Get a ready-made YouTube cover with the swimmer's name, event and time, and a poster with all of a swimmer's results from one competition. " +
+        "Keep a personal Favorites list of swimmers and clubs. " +
+        "Create a group for a club, a training camp or a coach's squad: a shared list of swimmers, a training schedule, " +
+        "\"going / not going\" replies, lanes by level, training times, and photos and videos shared with the group.";
+
     public static Dictionary<string, object> SiteSchema() =>
-        Schema("WebSite", SiteName, "/", StaticPages["/"].Description);
+        Schema("WebSite", SiteName, "/", $"{StaticPages["/"].Description} {Features}");
+
+    /// <summary><c>/about</c> в голом HTML: что это за сайт и что на нём можно делать.</summary>
+    public static SeoBody AboutBody() =>
+        new($"About {SiteName}", $"{SiteName} is a website with {char.ToLowerInvariant(StaticPages["/"].Description[0])}{StaticPages["/"].Description[1..]}",
+            [], Summary: Features);
 
     public static Dictionary<string, object> SwimmerSchema(SeoSwimmerFacts s, SeoHead head, SeoClubRef? club)
     {
@@ -565,7 +585,8 @@ public static class SeoText
     public static SeoBody HomeBody(IReadOnlyList<SeoCompetitionRef> competitions) =>
         new(SiteName, "Swimming results, personal bests, records and season bests.",
             [new SeoSection("Latest competitions",
-                NewestFirst(competitions).Take(HomeLatestCompetitions).Select(CompetitionLink).ToList())]);
+                NewestFirst(competitions).Take(HomeLatestCompetitions).Select(CompetitionLink).ToList())],
+            Summary: Features);
 
     /// <summary>Дата соревнования из базы (dd/MM/yyyy); null — не разобрать.</summary>
     public static DateOnly? ParseCompetitionDate(string? date) =>

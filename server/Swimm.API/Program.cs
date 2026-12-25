@@ -748,6 +748,12 @@ app.MapGet("/sitemap.xml", async (ISeoRepository seo, IConfiguration config, Htt
         "application/xml; charset=utf-8");
 }).AllowAnonymous();
 
+// IndexNow: файл ключа /{ключ}.txt — им поисковик проверяет, что адреса прислал владелец сайта
+// (Swimm.Application/Mapping/IndexNowRules.cs). Сама отправка — после импорта, IndexNowNotifier.
+if (app.Configuration[IndexNowRules.KeyKey] is { } indexNowKey && IndexNowRules.IsValidKey(indexNowKey))
+    app.MapGet(IndexNowRules.KeyPath(indexNowKey), () => Results.Text(indexNowKey, "text/plain; charset=utf-8"))
+        .AllowAnonymous();
+
 // Предзагрузка Chrome из выдачи Google (Hosting/TrafficAdvice.cs): разрешаем. Ответ браузеру — на сутки.
 app.MapGet(TrafficAdvice.Path, (HttpContext ctx) =>
 {
