@@ -448,14 +448,22 @@ public sealed partial class SplashResultsParser
 
     /// <summary>
     /// Целое число — очки по таблице мира: у них своя колонка («Очки WA», «Очки FINA») или строка
-    /// «Очки: FINA 2015» над таблицей. Очки серии печатаются с запятой («60,00»).
+    /// «Очки: FINA 2015» / «Очки: AQUA 2026» над таблицей. Очки серии печатаются с запятой («60,00»).
+    /// «Мэд Вейв Классик» (2026): очков серии нет, колонка названа просто «очки», а в ней — очки
+    /// World Aquatics; узнаём их только по строке «Очки: AQUA 2026».
     /// </summary>
     private static void SetPoints(State s, SplashResultBase r, string number)
     {
-        var wholeIsWa = s.Columns!.HasWaPoints || s.Event!.PointsSystem?.StartsWith("FINA", StringComparison.OrdinalIgnoreCase) == true;
+        var wholeIsWa = s.Columns!.HasWaPoints || IsWorldTable(s.Event!.PointsSystem);
         if (wholeIsWa && !number.Contains(',')) r.WaPoints = int.Parse(number, CultureInfo.InvariantCulture);
         else r.Points = decimal.Parse(number.Replace(',', '.'), CultureInfo.InvariantCulture);
     }
+
+    /// <summary>Строка «Очки: …» называет таблицу очков мира: «FINA 2015», «AQUA 2026», «WA 2025».</summary>
+    private static bool IsWorldTable(string? pointsSystem) =>
+        pointsSystem is not null && WorldTables.Any(t => pointsSystem.StartsWith(t, StringComparison.OrdinalIgnoreCase));
+
+    private static readonly string[] WorldTables = ["FINA", "AQUA", "WA ", "World Aquatics"];
 
     /// <summary>
     /// Строка с временем, но без номера места — делёж: Splash печатает номер только у первого из
