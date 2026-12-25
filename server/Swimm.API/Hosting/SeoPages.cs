@@ -38,13 +38,14 @@ public static class SeoPages
     public const string BaseUrlKey = "Seo:BaseUrl";
     public const string DefaultBaseUrl = "https://swimhub.co.il";
 
-    public enum Kind { Swimmer, Club, Competition, NoIndexOnly, Home, CompetitionsIndex, Static, RecordsDiscipline }
+    public enum Kind { Swimmer, Club, Competition, NoIndexOnly, Home, CompetitionsIndex, Static, RecordsDiscipline, RecordsCompare }
 
     /// <summary>
     /// Какая страница открыта по чистому пути. null — подставлять нечего. <see cref="Path"/> —
     /// только у <see cref="Kind.Static"/>: канонический путь страницы (ключ <see cref="SeoText.StaticHead"/>).
     /// </summary>
-    public sealed record Target(Kind Kind, int Id = 0, string? Path = null, SeoDiscipline? Discipline = null);
+    public sealed record Target(Kind Kind, int Id = 0, string? Path = null, SeoDiscipline? Discipline = null,
+        SeoCountryPair? Pair = null);
 
     /// <summary>
     /// То же, что <see cref="Match(string)"/>, но с адресной строкой: `/records` с дисциплиной в
@@ -53,6 +54,11 @@ public static class SeoPages
     public static Target? Match(string path, Func<string, string?> query)
     {
         var target = Match(path);
+        // Таб H2H с двумя странами — страница пары (в каноническом порядке сторон).
+        if (target is { Kind: Kind.Static, Path: "/records" }
+            && string.Equals(query("tab")?.Trim(), "h2h", StringComparison.OrdinalIgnoreCase)
+            && SeoText.Pair(query("a"), query("b")) is { } pair)
+            return new Target(Kind.RecordsCompare, Pair: pair);
         return target is { Kind: Kind.Static, Path: "/records" }
                && ParseDiscipline(query("stroke"), query("distance"), query("gender"), query("pool"), query("tab")) is { } d
             ? new Target(Kind.RecordsDiscipline, Discipline: d)
@@ -135,13 +141,27 @@ public static class SeoPages
                 var all = await repo.GetRecordDisciplinesAsync(ct);
                 // Дисциплины нет в справочнике (опечатка в адресе, 800 м брассом) — это просто /records.
                 if (!all.Contains(discipline))
-                    return new Page(SeoText.StaticHead("/records"), SeoText.RecordsBody(all), false);
+                    return new Page(SeoText.StaticHead("/records"), SeoText.RecordsBody(all, await repo.GetRecordComparePairsAsync(ct)), false);
                 var ranking = await repo.GetRecordRankingAsync(discipline, ct);
                 var head = SeoText.RecordsDiscipline(discipline, ranking);
                 return new Page(head, SeoText.RecordsDisciplineBody(discipline, head, ranking, all), false);
             }
+            case Kind.RecordsCompare when target.Pair is { } pair:
+            {
+                var compare = await repo.GetRecordCompareAsync(pair, ct);
+                var pairs = await repo.GetRecordComparePairsAsync(ct);
+                // Общих дисциплин нет (страны без рекордов, опечатка в коде) — это просто /records.
+                if (compare.Compared == 0)
+                    return new Page(SeoText.StaticHead("/records"),
+                        SeoText.RecordsBody(await repo.GetRecordDisciplinesAsync(ct), pairs), false);
+                // Пара вне отбора — то же содержимое (ИИ-агент, пришедший по вопросу человека, его
+                // прочтёт), но noindex: десятки тысяч однотипных страниц в индексе сайту во вред.
+                var head = SeoText.RecordsCompare(compare, pairs.Any(p => p.Pair == pair));
+                return new Page(head, SeoText.RecordsCompareBody(compare, head, pairs), head.NoIndex);
+            }
             case Kind.Static when target.Path == "/records":
-                return new Page(SeoText.StaticHead("/records"), SeoText.RecordsBody(await repo.GetRecordDisciplinesAsync(ct)), false);
+                return new Page(SeoText.StaticHead("/records"),
+                    SeoText.RecordsBody(await repo.GetRecordDisciplinesAsync(ct), await repo.GetRecordComparePairsAsync(ct)), false);
             case Kind.Static when target.Path == "/about":
                 return new Page(SeoText.StaticHead("/about"), SeoText.AboutBody(), false);
             case Kind.Static when target.Path is { } path && SeoText.StaticHead(path) is { } staticHead:

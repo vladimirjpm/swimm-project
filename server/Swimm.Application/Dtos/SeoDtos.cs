@@ -153,6 +153,37 @@ public sealed record SeoRecordRow(int Rank, string RegionCode, string? CountryNa
 public sealed record SeoRecordRanking(string? WorldTime, bool WorldUnderReview, IReadOnlyList<SeoRecordRow> Rows,
     string? WorldHolder = null);
 
+// ── Страницы пар стран H2H (25.12.2026) ────────────────────────────────────────────────
+// «/records?tab=h2h&a=…&b=…» — сравнение национальных рекордов двух стран. Раньше все пары
+// были одной страницей /records без текста: ни найти, ни прочитать сравнение поисковик и
+// ИИ-агент не могли. Теперь пара — отдельная страница со счётом и таблицей в HTML.
+
+/// <summary>
+/// Пара стран в КАНОНИЧЕСКОМ порядке (<c>SeoText.Pair</c>): «A против B» и «B против A» — одна
+/// страница. Коды alpha-3 в верхнем регистре.
+/// </summary>
+public sealed record SeoCountryPair(string A, string B);
+
+/// <summary>
+/// Рекорд одной стороны. <see cref="Holder"/> — уже подпись (иврит первым, правило имён).
+/// <see cref="IssueReason"/> — открытая претензия к записи (инвариант И11: показал время — покажи и его качество).
+/// </summary>
+public sealed record SeoCompareSide(string Time, string? Holder, string? RecordDate, string? IssueReason);
+
+/// <summary>Дисциплина сравнения. <see cref="Outcome"/> — a / b / tie / no_data, как в <c>/api/records/compare</c>.</summary>
+public sealed record SeoCompareRow(string Style, string Distance, string Gender, string PoolType,
+    SeoCompareSide? A, SeoCompareSide? B, string Outcome, int? DeltaMs);
+
+/// <summary>
+/// Сравнение пары — те же числа, что на экране H2H (<c>RecordRepository.GetCompareAsync</c>).
+/// <see cref="Compared"/> — дисциплины, где рекорд есть у обеих сторон: только они идут в счёт.
+/// </summary>
+public sealed record SeoRecordCompare(SeoCountryPair Pair, string? NameA, string? NameB,
+    int Compared, int WinsA, int WinsB, int Ties, IReadOnlyList<SeoCompareRow> Rows);
+
+/// <summary>Пара, которая индексируется (есть в sitemap), с числом общих дисциплин.</summary>
+public sealed record SeoComparePairRef(SeoCountryPair Pair, string? NameA, string? NameB, int Compared);
+
 /// <summary>
 /// Адрес sitemap.xml. <see cref="LastModified"/> — дата последнего старта, который есть на
 /// странице (null — не пишем <c>&lt;lastmod&gt;</c>).

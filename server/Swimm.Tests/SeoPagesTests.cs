@@ -232,7 +232,7 @@ public class SeoPagesTests
     [InlineData("?stroke=freestyle&distance=200m&gender=male&pool=33m")]
     [InlineData("?stroke=freestyle&distance=200m&gender=kids&pool=50m")]
     [InlineData("?tab=world&stroke=freestyle&distance=200m&gender=male&pool=50m")]  // другой таб — другая страница
-    [InlineData("?tab=h2h&a=ISR&b=USA")]
+    [InlineData("?tab=h2h&a=ISR")]                                                  // пары нет — не страница пары (с 25.12.2026 пара — своя страница)
     public void Match_RecordsWithoutFullDiscipline_StaysRecords(string query)
     {
         Assert.Equal(new SeoPages.Target(SeoPages.Kind.Static, Path: "/records"), SeoPages.Match("/records", Query(query)));
@@ -399,6 +399,141 @@ public class SeoPagesTests
         var plain = await SeoPages.BuildPageAsync(SeoPages.Match("/records")!, repo, default);
         Assert.Equal("/records", plain.Head!.CanonicalPath);
         Assert.NotNull(plain.Body);
+
+        // Пара без общих дисциплин (в памяти TimeMs пуст — сравнивать нечего) — это просто /records.
+        var emptyPair = await SeoPages.BuildPageAsync(
+            SeoPages.Match("/records", Query("?tab=h2h&a=ISR&b=USA"))!, repo, default);
+        Assert.Equal("/records", emptyPair.Head!.CanonicalPath);
+        Assert.False(emptyPair.NoIndex);
+    }
+
+    // ── Страницы пар стран H2H (25.12.2026) ──────────────────────────────────
+
+    [Theory]
+    [InlineData("ISR", "GRE", "ISR", "GRE")]
+    [InlineData("gre", " isr ", "ISR", "GRE")]   // Израиль первым, регистр и пробелы не важны
+    [InlineData("USA", "AUS", "AUS", "USA")]     // без Израиля — по алфавиту
+    [InlineData("AUS", "USA", "AUS", "USA")]
+    public void Pair_CanonicalOrder_IsraelFirstElseAlphabetical(string a, string b, string first, string second)
+    {
+        Assert.Equal(new SeoCountryPair(first, second), SeoText.Pair(a, b));
+    }
+
+    [Theory]
+    [InlineData("ISR", "ISR")]
+    [InlineData("ISR", null)]
+    [InlineData("ISR", "GR")]
+    [InlineData("ISR", "GR1")]
+    [InlineData("ISR", "GREECE")]
+    public void Pair_BadCodesOrSameCountry_Null(string? a, string? b) => Assert.Null(SeoText.Pair(a, b));
+
+    [Fact]
+    public void Match_RecordsH2hWithTwoCountries_IsPairPage_BothOrdersSamePage()
+    {
+        var expected = new SeoPages.Target(SeoPages.Kind.RecordsCompare, Pair: new SeoCountryPair("ISR", "GRE"));
+        Assert.Equal(expected, SeoPages.Match("/records", Query("?tab=h2h&a=ISR&b=GRE")));
+        Assert.Equal(expected, SeoPages.Match("/records", Query("?tab=h2h&a=GRE&b=ISR&pool=50m&gender=male")));
+        Assert.Equal(expected, SeoPages.Match("/records/compare", Query("?tab=h2h&a=gre&b=isr")));
+
+        // Одна страна или таб без пары — обычная /records.
+        Assert.Equal(SeoPages.Kind.Static, SeoPages.Match("/records", Query("?tab=h2h&a=ISR"))!.Kind);
+        Assert.Equal(SeoPages.Kind.Static, SeoPages.Match("/records", Query("?tab=h2h"))!.Kind);
+        Assert.Equal(SeoPages.Kind.Static, SeoPages.Match("/records", Query("?a=ISR&b=GRE"))!.Kind);
+    }
+
+    [Fact]
+    public void IsIndexablePair_IsraelOrTwoWorldRecordNations_WithEnoughCommonEvents()
+    {
+        var nations = new HashSet<string> { "USA", "AUS" };
+        var min = SeoText.MinComparedForIndex;
+
+        Assert.True(SeoText.IsIndexablePair(new("ISR", "GRE"), min, nations));
+        Assert.True(SeoText.IsIndexablePair(new("AUS", "USA"), min, nations));
+        Assert.False(SeoText.IsIndexablePair(new("ISR", "GRE"), min - 1, nations));  // мало общих дисциплин
+        Assert.False(SeoText.IsIndexablePair(new("GRE", "USA"), 90, nations));       // одна из стран не держит мировых
+        Assert.False(SeoText.IsIndexablePair(new("FRA", "GRE"), 90, nations));
+    }
+
+    private static SeoRecordCompare Compare() => new(new("ISR", "GRE"), "Israel", "Greece", 2, 1, 1, 0,
+    [
+        new("freestyle", "100m", "male", "50m", new("48.50", "מירון חרותי (Meiron Cheruti)", "2021", null),
+            new("48.10", "Apostolos Christou", "2023", null), "b", 400),
+        new("freestyle", "50m", "male", "50m", new("21.50", "Meiron Cheruti", "2022", "doubtful"),
+            new("21.90", "Kristian Gkolomeev", "2019", null), "a", 400),
+        new("butterfly", "200m", "female", "25m", new("2:10.00", null, null, null), null, "no_data", null),
+    ]);
+
+    [Fact]
+    public void RecordsCompare_Head_OwnTitleCanonical_ScoreInDescription_NoIndexWhenNotSelected()
+    {
+        var head = SeoText.RecordsCompare(Compare(), indexable: true);
+
+        Assert.Equal("Israel vs Greece — national swimming records head to head · SwimHub", head.Title);
+        Assert.Equal("Israel vs Greece: national swimming records compared in 2 events. Israel is faster in 1, Greece in 1.",
+            head.Description);
+        Assert.Equal("/records?tab=h2h&a=ISR&b=GRE", head.CanonicalPath);
+        Assert.False(head.NoIndex);
+        Assert.True(SeoText.RecordsCompare(Compare(), indexable: false).NoIndex);
+
+        // Названия страны в справочнике нет — код; ничьи — в описании.
+        var codes = SeoText.RecordsCompare(Compare() with { NameA = null, NameB = " ", Ties = 3 }, true);
+        Assert.StartsWith("ISR vs GRE —", codes.Title);
+        Assert.EndsWith("GRE in 1, 3 tied.", codes.Description);
+    }
+
+    [Fact]
+    public void RecordsCompareBody_TablePerCut_LongCourseFirst_MissingSideDash_LinksToOtherPairs()
+    {
+        var compare = Compare();
+        var pairs = new List<SeoComparePairRef>
+        {
+            new(new("ISR", "GRE"), "Israel", "Greece", 70),
+            new(new("ISR", "USA"), "Israel", "United States", 85),
+            new(new("ISR", "CYP"), "Israel", "Cyprus", 60),
+            new(new("AUS", "USA"), "Australia", "United States", 90),
+        };
+        var body = SeoText.RecordsCompareBody(compare, SeoText.RecordsCompare(compare, true), pairs);
+
+        Assert.Equal("Israel vs Greece — national swimming records head to head", body.Heading);
+        Assert.Equal(["Men, 50m pool", "Women, 25m pool"], body.Tables!.Select(t => t.Title));
+        var men = body.Tables![0];
+        Assert.Equal(["Event", "Israel", "Israel holder", "Israel date", "Greece", "Greece holder", "Greece date", "Faster", "Gap"], men.Headers);
+        // Порядок дисциплин — по метрам; помеченная запись видна с пометкой.
+        Assert.Equal(["50m freestyle", "21.50 (under review)", "Meiron Cheruti", "2022", "21.90", "Kristian Gkolomeev", "2019", "Israel", "0.40"],
+            men.Rows[0].Select(c => c.Text));
+        Assert.Equal(SeoText.DisciplinePath(new("freestyle", "50m", "male", "50m")), men.Rows[0][0].Path);
+        Assert.Equal("Greece", men.Rows[1][7].Text);
+        // Рекорда у Греции нет — прочерк, победителя и разницы нет.
+        Assert.Equal(["200m butterfly", "2:10.00", "", "", "—", "", "", "", ""], body.Tables[1].Rows[0].Select(c => c.Text));
+
+        // Другие пары Израиля — по числу общих дисциплин; своя пара и чужие в список не идут.
+        var israel = body.Sections.Single(s => s.Title == "Israel vs other countries");
+        Assert.Equal(["/records?tab=h2h&a=ISR&b=USA", "/records?tab=h2h&a=ISR&b=CYP"], israel.Links.Select(l => l.Path));
+        Assert.Equal("Israel vs United States", israel.Links[0].Text);
+        Assert.Equal("85 events", israel.Links[0].Note);
+
+        // /records ведёт к парам первым разделом; без пар раздела нет.
+        var records = SeoText.RecordsBody([Free200], pairs);
+        Assert.Equal("Head-to-head: national records of two countries", records.Sections[0].Title);
+        Assert.Equal("/records?tab=h2h&a=AUS&b=USA", records.Sections[0].Links[0].Path);
+        Assert.DoesNotContain(SeoText.RecordsBody([Free200]).Sections, s => s.Title.StartsWith("Head-to-head"));
+    }
+
+    [Fact]
+    public void Inject_PairPage_NoIndexKeepsBody_SitemapEscapesAmpersand()
+    {
+        var compare = Compare();
+        var head = SeoText.RecordsCompare(compare, indexable: false);
+        var html = SeoPages.Inject(Html, head, head.NoIndex, "https://swimhub.co.il",
+            SeoText.RecordsCompareBody(compare, head, []));
+
+        Assert.Contains("<meta name=\"robots\" content=\"noindex, follow\" />", html);
+        Assert.Contains("href=\"https://swimhub.co.il/records?tab=h2h&amp;a=ISR&amp;b=GRE\"", html);
+        Assert.Contains("<h2>Men, 50m pool</h2>", html);
+        Assert.Contains("מירון חרותי (Meiron Cheruti)", html);
+
+        var xml = SeoPages.BuildSitemap([new(SeoText.ComparePath(compare.Pair), null)], "https://swimhub.co.il", Today);
+        Assert.Contains("<loc>https://swimhub.co.il/records?tab=h2h&amp;a=ISR&amp;b=GRE</loc>", xml);
     }
 
     [Theory]
