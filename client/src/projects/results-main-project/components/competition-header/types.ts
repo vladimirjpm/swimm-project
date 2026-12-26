@@ -297,6 +297,26 @@ export interface ClubAgeBand {
   has_points?: boolean;
 }
 
+/** Клуб в одном зачёте схемы «юниоры + взрослые» — столбцы итоговой таблицы федерации. */
+export interface OverviewClubDivisionLine {
+  /** Ключ клуба — тот же, что у `top_clubs` (напечатанное название). */
+  club: string;
+  club_id: number;
+  club_now?: string | null;
+  men: number;
+  women: number;
+  /** Всего — со смешанными эстафетами, поэтому бывает больше men + women. */
+  points: number;
+}
+
+/** Два зачёта чемпионата «לנוער ובוגרים» (И-72): полные таблицы, по убыванию очков. */
+export interface OverviewClubDivisions {
+  /** Пока одна схема — 'youth-adult'. */
+  scheme: string;
+  youth: OverviewClubDivisionLine[];
+  adult: OverviewClubDivisionLine[];
+}
+
 export interface CompetitionOverview {
   summary: OverviewSummary;
   /** compID сайта федерации — адрес стартового протокола. null — соревнование завели
@@ -334,6 +354,9 @@ export interface CompetitionOverview {
    *  в выборке, по лестнице. Пусто/нет — разбивки у соревнования нет (меньше двух категорий).
    *  Считает сервер (AgeBandRule), тем же правилом, что `age_band` строки результата. */
   club_age_bands?: ClubAgeBand[];
+  /** Два клубных зачёта — юниоры и взрослые (правило со схемой 'youth-adult'). Тогда
+   *  `top_clubs` — их сумма. null/нет — зачёт один. Считает сервер, клиент только показывает. */
+  club_divisions?: OverviewClubDivisions | null;
   top_clubs_men: OverviewClub[];
   top_clubs_women: OverviewClub[];
   /** Самые титулованные: при равном наборе медалей — все, а не первый попавшийся. */

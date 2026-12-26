@@ -35,6 +35,14 @@ public class RegulationAnalyzer : IRegulationAnalyzer
         (new Regex(@"ד[יר]{1,2}וג\s+ה?(מועדונים|אגודות)", RegexOptions.Compiled), RegulationFlags.ClubStanding, "דירוג אגודות"),
         (new Regex(@"ניקוד\s+ה?(מועדונים|אגודות)", RegexOptions.Compiled), RegulationFlags.ClubStanding, "ניקוד אגודות"),
 
+        // Два клубных зачёта — юниоры и взрослые (чемпионат «לנוער ובוגרים», таканоны 12.2024 и
+        // 12.2026: «ניקוד יוענק לנוער במשחי הבוקר … ולבוגרים במשחי הערב. הניקוד יסוכם בנפרד»).
+        // Такому старту нужно клубное правило со схемой youth-adult — от неё на сайте чипы
+        // «All · Youth · Adults» (И-88). Сам анализатор правило не ставит — только находка.
+        (new Regex(@"ניקוד\s*יוענק\s*לנוער", RegexOptions.Compiled), RegulationFlags.ClubDivisions, "ניקוד לנוער ולבוגרים בנפרד"),
+        (new Regex(@"לנוער\s*במשחי\s*ה?בוקר", RegexOptions.Compiled), RegulationFlags.ClubDivisions, "ניקוד לנוער ולבוגרים בנפרד"),
+        (new Regex(@"אלופות\s*לנוער\s*ולבוגרים", RegexOptions.Compiled), RegulationFlags.ClubDivisions, "ניקוד לנוער ולבוגרים בנפרד"),
+
         // Медали: מדליות / מדלית / מדליה / מדליית. Пробел внутри слова — не опечатка:
         // извлечение PDF рвёт слова («מדליו ת» в регламенте Маккаби-2026).
         (new Regex(@"מדלי\s*(?:ו\s*)?(?:ית|ות|ת|ה)", RegexOptions.Compiled), RegulationFlags.Medals, "מדליות"),
@@ -230,4 +238,7 @@ public static class RegulationFlags
     public const string ClubStanding = "clubStanding";
     public const string Championship = "championship";
     public const string Pool = "pool";
+
+    /// <summary>Два клубных зачёта — юниоры и взрослые; правилу нужна схема <c>youth-adult</c>.</summary>
+    public const string ClubDivisions = RegulationAnalysisDto.ClubDivisionsFlag;
 }

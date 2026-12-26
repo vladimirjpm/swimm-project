@@ -147,6 +147,18 @@ public class ResultDto
     public int? CombinedClubPoints { get; set; }
 
     /// <summary>
+    /// Часть <see cref="ClubPoints"/> в зачёте ЮНИОРОВ — только у соревнования, чьё правило делит
+    /// очки по схеме «юниоры + взрослые» (И-72); иначе null. Сумма с <see cref="ClubPointsAdult"/>
+    /// равна <see cref="ClubPoints"/>: юниор в вечернем финале приносит очки в оба зачёта.
+    /// </summary>
+    [JsonPropertyName("club_points_youth")]
+    public int? ClubPointsYouth { get; set; }
+
+    /// <summary>Часть <see cref="ClubPoints"/> в зачёте ВЗРОСЛЫХ — пара к <see cref="ClubPointsYouth"/>.</summary>
+    [JsonPropertyName("club_points_adult")]
+    public int? ClubPointsAdult { get; set; }
+
+    /// <summary>
     /// Возрастная категория строки для клубного зачёта по категориям — ключ категории
     /// (<c>results-youth-team</c>). Считает сервер тем же правилом, что и
     /// <c>/api/club-summary?ageBand=</c> (<c>AgeBandRule</c>: возраст в сезоне, эстафета — по

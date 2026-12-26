@@ -39,7 +39,61 @@ public static class ContextClubPoints
         IReadOnlyCollection<int> competitionIds, int? homeCountryId, CancellationToken ct = default)
     {
         if (competitionIds.Count == 0) return Empty;
+        return (await LoadWithDivisionsAsync(results, rules, competitionIds, homeCountryId, ct)).Points;
+    }
 
+    /// <summary>
+    /// Очки строк по ДВУМ зачётам — у соревнований, чьё правило делит зачёт по схеме
+    /// <see cref="ClubPointDivisions.YouthAdult"/> (чемпионат «לנוער ובוגרים», И-72): Id строки →
+    /// (юниоры, взрослые). Остальные соревнования набора в словарь не попадают.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<long, DivisionPoints>> LoadDivisionsAsync(
+        IQueryable<ResultRecord> results, IReadOnlyCollection<PointRuleClubs> rules,
+        IReadOnlyCollection<int> competitionIds, int? homeCountryId, CancellationToken ct = default) =>
+        (await LoadWithDivisionsAsync(results, rules, competitionIds, homeCountryId, ct)).Divisions;
+
+    /// <summary>Очки строк и разбивка по зачётам — одной загрузкой.</summary>
+    /// <param name="Points">Id строки → очки (у схемы с делением — сумма зачётов).</param>
+    /// <param name="Divisions">Id строки → (юниоры, взрослые); только соревнования со схемой
+    /// <see cref="ClubPointDivisions.YouthAdult"/>. Сумма пары равна очкам строки в <paramref name="Points"/>.</param>
+    public sealed record Loaded(IReadOnlyDictionary<long, int> Points, IReadOnlyDictionary<long, DivisionPoints> Divisions);
+
+    /// <summary>
+    /// Очки строк указанных соревнований вместе с разбивкой по зачётам — для мест, которым
+    /// нужно и то и другое (строки протокола), без второй загрузки соревнования целиком.
+    /// </summary>
+    public static async Task<Loaded> LoadWithDivisionsAsync(
+        IQueryable<ResultRecord> results, IReadOnlyCollection<PointRuleClubs> rules,
+        IReadOnlyCollection<int> competitionIds, int? homeCountryId, CancellationToken ct = default)
+    {
+        var points = new Dictionary<long, int>();
+        var divisions = new Dictionary<long, DivisionPoints>();
+        if (competitionIds.Count == 0) return new Loaded(points, divisions);
+
+        foreach (var (rule, set) in await LoadSetsAsync(results, rules, competitionIds, homeCountryId, ct))
+        {
+            if (rule.DivisionScheme == ClubPointDivisions.YouthAdult)
+            {
+                // Тот же расчёт, что внутри PointRulesClubsScoring.PointsForSet, — один раз на оба вида.
+                foreach (var (id, p) in YouthAdultClubPoints.PointsForSet(rule, set))
+                {
+                    divisions[id] = p;
+                    points[id] = p.Total;
+                }
+                continue;
+            }
+
+            foreach (var (id, p) in PointRulesClubsScoring.PointsForSet(rule, set)) points[id] = p;
+        }
+
+        return new Loaded(points, divisions);
+    }
+
+    /// <summary>Строки каждого соревнования набора вместе с его правилом (только правила «по заплыву целиком»).</summary>
+    private static async Task<List<(PointRuleClubs Rule, List<ClubPointsContextRow> Rows)>> LoadSetsAsync(
+        IQueryable<ResultRecord> results, IReadOnlyCollection<PointRuleClubs> rules,
+        IReadOnlyCollection<int> competitionIds, int? homeCountryId, CancellationToken ct)
+    {
         var rows = await results.AsNoTracking()
             .Where(r => competitionIds.Contains(r.CompetitionId))
             .Select(r => new
@@ -69,7 +123,7 @@ public static class ContextClubPoints
             })
             .ToListAsync(ct);
 
-        var points = new Dictionary<long, int>(rows.Count);
+        var sets = new List<(PointRuleClubs, List<ClubPointsContextRow>)>();
         foreach (var competition in rows.GroupBy(r => r.CompetitionId))
         {
             var head = competition.First();
@@ -78,14 +132,13 @@ public static class ContextClubPoints
                 HomeCountry.Effective(head.CountryId, homeCountryId));
             if (rule is null || !PointRulesClubsScoring.NeedsContext(rule)) continue;
 
-            var set = PointRulesClubsScoring.PointsForSet(rule, competition.Select(r => new ClubPointsContextRow(
+            sets.Add((rule, competition.Select(r => new ClubPointsContextRow(
                 r.Id, $"{r.StyleId}|{r.Distance}|{r.Gender}", r.Distance, r.EventCategory,
                 r.Position, r.TimeMillisecond, r.TimeFail, r.TimeFailNote, r.IsRelay, r.Awarding,
                 SeasonMath.AgeInSeason(SeasonMath.StartYearOf(r.CompetitionDate), r.BirthYear),
-                r.Round, r.HeatType, r.AgeGroup)));
-            foreach (var (id, p) in set) points[id] = p;
+                r.Round, r.HeatType, r.AgeGroup)).ToList()));
         }
 
-        return points;
+        return sets;
     }
 }

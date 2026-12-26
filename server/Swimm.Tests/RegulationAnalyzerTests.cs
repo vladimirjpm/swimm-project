@@ -21,6 +21,25 @@ public class RegulationAnalyzerTests
     }
 
     [Fact]
+    public void TwoStandings_YouthAndAdults_Found()
+    {
+        // Таканон «אליפות ישראל "ארנה" לנוער ובוגרים חורף דצמבר 2026», §25.
+        var text = Reversed(".25 ניקוד יוענק לנוער במשחי הבוקר (במסגרת אליפות הנוער) ולבוגרים במשחי הערב.");
+
+        var findings = RegulationAnalyzer.Find(text);
+
+        Assert.Contains(findings, f => f.Flag == RegulationFlags.ClubDivisions);
+    }
+
+    [Fact]
+    public void TwoStandings_NotFoundInOrdinaryClubStanding()
+    {
+        var findings = RegulationAnalyzer.Find(Reversed("ניקוד קבוצתי יוענק ל-16 המקומות הראשונים בכל משחה."));
+
+        Assert.DoesNotContain(findings, f => f.Flag == RegulationFlags.ClubDivisions);
+    }
+
+    [Fact]
     public void Medals_FoundInReversedText()
     {
         var text = Reversed("● הענקת מדליות ע\"פ גיל.");

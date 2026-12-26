@@ -425,6 +425,7 @@ public class DiscoveryAdminController : ControllerBase
             hasMedals = a.HasMedals,
             hasClubStanding = a.HasClubStanding,
             isChampionship = a.IsChampionship,
+            hasClubDivisions = a.HasClubDivisions,
             findings = a.Findings,
             source = fetched.Source,
             caption = RegulationSources.Caption(a, fetched.Source, fileName, fetched.CheckedAt)

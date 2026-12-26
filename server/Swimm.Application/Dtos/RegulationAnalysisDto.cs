@@ -33,7 +33,18 @@ public sealed record RegulationAnalysisDto(
     bool IsChampionship,
     IReadOnlyList<RegulationFindingDto> Findings,
     string? Error = null,
-    string? PoolType = null);
+    string? PoolType = null)
+{
+    /// <summary>Значение <see cref="RegulationFindingDto.Flag"/> находки «два клубных зачёта».</summary>
+    public const string ClubDivisionsFlag = "clubDivisions";
+
+    /// <summary>
+    /// Регламент ведёт ДВА клубных зачёта — юниоров и взрослых («ניקוד יוענק לנוער במשחי הבוקר
+    /// ולבוגרים במשחי הערב»). Такому старту нужно клубное правило со схемой <c>youth-adult</c>:
+    /// от неё на сайте чипы «All · Youth · Adults» (И-88). Правило ставит админ.
+    /// </summary>
+    public bool HasClubDivisions => Findings.Any(f => f.Flag == ClubDivisionsFlag);
+}
 
 /// <summary>
 /// Итог САМОСТОЯТЕЛЬНОГО забора регламента с loglig (в отличие от разбора файла, который
@@ -65,7 +76,8 @@ public static class RegulationSources
     /// <summary>«медали ✓ · зачёт ✗ · не чемпионат · 50m» — подпись шага «§ Регламент».</summary>
     public static string Summary(RegulationAnalysisDto a) =>
         $"медали {(a.HasMedals ? "✓" : "✗")} · зачёт {(a.HasClubStanding ? "✓" : "✗")} · " +
-        (a.IsChampionship ? "чемпионат" : "не чемпионат") + (a.PoolType is { } p ? $" · {p}" : "");
+        (a.IsChampionship ? "чемпионат" : "не чемпионат") + (a.PoolType is { } p ? $" · {p}" : "")
+        + (a.HasClubDivisions ? " · ⚠ два зачёта (правило youth-adult)" : "");
 
     /// <summary>«из PDF «takanon.pdf» 09.12 · медали ✓ · …» / «с loglig 09.12 · …».</summary>
     public static string Caption(RegulationAnalysisDto a, string? source, string? fileName, DateTime? at) =>
