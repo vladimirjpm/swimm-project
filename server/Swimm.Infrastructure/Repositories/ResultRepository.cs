@@ -1126,6 +1126,7 @@ public partial class ResultRepository : IResultRepository
         // часть заплыва, поэтому очки таких соревнований считаются по ним целиком.
         // Id соревнования в DTO нет — берём по строкам, и только когда такое правило вообще есть.
         IReadOnlyDictionary<long, int> contextPoints = new Dictionary<long, int>();
+        IReadOnlyDictionary<long, DivisionPoints> divisionPoints = new Dictionary<long, DivisionPoints>();
         if (rules.Any(PointRulesClubsScoring.NeedsContext))
         {
             var ids = items.Select(i => i.Id).ToList();
@@ -1134,7 +1135,8 @@ public partial class ResultRepository : IResultRepository
                 .Select(r => new { r.CompetitionId, r.Competition.PointRuleClubsId, r.Competition.IsMasters, r.CompetitionDate, r.Competition.CountryId })
                 .Distinct()
                 .ToListAsync();
-            contextPoints = await ContextClubPoints.LoadAsync(_db.Results, rules,
+            // Схема «юниоры + взрослые» отдаёт и разбивку по зачётам — та же загрузка.
+            (contextPoints, divisionPoints) = await ContextClubPoints.LoadWithDivisionsAsync(_db.Results, rules,
                 ContextClubPoints.CompetitionsNeedingContext(rules, competitions
                     .Select(c => (c.CompetitionId, c.PointRuleClubsId, c.IsMasters, DateOnly.FromDateTime(c.CompetitionDate),
                         HomeCountry.Effective(c.CountryId, homeCountryId)))), homeCountryId);
@@ -1148,6 +1150,12 @@ public partial class ResultRepository : IResultRepository
             {
                 item.ClubPoints = contextPoints.GetValueOrDefault(item.Id);
                 item.CombinedClubPoints = item.CombinedPlace is null ? null : item.ClubPoints;
+                // Два зачёта (И-72): разбор клуба на табе Clubs показывает очки выбранного зачёта.
+                if (divisionPoints.TryGetValue(item.Id, out var division))
+                {
+                    item.ClubPointsYouth = division.Youth;
+                    item.ClubPointsAdult = division.Adult;
+                }
                 continue;
             }
 

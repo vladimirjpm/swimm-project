@@ -62,6 +62,7 @@ public partial class ResultRepository
             || (appliedRules.Count > 0 && appliedRules.All(r => r.Unofficial));
         var clubPointsMismatchNote = await LoadClubPointsMismatchNoteAsync(data, clubPointsVerified);
         var clubAgeBands = await BuildOverviewClubAgeBandsAsync(data, filter, clubRules);
+        var clubDivisions = await BuildOverviewClubDivisionsAsync(data, clubRules);
 
         // Клубы, напечатанные в протоколе под прежним названием (Р97): карточки показывают
         // напечатанное, «now: …» — по этой карте.
@@ -96,6 +97,7 @@ public partial class ResultRepository
             TopClubsMen = cards.TopClubsMen,
             TopClubsWomen = cards.TopClubsWomen,
             ClubAgeBands = clubAgeBands,
+            ClubDivisions = clubDivisions,
             TopMedalists = cards.TopMedalists,
             TopMedalistsMale = cards.TopMedalistsMale,
             TopMedalistsFemale = cards.TopMedalistsFemale,

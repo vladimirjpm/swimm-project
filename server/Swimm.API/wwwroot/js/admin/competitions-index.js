@@ -70,7 +70,8 @@
         const labels = {
             medals: 'медали → Awards',
             clubStanding: 'клубный зачёт → галочка «не ведётся» снята',
-            championship: 'чемпионат Израиля → 🏆'
+            championship: 'чемпионат Израиля → 🏆',
+            clubDivisions: '⚠ два зачёта (юниоры и взрослые) → поставьте клубное правило со схемой youth-adult, иначе на сайте не будет чипов All · Youth · Adults'
         };
 
         const findings = (data.findings || []).map(f => `

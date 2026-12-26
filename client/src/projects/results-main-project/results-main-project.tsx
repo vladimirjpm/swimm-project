@@ -678,6 +678,7 @@ function ResultsMain() {
             pointsRules={clubsOverview?.club_points_rules}
             mismatchNote={clubsOverview?.club_points_verified === 'mismatch' ? clubsOverview.club_points_mismatch_note : null}
             officialMismatch={clubsOverview?.club_points_verified === 'mismatch'}
+            divisions={clubsOverview?.club_divisions ?? null}
           />
           </>
         ) :compTab === 'media' ? (

@@ -106,6 +106,14 @@ public sealed class CompetitionOverviewDto
     [JsonPropertyName("club_age_bands")] public IReadOnlyList<ClubAgeBandDto> ClubAgeBands { get; init; } = [];
 
     /// <summary>
+    /// Два клубных зачёта — у чемпионата, чьё правило делит очки по схеме «юниоры + взрослые»
+    /// (<c>PointRuleClubs.DivisionScheme = youth-adult</c>, И-72): так их печатает федерация
+    /// («ניקוד נוער/בוגרים סופי»). <c>top_clubs</c> у такого соревнования — сумма двух зачётов.
+    /// null — зачёт один (или в выборке не все соревнования по этой схеме).
+    /// </summary>
+    [JsonPropertyName("club_divisions")] public OverviewClubDivisionsDto? ClubDivisions { get; init; }
+
+    /// <summary>
     /// Текущие названия клубов, которые в этом протоколе напечатаны под ПРЕЖНИМ названием
     /// (Р97, план swimmer-club-change §5 Н9): id клуба → текущее название. Карточки Overview
     /// пишут название как в протоколе (<c>club</c> строк), а по этой карте добавляют «now: …».
@@ -425,6 +433,31 @@ public sealed class OverviewHighPointDto
     /// сноску «по всем заплывам», чтобы расхождение с официальным кубком не выглядело багом.
     /// </summary>
     [JsonPropertyName("finals_only_unavailable")] public bool FinalsOnlyUnavailable { get; init; }
+}
+
+/// <summary>Два зачёта схемы «юниоры + взрослые»: полные таблицы, по убыванию очков.</summary>
+public sealed class OverviewClubDivisionsDto
+{
+    /// <summary>Схема деления — пока одна, «youth-adult».</summary>
+    [JsonPropertyName("scheme")] public string Scheme { get; init; } = "";
+    /// <summary>Зачёт юниоров: утренние прямые финалы по возрастам + юниорские эстафеты.</summary>
+    [JsonPropertyName("youth")] public IReadOnlyList<OverviewClubDivisionLineDto> Youth { get; init; } = [];
+    /// <summary>Зачёт взрослых: общее место по времени в вечернем финале + взрослые эстафеты.</summary>
+    [JsonPropertyName("adult")] public IReadOnlyList<OverviewClubDivisionLineDto> Adult { get; init; } = [];
+}
+
+/// <summary>Клуб в одном зачёте — столбцы итоговой таблицы федерации: мужчины, женщины, всего.</summary>
+public sealed class OverviewClubDivisionLineDto
+{
+    /// <summary>Ключ клуба — как в <c>top_clubs</c> (напечатанное название; у эстафеты без клуба — команда).</summary>
+    [JsonPropertyName("club")] public string Club { get; init; } = "";
+    [JsonPropertyName("club_id")] public int ClubId { get; init; }
+    /// <summary>Текущее название, если в протоколе клуб напечатан под прежним (Р97).</summary>
+    [JsonPropertyName("club_now")] public string? ClubNow { get; init; }
+    [JsonPropertyName("men")] public int Men { get; init; }
+    [JsonPropertyName("women")] public int Women { get; init; }
+    /// <summary>Всего — включает смешанные эстафеты, поэтому бывает больше «мужчины + женщины».</summary>
+    [JsonPropertyName("points")] public int Points { get; init; }
 }
 
 /// <summary>Зарезервированный контракт карточки рекорда (v1 не заполняется).</summary>

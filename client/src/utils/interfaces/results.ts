@@ -119,6 +119,11 @@ export interface ResultWrap {
      *  null/undefined — соревнование объединённый зачёт не считает. */
     combined_club_points?: number | null;
 
+    /** Части `club_points` в зачётах юниоров и взрослых — только у соревнования со схемой
+     *  «юниоры + взрослые» (И-72), иначе null. Сумма пары = `club_points`. */
+    club_points_youth?: number | null;
+    club_points_adult?: number | null;
+
     /** Возрастная категория строки для клубного зачёта по категориям (ключ категории,
      *  `results-youth-team`). Считает сервер: возраст в сезоне, эстафета — по старшему из ног.
      *  null — возраст неизвестен, строка видна только в «All». */

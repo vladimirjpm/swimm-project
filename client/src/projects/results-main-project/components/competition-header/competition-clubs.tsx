@@ -6,7 +6,7 @@ import UI_ClubPointsUnofficialChip from '../../../components/mix/club-points-uno
 import UI_ClubNowHint from '../../../components/mix/club-now/club-now';
 import type { Result } from '../../../../utils/interfaces/results';
 import HelperResults from '../../../../utils/helpers/helper-results';
-import type { ClubAgeBand, ClubPointsRule, CompetitionMismatchNote } from './types';
+import type { ClubAgeBand, ClubPointsRule, CompetitionMismatchNote, OverviewClubDivisions } from './types';
 import UI_ClubPointsScale from '../../../components/mix/club-points-scale/club-points-scale';
 import { unofficialRuleNote } from '../../../components/mix/club-points-scale/club-points-scale-model';
 import UI_ThemeSegment from '../../../components/mix/theme-segment/theme-segment';
@@ -14,6 +14,12 @@ import ClubSwimmerSheet from './club-swimmer-sheet';
 import ClubAgeBandSwitch from './club-age-bands/club-age-band-switch';
 import { hasClubPoints } from './overview2/top-clubs-model';
 import { effectiveBand, inBand, isBandWithoutPoints, readBandParam, withBandParam } from './club-age-bands/club-age-band-model';
+import ClubDivisionSwitch from './club-divisions/club-division-switch';
+import ClubDivisionTable from './club-divisions/club-division-table';
+import {
+  DIVISION_OPTIONS, divisionLines, divisionPointsOf, effectiveDivision, readDivisionParam, withDivisionParam,
+  type ClubDivision,
+} from './club-divisions/club-division-model';
 
 // Таб Clubs: клубный зачёт источника (/api/club-summary, фаза 3.4) + drill-down по клубу:
 // клик по строке → панель клуба справа (пловцы + разбор очков из загруженных результатов)
@@ -60,6 +66,10 @@ interface Props {
   mismatchNote?: CompetitionMismatchNote | null;
   /** Наши очки сверены и расходятся с официальными — бейдж «★ Differs from official». */
   officialMismatch?: boolean;
+  /** Два зачёта — юниоры и взрослые (`club_divisions` overview дня/события, И-72). Есть —
+   *  вместо возрастных чипов ряд «All · Youth · Adults» (?division=), слева таблица выбранного
+   *  зачёта, разбор клуба справа — очки строк в этом зачёте. Нет — всё как у всех. */
+  divisions?: OverviewClubDivisions | null;
 }
 
 function writeClubUrl(club: string | null) {
@@ -86,10 +96,22 @@ function eventOf(r: Result): string {
   return `${r.event_style_len ?? ''} ${r.event_style_name ?? ''}`.trim() || r.event || '—';
 }
 
-export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, unofficial = false, rowFilter, ageBands = [], pointsRules, mismatchNote = null, officialMismatch = false }: Props) {
+export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, unofficial = false, rowFilter, ageBands = [], pointsRules, mismatchNote = null, officialMismatch = false, divisions = null }: Props) {
+  // Два зачёта (юниоры / взрослые): таблица выбранного — с сервера целиком; «All» — обычный
+  // общий зачёт ниже (сумма двух), со срезами по категориям и медалями.
+  const [divisionParam, setDivisionParam] = useState<ClubDivision | null>(() => readDivisionParam(window.location.search));
+  const division = effectiveDivision(divisions, divisionParam);
+  const selectDivision = (d: ClubDivision) => {
+    setDivisionParam(d);
+    window.history.replaceState(null, '', withDivisionParam(window.location.href, d));
+  };
+  const lines = divisionLines(divisions, division);
+  const divisionLabel = lines ? DIVISION_OPTIONS.find((o) => o.key === division)?.label : undefined;
+
   const [bandParam, setBandParam] = useState<string | null>(() => readBandParam(window.location.search));
   // Категория, которой у этой выборки нет (другой день, ссылка с чужого соревнования), — это «All».
-  const band = effectiveBand(ageBands, bandParam);
+  // Категории — срез общего зачёта; у таблицы юниоров/взрослых их нет.
+  const band = divisions ? null : effectiveBand(ageBands, bandParam);
   const selectBand = (b: string | null) => {
     setBandParam(b);
     window.history.replaceState(null, '', withBandParam(window.location.href, b));
@@ -100,7 +122,7 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
     () => (sourceParams && band ? { ...sourceParams, ageBand: band } : sourceParams),
     [sourceParams, band],
   );
-  const clubs = useClubSummary(summaryParams, !!summaryParams);
+  const clubs = useClubSummary(summaryParams, !!summaryParams && !lines);
   const selectedSource = useAppSelector((s) => s.dataSourceSelected);
   // Тоггл «Combine All Results»: он же управляет зачётом слева, поэтому разбор справа
   // обязан брать ту же пару «место + очки», иначе панели противоречат друг другу.
@@ -122,16 +144,18 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
   const clubRows = useMemo<Result[]>(() => {
     if (!selectedClub) return [];
     return (selectedSource?.results ?? []).filter((r: Result) =>
-      clubKeyOf(r) === selectedClub && (!rowFilter || rowFilter(r)) && inBand(r, band));
-  }, [selectedClub, selectedSource, rowFilter, band]);
+      clubKeyOf(r) === selectedClub && (!rowFilter || rowFilter(r)) && inBand(r, band)
+      // В таблице зачёта — только заплывы, принёсшие очки в этот зачёт.
+      && (!lines || divisionPointsOf(r, division, 0) > 0));
+  }, [selectedClub, selectedSource, rowFilter, band, lines, division]);
 
   /** Место с учётом тоггла: объединённое место дисциплины либо протокольное. */
   const placeOf = (r: Result): number | null =>
     (isCombined ? r.combined_place ?? r.position : r.position) ?? null;
 
   /** Очки за заплыв — считает сервер (Э6), клиент только выбирает поле по тогглу. */
-  const pointsOf = (r: Result): number =>
-    (isCombined ? r.combined_club_points ?? r.club_points : r.club_points) ?? 0;
+  const pointsOf = (r: Result): number => divisionPointsOf(r, division,
+    (isCombined ? r.combined_club_points ?? r.club_points : r.club_points) ?? 0);
 
   const clubSwimmers = useMemo(() => {
     // ⚠ У эстафеты «участник» — это КОМАНДА, а имя команды равно названию клуба, поэтому
@@ -181,7 +205,7 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
       .sort((a, b) => Number(b.isRelay) - Number(a.isRelay)
         || b.points - a.points || (a.place ?? 999) - (b.place ?? 999));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clubRows, isCombined]);
+  }, [clubRows, isCombined, division]);
 
   const pointsTotal = pointRows.reduce((sum, r) => sum + r.points, 0);
 
@@ -219,25 +243,31 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
     if (sourceParams?.eventId) return routes.competitionSwims(sourceParams.eventId, { swimmerId, eventId: Number(sourceParams.eventId) });
     return null;
   };
-  const selectedSummary = selectedClub ? clubs.find((c) => c.club === selectedClub) : null;
+  const selectedSummary = selectedClub && !lines ? clubs.find((c) => c.club === selectedClub) : null;
+  const selectedLine = selectedClub && lines ? lines.find((l) => l.club === selectedClub) ?? null : null;
   // Id клуба для ссылки на его страницу: сперва из зачёта (сервер отдаёт clubId), затем из
   // загруженных строк. Второй путь нужен эстафетным командам и старым источникам, где
   // ключ зачёта — имя, а id приходит только со строкой результата. Нет ни там, ни там
   // (псевдоклуб/статический источник) — ссылки просто нет, панель остаётся прежней.
-  const selectedClubId = selectedSummary?.clubId || clubRows.find((r) => r.club_id)?.club_id || null;
+  const selectedClubId = selectedSummary?.clubId || selectedLine?.club_id || clubRows.find((r) => r.club_id)?.club_id || null;
   // Загруженных строк меньше, чем в зачёте (paged-режим / фильтр) — сумма разбора не сойдётся
   // с рейтингом клуба. Молча расходиться нельзя: это ровно тот случай, когда цифру идут проверять.
-  // Очков нет ни у кого — колонку, сумму и вкладку очков не рисуем: одни нули.
-  const scored = hasClubPoints(clubs);
+  // Очков нет ни у кого — колонку, сумму и вкладку очков не рисуем: одни нули. Таблица зачёта
+  // (юниоры / взрослые) — всегда с очками: общий зачёт для неё не загружается.
+  const scored = lines ? true : hasClubPoints(clubs);
   const activeTab = scored ? panelTab : 'swimmers';
-  const partial = !!selectedSummary && pointsTotal !== selectedSummary.points;
+  const standingPoints = selectedSummary?.points ?? selectedLine?.points ?? null;
+  const partial = standingPoints != null && pointsTotal !== standingPoints;
 
   return (
     // Две колонки 50/50: слева полный зачёт, справа панель выбранного клуба. Без выбора
     // зачёт занимает всю ширину. На узком экране колонки схлопываются в одну, и панель
     // клуба идёт ПЕРВОЙ (order-first) — это ответ на только что сделанный тап по строке.
     <div className="mt-4">
-    <ClubAgeBandSwitch bands={ageBands} value={band} onChange={selectBand} />
+    {divisions && <ClubDivisionSwitch value={division} onChange={selectDivision} />}
+    {/* У чемпионата с двумя зачётами возрастных чипов нет: очки идут по зачёту, а не по
+        возрасту пловца (юниор в вечернем финале приносит очки взрослым) — И-88. */}
+    {!divisions && <ClubAgeBandSwitch bands={ageBands} value={band} onChange={selectBand} />}
     <div className={`grid gap-3 ${selectedClub ? 'lg:grid-cols-2 lg:items-start' : ''}`}>
       {/* Полный зачёт */}
       <div className="min-w-0 overflow-x-auto rounded-[12px] p-4" style={cardStyle}>
@@ -245,6 +275,7 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
           <span className="text-[14px] font-extrabold">
             Club standings
             {bandLabel && <span style={{ color: 'var(--theme-mode-text-secondary)' }}> · {bandLabel}</span>}
+            {divisionLabel && <span style={{ color: 'var(--theme-mode-text-secondary)' }}> · {divisionLabel}</span>}
           </span>
           {unofficial && <UI_ClubPointsUnofficialChip note={unofficialRuleNote(pointsRules)} />}
           <UI_ClubPointsScale
@@ -261,7 +292,18 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
             No club points at this competition — clubs are listed by medals.
           </div>
         )}
-        {clubs.length === 0 ? (
+        {divisions && !lines && clubs.length > 0 && (
+          <div className="mb-2 text-[12px] font-semibold" style={{ color: 'var(--theme-mode-text-secondary)' }}>
+            Youth + Adults together. The federation publishes the two standings separately — pick one above.
+          </div>
+        )}
+        {lines ? (
+          <ClubDivisionTable
+            lines={lines}
+            selectedClub={selectedClub}
+            onSelect={(club) => selectClub(selectedClub === club ? null : club)}
+          />
+        ) : clubs.length === 0 ? (
           <div className="py-6 text-center text-[12.5px] font-semibold" style={{ color: 'var(--theme-mode-text-muted)' }}>
             No club data for this competition.
           </div>
@@ -316,6 +358,11 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
               {selectedSummary && (
                 <span className="ml-2 whitespace-nowrap text-[12.5px] font-bold" style={{ color: 'var(--theme-mode-text-secondary)' }}>
                   🥇{selectedSummary.gold} 🥈{selectedSummary.silver} 🥉{selectedSummary.bronze}{scored && ` · ${selectedSummary.points} pts`}
+                </span>
+              )}
+              {selectedLine && (
+                <span className="ml-2 whitespace-nowrap text-[12.5px] font-bold" style={{ color: 'var(--theme-mode-text-secondary)' }}>
+                  {divisionLabel} · ♂{selectedLine.men} ♀{selectedLine.women} · {selectedLine.points} pts
                 </span>
               )}
             </div>
@@ -417,7 +464,9 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
                   <tr className="text-left text-[10px] font-extrabold uppercase tracking-wide" style={{ color: 'var(--theme-mode-text-muted)' }}>
                     <th className="py-1 pr-2">Swimmer</th>
                     <th className="py-1 pr-2">Event</th>
-                    <th className="py-1 pr-2 text-right">Place</th>
+                    {/* У взрослых очки — за общее место по времени в вечернем финале, а в строке
+                        протокола место секции: колонка объясняла бы не те очки (сноска ниже). */}
+                    {division !== 'adult' && <th className="py-1 pr-2 text-right">Place</th>}
                     <th className="py-1 text-right">Pts</th>
                   </tr>
                 </thead>
@@ -434,7 +483,7 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
                         )}
                       </td>
                       <td className="py-1.5 pr-2 whitespace-nowrap">{r.event}</td>
-                      <td className="py-1.5 pr-2 text-right font-bold">{r.place ?? '—'}</td>
+                      {division !== 'adult' && <td className="py-1.5 pr-2 text-right font-bold">{r.place ?? '—'}</td>}
                       <td className="py-1.5 text-right font-extrabold" style={{ color: 'var(--theme-primary)' }}>{r.points}</td>
                     </tr>
                   ))}
@@ -444,12 +493,17 @@ export default function CompetitionClubs({ sourceParams, onOpenSwimsForClub, uno
                 className="mt-2 flex items-baseline justify-between gap-2 border-t pt-2 text-[12px] font-extrabold"
                 style={{ borderColor: 'var(--theme-mode-border)' }}
               >
-                <span>{pointRows.length} scoring swims{isCombined ? ' · combined places' : ''}</span>
+                <span>{pointRows.length} scoring swims{isCombined && !lines ? ' · combined places' : ''}</span>
                 <span style={{ color: 'var(--theme-primary)' }}>{pointsTotal} pts</span>
               </div>
+              {division === 'adult' && (
+                <div className="mt-1 text-[11px] font-semibold" style={{ color: 'var(--theme-mode-text-muted)' }}>
+                  Adults points go by overall place on time in the evening final (all ages together).
+                </div>
+              )}
               {partial && (
                 <div className="mt-1 text-[11px] font-semibold" style={{ color: 'var(--theme-mode-text-muted)' }}>
-                  Standings show {selectedSummary!.points} pts — the breakdown covers only the swims loaded on this page.
+                  Standings show {standingPoints} pts — the breakdown covers only the swims loaded on this page.
                 </div>
               )}
             </div>
