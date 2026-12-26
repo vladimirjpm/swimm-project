@@ -53,8 +53,11 @@ internal static class SplashPageReader
     /// <summary>Сколько раз X должен начать кусок после большого зазора, чтобы считаться колонкой.</summary>
     private const int ColumnStartMinCount = 3;
 
-    /// <summary>Ячейки одной строки таблицы: разница базовых линий не больше (pt).</summary>
-    private const double LineTolerance = 1.5;
+    /// <summary>
+    /// Ячейки одной строки таблицы: разница базовых линий не больше (pt). Было 1,5; Москва 11.2024
+    /// печатает очки и длинную фамилию на 1,6 выше остальной строки — строка рвалась надвое.
+    /// </summary>
+    private const double LineTolerance = 2.0;
 
     public static IReadOnlyList<SplashPage> Read(byte[] pdf)
     {

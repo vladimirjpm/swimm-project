@@ -56,7 +56,8 @@ internal static partial class SplashPageFrame
         {
             var cells = footer[i].Cells;
             var left = cells[0].Text;
-            if (PoolRx().Match(left) is { Success: true } pool)
+            // Длина бывает и справа («г. Санкт-Петербург | Бассейн 50 м.», СПб 2019) — ищем по всей строке.
+            if (cells.Select(c => PoolRx().Match(c.Text)).FirstOrDefault(m => m.Success) is { } pool)
                 meet.PoolLengthMeters ??= int.Parse(pool.Groups[1].Value, CultureInfo.InvariantCulture);
             if (i == 0) meet.Venue ??= left;
             else meet.PlaceAndDates ??= left;

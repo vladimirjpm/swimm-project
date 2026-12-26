@@ -291,6 +291,90 @@ public class SplashResultsParserTests
         Assert.Equal((60m, (int?)null), (r.Points, r.WaPoints));
     }
 
+    /// <summary>Руза 2023: дата двумя цифрами года («02.12.23») — и у дистанции, и в строке рекорда.</summary>
+    [Fact]
+    public void Classic2023_TwoDigitYearDateLine_IsEventDate()
+    {
+        var meet = Parse([
+            L(748, C(28, "Дистанция 1"), C(252, "Девочки, 50m Брасс"), C(449, "Год рождения 2011 - 2014")),
+            L(736, C(28, "02.12.23"), C(515, "Результаты")),
+            L(722, C(28, "РС 12"), C(197, "35.92"), C(228, "РЕКОРДОВА Анна"), C(362, "RUS"), C(405, "Тестоград"), C(536, "03.12.22")),
+            L(681, C(28, "Очки: FINA 2023")),
+            L(663, C(26, "Место"), C(50, "Фамилия Имя"), C(190, "г/р"), C(249, "Команда"), C(434, "R.T."), C(464, "Результат"), C(546, "Очки")),
+            L(629, C(38, "1."), C(50, "ПЕРВАЯ Анна"), C(190, "2013"), C(217, "II"), C(249, "СШ \"Проба\" Тестоград"),
+                C(425, "+0,76"), C(474, "38.75", bold: true), C(502, "II"), C(546, "432")),
+        ]);
+
+        Assert.Empty(meet.Unparsed);
+        var ev = Assert.Single(meet.Events);
+        Assert.Equal(new DateOnly(2023, 12, 2), ev.Date);
+        Assert.Equal(new DateOnly(2022, 12, 3), Assert.Single(ev.Records).Date);
+        Assert.Equal(432, Assert.Single(ev.Results).WaPoints);
+    }
+
+    /// <summary>СПб 2019: длина бассейна — в правой ячейке подвала, слева только город.</summary>
+    [Fact]
+    public void Footer_PoolLengthInRightCell_IsRead()
+    {
+        var meet = Parse([
+            L(755, C(28, "Дистанция 1"), C(236, "Девочки, 50m Баттерфляй"), C(476, "Девушки 11-12 лет")),
+            L(743, C(28, "22.06.2019"), C(509, "Результаты")),
+            Header2020,
+            Row2020(704, "1.", "ПЕРВАЯ Анна", "31.81"),
+            L(99, C(28, "СК «Тестовая Волна»"), C(270, "https://example.test/"), C(507, "22-23 июня 2019 г.")),
+            L(89, C(28, "г. Тестоград"), C(521, "Бассейн 50 м.")),
+            L(74, C(28, "Splash Meet Manager, 11.59270"), C(250, "Registered to Test"), C(470, "23.06.2019 14:04 - Страница 1")),
+        ]);
+
+        Assert.Equal(50, meet.PoolLengthMeters);
+    }
+
+    /// <summary>Москва, 3 этап 2026: отметка рекорда одной буквой перед нормативом — «Ркмс», «РII».</summary>
+    [Theory]
+    [InlineData("Ркмс", "кмс")]
+    [InlineData("РII", "II")]
+    [InlineData("Рмс", "МС")]
+    public void ShortRecordMarkBeforeRank_IsRecordAndRank(string cell, string rank)
+    {
+        var meet = Parse([
+            L(755, C(28, "Дистанция 24"), C(238, "Юноши, 200m Баттерфляй"), C(520, "14 - 18 лет")),
+            L(742, C(28, "04.04.2026"), C(515, "Результаты")),
+            L(730, C(28, "Очки: AQUA 2026")),
+            L(712, C(26, "место"), C(53, "фамилия, имя"), C(193, "дата рождения"), C(284, "команда"), C(489, "результат"), C(564, "очки")),
+            L(457, C(38, "1."), C(53, "ПЕРВЫЙ Глеб"), C(193, "23.08.2009"), C(252, "кмс"), C(284, "СК \"Проба\", г. Тестоград"),
+                C(490, "2:07.48", bold: true), C(532, cell), C(564, "648")),
+        ]);
+
+        Assert.Empty(meet.Warnings);
+        var r = Assert.Single(Assert.Single(meet.Events).Results);
+        Assert.True(r.SeriesRecord);
+        Assert.Equal((rank, 648), (r.AchievedRank, r.WaPoints));
+    }
+
+    /// <summary>Разряд «Р…» без норматива за буквой отметкой рекорда не считается.</summary>
+    [Fact]
+    public void ShortRecordMark_NeedsRankAfterIt() =>
+        Assert.Null(SplashRank.ReadTail("Р648"));
+
+    /// <summary>
+    /// Москва 11.2024: очки и длинная фамилия напечатаны на 1,6 pt выше остальной строки —
+    /// это одна строка таблицы, а не две.
+    /// </summary>
+    [Fact]
+    public void Reader_CellsShiftedByLessThanTwoPoints_StayOnOneLine()
+    {
+        var page = new List<SplashGlyph>();
+        page.AddRange(Word(537, 131.3, "333"));
+        page.AddRange(Word(35, 129.7, "EXH"));
+        page.AddRange(Word(461, 129.7, "1:22.06", bold: true));
+        page.AddRange(Word(87, 120.6, "50m:"));
+
+        var lines = SplashPageReader.Build([page])[0].Lines;
+
+        Assert.Equal(2, lines.Count);
+        Assert.Equal(["EXH", "1:22.06", "333"], lines[0].Cells.Select(c => c.Text));
+    }
+
     /// <summary>«РСШОР» в названии команды — не отметка рекорда.</summary>
     [Fact]
     public void SeriesRecordMark_NotTakenFromTeamName()

@@ -676,7 +676,7 @@ public sealed partial class SplashResultsParser
     [GeneratedRegex(@"^(?:предварительные|финальные|окончательные)\s+результаты$|^переплыв$|^финал$", RegexOptions.IgnoreCase)]
     private static partial Regex RoundLineRx();
 
-    [GeneratedRegex(@"^(\d{2}\.\d{2}\.\d{4})(?:\s*-\s*(\d{1,2}:\d{2}))?$")]
+    [GeneratedRegex(@"^(\d{2}\.\d{2}\.\d{2}(?:\d{2})?)(?:\s*-\s*(\d{1,2}:\d{2}))?$")]
     private static partial Regex DateLineRx();
 
     [GeneratedRegex(@"^\d{1,2}\s*-\s*\d{1,2}\s+\p{L}+\s+\d{4}\s*г[./]")]
