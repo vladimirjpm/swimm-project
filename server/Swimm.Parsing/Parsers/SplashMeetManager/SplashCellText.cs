@@ -48,8 +48,11 @@ internal static partial class SplashCellText
         return year <= (eventDate?.Year ?? DateTime.UtcNow.Year) % 100 ? 2000 + year : 1900 + year;
     }
 
+    /// <summary>«02.12.2023»; Руза 2023 печатает год двумя цифрами — «02.12.23».</summary>
     public static DateOnly? Date(string t) =>
-        DateOnly.TryParseExact(t, "dd.MM.yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+        DateOnly.TryParseExact(t, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+
+    private static readonly string[] DateFormats = ["dd.MM.yyyy", "dd.MM.yy"];
 
     /// <summary>Год слитно с длинным именем: «ДЛИННОФАМИЛЬНАЯ, Елизавета2004».</summary>
     public static bool TrySplitYear(string t, out string name, out string year)

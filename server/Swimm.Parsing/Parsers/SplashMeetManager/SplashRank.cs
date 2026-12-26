@@ -23,6 +23,8 @@ internal static partial class SplashRank
         var body = Latin(cell);
         var record = body.StartsWith("РС", StringComparison.Ordinal) || body.StartsWith("RC", StringComparison.Ordinal);
         if (record) body = body[2..];
+        // «Ркмс», «РII» (Москва, 3 этап 2026): отметка рекорда одной буквой, сразу за ней норматив.
+        else if (ShortRecordRx().IsMatch(body)) (record, body) = (true, body[1..]);
         var m = TailRx().Match(body);
         if (!m.Success || (body.Length == 0 && !record)) return null;
         return (record,
@@ -55,6 +57,9 @@ internal static partial class SplashRank
 
     [GeneratedRegex(@"^(?<rank>" + Pattern + @")?(?<num>\d+(?:,\d+)?)?$")]
     private static partial Regex TailRx();
+
+    [GeneratedRegex(@"^Р(?:" + Pattern + @")\d*$")]
+    private static partial Regex ShortRecordRx();
 
     [GeneratedRegex(@"^(I{1,3}|[123])юн?$", RegexOptions.IgnoreCase)]
     private static partial Regex YouthRx();
